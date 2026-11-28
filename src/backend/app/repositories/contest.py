@@ -429,6 +429,15 @@ class ContestRepository:
         )
         return (await self.db.execute(stmt)).first() is not None
 
+    async def list_user_nicknames(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """批量取用户当前昵称：榜单展示字段不随缓存固化，改昵称即时生效。"""
+        if not user_ids:
+            return {}
+        rows = await self.db.execute(
+            select(User.id, User.nickname).where(User.id.in_(user_ids))
+        )
+        return dict(rows.all())
+
 
 class ContestRankingRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -542,15 +551,6 @@ class ContestSubmissionQueryRepository:
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
-
-    async def list_user_nicknames(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-        """批量取用户当前昵称：榜单展示字段不随缓存固化，改昵称即时生效。"""
-        if not user_ids:
-            return {}
-        rows = await self.db.execute(
-            select(User.id, User.nickname).where(User.id.in_(user_ids))
-        )
-        return dict(rows.all())
 
     async def list_team_nicknames(self, contest_id: uuid.UUID) -> dict[uuid.UUID, str]:
         """该比赛出现过提交的用户昵称映射（滚榜/榜单装配用，单查询无 N+1）。"""
