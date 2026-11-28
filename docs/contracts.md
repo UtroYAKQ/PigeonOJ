@@ -379,7 +379,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
-- **团队题目 = 引用制（快照复制）**：`POST /teams/{team_id}/problems/references` 复制新题，继承题面 / 样例 / 生效测试点（MinIO 对象复制）/ 标签 / 验题发布状态；`source_problem_id` 指向源题（同团队同源唯一，重复 3003）；`referenced_at` = 引用时间。**统计从零累计**（纯团队口径），快照后两题独立演进。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）；引用成功后快照归属团队，按团队可见性对团队成员可见；团队上下文**直建已移除**
+- **团队题目 = 引用制（只读快照）**：`POST /teams/{team_id}/problems/references` 复制新题，继承题面 / 样例 / 生效测试点（MinIO 对象复制）/ 标签 / 验题发布状态；`source_problem_id` 指向源题（同团队同源唯一，重复 3003）；`referenced_at` = 引用时间。**统计从零累计**（纯团队口径），快照生成后不可编辑。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）；引用成功后快照归属团队，按团队可见性对团队成员可见；团队上下文**直建已移除**
 - **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
@@ -414,14 +414,13 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（来源池外 2003、二次引用 3003） |
 | GET | /teams/{tid}/problems/referenceable | 管理者 | 引用候选搜索（已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）+ 未被本团队引用） |
 | GET | /teams/{tid}/problems/arrangeable | 管理者 | 编排候选（见 §3.3） |
-| GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（归属 + 可见性门） |
-| PUT | /teams/{tid}/problems/{pid}/statement | 题目管理者 | 团队上下文编辑题面 |
+| GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（归属 + 可见性门；引用快照只读） |
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
 | GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 |
 | GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延迟开赛 / 延时 / 封榜时间 / 滚榜 |
 
-> 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。全站 `GET /contests/{id}` 对团队成员放行（供 admin 只读浏览）。
+> 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队题快照禁止任何编辑：`PUT /teams/{tid}/problems/{pid}/statement` 已禁用并返回 2003，裸路径 `/problems/{pid}` 的题面 / 测试点 / 样例 / 验题 / 发布 / 归档写操作同样 2003。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
 
 **管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
 
@@ -689,7 +688,8 @@ CHECK (register_end_time <= end_time)
 | POST | /teams/{team_id}/contests/{id}/delay-start | 团队管理角色 | 团队赛前延迟开赛（同上，团队上下文） |
 | PUT | /contests/{id}/freeze-time | 管理角色 | 调整 / 取消封榜（已封榜或已结束 3002） |
 | GET | /contests/{id}/scoreboard-show | 管理角色 | 滚榜数据包（只读不解冻） |
-| GET | /contests/{id}/board | auth | 榜单（封榜时普通用户读只读快照；`reveal=true` 管理角色读实时榜，含封榜期成绩）；响应含 `me`（当前用户自己的榜单行，与所读榜同源：封榜后为封榜快照成绩，不暴露封榜期真实成绩；未参赛为 null） |
+| GET | /contests/{id}/board | auth | 榜单（封榜时普通用户读只读快照；`reveal=true` 管理角色 / 全局 admin 读实时榜，含封榜期成绩）；响应含 `me`（当前用户自己的榜单行，与所读榜同源：封榜后为封榜快照成绩，不暴露封榜期真实成绩；未参赛为 null） |
+| GET | /teams/{team_id}/contests/{id}/board | team 角色 / 管理者 | 团队赛榜单（封榜时普通成员读只读快照；`reveal=true` 团队管理者读实时榜，含封榜期成绩）；全局 admin 通过全站端点只读浏览 |
 | GET | /contests/{id}/board/{uid}/{pid}/accepted | auth（管理随时 / 赛后） | 单格 AC 提交 |
 | POST | /contests/{id}/unfreeze | 管理角色 | **仅赛后**手动解冻（running 时 3002） |
 | GET | /contests/{id}/problems/{pid} | auth（见窗口规则） | 比赛内题目详情（统一入口） |

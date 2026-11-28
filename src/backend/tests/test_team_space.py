@@ -636,6 +636,13 @@ async def test_team_contest_flow(
     assert resp.json()["code"] == 0, resp.text
     assert resp.json()["data"]["can_register"] is False  # 已报名
 
+    resp = await client.get(f"/api/v1/contests/{contest['id']}", headers=admin_headers)
+    assert resp.json()["code"] == 0, resp.text
+    resp = await client.get(
+        f"/api/v1/contests/{contest['id']}/board?reveal=true", headers=admin_headers
+    )
+    assert resp.json()["code"] == 0, resp.text
+
     # 全站比赛编排不得引入团队快照题（封闭空间隔离；全站赛仅 admin 可建）
     resp = await client.post(
         "/api/v1/contests",
@@ -664,9 +671,10 @@ async def test_team_contest_flow(
     assert resp.json()["code"] == 2003
 
 
-async def test_team_problem_statement_rejects_extra_team_id(client: httpx.AsyncClient) -> None:
-    """团队题面更新：ProblemUpdate extra=forbid，body 不得携带 team_id（归属由路径给定）。
-    团队题目经引用产生（直建已移除）。"""
+async def test_team_problem_writes_blocked(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """团队题快照只读：题面端点与裸路径写入（含 admin）均 2003。"""
     mentor, org_id = await _org_admin_headers(client)
     team_id = await _create_team(client, mentor, org_id, "题面队")
     org_problem_id = await _seed_org_problem("队内题面题", org_id=org_id, owner_email="mentor@pigeonoj.dev")
@@ -701,7 +709,15 @@ async def test_team_problem_statement_rejects_extra_team_id(client: httpx.AsyncC
         },
         headers=mentor,
     )
-    assert resp.json()["code"] == 0, resp.text
+    assert resp.json()["code"] == 2003, resp.text
+    resp = await client.put(
+        f"/api/v1/problems/{pid}", json={"title": "裸路径改"}, headers=mentor
+    )
+    assert resp.json()["code"] == 2003, resp.text
+    resp = await client.put(
+        f"/api/v1/problems/{pid}", json={"title": "管理员改"}, headers=admin_headers
+    )
+    assert resp.json()["code"] == 2003, resp.text
 
 
 async def test_team_problem_bare_path_blocked_after_reference(client: httpx.AsyncClient) -> None:

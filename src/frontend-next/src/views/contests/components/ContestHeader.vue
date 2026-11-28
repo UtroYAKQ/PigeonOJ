@@ -21,12 +21,14 @@ defineProps<{
   detail: ContestDetail
   now: number
   registering?: boolean
+  canViewRealBoard?: boolean
 }>()
 
 const emit = defineEmits<{
   register: []
   edit: []
   tools: []
+  viewRealBoard: []
 }>()
 
 const { t } = useI18n()
@@ -109,6 +111,9 @@ const { t } = useI18n()
             </DropdownMenuItem>
             <DropdownMenuItem @select="emit('tools')">
               {{ t('contests.tools.title') }}
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="canViewRealBoard" @select="emit('viewRealBoard')">
+              {{ t('contests.tools.realBoard') }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

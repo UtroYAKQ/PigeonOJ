@@ -331,8 +331,7 @@ class TeamSpaceService:
         problem_id: uuid.UUID,
         body: ProblemUpdate,
     ) -> TeamProblemSummary:
-        """团队上下文编辑题面（编辑向导第一步）：团队门（成员）+ 归属校验后
-        复用题库 update（_require_manage 再校验 owner/admin；快照题豁免裸路径拦截）。"""
+        """团队题只读：旧题面编辑入口保留兼容，写入由题库管理门统一返回 2003。"""
         await self.require_member(user, team_id)
         problem = await self._team_problem_or_404(team_id, problem_id)
         # 可见性切换收敛到独立编辑动线（ProblemStatementView 下拉），题面更新不携带

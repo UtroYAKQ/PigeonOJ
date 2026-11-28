@@ -607,11 +607,8 @@ class ContestService:
 
     async def get_detail(self, contest_id: uuid.UUID, viewer: User | None) -> ContestDetail:
         contest = await self._get_contest(contest_id)
-        # 团队比赛：非团队成员不可见（团队空间封闭，docs/contracts.md §6）
-        if contest.contest_type == ContestType.TEAM and not await self._has_team_role(
-            viewer, contest.team_id
-        ):
-            raise APIError(AUTH_FORBIDDEN, "非团队成员，无权查看该比赛", 403)
+        # 团队比赛：非团队成员不可见，全局 admin 只读兜底（docs/contracts.md §6）
+        await self._ensure_team_view(contest, viewer)
         summary = await self._to_summary(self.repo, contest)
         now = _now()
         start = _aware(contest.start_time)

@@ -350,7 +350,7 @@ async def update_team_problem_statement(
     service: TeamSpaceServiceDep,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[TeamProblemSummary]:
-    """团队上下文编辑题面（编辑向导第一步）：成员门 + 归属校验后复用题库 update。"""
+    """团队题只读：旧题面编辑端点保留兼容，写入统一返回 2003。"""
     item = await service.update_team_problem_statement(user, team_id, problem_id, body)
     return ok(item)
 

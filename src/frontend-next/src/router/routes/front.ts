@@ -593,57 +593,6 @@ export const frontRoutes: RouteRecordRaw[] = [
         },
       },
       {
-        // 团队题目编辑向导第一步（题面）：回读 / 更新走团队端点（豁免题库可见性）
-        path: ':teamId/problems/:id/edit/statement',
-        name: 'team-problem-edit-statement',
-        component: () => import('@/views/problems/ProblemStatementView.vue'),
-        meta: {
-          title: '编辑题目',
-          titleKey: 'problems.create.editTitle',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'teams.detail.title',
-            path: (route) => `/teams/${String(route.params.teamId)}`,
-          },
-        },
-      },
-      {
-        // 团队题目向导第二步：样例与测试点（回读走团队端点，豁免题库可见性）
-        path: ':teamId/problems/:id/edit/cases',
-        name: 'team-problem-edit-cases',
-        component: () => import('@/views/problems/ProblemCasesView.vue'),
-        meta: {
-          title: '样例与测试点',
-          titleKey: 'problems.wizard.cases',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'teams.detail.title',
-            path: (route) => `/teams/${String(route.params.teamId)}`,
-          },
-        },
-      },
-      {
-        // 团队题目向导第三步：验题与发布
-        path: ':teamId/problems/:id/edit/verify',
-        name: 'team-problem-edit-verify',
-        component: () => import('@/views/problems/ProblemVerifyView.vue'),
-        meta: {
-          title: '验题与发布',
-          titleKey: 'problems.wizard.verifyPublish',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'teams.detail.title',
-            path: (route) => `/teams/${String(route.params.teamId)}`,
-          },
-        },
-      },
-      {
         // 团队题库上下文的写题页：复用题库详情组件，交题 / 评测结果均不跳出团队
         path: ':teamId/problems/:problemId',
         name: 'team-problem',

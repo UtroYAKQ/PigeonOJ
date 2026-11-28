@@ -177,7 +177,7 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
         },
         { key: 'tools', label: t('contests.tools.title') },
       ]
-      if (row.contest_type === 'public' && row.status !== 'scheduled') {
+      if (row.status !== 'scheduled') {
         actions.push({ key: 'realBoard', label: t('contests.tools.realBoard') })
       }
       return h(RowActions, {

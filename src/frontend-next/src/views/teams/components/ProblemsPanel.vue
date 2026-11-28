@@ -4,22 +4,17 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { UserPlus } from '@lucide/vue'
 
-import { archiveProblem } from '@/api/problems'
 import { listTeamProblems } from '@/api/teams'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
-import RowActions from '@/components/teams/RowActions.vue'
-import type { RowAction } from '@/components/teams/types'
 import { Button } from '@/components/ui/button'
 import { usePagination } from '@/composables/usePagination'
-import { confirmAsyncDialog, message } from '@/utils/feedback'
+import { message } from '@/utils/feedback'
 import type { TagType } from '@/constants/dict'
 import type { TeamProblemSummary } from '@/types'
-
-type ProblemAction = 'edit' | 'archive'
 
 const props = defineProps<{
   teamId: string
@@ -82,34 +77,6 @@ function verifyLabel(row: TeamProblemSummary): string {
   return t(row.is_verified ? 'problems.manage.verifiedTag' : 'problems.manage.unverifiedTag')
 }
 
-function actionsFor(row: TeamProblemSummary): RowAction[] {
-  const actions: RowAction[] = [{ key: 'edit', label: t('action.edit') }]
-  if (row.status === 'published') {
-    actions.push({
-      key: 'archive',
-      label: t('problems.detail.archive'),
-      destructive: true,
-    })
-  }
-  return actions
-}
-
-function onAction(key: ProblemAction, row: TeamProblemSummary): void {
-  if (key === 'edit') {
-    void router.push(`/teams/${props.teamId}/problems/${row.id}/edit/statement`)
-    return
-  }
-  confirmAsyncDialog({
-    title: t('problems.detail.archive'),
-    content: t('problems.mine.archiveConfirm'),
-    positiveText: t('problems.detail.archive'),
-    danger: true,
-    action: () => archiveProblem(row.id),
-    successMessage: t('problems.detail.archiveSuccess'),
-    onAfterSuccess: () => load(),
-  })
-}
-
 const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => {
   const cols: AppTableColumn<TeamProblemSummary>[] = [
     {
@@ -164,20 +131,6 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => {
       cellClass: 'tabular-nums text-muted-foreground',
     },
   )
-
-  if (props.isAdmin) {
-    cols.push({
-      key: 'ops',
-      width: '56px',
-      align: 'right',
-      cell: (row) =>
-        h(RowActions, {
-          actions: actionsFor(row),
-          label: t('teams.detail.more'),
-          onSelect: (key: string) => onAction(key as ProblemAction, row),
-        }),
-    })
-  }
 
   return cols
 })

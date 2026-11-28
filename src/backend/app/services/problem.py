@@ -999,6 +999,8 @@ class ProblemService:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+        if problem.team_id is not None:
+            raise APIError(AUTH_FORBIDDEN, "团队题目只读，不支持编辑", 403)
         if not await _can_manage(self.db, user, problem):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         return problem

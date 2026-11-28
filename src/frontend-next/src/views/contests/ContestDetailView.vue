@@ -174,6 +174,11 @@ function goTools(): void {
   )
 }
 
+function goRealBoard(): void {
+  if (!teamId.value) return
+  void router.push(`/teams/${teamId.value}/contests/${contestId.value}/board`)
+}
+
 async function register(): Promise<void> {
   if (!detail.value || registering.value) return
   registering.value = true
@@ -274,9 +279,11 @@ onBeforeUnmount(stopClock)
           :detail="detail"
           :now="nowTick"
           :registering="registering"
+          :can-view-real-board="Boolean(teamId) && Boolean(detail.can_manage)"
           @register="registerOpen = true"
           @edit="goEdit"
           @tools="goTools"
+          @view-real-board="goRealBoard"
         />
 
         <Tabs
