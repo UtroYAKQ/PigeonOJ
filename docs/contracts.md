@@ -361,7 +361,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 索引：INDEX(`creator_id`)、INDEX(`status`)、INDEX(`visibility`, `status`)
 
-> 团队列表 / 摘要响应额外带 `member_count`、`member_avatars`（前 3 位成员头像，供卡片信息栏头像堆叠）与 `my_role`（非成员视图为 null）。
+> 团队列表 / 摘要响应额外带 `member_count` 与 `my_role`（非成员视图为 null）。
 
 ### 6.2 `team_members` / `team_member_applications`
 

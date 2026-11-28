@@ -69,7 +69,7 @@ def summarize_teams(
     counts: dict[uuid.UUID, int],
     role_map: dict[uuid.UUID, set[str]],
     *,
-    member_avatars: dict[uuid.UUID, list[str]] | None = None,
+
     user: User | None,
     member_team_ids: set[uuid.UUID] | None = None,
     default_member: bool = False,
@@ -81,7 +81,7 @@ def summarize_teams(
     - default_member=True：无角色码但确认为在册时兜底「member」
     """
     items: list[TeamSummary] = []
-    avatars = member_avatars or {}
+
     for team in rows:
         my_role: str | None = None
         if user is not None and (member_team_ids is None or team.id in member_team_ids):
@@ -101,7 +101,7 @@ def summarize_teams(
                 created_at=team.created_at,
                 visibility=TeamVisibility(team.visibility),
                 member_count=counts.get(team.id, 0),
-                member_avatars=avatars.get(team.id, []),
+
                 my_role=my_role,
             )
         )
@@ -216,14 +216,11 @@ class TeamService:
         return await self._summarize_member_rows(rows, user), total
 
     async def _summarize_member_rows(self, rows: list[Team], user: User) -> list[TeamSummary]:
-        """在册成员视角的团队卡片汇总（成员数 + 前几位成员头像 + 我的角色）。"""
+        """在册成员视角的团队卡片汇总（成员数 + 我的角色）。"""
         team_ids = [t.id for t in rows]
         counts = await self.teams.count_active_members_by_team(team_ids)
-        avatars = await self.teams.list_member_avatars(team_ids)
         role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
-        return summarize_teams(
-            rows, counts, role_map, member_avatars=avatars, user=user, default_member=True
-        )
+        return summarize_teams(rows, counts, role_map, user=user, default_member=True)
 
     async def list_public_teams(
         self,
@@ -248,7 +245,7 @@ class TeamService:
             return await self._summarize_member_rows(rows, user), total
         rows, total = await self.teams.list_public(page, page_size, keyword=keyword)
         counts = await self.teams.count_active_members_by_team([t.id for t in rows])
-        avatars = await self.teams.list_member_avatars([t.id for t in rows])
+
         # 成员判定以 team_members.active 为唯一口径（与 get_detail 权限校验一致）；
         # user_roles 角色行仅用于细化角色层级——两者混用时角色残留会让卡片显示
         # 「成员」而详情 2003，且申请按钮被隐藏，用户无法重新加入（回归修复）
@@ -258,7 +255,7 @@ class TeamService:
             team_ids = [t.id for t in rows]
             member_team_ids = await self.teams.active_member_team_ids(user.id, team_ids)
             role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
-        return summarize_teams(rows, counts, role_map, member_avatars=avatars, user=user, member_team_ids=member_team_ids), total
+        return summarize_teams(rows, counts, role_map, user=user, member_team_ids=member_team_ids), total
 
     # ---------------- 管理端视图（admin，docs/contracts.md §6.5） ----------------
 

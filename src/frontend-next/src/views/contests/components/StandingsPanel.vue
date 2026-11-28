@@ -9,7 +9,7 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
+
 import type { AppTableColumn } from '@/components/common/table-types'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -130,20 +130,12 @@ const meRow = computed<BoardRowView | null>(() => {
   }
 })
 
-/** 自己的行若不在当前页（分页 / 昵称过滤），置顶插入排行榜表格，保证始终可见 */
+/** 自己的行始终作为额外一行插入表格顶部（即使已在榜中，也保留原榜行，不合并） */
 const displayRows = computed<BoardRowView[]>(() => {
   const me = meRow.value
-  if (!me) return pagedRows.value
-  if (pagedRows.value.some((row) => row.user_id === me.user_id)) return pagedRows.value
-  return [me, ...pagedRows.value]
+  return me ? [me, ...pagedRows.value] : pagedRows.value
 })
 
-/** 用信息蓝底色 + 主文字色标识自己的行（与「我」标签同色系，深浅主题均可读） */
-function highlightMe(row: BoardRowView): string {
-  return userStore.user?.id && row.user_id === userStore.user.id
-    ? 'bg-sky-500/10 dark:bg-sky-500/15'
-    : ''
-}
 
 const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
   const headerCells = board.value?.rows[0]?.cells ?? []
@@ -162,18 +154,9 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       width: '170px',
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
-          h(
-            'span',
-            {
-              class:
-                row.user_id === meRow.value?.user_id
-                  ? 'truncate font-semibold text-sky-700 dark:text-sky-400'
-                  : 'truncate font-medium',
-            },
-            row.nickname,
-          ),
-          row.user_id === meRow.value?.user_id
-            ? h(ToneBadge, { tone: 'info', label: t('contests.board.meTag') })
+          h('span', { class: 'truncate font-medium' }, row.nickname),
+          row === meRow.value
+            ? h('span', { class: 'shrink-0 text-[11px] text-muted-foreground' }, t('contests.board.meTag'))
             : null,
         ]),
     },
@@ -361,7 +344,7 @@ onBeforeUnmount(stopPolling)
       :page="page"
       :page-size="BOARD_PAGE_SIZE"
       :empty-text="t('contests.board.empty')"
-      :row-class="highlightMe"
+
       @update:page="page = $event"
     >
       <template #pager-left>
