@@ -20,7 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -116,10 +116,10 @@ class ContestRegistration(Base):
 
 
 class ContestRanking(Base):
-    """比赛榜单记录行：(contest, user, problem) 唯一；is_frozen 为历史兼容标记。
+    """比赛实时榜行：(contest, user, problem) 唯一；is_frozen 为历史兼容标记。
 
-    封榜不再整行冻结：封榜时按 submissions 重算至封榜时刻（只统计封榜前提交），
-    快照照常展示；封榜后提交只在解冻后全量重算回填。更新带 WHERE is_frozen = false
+    榜单始终随判题更新（含封榜期提交）；封榜另存只读快照（contest_board_snapshots），
+    普通用户封榜期读快照，管理真实榜 / 解冻后读本表。更新带 WHERE is_frozen = false
     的条件写入（docs/contracts.md §9.4）。
     """
 
@@ -141,4 +141,26 @@ class ContestRanking(Base):
     __table_args__ = (
         UniqueConstraint("contest_id", "user_id", "problem_id", name="uq_contest_rankings_row"),
         Index("ix_contest_rankings_contest_frozen", "contest_id", "is_frozen"),
+    )
+
+class ContestBoardSnapshot(Base):
+    """封榜快照：实时榜在封榜时刻的只读副本（rows = BoardOut.rows 的 JSON）。
+
+    实时榜（contest_rankings）在封榜后继续更新；普通用户封榜期读本快照，
+    管理真实榜 / 解冻后读实时榜。昵称属于展示字段，不写入快照，读时按当前资料补齐。
+    """
+
+    __tablename__ = "contest_board_snapshots"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    contest_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("contests.id"), nullable=False
+    )
+    frozen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    rows: Mapped[list] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        Index("ix_contest_board_snapshots_contest_created", "contest_id", "created_at"),
     )

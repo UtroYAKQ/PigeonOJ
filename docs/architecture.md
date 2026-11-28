@@ -112,7 +112,7 @@ src/backend/
 | 团队（teams） | 团队、邀请、成员、角色（挂在组织下） | `teams`、`team_members`、`team_member_applications` |
 | 题库（problems） | 题目统一管理 | `problems`、`test_cases`、`problem_tags`、`problem_verifications` |
 | 题单（problem-sets） | 全站 / 团队题单 | `problem_sets`、`problem_set_items` |
-| 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings` |
+| 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots` |
 | 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`、`sandbox_configs` |
 | 社区（community） | 官方题解展示、题解分享、代码广场、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`code_shares` |
 | 管理 / 运维（admin） | 站点 / 认证 / 比赛 / 沙箱配置、日志、举报处理 | `system_configs`、`request_logs`、`login_logs`、`exception_logs` |

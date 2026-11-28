@@ -148,15 +148,21 @@ async def test_replay_contest_result_is_noop(client, admin_headers, fake_storage
         await db.commit()
         sid = str(sub.id)
 
-    # 统计缓存失效副作用（判题回写 → 榜单条件更新 → 失效榜单缓存）
+    # 统计缓存失效副作用（判题回写 commit 后失效 live/frozen 各一次）
     invalidate_calls = {"n": 0}
-    orig_invalidate = ContestService.invalidate_board_cache
+    orig_live = ContestService.invalidate_live_board_cache
+    orig_frozen = ContestService.invalidate_frozen_board_cache
 
-    async def counting_invalidate(self, contest_id):
+    async def counting_live(self, contest_id):
         invalidate_calls["n"] += 1
-        await orig_invalidate(self, contest_id)
+        await orig_live(self, contest_id)
 
-    monkeypatch.setattr(ContestService, "invalidate_board_cache", counting_invalidate)
+    async def counting_frozen(self, contest_id):
+        invalidate_calls["n"] += 1
+        await orig_frozen(self, contest_id)
+
+    monkeypatch.setattr(ContestService, "invalidate_live_board_cache", counting_live)
+    monkeypatch.setattr(ContestService, "invalidate_frozen_board_cache", counting_frozen)
 
     outcome = _outcome(sid, await _case_id_of(p1), "accepted")
     async with SessionLocal() as db:
@@ -184,7 +190,7 @@ async def test_replay_contest_result_is_noop(client, admin_headers, fake_storage
         assert row.score == 100 and row.attempts == 0
     counter = await _get_counter(p1)
     assert counter.submission_count == 1 and counter.accepted_count == 1
-    assert invalidate_calls["n"] == 1
+    assert invalidate_calls["n"] == 2  # 首次终态：live + frozen；重放不再触发
 
 
 @pytest.mark.asyncio

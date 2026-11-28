@@ -81,7 +81,7 @@ DEFAULT_PENALTY_FACTOR_MINUTES = 20
 # 榜单缓存 TTL 分级（秒）：进行中 20 秒、封榜 60 秒、已结束 24 小时（永久级别）。
 # 进行中 TTL 必须 > 前端榜单轮询间隔（ContestDetailView 15s）：用户可感知的刷新节奏
 # 本就是轮询间隔，TTL 小于它只会让每次轮询都 miss 重算而无新鲜度收益；活跃判题期的
-# 新鲜度由写路径主动失效保证（update_ranking_on_result → _invalidate_board_cache），
+# 新鲜度由写路径主动失效保证（update_ranking_on_result → _invalidate_live_cache），
 # TTL 仅为「失效丢失」兜底最终一致（见 docs/operations.md「缓存一致性」）。
 BOARD_CACHE_TTL_RUNNING = 20
 BOARD_CACHE_TTL_FROZEN = 60
@@ -93,8 +93,9 @@ BOARD_CACHE_LOCK_WAIT_SECONDS = 3
 logger = logging.getLogger(__name__)
 
 
-def _board_cache_key(contest_id: uuid.UUID) -> str:
-    return f"{RANK_CONTEST_KEY_PREFIX}{contest_id}"
+def _board_cache_key(contest_id: uuid.UUID, mode: str = "live") -> str:
+    """榜单缓存 key：live=实时榜 / frozen=封榜快照，两者互不影响。"""
+    return f"{RANK_CONTEST_KEY_PREFIX}{contest_id}:{mode}"
 
 
 def _aware(value: datetime) -> datetime:
@@ -104,6 +105,15 @@ def _aware(value: datetime) -> datetime:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _freeze_moment(contest: Contest) -> datetime:
+    """封榜边界：优先实际进入封榜时刻，历史数据缺失时回退配置/开赛时间。"""
+    if contest.frozen_at is not None:
+        return _aware(contest.frozen_at)
+    if contest.freeze_time is not None:
+        return _aware(contest.freeze_time)
+    return _aware(contest.start_time)
 
 
 def _letter(index: int) -> str:
@@ -125,10 +135,13 @@ class CellState:
 
 
 def _row_key(rule_type: str, row: BoardRow) -> tuple:
-    """榜单排序键（与 board() 口径一致）：ACM 通过数↓罚时↑；IOI 总分↓通过数↑。"""
+    """榜单排序键：ACM 通过数↓罚时↑；IOI 总分↓通过数↑。
+
+    最后一级用 user_id 而不是昵称：昵称是展示字段，改名不能改变历史名次。
+    """
     if rule_type == RuleType.ACM:
-        return (-row.solved, row.total_penalty, row.nickname)
-    return (-row.total_score, -row.solved, row.nickname)
+        return (-row.solved, row.total_penalty, str(row.user_id))
+    return (-row.total_score, -row.solved, str(row.user_id))
 
 
 def _group_terminal(
@@ -1043,54 +1056,99 @@ class ContestService:
     async def board(
         self, contest_id: uuid.UUID, viewer: User | None = None, *, reveal: bool = False
     ) -> BoardOut:
-        """榜单：Redis 读缓存（rank:contest:<id>，docs/operations.md「Redis 约定」）优先。
+        """榜单：实时榜与封榜快照分离（docs/contracts.md §9.4）。
 
-        团队比赛限团队成员 / admin（封闭空间，非成员 2003）。
-        缓存未命中才全量计算（contest_rankings 为权威）并回填，TTL 按场景分级：
-        进行中 20s / 封榜 60s / 已结束 24h（BOARD_CACHE_TTL_* 常量）；
-        写路径（判题回写、封榜、解冻）主动失效。
+        - 实时榜（contest_rankings）始终随判题更新，封榜期提交也计入；
+        - 封榜时另存只读快照，普通用户封榜期读快照，不会提前看到封榜期结果；
+        - 解冻 / 管理真实榜（reveal）读实时榜。
+        两层 Redis 缓存互不影响：live 进行中 20s / 结束永久，frozen 24h；
+        写路径在 DB commit 后失效对应 key（判题回写删 live/frozen，封榜/解冻删双 key）。
+        `me` 与昵称按 viewer / 当前资料单独附加，不进入共享缓存。
         并发未命中以 Redis SETNX 重建锁防击穿，Redis 异常一律降级直查数据库。
-
-        `reveal=True`（管理角色）以 submissions 为事实源现算真实榜（含封榜期成绩），
-        绕过快照缓存；`me` 始终按当前 viewer 单独附加，不进入共享缓存。
         """
         contest = await self._get_contest(contest_id)
         await self._ensure_team_view(contest, viewer)
         if reveal:
             await self.require_manage(contest_id, viewer)
-            return await self._truth_board(contest, viewer)
+            return await self._attach_me(await self._live_board(contest), viewer)
+        if contest.board_frozen:
+            return await self._attach_me(await self._frozen_board(contest), viewer)
+        return await self._attach_me(await self._live_board(contest), viewer)
 
-        cache_key = _board_cache_key(contest_id)
+    async def _live_board(self, contest: Contest) -> BoardOut:
+        return await self._cached_board(
+            contest, mode="live", ttl=self._live_board_ttl(contest)
+        )
+
+    async def _frozen_board(self, contest: Contest) -> BoardOut:
+        """封榜快照：优先 Redis，其次数据库快照；旧数据缺失时按 cutoff 重建并固化。"""
+        cache_key = _board_cache_key(contest.id, "frozen")
         cached = await self._load_board_cache(cache_key)
         if cached is not None:
-            return await self._attach_me(cached, viewer)
+            return cached
+        snapshot = await self.repo.get_latest_board_snapshot(contest.id)
+        if snapshot is not None:
+            board = BoardOut(
+                contest_id=contest.id,
+                rule_type=contest.rule_type,
+                board_frozen=True,
+                rows=[BoardRow.model_validate(row) for row in snapshot.rows],
+            )
+        else:
+            moment = _freeze_moment(contest)
+            rows = await self._snapshot_rows(contest, moment)
+            await self.repo.save_board_snapshot(
+                contest.id,
+                moment,
+                [row.model_dump(mode="json") for row in rows],
+            )
+            board = BoardOut(
+                contest_id=contest.id,
+                rule_type=contest.rule_type,
+                board_frozen=True,
+                rows=rows,
+            )
+        await self._store_board_cache(
+            contest,
+            self._without_private_fields(board),
+            mode="frozen",
+            ttl=BOARD_CACHE_TTL_FINISHED,
+        )
+        return board
 
+    async def _cached_board(
+        self, contest: Contest, *, mode: str, ttl: int | None
+    ) -> BoardOut:
+        cache_key = _board_cache_key(contest.id, mode)
+        cached = await self._load_board_cache(cache_key)
+        if cached is not None:
+            return cached
         lock_key = f"{cache_key}:lock"
         acquired = False
         try:
             try:
                 acquired = bool(
-                    await get_redis().set(lock_key, "1", nx=True, ex=BOARD_CACHE_LOCK_TTL_SECONDS)
+                    await get_redis().set(
+                        lock_key, "1", nx=True, ex=BOARD_CACHE_LOCK_TTL_SECONDS
+                    )
                 )
             except Exception:
                 acquired = True  # Redis 异常：放弃互斥，正确性优先直算
 
             if not acquired:
-                # 等待持锁者回填缓存，期间轮询重读；超时则自行回源兜底
                 deadline = asyncio.get_running_loop().time() + BOARD_CACHE_LOCK_WAIT_SECONDS
                 while asyncio.get_running_loop().time() < deadline:
                     await asyncio.sleep(0.1)
                     cached = await self._load_board_cache(cache_key)
                     if cached is not None:
-                        return await self._attach_me(cached, viewer)
-                return await self._attach_me(
-                    await self._compute_board(contest), viewer
-                )
+                        return cached
+                return await self._compute_board(contest)
 
             result = await self._compute_board(contest)
-            # 共享缓存不得包含任何用户的私有成绩行
-            await self._store_board_cache(contest, result.model_copy(update={"me": None}))
-            return await self._attach_me(result, viewer)
+            await self._store_board_cache(
+                contest, self._without_private_fields(result), mode=mode, ttl=ttl
+            )
+            return result
         finally:
             if acquired:
                 try:
@@ -1098,13 +1156,33 @@ class ContestService:
                 except Exception:
                     pass
 
+    def _live_board_ttl(self, contest: Contest) -> int | None:
+        if contest.status == ContestStatus.FINISHED:
+            return None
+        return BOARD_CACHE_TTL_RUNNING
+
+    @staticmethod
+    def _without_private_fields(board: BoardOut) -> BoardOut:
+        """共享榜单缓存只存成绩与格子：剔除 me，昵称读时按当前资料补齐。"""
+        return board.model_copy(
+            update={
+                "me": None,
+                "rows": [
+                    row.model_copy(update={"nickname": ""}) for row in board.rows
+                ],
+            }
+        )
+
     async def _attach_me(self, board: BoardOut, viewer: User | None) -> BoardOut:
         """附加当前用户自己的榜单行：与共享榜单同源。
 
         未封榜时即实时成绩与真实排名；封榜后 `board.rows` 已是封榜快照，
         因此这里也只取自己的封榜成绩，**不暴露封榜期真实成绩**。
-        管理角色查看真实榜走 `_truth_board`（`reveal=true`）。
+        管理角色查看真实榜直接读实时榜（`reveal=true`）。
+
+        榜单昵称不写入缓存：这里用 users 当前昵称补齐，赛后改名立即反映。
         """
+        await self._refresh_board_nicknames(board)
         board.me = (
             next((row for row in board.rows if row.user_id == viewer.id), None)
             if viewer is not None
@@ -1112,12 +1190,17 @@ class ContestService:
         )
         return board
 
-    async def _truth_board(self, contest: Contest, viewer: User | None) -> BoardOut:
-        """管理角色真实榜：含封榜期成绩，现算不落库、不写缓存。"""
-        board = await self._build_truth_board(contest)
-        if viewer is not None:
-            board.me = next((row for row in board.rows if row.user_id == viewer.id), None)
-        return board
+    async def _refresh_board_nicknames(self, board: BoardOut) -> None:
+        """榜单展示字段不固化：按当前 users.nickname 批量回填（单次 IN 查询）。"""
+        user_ids = [row.user_id for row in board.rows]
+        if not user_ids:
+            return
+        nicknames = await self.repo.list_user_nicknames(user_ids)
+        for row in board.rows:
+            row.nickname = nicknames.get(row.user_id, row.nickname)
+        if board.me is not None:
+            board.me.nickname = nicknames.get(board.me.user_id, board.me.nickname)
+
 
     async def _build_truth_board(self, contest: Contest) -> BoardOut:
         contest_problems = await self.repo.list_contest_problems(contest.id)
@@ -1151,44 +1234,86 @@ class ContestService:
             logger.warning("榜单缓存载荷损坏，回源重算 key=%s", cache_key)
             return None
 
-    async def _store_board_cache(self, contest: Contest, result: BoardOut) -> None:
-        if contest.status == ContestStatus.FINISHED:
-            ttl = BOARD_CACHE_TTL_FINISHED if contest.board_frozen else None  # 永久
-        elif contest.board_frozen:
-            ttl = BOARD_CACHE_TTL_FROZEN
-        else:
-            ttl = BOARD_CACHE_TTL_RUNNING
+    async def _store_board_cache(
+        self, contest: Contest, result: BoardOut, *, mode: str, ttl: int | None
+    ) -> None:
         try:
-            await get_redis().set(_board_cache_key(contest.id), result.model_dump_json(), ex=ttl)
+            await get_redis().set(
+                _board_cache_key(contest.id, mode), result.model_dump_json(), ex=ttl
+            )
         except Exception:
-            logger.warning("榜单缓存回填失败 contest_id=%s（不影响本次返回）", contest.id, exc_info=True)
+            logger.warning(
+                "榜单缓存回填失败 contest_id=%s mode=%s（不影响本次返回）",
+                contest.id,
+                mode,
+                exc_info=True,
+            )
 
     async def invalidate_board_cache(self, contest_id: uuid.UUID) -> None:
-        """公开失效端口：外部（API 层 commit 后）补一次失效，消除「先删缓存后提交」竞态。"""
+        """公开失效端口：全量失效（保留给非判题写路径调用）。"""
         await self._invalidate_board_cache(contest_id)
 
+    async def invalidate_live_board_cache(self, contest_id: uuid.UUID) -> None:
+        """判题回写 commit 后失效实时榜缓存。"""
+        await self._invalidate_live_cache(contest_id)
+
+    async def invalidate_frozen_board_cache(self, contest_id: uuid.UUID) -> None:
+        """迟到终态重建快照后 commit 再失效封榜缓存，消除旧快照回填竞态。"""
+        await self._invalidate_frozen_cache(contest_id)
+
     async def _invalidate_board_cache(self, contest_id: uuid.UUID) -> None:
-        """写路径主动失效榜单缓存（Redis 异常仅告警，短 TTL 兜底最终一致）。"""
+        """全量失效：封榜 / 解冻 / 状态切换（Redis 异常仅告警，TTL 兜底）。"""
         try:
-            await get_redis().delete(_board_cache_key(contest_id))
+            await get_redis().delete(
+                _board_cache_key(contest_id, "live"),
+                _board_cache_key(contest_id, "frozen"),
+            )
         except Exception:
-            logger.warning("榜单缓存失效失败 contest_id=%s（等待 TTL 兜底）", contest_id, exc_info=True)
+            logger.warning(
+                "榜单缓存失效失败 contest_id=%s（等待 TTL 兜底）", contest_id, exc_info=True
+            )
+
+    async def _invalidate_live_cache(self, contest_id: uuid.UUID) -> None:
+        """判题回写只失效实时榜；封榜快照不变，不应被普通榜读路径重建。"""
+        try:
+            await get_redis().delete(_board_cache_key(contest_id, "live"))
+        except Exception:
+            logger.warning(
+                "实时榜缓存失效失败 contest_id=%s（等待 TTL 兜底）",
+                contest_id,
+                exc_info=True,
+            )
+
+    async def _invalidate_frozen_cache(self, contest_id: uuid.UUID) -> None:
+        """迟到终态重建快照后失效封榜缓存（普通榜下次请求读新快照）。"""
+        try:
+            await get_redis().delete(_board_cache_key(contest_id, "frozen"))
+        except Exception:
+            logger.warning(
+                "封榜快照缓存失效失败 contest_id=%s（等待 TTL 兜底）",
+                contest_id,
+                exc_info=True,
+            )
 
     async def _invalidate_board_caches(self, contest_ids: list[uuid.UUID]) -> None:
-        """批量失效榜单缓存（transition 封榜场次多时走 pipeline，少一次网络往返）。"""
+        """批量全量失效（transition 状态推进后使用）。"""
         if not contest_ids:
             return
         try:
             r = get_redis()
             async with r.pipeline(transaction=False) as pipe:
                 for contest_id in contest_ids:
-                    pipe.delete(_board_cache_key(contest_id))
+                    pipe.delete(_board_cache_key(contest_id, "live"))
+                    pipe.delete(_board_cache_key(contest_id, "frozen"))
                 await pipe.execute()
         except Exception:
             logger.warning("榜单缓存批量失效失败（等待 TTL 兜底）", exc_info=True)
 
     async def _compute_board(self, contest: Contest) -> BoardOut:
-        """全量计算榜单：按赛制排序（ACM 通过数↓罚时↑；IOI 总分↓通过数↑），封榜展示冻结快照。"""
+        """实时榜装配：按赛制排序（ACM 通过数↓罚时↑；IOI 总分↓通过数↑）。
+
+        封榜由 board() 选择只读快照，本方法只负责实时榜（contest_rankings）。
+        """
         contest_problems = await self.repo.list_contest_problems(contest.id)
         rows = await self.rankings.list_rows_with_users(contest.id)
 
@@ -1233,10 +1358,7 @@ class ContestService:
                     cells=cells,
                 )
             )
-        if contest.rule_type == RuleType.ACM:
-            board_rows.sort(key=lambda r: (-r.solved, r.total_penalty, r.nickname))
-        else:
-            board_rows.sort(key=lambda r: (-r.total_score, -r.solved, r.nickname))
+        board_rows.sort(key=lambda r: _row_key(contest.rule_type, r))
         for index, row in enumerate(board_rows):
             row.rank = index + 1
         return BoardOut(
@@ -1280,12 +1402,8 @@ class ContestService:
         contest = await self.repo.get_by_id(submission.contest_id)
         if contest is None:
             return
-        if contest.board_frozen:
-            freeze_moment = _aware(contest.frozen_at) if contest.frozen_at else (
-                _aware(contest.freeze_time) if contest.freeze_time else None
-            )
-            if freeze_moment is None or _aware(submission.created_at) >= freeze_moment:
-                return
+        # 实时榜始终更新（含封榜期提交）；普通用户封榜期读的是封榜时刻快照，
+        # 不会因此提前看到封榜期结果（docs/contracts.md §9.4）。
 
         user_id = submission.user_id
         problem_id = submission.problem_id
@@ -1322,7 +1440,10 @@ class ContestService:
             )
             if status != SubmissionStatus.ACCEPTED:
                 await self.rankings.increment_attempts(contest.id, user_id, problem_id)
-        await self._invalidate_board_cache(contest.id)
+        await self._invalidate_live_cache(contest.id)
+        if contest.board_frozen and _aware(submission.created_at) < _freeze_moment(contest):
+            # 封榜前提交、封榜后才出终态：实时榜与封榜快照都要补上
+            await self._rebuild_frozen_snapshot(contest)
 
     # ---------------- 封榜 / 解冻 / 状态推进 ----------------
 
@@ -1429,14 +1550,56 @@ class ContestService:
             and freeze_at <= now
         ):
             contest.board_frozen = True
-            contest.frozen_at = now
-            await self._recompute_rankings(contest, before=now)
+            contest.frozen_at = freeze_at
+            await self._snapshot_board(contest, frozen_at=freeze_at)
             # 先提交后失效：封榜快照落库后再删缓存，避免旧榜回填
             await self.db.commit()
             await self._invalidate_board_cache(contest.id)
         else:
             await self.db.flush()
         return await self._to_summary(self.repo, contest)
+
+    async def _snapshot_board(
+        self, contest: Contest, *, frozen_at: datetime | None = None
+    ) -> None:
+        """封榜时按提交时间 cutoff 生成只读快照；实时榜继续更新，解冻直接切回实时榜。"""
+        moment = _aware(frozen_at) if frozen_at is not None else _freeze_moment(contest)
+        rows = await self._snapshot_rows(contest, moment)
+        await self.repo.save_board_snapshot(
+            contest.id,
+            moment,
+            [row.model_dump(mode="json") for row in rows],
+        )
+
+    async def _rebuild_frozen_snapshot(self, contest: Contest) -> None:
+        """封榜前提交的迟到终态到达：按封榜边界重建快照（缓存由调用方 commit 后失效）。"""
+        moment = _freeze_moment(contest)
+        rows = await self._snapshot_rows(contest, moment)
+        await self.repo.save_board_snapshot(
+            contest.id,
+            moment,
+            [row.model_dump(mode="json") for row in rows],
+        )
+
+    async def _snapshot_rows(
+        self, contest: Contest, cutoff: datetime
+    ) -> list[BoardRow]:
+        """按 `created_at < cutoff` 聚合封榜快照行：迟到终态只要提交在 cutoff 前即计入。"""
+        contest_problems = await self.repo.list_contest_problems(contest.id)
+        subs = await self.submissions.list_contest_submissions(contest.id)
+        moment = _aware(cutoff)
+        subs = [s for s in subs if _aware(s.created_at) < moment]
+        factor = int(
+            await self.config.get_value(
+                "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES
+            )
+        )
+        rows, _cell_state = _aggregate_final_rows(
+            contest, subs, contest_problems, factor, {}
+        )
+        for row in rows:
+            row.nickname = ""
+        return rows
 
     async def _recompute_rankings(self, contest: Contest, *, before: datetime | None = None) -> None:
         """重算榜单：以 submissions 为唯一事实源重建 (user, problem) 行。
@@ -1552,12 +1715,16 @@ class ContestService:
         # 开赛
         await self.repo.start_due_contests(now)
         # 封榜：到达封榜时间（freeze_time <= now，repo 直接筛出候选）。
-        # 快照按 submissions 重算至封榜时刻（只统计封榜前提交），封榜后提交不入榜。
+        # 快照 cutoff 用配置的 freeze_time 而非调度执行时刻，避免巡检延迟多算封榜期提交。
         freezing = await self.repo.list_freeze_candidates(now)
         if freezing:
-            await self.repo.freeze_contests([c.id for c in freezing], now)
+            freeze_moments = {
+                c.id: _aware(c.freeze_time) if c.freeze_time else now for c in freezing
+            }
+            await self.repo.freeze_contests(list(freeze_moments), now)
             for contest in freezing:
-                await self._recompute_rankings(contest, before=now)
+                contest.frozen_at = freeze_moments[contest.id]
+                await self._snapshot_board(contest, frozen_at=freeze_moments[contest.id])
         # 结束（不自动解冻：真实榜单回填由人工解冻触发）
         await self.repo.finish_due_contests(now)
         await self.db.commit()

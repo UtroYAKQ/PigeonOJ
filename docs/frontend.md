@@ -138,7 +138,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
 - 路由标题 / 菜单标题设 `meta.titleKey`，由 i18n 生成；无 `titleKey` 的路由不得进导航目录
 - 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
-- 榜单顶部固定「我的成绩」行（`BoardOut.me`，后端按当前用户单独附加、不写入共享缓存）：封榜前展示真实排名，封榜后与共享榜单同源、只展示封榜时刻的成绩，**不暴露封榜期真实成绩**；后台工具页「榜单操作」与后台比赛列表提供「真实榜单」入口（`?tab=board&reveal=1`，管理角色专用，后端二次校验）
+- 团队详情的内容分区（成员 / 题目 / 题单 / 比赛 / 邀请 / 设置）同样同步 `?tab=`：默认成员 tab 不写 query，切换用 `router.push`；邀请 tab 对非管理者不可见，回落成员 tab 用 `router.replace`；深链不可见 tab 在团队加载完成后校正
+- 榜单顶部固定「我的成绩」行（`BoardOut.me`，后端按当前用户单独附加、不写入共享缓存）：封榜前展示真实排名，封榜后与共享榜单同源、只展示封榜时刻的成绩，**不暴露封榜期真实成绩**；普通榜封榜后读只读快照并停止轮询，后台真实榜（`reveal`）进行中 / 封榜期继续 15s 轮询实时榜；后台工具页「榜单操作」与后台比赛列表提供「真实榜单」入口，打开后台独立页 `/admin/contests/:id/board`（团队赛 `/teams/:teamId/contests/:cid/board`），不跳前台比赛详情；管理角色专用，后端二次校验
 - 个人主页 `/user`（`hidden`，入口在侧栏底部账户菜单）：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色；不展示「正常」等状态标签），右上角单个设置图标进入 `/user/profile`；设置子页是 `/user` 的下级路由，面包屑可回个人主页、不再重复放返回按钮，顶部 Tabs 切换资料 / 安全 / 会话；`PageShell fill` 让「参加的比赛」区占满剩余高度，搜索栏全宽、`PaginatedCardGrid` 网格与分页器贴底，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文
 - 浏览器标签「页面标题 · 站点名」；`public/` 根目录提供 `favicon.ico`、`favicon.png`、`apple-touch-icon.png`，并在 `index.html` 用绝对路径声明，后台配置 `site.logo` 时再动态覆盖
 - `nginx.conf` 对这三个图标路径做精确匹配与短缓存，缺失文件直接 404，不能回退到 `index.html`；`.ico` → `image/x-icon`

@@ -99,13 +99,13 @@ problems ─┬─< problem_tag_relations >─ problem_tags
           ├─< solutions（评论经 comments.target_type='solution' 挂接）
           └─< submissions ─< submission_test_case_results
 
-contests ─┬─< contest_problems · contest_registrations · contest_rankings
+contests ─┬─< contest_problems · contest_registrations · contest_rankings · contest_board_snapshots
           └─< submissions
 ```
 
 > `─<` 一对多，`>─` 多对一。Redis 只放短生命周期数据，Key 清单见 `operations.md`。
 
-表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `code_shares` `comments` `reports` `notifications`* `messages`* `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
+表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `code_shares` `comments` `reports` `notifications`* `messages`* `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
 
 > `*` 规划中，仅建模型未实现端点。
 
@@ -669,6 +669,8 @@ CHECK (register_end_time <= end_time)
 
 `contest_rankings`：`contest_id` / `user_id` / `problem_id` / `accepted` / `accepted_at` / `attempts` / `penalty` / `score` / `is_frozen`（历史兼容标记）。UNIQUE(`contest_id`,`user_id`,`problem_id`)。
 
+`contest_board_snapshots`：`contest_id` / `frozen_at` / `rows`（JSONB，BoardOut.rows 的只读副本，昵称为空）/ `created_at`。每场保留最新一份；普通用户封榜期读它，管理真实榜 / 解冻后读实时榜 `contest_rankings`。
+
 ### 9.3 端点
 
 | 方法 | 路径 | 权限 | 说明 |
@@ -687,7 +689,7 @@ CHECK (register_end_time <= end_time)
 | POST | /teams/{team_id}/contests/{id}/delay-start | 团队管理角色 | 团队赛前延迟开赛（同上，团队上下文） |
 | PUT | /contests/{id}/freeze-time | 管理角色 | 调整 / 取消封榜（已封榜或已结束 3002） |
 | GET | /contests/{id}/scoreboard-show | 管理角色 | 滚榜数据包（只读不解冻） |
-| GET | /contests/{id}/board | auth | 榜单（封榜时按快照展示）；响应含 `me`（当前用户自己的榜单行，与共享榜单同源：封榜后即封榜快照，不暴露封榜期真实成绩；未参赛为 null）；`reveal=true` 管理角色查看真实榜（含封榜期成绩） |
+| GET | /contests/{id}/board | auth | 榜单（封榜时普通用户读只读快照；`reveal=true` 管理角色读实时榜，含封榜期成绩）；响应含 `me`（当前用户自己的榜单行，与所读榜同源：封榜后为封榜快照成绩，不暴露封榜期真实成绩；未参赛为 null） |
 | GET | /contests/{id}/board/{uid}/{pid}/accepted | auth（管理随时 / 赛后） | 单格 AC 提交 |
 | POST | /contests/{id}/unfreeze | 管理角色 | **仅赛后**手动解冻（running 时 3002） |
 | GET | /contests/{id}/problems/{pid} | auth（见窗口规则） | 比赛内题目详情（统一入口） |
@@ -708,9 +710,10 @@ CHECK (register_end_time <= end_time)
 
 ### 9.5 封榜与解冻
 
-- 封榜由 `contest_transition` 周期任务按 `freeze_offset_seconds` 自动触发：置 `board_frozen=true` + 记 `frozen_at`，同时**按 submissions 重算截至 `frozen_at` 的榜单快照**——封榜是「只统计封榜时刻前」，不是隐藏整张榜
-- 封榜期提交以 `Submission.created_at` 为界；封榜后新提交只落 `submissions`，不更新榜单行
-- **解冻只能由管理角色手动触发且仅赛后可用**；比赛结束**不自动解冻**
+- 封榜由 `contest_transition` 周期任务按配置的绝对 `freeze_time` 自动触发：置 `board_frozen=true`，`frozen_at` 记为 `freeze_time`，并按 `created_at < frozen_at` 从 submissions 生成**只读快照**（`contest_board_snapshots`）；调度延迟不改变 cutoff——封榜是「普通用户不看到封榜期结果」，不是停止统计
+- **实时榜 `contest_rankings` 始终随判题更新**（含封榜期提交）；封榜期新提交不改变普通用户快照，但管理真实榜（`reveal=true`）可见
+- 封榜前提交、封榜后才出终态的：到达时按 `frozen_at` cutoff 重建快照（提交时间在封榜前即计入）
+- **解冻只能由管理角色手动触发且仅赛后可用**；解冻直接切回实时榜（实时榜已包含封榜期提交，无需回填），比赛结束**不自动解冻**
 
 ### 9.6 错误码
 

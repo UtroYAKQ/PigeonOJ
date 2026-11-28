@@ -79,9 +79,9 @@ function openTools(row: ContestSummary): void {
   void router.push(`/admin/contests/${row.id}/tools`)
 }
 
-/** 真实榜单：公开比赛直接带 reveal=1 打开榜单；团队比赛走工具页入口 */
+/** 真实榜单：后台独立页（含封榜期成绩），不跳前台比赛详情 */
 function openRealBoard(row: ContestSummary): void {
-  void router.push({ path: `/contests/${row.id}`, query: { tab: 'board', reveal: '1' } })
+  void router.push(`/admin/contests/${row.id}/board`)
 }
 
 /** 赛前点进编辑向导；开赛后进赛时工具 */

@@ -30,6 +30,10 @@ const props = defineProps<{
   pageActive: boolean
   /** 报名等操作后由父级自增，触发静默重拉榜单 */
   refreshToken: number
+  /** 后台真实榜单页：强制 reveal，不依赖 URL query */
+  forceReveal?: boolean
+  /** 后台真实榜不插入「我的成绩」额外行 */
+  showMe?: boolean
 }>()
 
 const router = useRouter()
@@ -50,8 +54,13 @@ let pollTimer: number | null = null
 
 const isAcm = computed(() => board.value?.rule_type === 'ACM')
 
-/** 管理角色经 `?reveal=1` 查看真实榜（含封榜期成绩）；后端仍会二次校验权限 */
-const reveal = computed(() => props.detail.can_manage && route.query.reveal === '1')
+/** 管理角色经 `?reveal=1` 查看真实榜；后台真实榜页直接强制 reveal。
+ *  后端仍会二次校验权限 */
+const reveal = computed(
+  () =>
+    props.forceReveal === true ||
+    (props.detail.can_manage && route.query.reveal === '1'),
+)
 
 /** 每题全场首次 AC 的时间戳（一血判定；封榜格不参与，避免提前揭晓） */
 const firstAcceptedAt = computed<Record<string, number>>(() => {
@@ -130,9 +139,10 @@ const meRow = computed<BoardRowView | null>(() => {
   }
 })
 
-/** 自己的行始终作为额外一行插入表格顶部（即使已在榜中，也保留原榜行，不合并） */
+/** 自己的行始终作为额外一行插入表格顶部（即使已在榜中，也保留原榜行，不合并）；
+ *  后台真实榜单页传 showMe=false，只展示全量真实榜 */
 const displayRows = computed<BoardRowView[]>(() => {
-  const me = meRow.value
+  const me = props.showMe === false ? null : meRow.value
   return me ? [me, ...pagedRows.value] : pagedRows.value
 })
 
@@ -253,13 +263,11 @@ async function loadBoard(silent = false): Promise<void> {
 }
 
 function shouldPoll(): boolean {
-  return (
-    props.active &&
-    props.pageActive &&
-    loaded.value &&
-    props.detail.status === 'running' &&
-    !props.detail.board_frozen
-  )
+  if (!props.active || !props.pageActive || !loaded.value) return false
+  // 后台真实榜（reveal）看实时榜：进行中 / 封榜期都轮询（封榜期提交仍进实时榜）；
+  // 普通榜封榜后读只读快照，不再轮询。
+  if (reveal.value) return props.detail.status !== 'finished'
+  return props.detail.status === 'running' && !props.detail.board_frozen
 }
 
 function stopPolling(): void {

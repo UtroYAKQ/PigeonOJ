@@ -144,8 +144,9 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | `session:active:<token>` | 会话活跃节流标记（到期回写 `last_active_at`；「在线中」依据） | 5 分钟 |
 | `email:code:<email>:<purpose>` | 邮箱验证码 + 错误计数 | 验证码有效期 |
 | `email:resend:<email>:<purpose>` | 验证码重发间隔计数 | 重发间隔 |
-| `rank:contest:<id>` | 榜单读缓存（权威在 `contest_rankings`） | 进行中 20s / 封榜 60s / 完赛已解冻 永久 |
-| `rank:contest:<id>:lock` | 榜单缓存重建互斥锁（防击穿） | 10s |
+| `rank:contest:<id>:live` | 实时榜读缓存（权威在 `contest_rankings`；只存成绩/格子，昵称等展示字段读时按当前资料补齐） | 进行中 20s / 完赛永久 |
+| `rank:contest:<id>:frozen` | 封榜快照缓存（权威在 `contest_board_snapshots`） | 24h |
+| `rank:contest:<id>:live:lock` | 实时榜缓存重建互斥锁（防击穿） | 10s |
 | `login:fail:<email>` | 登录失败计数（超次落库短时冻结） | 15 分钟 |
 | `sandbox:node:<id>` | 判题节点运行时状态 | 心跳周期（过期视为离线） |
 | `judge:cooldown:<user_id>:<problem_id>` | 提交冷却 | 冷却时长 |
@@ -157,7 +158,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 ### 缓存一致性
 
 - 会话、邀请链接、判题节点状态为 Redis 唯一事实来源，不落库
-- 榜单以 `contest_rankings` 为权威，Redis 仅读缓存；写路径（判题回写、自动封榜、手动解冻）主动失效，且判题回写与解冻在 **DB commit 后**补删一次（消除「先删缓存后提交」窗口内并发读回填旧榜单）；Redis 异常时读写降级直查数据库，分级 TTL 兜底最终一致（进行中 TTL 大于前端 15s 轮询间隔，令轮询命中缓存）
+- 榜单以 `contest_rankings` 为权威，Redis 仅读缓存；写路径（判题回写、自动封榜、手动解冻）主动失效，且判题回写 / 封榜 / 解冻在 **DB commit 后**补删对应 key（消除「先删缓存后提交」窗口内并发读回填旧榜单；判题回写失效 live/frozen，封榜 / 解冻失效双 key）；Redis 异常时读写降级直查数据库，分级 TTL 兜底最终一致（进行中 TTL 大于前端 15s 轮询间隔，令轮询命中缓存）
 - 全局判题并发上限由网关注册表在内存统计（节点 in-flight 之和），不占 Redis
 
 ## 6. 后台调度
@@ -171,7 +172,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | 请求日志批量写 | 中间件响应后入有界进程队列，单写协程按 100 条 / 200ms 批量 commit；队列满时丢 GET 日志，写操作 / 异常兜底直写，优雅关闭 drain；IP→地区 LRU 缓存 |
 | 节点心跳桥接 | 上行 Heartbeat → 写 Redis `sandbox:node:<id>`；单条消息处理失败只记日志不终止流 |
 | 节点判活护栏 | 派发与并发统计跳过超过 max(2×心跳间隔, 心跳 TTL) 无上行消息的节点；上行泵退出经 watchdog 触发连接清理 |
-| 比赛状态推进 | `contest_transition`：开赛 / 自动封榜 / 结束重算 |
+| 比赛状态推进 | `contest_transition`：开赛 / 自动封榜（写只读快照）/ 结束（不自动解冻） |
 
 ## 7. MinIO 存储规范
 

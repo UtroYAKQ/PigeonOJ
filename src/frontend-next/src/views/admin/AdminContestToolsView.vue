@@ -259,9 +259,13 @@ function openBoard(): void {
   void router.push({ path: contextBase.value, query: { tab: 'board' } })
 }
 
-/** 真实榜单入口：带 reveal=1，榜单面板会请求包含封榜期成绩的真实榜（后端再校验管理权限） */
+/** 后台真实榜单页：公开赛走 /admin/contests/:cid/board，团队赛走团队前缀 */
 function openRealBoard(): void {
-  void router.push({ path: contextBase.value, query: { tab: 'board', reveal: '1' } })
+  void router.push(
+    teamId.value
+      ? `/teams/${teamId.value}/contests/${contestId.value}/board`
+      : `/admin/contests/${contestId.value}/board`,
+  )
 }
 
 function openSubmissions(): void {

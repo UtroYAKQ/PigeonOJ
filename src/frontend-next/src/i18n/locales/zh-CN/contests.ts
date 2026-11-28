@@ -117,6 +117,7 @@
       realBoard: '真实榜单',
       realBoardHint: '查看包含封榜期成绩的真实榜单（仅管理员）',
       realBoardDisabled: '比赛开始后可查看真实榜单',
+      backToTools: '返回赛事工具',
       openContest: '打开比赛',
       openBoard: '查看榜单',
       openSubmissions: '提交记录',

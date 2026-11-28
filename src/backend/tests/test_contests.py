@@ -856,7 +856,7 @@ async def test_board_cache_and_invalidation(client: httpx.AsyncClient, user_head
         await db2.commit()
 
     r = await get_redis()
-    key = f"{RANK_CONTEST_KEY_PREFIX}{cid}"
+    key = f"{RANK_CONTEST_KEY_PREFIX}{cid}:live"
 
     # 进行中：未命中回源并回填进行中 TTL（须 > 前端 15s 轮询间隔，令轮询命中缓存）
     resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
@@ -886,18 +886,22 @@ async def test_board_cache_and_invalidation(client: httpx.AsyncClient, user_head
     resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
     assert resp.json()["data"]["rows"][0]["total_score"] == 100
 
-    # 封榜（transition）主动失效，缓存 TTL 升级为 60s
+    # 封榜（transition）生成只读快照；普通榜切到 frozen 缓存（24h），实时榜仍更新
     async with SessionLocal() as db:
         row = await db.get(Contest, cid)
         row.freeze_time = datetime.now(timezone.utc)
+        freeze_at = row.freeze_time
         await db.commit()
     async with SessionLocal() as db:
         await ContestService(db).transition()
         await db.commit()
+    async with SessionLocal() as db:
+        row = await db.get(Contest, cid)
+        assert row.frozen_at == freeze_at  # cutoff 用配置的 freeze_time，不受调度延迟影响
     resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
     assert resp.json()["data"]["board_frozen"] is True
-    ttl = await r.ttl(key)
-    assert 50 < ttl <= 60, f"frozen ttl={ttl}"
+    frozen_ttl = await r.ttl(f"{RANK_CONTEST_KEY_PREFIX}{cid}:frozen")
+    assert frozen_ttl > 86000, f"frozen ttl={frozen_ttl}"
 
     # 完赛 + 手动解冻（重算回填）→ 缓存永久（TTL=-1）
     async with SessionLocal() as db:

@@ -23,7 +23,13 @@ from app.enums import (
     SubmissionStatus,
     SubmitType,
 )
-from app.models.contest import Contest, ContestProblem, ContestRanking, ContestRegistration
+from app.models.contest import (
+    Contest,
+    ContestBoardSnapshot,
+    ContestProblem,
+    ContestRanking,
+    ContestRegistration,
+)
 from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.user import User
@@ -52,6 +58,30 @@ class ContestRepository:
         self.db.add(contest)
         await self.db.flush()
         return contest
+
+    async def save_board_snapshot(
+        self, contest_id: uuid.UUID, frozen_at: datetime, rows: list[dict]
+    ) -> None:
+        """封榜快照写入：替换旧快照，保持每场仅一份最新只读副本。"""
+        await self.db.execute(
+            delete(ContestBoardSnapshot).where(
+                ContestBoardSnapshot.contest_id == contest_id
+            )
+        )
+        self.db.add(
+            ContestBoardSnapshot(contest_id=contest_id, frozen_at=frozen_at, rows=rows)
+        )
+        await self.db.flush()
+
+    async def get_latest_board_snapshot(
+        self, contest_id: uuid.UUID
+    ) -> ContestBoardSnapshot | None:
+        return await self.db.scalar(
+            select(ContestBoardSnapshot)
+            .where(ContestBoardSnapshot.contest_id == contest_id)
+            .order_by(ContestBoardSnapshot.created_at.desc())
+            .limit(1)
+        )
 
     async def list_public(
         self, *, page: int, page_size: int, status: str | None, keyword: str | None = None
@@ -512,6 +542,15 @@ class ContestSubmissionQueryRepository:
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    async def list_user_nicknames(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """批量取用户当前昵称：榜单展示字段不随缓存固化，改昵称即时生效。"""
+        if not user_ids:
+            return {}
+        rows = await self.db.execute(
+            select(User.id, User.nickname).where(User.id.in_(user_ids))
+        )
+        return dict(rows.all())
 
     async def list_team_nicknames(self, contest_id: uuid.UUID) -> dict[uuid.UUID, str]:
         """该比赛出现过提交的用户昵称映射（滚榜/榜单装配用，单查询无 N+1）。"""

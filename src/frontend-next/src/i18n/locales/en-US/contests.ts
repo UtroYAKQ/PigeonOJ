@@ -126,6 +126,7 @@
       realBoard: 'Real scoreboard',
       realBoardHint: 'View the real scoreboard including frozen-period results (admins only)',
       realBoardDisabled: 'Available after the contest starts',
+      backToTools: 'Back to contest tools',
       openContest: 'Open contest',
       openBoard: 'View scoreboard',
       openSubmissions: 'Submissions',

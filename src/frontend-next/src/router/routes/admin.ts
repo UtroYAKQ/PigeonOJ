@@ -274,6 +274,24 @@ export const adminRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        // 后台真实榜单：独立管理页（含封榜期成绩），不跳前台比赛详情
+        path: 'contests/:cid/board',
+        name: 'admin-contest-board',
+        component: () => import('@/views/admin/AdminContestRealBoardView.vue'),
+        meta: {
+          title: '真实榜单',
+          titleKey: 'contests.tools.realBoard',
+          roles: ['admin'],
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'contests.tools.title',
+            path: (route) => `/admin/contests/${String(route.params.cid)}/tools`,
+          },
+        },
+      },
+      {
         path: 'contests/:cid/edit/basic',
         name: 'admin-contest-edit-basic',
         component: () => import('@/views/admin/AdminContestBasicView.vue'),

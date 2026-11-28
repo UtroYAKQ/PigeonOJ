@@ -36,6 +36,19 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import TeamHeader from './components/TeamHeader.vue'
 
 type TeamTab = 'members' | 'problems' | 'sets' | 'contests' | 'invites' | 'settings'
+const TEAM_TAB_KEYS: TeamTab[] = [
+  'members',
+  'problems',
+  'sets',
+  'contests',
+  'invites',
+  'settings',
+]
+
+function tabFromQuery(raw: unknown): TeamTab {
+  const value = typeof raw === 'string' ? raw : ''
+  return (TEAM_TAB_KEYS as string[]).includes(value) ? (value as TeamTab) : 'members'
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -54,8 +67,9 @@ const isCreator = computed(() => team.value?.my_role === 'creator')
 const isAdmin = computed(() => isCreator.value || team.value?.my_role === 'admin')
 const currentUserId = computed(() => userStore.user?.id ?? '')
 
-const activeTab = ref<TeamTab>('members')
-const mountedTabs = ref<Set<TeamTab>>(new Set<TeamTab>(['members']))
+const requestedTab = tabFromQuery(route.query.tab)
+const activeTab = ref<TeamTab>(requestedTab)
+const mountedTabs = ref<Set<TeamTab>>(new Set<TeamTab>(['members', requestedTab]))
 watch(activeTab, (tab) => {
   mountedTabs.value.add(tab)
 })
@@ -135,10 +149,52 @@ const activeTabInfo = computed(
   () => tabs.value.find((tab) => tab.key === activeTab.value) ?? tabs.value[0],
 )
 
-// 角色被降级后邀请 tab 不再可见：回落到成员 tab，避免空白面板
-watch(isAdmin, (value) => {
-  if (!value && activeTab.value === 'invites') activeTab.value = 'members'
+/** tab 与 URL query 同步：默认 members 不写 query；切换 push，可见性回落 replace */
+function syncTeamTabToUrl(tab: TeamTab, replace = false): void {
+  const target = tab === 'members' ? undefined : tab
+  const current = typeof route.query.tab === 'string' ? route.query.tab : undefined
+  if (current === target) return
+  const query = { ...route.query }
+  if (target) query.tab = target
+  else delete query.tab
+  const location = { query }
+  if (replace) void router.replace(location)
+  else void router.push(location)
+}
+
+function changeTab(tab: TeamTab): void {
+  activeTab.value = tab
+  syncTeamTabToUrl(tab)
+}
+
+function clampTeamTab(tab: TeamTab): TeamTab {
+  return tabs.value.some((item) => item.key === tab) ? tab : 'members'
+}
+
+watch(team, () => {
+  const next = clampTeamTab(activeTab.value)
+  if (next !== activeTab.value) {
+    activeTab.value = next
+    syncTeamTabToUrl(next, true)
+  }
 })
+
+// 角色被降级后邀请 tab 不再可见：回落到成员 tab，避免空白面板
+watch(isAdmin, () => {
+  const next = clampTeamTab(activeTab.value)
+  if (next !== activeTab.value) {
+    activeTab.value = next
+    syncTeamTabToUrl(next, true)
+  }
+})
+
+watch(
+  () => route.query.tab,
+  (raw) => {
+    const next = tabFromQuery(raw)
+    activeTab.value = team.value ? clampTeamTab(next) : next
+  },
+)
 
 onMounted(loadTeam)
 </script>
@@ -195,8 +251,8 @@ onMounted(loadTeam)
           :team="team"
           :is-admin="isAdmin"
           :is-creator="isCreator"
-          @invite="activeTab = 'invites'"
-          @edit="activeTab = 'settings'"
+          @invite="changeTab('invites')"
+          @edit="changeTab('settings')"
         />
 
         <!-- 下半区：左侧功能按钮 + 右侧内容，窄屏按钮横排置顶 -->
@@ -224,7 +280,7 @@ onMounted(loadTeam)
                   : 'text-muted-foreground hover:text-foreground'
               "
               :aria-current="activeTab === tab.key ? 'page' : undefined"
-              @click="activeTab = tab.key"
+              @click="changeTab(tab.key)"
             >
               <component :is="tab.icon" class="size-4 shrink-0" :stroke-width="1.8" />
               {{ tab.label }}

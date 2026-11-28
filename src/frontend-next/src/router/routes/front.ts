@@ -351,6 +351,30 @@ export const frontRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        // 团队后台真实榜单：独立管理页（含封榜期成绩），不跳前台比赛详情
+        path: ':teamId/contests/:cid/board',
+        name: 'team-contest-board',
+        component: () => import('@/views/admin/AdminContestRealBoardView.vue'),
+        meta: {
+          title: '真实榜单',
+          titleKey: 'contests.tools.realBoard',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: [
+            {
+              titleKey: 'teams.detail.title',
+              path: (route) => `/teams/${String(route.params.teamId)}`,
+            },
+            {
+              titleKey: 'contests.tools.title',
+              path: (route) =>
+                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}/tools`,
+            },
+          ],
+        },
+      },
+      {
         path: ':teamId/contests/:cid/edit/basic',
         name: 'team-contest-edit-basic',
         component: () => import('@/views/admin/AdminContestBasicView.vue'),
