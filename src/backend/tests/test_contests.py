@@ -1361,22 +1361,26 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
         db.add(ContestRegistration(contest_id=cid, user_id=uid))
         await db.commit()
 
-    # 选手：封榜前对 A 提交一次错误（回写榜单 → 快照中可见 attempts=1）
+    # 选手：封榜前对 A 提交一次错误（回写榜单 → 快照中可见 attempts=1）。
+    # created_at 必须显式钉在过去：用默认 now() 时，与下面 freeze_time 的先后
+    # 取决于两段代码之间是否跨越整秒，会让「封榜前」这条落进封榜期（历史 flake）。
+    frozen_moment = datetime.now(timezone.utc) - timedelta(minutes=1)
     async with SessionLocal() as db:
         from app.services.contest import ContestService
 
         sub = Submission(
             user_id=uid, problem_id=p1, language="cpp17", code="x",
             submit_type="contest", contest_id=cid, status="wrong_answer",
+            created_at=frozen_moment - timedelta(minutes=1),
         )
         db.add(sub)
         await db.commit()
         await ContestService(db).update_ranking_on_result(sub, "wrong_answer")
         await db.commit()
-    # 将封榜时间拉到当下以进入封榜窗口，触发 transition 记录 frozen_at
+    # 封榜时刻固定为 frozen_moment，触发 transition 记录 frozen_at
     async with SessionLocal() as db:
         row = await db.get(Contest, cid)
-        row.freeze_time = datetime.now(timezone.utc) - timedelta(seconds=1)
+        row.freeze_time = frozen_moment
         await db.commit()
     async with SessionLocal() as db:
         from app.services.contest import ContestService
@@ -1384,19 +1388,27 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
         await ContestService(db).transition()
         await db.commit()
 
-    # 冻结期间的提交：先错后对（时间戳必须晚于 frozen_at=transition 执行瞬间）
-    now2 = datetime.now(timezone.utc)
+    # 冻结期间的提交：先错后对（时间戳锚在封榜时刻之后，与执行耗时无关）。
+    # 与判题链路一致地回写实时榜：下面 reveal=true 的真实榜读 contest_rankings，
+    # 只插 submissions 不写回榜的话真实榜不会包含封榜期成绩。
     async with SessionLocal() as db:
-        db.add(Submission(
+        from app.services.contest import ContestService
+
+        wrong = Submission(
             user_id=uid, problem_id=p1, language="cpp17", code="x",
             submit_type="contest", contest_id=cid, status="wrong_answer",
-            created_at=now2 + timedelta(seconds=5),
-        ))
-        db.add(Submission(
+            created_at=frozen_moment + timedelta(seconds=5),
+        )
+        accepted = Submission(
             user_id=uid, problem_id=p1, language="cpp17", code="AC",
             submit_type="contest", contest_id=cid, status="accepted",
-            score=100, created_at=now2 + timedelta(seconds=15),
-        ))
+            score=100, created_at=frozen_moment + timedelta(seconds=15),
+        )
+        db.add_all([wrong, accepted])
+        await db.commit()
+        service = ContestService(db)
+        await service.update_ranking_on_result(wrong, "wrong_answer")
+        await service.update_ranking_on_result(accepted, "accepted")
         await db.commit()
 
     resp = await client.get(f"/api/v1/contests/{cid}/scoreboard-show", headers=manager)
@@ -1447,6 +1459,92 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
     # 非管理角色 → 2003
     resp = await client.get(f"/api/v1/contests/{cid}/scoreboard-show", headers=user_headers)
     assert resp.json()["code"] == 2003
+
+
+async def test_scoreboard_show_rejects_ioi(client: httpx.AsyncClient) -> None:
+    """滚榜仅支持 ACM：IOI 比赛直接 3002（前端入口同步禁用）。"""
+    p1 = await _seed_problem("滚榜 IOI 题")
+    manager = await _manager_headers(client)
+    payload = _contest_payload(
+        problems=[{"problem_id": p1}],
+        start_offset=-7200, end_offset=600, reg_start_offset=-10800, reg_end_offset=-5400,
+        freeze_before_end=300, rule="IOI",
+    )
+    resp = await client.post("/api/v1/contests", json=payload, headers=manager)
+    cid = resp.json()["data"]["id"]
+
+    resp = await client.get(f"/api/v1/contests/{cid}/scoreboard-show", headers=manager)
+    assert resp.json()["code"] == 3002, resp.text
+
+
+async def test_scoreboard_show_starts_from_freeze_prefix_only(
+    client: httpx.AsyncClient, user_headers
+) -> None:
+    """未封榜也以「封榜时刻前的提交」为起点：起点不得等于终点，否则揭晓会重复计数。
+
+    这里不触发 transition（board_frozen=False），frozen_at 缺失 → 回退 freeze_time；
+    封榜前 1 错在 base，封榜后 1 错 1 对进入 steps，steps 累计尝试数不越过终局。
+    """
+    p1 = await _seed_problem("滚榜起点题")
+    manager = await _manager_headers(client)
+    payload = _contest_payload(
+        problems=[{"problem_id": p1}],
+        start_offset=-7200, end_offset=600, reg_start_offset=-10800, reg_end_offset=-5400,
+        freeze_before_end=300, rule="ACM",
+    )
+    resp = await client.post("/api/v1/contests", json=payload, headers=manager)
+    cid = uuid_mod.UUID(resp.json()["data"]["id"])
+    async with SessionLocal() as db:
+        uid = (await db.execute(select(User).where(User.email == "user@pigeonoj.dev"))).scalar_one().id
+        db.add(ContestRegistration(contest_id=cid, user_id=uid))
+        await db.commit()
+
+    # freeze_time 拉到过去，构造「封榜时刻已过但 transition 未跑」的状态
+    async with SessionLocal() as db:
+        row = await db.get(Contest, cid)
+        row.freeze_time = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await db.commit()
+
+    now = datetime.now(timezone.utc)
+    async with SessionLocal() as db:
+        db.add(Submission(
+            user_id=uid, problem_id=p1, language="cpp17", code="x",
+            submit_type="contest", contest_id=cid, status="wrong_answer",
+            created_at=now - timedelta(minutes=5),
+        ))
+        db.add(Submission(
+            user_id=uid, problem_id=p1, language="cpp17", code="x",
+            submit_type="contest", contest_id=cid, status="wrong_answer",
+            created_at=now + timedelta(seconds=5),
+        ))
+        db.add(Submission(
+            user_id=uid, problem_id=p1, language="cpp17", code="AC",
+            submit_type="contest", contest_id=cid, status="accepted",
+            score=100, created_at=now + timedelta(seconds=15),
+        ))
+        await db.commit()
+
+    resp = await client.get(f"/api/v1/contests/{cid}/scoreboard-show", headers=manager)
+    body = resp.json()
+    assert body["code"] == 0, body
+    data = body["data"]
+    assert data["board_frozen"] is False
+
+    base_cell = data["base_rows"][0]["cells"][0]
+    final_cell = data["final_rows"][0]["cells"][0]
+    # 起点只含封榜前那次错误；终点含封榜期 1 错 + 1 对
+    assert base_cell["accepted"] is False
+    assert base_cell["attempts"] == 1
+    assert final_cell["accepted"] is True
+    assert final_cell["attempts"] == 2
+
+    steps = data["steps"]
+    assert [s["accepted"] for s in steps] == [False, True]
+    # 部分演化 ⊆ 终局
+    assert [s["attempts"] for s in steps] == [2, 2]
+    # 最终榜首过时刻带上（滚榜一血判定用）
+    assert final_cell["accepted_at"] is not None
+
 
 async def test_frozen_snapshot_counts_pre_freeze_late_result(
     client: httpx.AsyncClient, user_headers

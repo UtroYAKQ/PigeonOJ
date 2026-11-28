@@ -687,7 +687,7 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/delay-start | 管理角色 | 赛前延迟开赛（`minutes` 分钟；开始 / 结束 / 封榜整体后移、时长不变；非 scheduled 3002） |
 | POST | /teams/{team_id}/contests/{id}/delay-start | 团队管理角色 | 团队赛前延迟开赛（同上，团队上下文） |
 | PUT | /contests/{id}/freeze-time | 管理角色 | 调整 / 取消封榜（已封榜或已结束 3002） |
-| GET | /contests/{id}/scoreboard-show | 管理角色 | 滚榜数据包（只读不解冻） |
+| GET | /contests/{id}/scoreboard-show | 管理角色（**仅 ACM**，IOI 3002） | 滚榜数据包（只读不解冻）：`base_rows` = 封榜时刻前的聚合（`created_at < frozen_at`），`final_rows` = 全量聚合，`steps` = 二者之差按「最终名次从差到好」排列 |
 | GET | /contests/{id}/board | auth | 榜单（封榜时普通用户读只读快照；`reveal=true` 管理角色 / 全局 admin 读实时榜，含封榜期成绩）；响应含 `me`（当前用户自己的榜单行，与所读榜同源：封榜后为封榜快照成绩，不暴露封榜期真实成绩；未参赛为 null） |
 | GET | /teams/{team_id}/contests/{id}/board | team 角色 / 管理者 | 团队赛榜单（封榜时普通成员读只读快照；`reveal=true` 团队管理者读实时榜，含封榜期成绩）；全局 admin 通过全站端点只读浏览 |
 | GET | /contests/{id}/board/{uid}/{pid}/accepted | auth（管理随时 / 赛后） | 单格 AC 提交 |
@@ -714,6 +714,8 @@ CHECK (register_end_time <= end_time)
 - **实时榜 `contest_rankings` 始终随判题更新**（含封榜期提交）；封榜期新提交不改变普通用户快照，但管理真实榜（`reveal=true`）可见
 - 封榜前提交、封榜后才出终态的：到达时按 `frozen_at` cutoff 重建快照（提交时间在封榜前即计入）
 - **解冻只能由管理角色手动触发且仅赛后可用**；解冻直接切回实时榜（实时榜已包含封榜期提交，无需回填），比赛结束**不自动解冻**
+
+**滚榜（赛后颁奖大屏）**：`GET /contests/{id}/scoreboard-show`，**仅 ACM**——IOI 是部分分制，没有「过 / 没过」的翻盘叙事，端点返回 `3002`。数据包两端都由 submissions 现算且同一聚合口径：`base_rows` 只取 `created_at < frozen_at`（`frozen_at` 缺失时回退 `freeze_time`，均缺则回退开赛时刻），`final_rows` 取全部，`steps` 即二者之差，按「最终名次从差到好」排列，使每支队伍结算后名次单调不变差（domjudge 式滚榜不变式）。`final_rows` 的每格带 `accepted_at`，供大屏算一血。
 
 ### 9.6 错误码
 

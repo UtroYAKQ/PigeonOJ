@@ -73,7 +73,8 @@ const canUnfreeze = computed(() => Boolean(contest.value?.board_frozen && isAfte
 const canViewRealBoard = computed(
   () => Boolean(contest.value) && contest.value?.status !== 'scheduled',
 )
-const canScrollboard = computed(() => isAfterContest.value)
+/** 滚榜仅支持 ACM：赛制不符时入口禁用（后端 scoreboard-show 亦返回 3002） */
+const canScrollboard = computed(() => isAfterContest.value && contest.value?.rule_type === 'ACM')
 const canPreEdit = computed(() => contest.value?.status === 'scheduled')
 const canDelay = computed(() => contest.value?.status === 'scheduled')
 const canExtend = computed(
@@ -278,6 +279,7 @@ function openEdit(): void {
 }
 
 function openScrollboard(): void {
+  if (!canScrollboard.value) return
   const query = new URLSearchParams({ contest_id: contestId.value })
   if (teamId.value) query.set('team_id', teamId.value)
   window.open(`/scrollboard.html?${query.toString()}`, '_blank', 'noopener')
@@ -353,7 +355,11 @@ onMounted(() => {
             @unfreeze="doUnfreeze"
             @view-real-board="openRealBoard"
           />
-          <ContestScrollboardCard :can-scrollboard="canScrollboard" @open="openScrollboard" />
+          <ContestScrollboardCard
+            :can-scrollboard="canScrollboard"
+            :is-acm="contest?.rule_type === 'ACM'"
+            @open="openScrollboard"
+          />
           <ContestShortcutsCard
             :can-pre-edit="canPreEdit"
             @board="openBoard"

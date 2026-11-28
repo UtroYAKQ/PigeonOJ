@@ -118,9 +118,10 @@
       unfreezeDisabledNotFrozen: 'The board is not frozen; nothing to unfreeze',
       scrollboard: 'Scoreboard reveal',
       scrollboardHint:
-        'Big-screen replay for the award ceremony: reveals frozen-period submissions from the worst final rank upward, opens in a new window',
+        'Big-screen replay for the award ceremony (ACM only): reveals frozen-period submissions from the worst final rank upward, opens in a new window',
       scrollboardOpen: 'Open reveal screen',
       scrollboardDisabled: 'Reveal is available after the contest ends',
+      scrollboardAcmOnly: 'Scoreboard reveal only supports ACM contests; IOI contests have no reveal phase',
       shortcuts: 'Shortcuts',
       boardOps: 'Board actions',
       realBoard: 'Real scoreboard',

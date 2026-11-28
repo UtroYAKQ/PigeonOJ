@@ -72,6 +72,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 比赛卡片**不展示题目数量**（赛前题目数属于未公开信息）
 - 提交状态筛选覆盖后端全部 10 个状态（`SUBMISSION_STATUS_VALUES`）：排队 / 评测中 / 通过 / 答案错误 / TLE / MLE / OLE / 运行时错误 / 编译错误 / 系统错误，不允许只列 3 个常见状态
 - 比赛工具页赛程调整（`/admin/contests/:id/tools`，团队同构）：赛前提供「延迟开赛」一键档位（15 / 30 / 60 分钟），开始 / 结束 / 封榜整体后移、比赛时长不变、报名窗口不变；赛中 / 赛后提供延长结束时间
+- **滚榜大屏**（`public/scrollboard.html`，`?contest_id=&team_id=`）：独立静态页，不进应用壳、不参与构建路由。**只支持 ACM**——IOI 比赛后台入口禁用（`ContestScrollboardCard` 显示 `scrollboardAcmOnly`），后端端点同样返回 3002。大屏形态对齐 ICPC 转播：深色面板化榜单 + 题号列 + 单题格（`+n` / `−n` / 一血角标），「下一步」逐条揭晓封榜期提交，结算中的队伍钉住、最后一条揭晓完整行滑向最终名次，镜头跟随当前队伍，底部聚光灯卡片报出本题结论与累计罚时；键盘 `→`/空格 下一步、`←` 上一步、`Home`/`End` 到两端，支持全屏与进度条。`?mock=1` 用内置 ACM 演示数据（`teams`/`problems`/`seed` 可调）离线调版式；`npm run check:scrollboard` 用 jsdom 逐条推进校验「已结算队伍名次不变差 + 终局等于 `final_rows`」，可加 `--fixture=<json>` 吃后端 `scripts/gen_scrollboard_fixture.py` 生成的真实数据包
 
 ### 3.2 反馈与确认
 
@@ -237,6 +238,7 @@ src/frontend-next/
 | Prettier | `npm run format` | 一键格式化 |
 | Vitest | `npm test` | 单元测试（jsdom；含 i18n 静态 key 完整性） |
 | 类型检查 + 构建 | `npm run build` | `vue-tsc -b` + `vite build` |
+| 滚榜大屏冒烟 | `npm run check:scrollboard` | jsdom 逐条推进滚榜页，校验名次单调 + 终局一致（加 `--fixture=<json>` 可吃后端真实数据包） |
 
 每次前端变更至少完成：
 
@@ -246,5 +248,6 @@ src/frontend-next/
 4. 涉及界面时：中英文 + 亮暗主题 + 窄屏 + loading/error/empty 检查
 5. 涉及路由时：验证侧栏激活、子跳转、标题、权限过滤、上下文不外跳
 6. 涉及 i18n 时：确认无硬编码文案（`keys.spec.ts` 必须通过）
+7. 涉及滚榜大屏时：`npm run check:scrollboard`，并最好带一份 `python src/backend/scripts/gen_scrollboard_fixture.py --out /tmp/sb.json` 的真实夹具一起跑
 
 > 模板内联事件禁止多条语句（Prettier 折行会生成非法表达式），多语句逻辑写方法。`@typescript-eslint/no-explicit-any` 暂关闭。

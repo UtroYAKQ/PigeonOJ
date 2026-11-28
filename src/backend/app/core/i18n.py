@@ -154,6 +154,7 @@ _MESSAGES: dict[str, str] = {
     "比赛尚未开始，不可提交": "The contest has not started; submissions are not allowed",
     "题目未发布或不可见，不可加入比赛": "Problems must be published and visible to be added to a contest",
     "榜单未处于冻结中": "The scoreboard is not frozen",
+    "滚榜仅支持 ACM 赛制": "Scoreboard reveal is only available for ACM contests",
     "团队比赛随 teams 模块开放": "Team contests will be available with the teams module",
     "题目未发布或不可见，不可加入题单": "Problems must be published and visible to be added to a problem set",
     "团队题单随 teams 模块开放": "Team problem sets will be available with the teams module",

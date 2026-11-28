@@ -211,9 +211,16 @@ def _aggregate_final_rows(
 
     返回 (rows, cell_state)：cell_state[(user_id, problem_id)] 为每格终局真值
     CellState（accepted / attempts / penalty / score），供揭晓序列逐步演化。
+    每格带上首过提交时刻（accepted_at）：滚榜大屏据此算「一血」，
+    与实时榜口径一致，不改动缓存与落库字段。
     """
     cell_state_full = _aggregate_cells(contest, subs, factor)
     cell_state = {key: state for key, (state, _first) in cell_state_full.items()}
+    # 首过时刻：一血判定用（无首过 = 未通过）
+    accepted_at_of = {
+        key: (first.created_at if first is not None else None)
+        for key, (_state, first) in cell_state_full.items()
+    }
     user_ids = {uid for uid, _pid in cell_state_full}
     rows: list[BoardRow] = []
     for user_id in user_ids:
@@ -239,6 +246,7 @@ def _aggregate_final_rows(
                         penalty=state.penalty,
                         score=state.score,
                         is_frozen=False,
+                        accepted_at=accepted_at_of.get((user_id, cp.problem_id)),
                     )
                     for (cp, _problem), state in zip(contest_problems, cells, strict=True)
                 ],
@@ -251,13 +259,13 @@ def _aggregate_final_rows(
 
 
 def build_reveal_steps(
-    rule_type: str,
     pending: list[ContestSubmissionRow],
     final_rows: list[BoardRow],
     base_rows: list[BoardRow],
     nickname_of: dict[uuid.UUID, str],
 ) -> list[RevealStep]:
-    """domjudge 式揭晓序列（纯函数，可单测）。
+    """domjudge 式揭晓序列（纯函数，可单测）。**仅 ACM**（IOI 部分分没有「通过 / 未通过」
+    的翻盘叙事，滚榜不适用，端点直接拒绝）。
 
     队伍按「最终名次从差到好」依次结算（同队内按提交时间序）。每一步只把该队
     向其终局状态演化一格：partial 演化 ⊆ 终局 ⇒ 部分名次恒不劣于终局名次，
@@ -278,14 +286,12 @@ def build_reveal_steps(
                 accepted=cell.accepted,
                 attempts=cell.attempts,
                 penalty=cell.penalty,
-                score=cell.score,
             )
     final_state: dict[tuple[uuid.UUID, uuid.UUID], CellState] = {
         (row.user_id, cell.problem_id): CellState(
             accepted=cell.accepted,
             attempts=cell.attempts,
             penalty=cell.penalty,
-            score=cell.score,
         )
         for row in final_rows
         for cell in row.cells
@@ -308,9 +314,11 @@ def build_reveal_steps(
             if s.status == SubmissionStatus.ACCEPTED:
                 st.accepted = True
                 st.penalty = fin.penalty
-            else:
-                st.attempts += 1
-            st.score = max(st.score, int(s.score or 0))
+                # 首过后的错误提交不计尝试数：AC 步直接对齐终局
+                st.attempts = fin.attempts
+            elif not st.accepted:
+                # 部分演化必须 ⊆ 终局：尝试数不越过终局值
+                st.attempts = min(st.attempts + 1, fin.attempts)
             state[key] = st
             steps.append(
                 RevealStep(
@@ -321,8 +329,7 @@ def build_reveal_steps(
                     submission_id=s.id,
                     created_at=s.created_at,
                     accepted=s.status == SubmissionStatus.ACCEPTED,
-                    score=st.score if rule_type == RuleType.IOI else 0,
-                    penalty=st.penalty if rule_type == RuleType.ACM else 0,
+                    penalty=st.penalty,
                     attempts=st.attempts,
                 )
             )
@@ -1640,11 +1647,15 @@ class ContestService:
     async def scoreboard_show(self, user: User, contest_id: uuid.UUID) -> ScoreboardShowOut:
         """滚榜数据包：冻结快照榜（起点）+ 最终榜（终点）+ 封榜期提交揭晓序列。
 
-        管理角色专用（require_manage）；不落库、不解冻——final_rows 由 submissions
-        现算，base_rows 为榜单表当前快照。封榜期提交以 frozen_at 为界；
-        frozen_at 缺失（历史比赛未记录）回退为封榜配置时间 freeze_time 推导。
+        管理角色专用（require_manage）；**仅 ACM**——IOI 是部分分制，没有「过 / 没过」
+        的翻盘叙事，滚榜揭晓失去意义，直接 3002 拒绝（与前端入口禁用一致）。
+        不落库、不解冻。两端都由 submissions 现算且同一聚合口径：起点只取封榜时刻前
+        的提交，终点取全部，二者之差即揭晓序列。封榜时刻以 frozen_at 为界，
+        历史数据缺失时回退封榜配置 freeze_time。
         """
         contest = await self.require_manage(contest_id, user)
+        if contest.rule_type != RuleType.ACM:
+            raise APIError(RESOURCE_STATE_CONFLICT, "滚榜仅支持 ACM 赛制", 409)
         contest_problems = await self.repo.list_contest_problems(contest.id)
         items = sorted(
             (
@@ -1657,8 +1668,14 @@ class ContestService:
             key=lambda i: i.sort_order,
         )
 
-        # 起点：榜单表现状（封榜快照；未封榜则与 final 一致，滚榜退化为纯展示）
-        base_rows = (await self.board(contest.id, user)).rows
+        # 揭晓边界 = 封榜时刻（frozen_at；历史数据缺失时按 freeze_time 推导，
+        # 从未封榜则回退开赛时刻 = 从空榜开始滚）
+        if contest.frozen_at is not None:
+            freeze_moment = _aware(contest.frozen_at)
+        else:
+            freeze_moment = (
+                _aware(contest.freeze_time) if contest.freeze_time else _aware(contest.start_time)
+            )
 
         # 终点：以 submissions 为唯一事实源现算最终榜（不落库）
         subs = await self.submissions.list_contest_submissions(contest.id)
@@ -1672,14 +1689,18 @@ class ContestService:
             contest, subs, contest_problems, factor, nickname_of
         )
 
-        # 揭晓序列：封榜期终态提交（frozen_at 为界，缺省按封榜窗口推导）
-        if contest.frozen_at is not None:
-            freeze_moment = _aware(contest.frozen_at)
-        else:
-            # frozen_at 缺失（历史数据）回退：封榜配置时刻；仍缺失（未封榜）回退比赛开始
-            freeze_moment = (
-                _aware(contest.freeze_time) if contest.freeze_time else _aware(contest.start_time)
-            )
+        # 起点：同一聚合口径只取封榜前提交，与 base 的封榜快照严格同源。
+        # 不读 board()——未封榜 / 已解冻时它返回实时榜，会让起点等于终点、
+        # 揭晓序列把同一批提交再放一遍（重复计数）。
+        base_rows, _base_state = _aggregate_final_rows(
+            contest,
+            [s for s in subs if _aware(s.created_at) < freeze_moment],
+            contest_problems,
+            factor,
+            nickname_of,
+        )
+
+        # 揭晓序列：封榜期终态提交
         pending = [
             s
             for s in subs
@@ -1687,7 +1708,7 @@ class ContestService:
             not in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING, SubmissionStatus.SYSTEM_ERROR)
             and _aware(s.created_at) >= freeze_moment
         ]
-        steps = build_reveal_steps(contest.rule_type, pending, final_rows, base_rows, nickname_of)
+        steps = build_reveal_steps(pending, final_rows, base_rows, nickname_of)
 
         return ScoreboardShowOut(
             contest_id=contest.id,

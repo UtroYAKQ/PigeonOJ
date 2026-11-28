@@ -10,7 +10,8 @@
     "lint": "eslint . --fix",
     "lint:check": "eslint .",
     "format": "prettier --write src/ *.ts *.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:scrollboard": "node scripts/check-scrollboard.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

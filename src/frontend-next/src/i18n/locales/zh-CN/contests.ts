@@ -109,9 +109,11 @@
       unfreezeDisabledNotFinished: '仅比赛结束后可解冻',
       unfreezeDisabledNotFrozen: '当前未封榜，无需解冻',
       scrollboard: '滚榜',
-      scrollboardHint: '赛后颁奖用大屏回放：按最终名次从差到好逐条揭晓封榜期提交，新窗口打开',
+      scrollboardHint:
+        '赛后颁奖用大屏回放（仅 ACM）：按最终名次从差到好逐条揭晓封榜期提交，新窗口打开',
       scrollboardOpen: '打开滚榜大屏',
       scrollboardDisabled: '仅比赛结束后可滚榜',
+      scrollboardAcmOnly: '滚榜仅支持 ACM 赛制，IOI 比赛没有揭晓环节',
       shortcuts: '快捷入口',
       boardOps: '榜单操作',
       realBoard: '真实榜单',

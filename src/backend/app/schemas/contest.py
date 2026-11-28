@@ -228,7 +228,11 @@ class MyContestItem(ContestSummary):
 
 
 class RevealStep(BaseModel):
-    """滚榜单步：揭晓一条封榜期提交（队伍行随之重排动画）。"""
+    """滚榜单步：揭晓一条封榜期提交（队伍行随之重排动画）。
+
+    滚榜仅支持 ACM，`score` 在揭晓包里恒为 0（保留字段兼容既有客户端类型，
+    不参与滚动语义）。
+    """
 
     user_id: uuid.UUID
     nickname: str
@@ -237,17 +241,17 @@ class RevealStep(BaseModel):
     submission_id: uuid.UUID
     created_at: datetime
     accepted: bool
-    # IOI：该步后该格分数（ACM 恒 0，格子展示用 accepted / 罚时）
     score: int = 0
-    # ACM：该步后该格罚时（分钟，含历史罚时系数）
+    # 该步后该格罚时（分钟，含历史罚时系数）
     penalty: int = 0
-    # 该步后该格尝试次数（ACM 展示 WA 药丸用）
+    # 该步后该格尝试次数（展示 WA 次数用）
     attempts: int = 0
 
 
 class ScoreboardShowOut(BaseModel):
     """滚榜数据包：冻结快照榜（起点）+ 最终榜（终点）+ 揭晓序列（动画步骤）。
 
+    **仅 ACM**：IOI 为部分分制，没有「过 / 没过」的翻盘叙事，端点直接拒绝（3002）。
     队伍揭晓顺序由服务端按「最终名次从差到好」生成，保证动画中
     每支队伍结算后不再移动（domjudge 式滚榜，docs/contracts.md §9）。
     """

@@ -5,14 +5,16 @@
 真实数据却会炸。本脚本直接调用后端**真实的** `build_reveal_steps` 纯函数生成 `steps`，
 再经 `ScoreboardShowOut` 序列化，产出的 JSON 与线上端点返回逐字段一致。
 
+**只有 ACM**：滚榜端点对 IOI 直接返回 3002，夹具也只生成 ACM 数据包。
+
 **不连接数据库、不写任何表**：base_rows / final_rows 在内存里构造，pending 提交用
 duck-typing 的轻量对象（`build_reveal_steps` 只读 created_at / problem_id / status /
-score / user_id / id 六个属性）。
+user_id / id）。
 
 用法：
     python scripts/gen_scrollboard_fixture.py --out /tmp/scoreboard-show.json
-    python scripts/gen_scrollboard_fixture.py --rule IOI --teams 14 --problems 6
     python scripts/gen_scrollboard_fixture.py --teams 0 --problems 3   # 空边界
+    python scripts/gen_scrollboard_fixture.py --teams 14 --problems 6 --seed 7
 
 配合前端冒烟（校验页面能否吃下真实端点输出）：
     node scripts/check-scrollboard.mjs --fixture=<上面的 json 路径>
@@ -62,7 +64,6 @@ class FakeSubmission:
     problem_id: uuid.UUID
     created_at: datetime
     status: SubmissionStatus
-    score: int = 0
 
 
 @dataclass
@@ -70,7 +71,6 @@ class CellState:
     accepted: bool = False
     attempts: int = 0          # 错误提交次数
     penalty: int = 0           # ACM：该格罚时（分钟）
-    score: int = 0             # IOI：该格最高分
     accepted_at: datetime | None = field(default=None)
 
 
@@ -80,9 +80,7 @@ def _uuid(rnd: random.Random) -> uuid.UUID:
 
 def _rows_from(cell_state: dict[uuid.UUID, dict[uuid.UUID, CellState]],
                problems: list[ContestProblemItemOut],
-               problems_by_id: dict[uuid.UUID, ContestProblemItemOut],
-               nick_of: dict[uuid.UUID, str],
-               rule_type: str) -> list[BoardRow]:
+               nick_of: dict[uuid.UUID, str]) -> list[BoardRow]:
     """按后端 _row_key 口径排序并写入 rank。"""
     rows: list[BoardRow] = []
     for uid, by_pid in cell_state.items():
@@ -96,7 +94,6 @@ def _rows_from(cell_state: dict[uuid.UUID, dict[uuid.UUID, CellState]],
                 accepted=c.accepted,
                 attempts=c.attempts,
                 penalty=c.penalty,
-                score=c.score,
                 is_frozen=False,
                 accepted_at=c.accepted_at,
             ))
@@ -106,19 +103,17 @@ def _rows_from(cell_state: dict[uuid.UUID, dict[uuid.UUID, CellState]],
             nickname=nick_of[uid],
             solved=sum(1 for c in cells if c.accepted),
             total_penalty=sum(c.penalty for c in cells),
-            total_score=sum(c.score for c in cells),
+            total_score=0,
             cells=cells,
         ))
-    rows.sort(key=lambda r: _row_key(rule_type, r))
+    rows.sort(key=lambda r: _row_key(RuleType.ACM.value, r))
     for i, r in enumerate(rows):
         r.rank = i + 1
     return rows
 
 
-def generate(*, rule_type: str, teams: int, problems_n: int, seed: int,
-             empty: bool = False) -> dict:
+def generate(*, teams: int, problems_n: int, seed: int, empty: bool = False) -> dict:
     rnd = random.Random(seed)
-    acm = rule_type == RuleType.ACM.value
 
     problems = [
         ContestProblemItemOut(
@@ -159,12 +154,9 @@ def generate(*, rule_type: str, teams: int, problems_n: int, seed: int,
                 cur.accepted = True
                 cur.attempts = wrong
                 cur.penalty = round(ac_min) + wrong * FACTOR
-                cur.score = FULL_SCORE
                 cur.accepted_at = start + timedelta(minutes=ac_min)
             else:
                 cur.attempts = int(rnd.random() * 3) if rnd.random() < 0.55 else 0
-                if not acm and rnd.random() < 0.4:
-                    cur.score = int(rnd.random() * 60) + 10
         base[uid] = by_pid
 
         if empty:
@@ -178,14 +170,12 @@ def generate(*, rule_type: str, teams: int, problems_n: int, seed: int,
             at_min = FREEZE_MIN + 2 + rnd.random() * (DURATION_MIN - FREEZE_MIN - 4)
             rel = problems.index(p) / max(1, problems_n - 1)
             ok = rnd.random() < max(0.08, min(0.85, strength[uid] * 0.75 - rel * 0.28))
-            score = FULL_SCORE if ok else (int(rnd.random() * 70) + 10 if not acm else 0)
             pending.append(FakeSubmission(
                 id=_uuid(rnd),
                 user_id=uid,
                 problem_id=p.problem_id,
                 created_at=start + timedelta(minutes=at_min),
                 status=SubmissionStatus.ACCEPTED if ok else SubmissionStatus.WRONG_ANSWER,
-                score=score,
             ))
 
     # 终局态 = 封榜快照 + 全部封榜期提交（按提交时间序）
@@ -200,19 +190,17 @@ def generate(*, rule_type: str, teams: int, problems_n: int, seed: int,
                 c.accepted = True
                 c.penalty = int((s.created_at - start).total_seconds() // 60) + c.attempts * FACTOR
                 c.accepted_at = s.created_at
-            c.score = FULL_SCORE
-        else:
+        elif not c.accepted:
             c.attempts += 1
-            c.score = max(c.score, int(s.score or 0))
 
-    base_rows = _rows_from(base, problems, problems_by_id, nick_of, rule_type)
-    final_rows = _rows_from(final, problems, problems_by_id, nick_of, rule_type)
-    steps = build_reveal_steps(rule_type, pending, final_rows, base_rows, nick_of)
+    base_rows = _rows_from(base, problems, nick_of)
+    final_rows = _rows_from(final, problems, nick_of)
+    steps = build_reveal_steps(pending, final_rows, base_rows, nick_of)
 
     out = ScoreboardShowOut(
         contest_id=_uuid(rnd),
-        title=f"{rule_type} 真实形状夹具 · seed {seed}",
-        rule_type=RuleType(rule_type),
+        title=f"ACM 真实形状夹具 · seed {seed}",
+        rule_type=RuleType.ACM,
         board_frozen=True,
         frozen_at=start + timedelta(minutes=FREEZE_MIN),
         problems=problems,
@@ -226,7 +214,6 @@ def generate(*, rule_type: str, teams: int, problems_n: int, seed: int,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成滚榜大屏 fixture（不连库）")
-    ap.add_argument("--rule", choices=["ACM", "IOI"], default="ACM")
     ap.add_argument("--teams", type=int, default=18)
     ap.add_argument("--problems", type=int, default=8)
     ap.add_argument("--seed", type=int, default=20260903)
@@ -235,7 +222,6 @@ def main() -> int:
     args = ap.parse_args()
 
     payload = generate(
-        rule_type=args.rule,
         teams=args.teams,
         problems_n=args.problems,
         seed=args.seed,
