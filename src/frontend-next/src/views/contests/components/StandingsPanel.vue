@@ -9,6 +9,7 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
+import { TONE_BADGE_CLASSES } from '@/components/common/tone'
 
 import type { AppTableColumn } from '@/components/common/table-types'
 import { useUserStore } from '@/stores/user'
@@ -93,6 +94,7 @@ interface BoardRowView {
   solved: number
   metric: number
   cells: BoardCellData[]
+  isMe: boolean
 }
 
 /** 榜单 AC 格可点：与提交记录同一窗口与角色门控（封榜格子保持冻结态，不可点） */
@@ -111,6 +113,7 @@ const rows = computed<BoardRowView[]>(() => {
     solved: row.solved,
     metric: isAcm.value ? row.total_penalty : row.total_score,
     cells: row.cells,
+    isMe: false,
   }))
 })
 
@@ -136,6 +139,7 @@ const meRow = computed<BoardRowView | null>(() => {
     solved: me.solved,
     metric: isAcm.value ? me.total_penalty : me.total_score,
     cells: me.cells,
+    isMe: true,
   }
 })
 
@@ -146,6 +150,9 @@ const displayRows = computed<BoardRowView[]>(() => {
   return me ? [me, ...pagedRows.value] : pagedRows.value
 })
 
+function rowClass(row: BoardRowView): string {
+  return row.isMe ? 'bg-muted/40' : ''
+}
 
 const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
   const headerCells = board.value?.rows[0]?.cells ?? []
@@ -165,8 +172,14 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
           h('span', { class: 'truncate font-medium' }, row.nickname),
-          row === meRow.value
-            ? h('span', { class: 'shrink-0 text-[11px] text-muted-foreground' }, t('contests.board.meTag'))
+          row.isMe
+            ? h(
+                'span',
+                {
+                  class: `inline-flex shrink-0 items-center rounded-md px-1 py-0.5 text-[10.5px] font-normal leading-none ${TONE_BADGE_CLASSES.default}`,
+                },
+                t('contests.board.meTag'),
+              )
             : null,
         ]),
     },
@@ -352,7 +365,7 @@ onBeforeUnmount(stopPolling)
       :page="page"
       :page-size="BOARD_PAGE_SIZE"
       :empty-text="t('contests.board.empty')"
-
+      :row-class="rowClass"
       @update:page="page = $event"
     >
       <template #pager-left>
