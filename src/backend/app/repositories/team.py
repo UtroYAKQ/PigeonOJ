@@ -33,6 +33,42 @@ class TeamRepository:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
+    async def list_member_avatars(
+        self, team_ids: list[uuid.UUID], limit: int = 3
+    ) -> dict[uuid.UUID, list[str]]:
+        """批量取每个团队前 N 位成员头像（团队卡片头像堆叠，docs/contracts.md §6）。"""
+        if not team_ids:
+            return {}
+        ranked = (
+            select(
+                TeamMember.team_id,
+                User.avatar_url,
+                func.row_number()
+                .over(
+                    partition_by=TeamMember.team_id,
+                    order_by=TeamMember.joined_at.asc(),
+                )
+                .label("rn"),
+            )
+            .join(User, User.id == TeamMember.user_id)
+            .where(
+                TeamMember.team_id.in_(team_ids),
+                TeamMember.status == TeamMemberStatus.ACTIVE,
+                User.avatar_url.is_not(None),
+            )
+            .subquery()
+        )
+        rows = await self.db.execute(
+            select(ranked.c.team_id, ranked.c.avatar_url)
+            .where(ranked.c.rn <= limit)
+            .order_by(ranked.c.team_id, ranked.c.rn)
+        )
+        result: dict[uuid.UUID, list[str]] = {}
+        for team_id, avatar in rows:
+            if avatar:
+                result.setdefault(team_id, []).append(avatar)
+        return result
+
     async def active_member_team_ids(
         self, user_id: uuid.UUID, team_ids: list[uuid.UUID]
     ) -> set[uuid.UUID]:

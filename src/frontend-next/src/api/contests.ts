@@ -122,6 +122,11 @@ export function updateContestAnnouncement(
   return apiRequest('PUT', `/contests/${id}/announcement`, { announcement })
 }
 
+/** 赛前延迟开赛：开始 / 结束 / 封榜整体后移，比赛时长不变 */
+export function delayContestStart(id: string, minutes: number): Promise<ContestSummary> {
+  return apiRequest('POST', `/contests/${id}/delay-start`, { minutes })
+}
+
 /** 赛时延时：新结束时间必须晚于当前结束时间；已结束则重新开赛 */
 export function extendContest(id: string, endTime: string): Promise<ContestSummary> {
   return apiRequest('POST', `/contests/${id}/extend`, { end_time: endTime })

@@ -27,7 +27,7 @@ from app.schemas.org import (
     OrgSummary,
     OrgUpdate,
 )
-from app.schemas.problem import ProblemCreate, TeamProblemSummary
+from app.schemas.problem import ProblemCreate, ProblemDetail, TeamProblemSummary
 from app.schemas.team import TeamCreate, TeamSummary
 from app.utils.pagination import PaginatedResponse
 from app.utils.response import ApiResponse, ok
@@ -232,12 +232,12 @@ async def create_org_problem(
     return ok(await service.create_problem(user, org_id, body))
 
 
-@router.get("/{org_id}/problems/{problem_id}", response_model=ApiResponse[TeamProblemSummary])
+@router.get("/{org_id}/problems/{problem_id}", response_model=ApiResponse[ProblemDetail])
 async def get_org_problem(
     org_id: uuid.UUID,
     problem_id: uuid.UUID,
     service: OrgServiceDep,
     user: User = Depends(get_current_user),
-) -> ApiResponse[TeamProblemSummary]:
-    """组织题目详情（组织上下文统一入口）：归属校验后复用题库详情装配。"""
+) -> ApiResponse[ProblemDetail]:
+    """组织题目详情（组织上下文统一入口）：归属校验后返回完整详情（含 can_manage）。"""
     return ok(await service.get_problem(user, org_id, problem_id))

@@ -51,9 +51,9 @@ const form = reactive({
 })
 
 const visibilityOptions = computed(() => {
-  // 分支跟随：团队上下文，或当前可见性已是团队分支 → 团队分支选项；其余 → 全站分支
+  // 分支跟随：组织题恒 org_visible；团队上下文或当前已是团队分支 → 团队选项；其余 → 全站选项
   const visibility = form.visibility
-  if (isOrg.value) {
+  if (isOrg.value || visibility === 'org_visible') {
     return [{ label: t('problems.visibility.org_visible'), value: 'org_visible' }]
   }
   if (isTeam.value || visibility === 'team_visible' || visibility === 'admin_visible') {
@@ -151,7 +151,8 @@ function buildPayload() {
     solution: form.solution || null,
     tags: form.tags,
     // 组织题 visibility 恒 org_visible，由服务端强制，不可显式提交
-    visibility: isOrg.value ? undefined : form.visibility,
+    visibility:
+      isOrg.value || form.visibility === 'org_visible' ? undefined : form.visibility,
     time_limit_ms: parseNumber(form.time_limit_ms, 1000, 1),
     memory_limit_mb: parseNumber(form.memory_limit_mb, 256, 16),
     difficulty:
@@ -280,7 +281,7 @@ onMounted(() => {
             v-model:memory-limit="form.memory_limit_mb"
             v-model:difficulty="form.difficulty"
             :visibility-options="visibilityOptions"
-            :show-visibility="!isOrg"
+            :show-visibility="!isOrg && form.visibility !== 'org_visible'"
             :tag-options="tagOptions"
           />
         </div>

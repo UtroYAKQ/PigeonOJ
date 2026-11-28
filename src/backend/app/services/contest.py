@@ -48,6 +48,7 @@ from app.schemas.contest import (
     BoardOut,
     BoardRow,
     ContestCreate,
+    ContestDelayStart,
     ContestDetail,
     ContestExtend,
     ContestProblemItemOut,
@@ -1302,6 +1303,27 @@ class ContestService:
         content = body.announcement.strip()
         contest.announcement = content or None
         contest.announcement_updated_at = _now()
+        await self.db.flush()
+        return await self._to_summary(self.repo, contest)
+
+    async def delay_start(
+        self, user: User, contest_id: uuid.UUID, body: ContestDelayStart
+    ) -> ContestSummary:
+        """赛前延迟开赛：开始 / 结束 / 封榜时间整体后移，比赛时长与封榜相对位置不变。
+
+        仅 scheduled 可执行（赛中延长结束请用 extend，已结束不可）；报名窗口不随之平移。
+        """
+        contest = await self.require_manage(contest_id, user)
+        if contest.status != ContestStatus.SCHEDULED:
+            raise APIError(RESOURCE_STATE_CONFLICT, "仅未开始的比赛可延迟开赛", 409)
+        delta = timedelta(minutes=body.minutes)
+        new_start = _aware(contest.start_time) + delta
+        if new_start <= _now():
+            raise APIError(PARAM_FORMAT_INVALID, "延迟后的开始时间必须晚于当前时刻", 400)
+        contest.start_time = new_start
+        contest.end_time = _aware(contest.end_time) + delta
+        if contest.freeze_time is not None:
+            contest.freeze_time = _aware(contest.freeze_time) + delta
         await self.db.flush()
         return await self._to_summary(self.repo, contest)
 

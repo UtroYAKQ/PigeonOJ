@@ -64,6 +64,8 @@ class TeamSummary(BaseModel):
     avatar_url: str | None
     created_at: datetime
     member_count: int = 0
+    # 前 N 位成员头像（团队卡片信息栏头像堆叠；列表页批量装配）
+    member_avatars: list[str] = Field(default_factory=list)
     # 可见性：public 团队中心可见；private 仅邀请链接申请
     visibility: TeamVisibility = TeamVisibility.PRIVATE
     # 当前用户在该团队的角色：creator / admin / member；非成员视图为 None

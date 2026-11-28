@@ -54,6 +54,8 @@ export interface AdminSubmissionQuery {
   submit_type?: string
   status?: string
   language?: string
+  /** 题目来源：global=全站题 / team=团队题 / org=组织题 */
+  problem_scope?: 'global' | 'team' | 'org'
   keyword?: string
   problem_id?: string
 }

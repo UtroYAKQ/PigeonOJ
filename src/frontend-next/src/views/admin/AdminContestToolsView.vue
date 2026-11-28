@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
 import {
+  delayContestStart,
   extendContest,
   getContest,
   unfreezeContestBoard,
@@ -12,6 +13,7 @@ import {
   updateContestFreezeTime,
 } from '@/api/contests'
 import {
+  delayTeamContestStart,
   extendTeamContest,
   getTeamContest,
   unfreezeTeamContestBoard,
@@ -63,11 +65,14 @@ const freezeSaving = ref(false)
 const freezeDraft = ref<number | null>(null)
 /** 正在延时的分钟数（null = 空闲） */
 const extendingMinutes = ref<number | null>(null)
+/** 正在延迟开赛的分钟数（null = 空闲） */
+const delayingMinutes = ref<number | null>(null)
 
 const isAfterContest = computed(() => contest.value?.status === 'finished')
 const canUnfreeze = computed(() => Boolean(contest.value?.board_frozen && isAfterContest.value))
 const canScrollboard = computed(() => isAfterContest.value)
 const canPreEdit = computed(() => contest.value?.status === 'scheduled')
+const canDelay = computed(() => contest.value?.status === 'scheduled')
 const canExtend = computed(
   () => contest.value?.status === 'running' || contest.value?.status === 'finished',
 )
@@ -142,6 +147,39 @@ async function doUnfreeze(): Promise<void> {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
     unfreezing.value = false
+  }
+}
+
+function delayTargetIso(extraMinutes: number): string {
+  const currentStart = contest.value ? Date.parse(contest.value.start_time) : Date.now()
+  const base = Number.isNaN(currentStart) ? Date.now() : currentStart
+  return new Date(base + extraMinutes * 60 * 1000).toISOString()
+}
+
+async function doDelayStart(minutes: number): Promise<void> {
+  if (!canDelay.value || delayingMinutes.value !== null) return
+  const startIso = delayTargetIso(minutes)
+  const ok = await confirmDialog({
+    title: t('contests.tools.delayStart'),
+    content: t('contests.tools.delayConfirm', {
+      minutes,
+      time: formatDateTime(startIso),
+    }),
+    positiveText: t('contests.tools.delayStart'),
+    negativeText: t('action.cancel'),
+  })
+  if (!ok) return
+  delayingMinutes.value = minutes
+  try {
+    await (teamId.value
+      ? delayTeamContestStart(teamId.value, contestId.value, minutes)
+      : delayContestStart(contestId.value, minutes))
+    message.success(t('common.success'))
+    await reloadContest()
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : t('common.operationFailed'))
+  } finally {
+    delayingMinutes.value = null
   }
 }
 
@@ -291,10 +329,13 @@ onMounted(() => {
           <ContestScheduleCard
             v-model:freeze="freezeDraft"
             :contest="contest"
+            :delaying-minutes="delayingMinutes"
             :extending-minutes="extendingMinutes"
             :freeze-saving="freezeSaving"
+            :can-delay="canDelay"
             :can-extend="canExtend"
             :can-adjust-freeze="canAdjustFreeze"
+            @delay-start="doDelayStart"
             @extend="doExtend"
             @save-freeze="saveFreezeTime"
           />

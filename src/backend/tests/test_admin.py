@@ -761,6 +761,18 @@ async def test_admin_submissions_no_cross_join(
     # 题目归属：全站题（seed 未挂团队 / 组织）
     assert all(i["problem_scope"] == "global" for i in body["data"]["items"])
 
+    # 题目来源筛选：全站题命中、团队 / 组织题为空
+    resp = await client.get(
+        "/api/v1/admin/submissions?problem_scope=global", headers=admin_headers
+    )
+    assert resp.json()["data"]["total"] == 2
+    for scope in ("team", "org"):
+        resp = await client.get(
+            f"/api/v1/admin/submissions?problem_scope={scope}", headers=admin_headers
+        )
+        assert resp.json()["data"]["total"] == 0
+        assert resp.json()["data"]["items"] == []
+
     # problem_id 精确过滤
     resp = await client.get(f"/api/v1/admin/submissions?problem_id={pids[1]}", headers=admin_headers)
     assert resp.json()["data"]["total"] == 0

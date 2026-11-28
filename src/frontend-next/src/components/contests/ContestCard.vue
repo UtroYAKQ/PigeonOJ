@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { Users } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EntityCard from '@/components/common/EntityCard.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
+
 import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
 import { formatDateTimeRange } from '@/utils/format'
 import type { ContestSummary } from '@/types'
@@ -46,15 +47,15 @@ const { t } = useI18n()
       </div>
     </div>
 
+    <div class="mt-2.5 flex items-center gap-1.5 text-[12px] tabular-nums text-muted-foreground">
+      <Users class="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{{ t('contests.list.registeredCount', { count: contest.registered_count }) }}</span>
+    </div>
+
     <div
       class="mt-auto flex items-center justify-end gap-2 border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
-      <ToneBadge
-        v-if="contest.board_frozen"
-        tone="warning"
-        :label="t('contests.boardFrozenTag')"
-        class="shrink-0"
-      />
+
       <span class="truncate">
         {{ formatDateTimeRange(contest.start_time, contest.end_time) }}
       </span>

@@ -1,6 +1,7 @@
 export default {
   user: {
     home: 'Profile home',
+    settings: 'Settings',
     profile: 'Profile',
     security: 'Security',
     sessions: 'Sessions',

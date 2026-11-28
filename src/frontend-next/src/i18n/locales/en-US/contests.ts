@@ -130,9 +130,19 @@
       editDisabled: 'After the contest starts, use contest tools instead',
       copyLink: 'Copy contest link',
       schedule: 'Schedule',
+      delayStart: 'Delay start',
+      delayBy15: 'Delay 15 min',
+      delayBy30: 'Delay 30 min',
+      delayBy60: 'Delay 1 hour',
+      delayConfirm:
+        'Start will move {minutes} minutes later to {time}; end and freeze times shift by the same amount, keeping the duration. Continue?',
+      delaySyncedHint:
+        'Start, end, and freeze times shift together; contest duration stays the same and the registration window is unchanged',
+      delayDisabled: 'Delay start is available before the contest starts',
+      currentStart: 'Starts at',
       extend: 'Extend',
       extendHint:
-        'Pushes the end time later. Extending a finished contest reopens it. Before start, use pre-contest setup.',
+        'Delay the start before the contest begins; push the end time later while running or after it ends (a finished contest reopens when extended).',
       extendBy15: '+15 min',
       extendBy30: '+30 min',
       extendBy60: '+1 hour',

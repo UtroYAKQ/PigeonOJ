@@ -42,6 +42,8 @@ const query = reactive({
   submitType: 'all',
   status: 'all',
   language: 'all',
+  /** 题目来源筛选：global=全站题 / team=团队题 / org=组织题 */
+  problemScope: 'all',
   /** 题号筛选：题目短 ID（UUID 前 8 位）或完整 UUID，按回车 / 查询时解析为 problem_id 精确过滤 */
   problemQuery: '',
   resolvedProblemId: null as string | null,
@@ -62,6 +64,11 @@ const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: str
     team: { labelKey: 'admin.submissions.scopeTeam', tone: 'primary' },
     org: { labelKey: 'admin.submissions.scopeOrg', tone: 'warning' },
   }
+
+/** 题目来源筛选项（与行内来源徽标同一套文案） */
+const problemScopeOptions = (
+  ['global', 'team', 'org'] as Array<AdminSubmission['problem_scope']>
+).map((value) => ({ value, label: t(problemScopeMeta[value].labelKey) }))
 
 const submitTypes = [
   { value: 'practice', labelKey: 'problems.submissionsManage.typePractice' },
@@ -96,6 +103,10 @@ async function load(): Promise<void> {
       submit_type: query.submitType === 'all' ? undefined : query.submitType,
       status: query.status === 'all' ? undefined : query.status,
       language: query.language === 'all' ? undefined : query.language,
+      problem_scope:
+        query.problemScope === 'all'
+          ? undefined
+          : (query.problemScope as AdminSubmission['problem_scope']),
       keyword: query.keyword || undefined,
       problem_id: query.resolvedProblemId || undefined,
     })
@@ -142,6 +153,11 @@ function changeStatus(value: unknown): void {
 
 function changeLanguage(value: unknown): void {
   query.language = String(value)
+  onSearch()
+}
+
+function changeProblemScope(value: unknown): void {
+  query.problemScope = String(value)
   onSearch()
 }
 
@@ -286,6 +302,18 @@ onMounted(load)
             <SelectItem value="all">{{ t('problems.submissionsManage.allTypes') }}</SelectItem>
             <SelectItem v-for="item in submitTypes" :key="item.value" :value="item.value">
               {{ t(item.labelKey) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select :model-value="query.problemScope" @update:model-value="changeProblemScope">
+          <SelectTrigger class="h-9 w-[120px] text-[13px]">
+            <SelectValue :placeholder="t('admin.submissions.allSources')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{{ t('admin.submissions.allSources') }}</SelectItem>
+            <SelectItem v-for="item in problemScopeOptions" :key="item.value" :value="item.value">
+              {{ item.label }}
             </SelectItem>
           </SelectContent>
         </Select>

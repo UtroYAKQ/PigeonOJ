@@ -52,7 +52,7 @@ from app.schemas.org import (
     OrgTeamAssign,
     OrgUpdate,
 )
-from app.schemas.problem import ProblemCreate, TeamProblemSummary
+from app.schemas.problem import ProblemCreate, ProblemDetail, TeamProblemSummary
 from app.schemas.team import TeamCreate, TeamSummary
 from app.utils.validation import validate_email
 from app.core.dependency import get_user_role_codes
@@ -558,11 +558,14 @@ class OrgService:
 
     async def get_problem(
         self, user: User, org_id: uuid.UUID, problem_id: uuid.UUID
-    ) -> TeamProblemSummary:
-        """组织题目详情（组织上下文统一入口）：归属校验后复用题库详情装配。"""
+    ) -> ProblemDetail:
+        """组织题目详情（组织上下文统一入口）：归属校验后复用题库详情装配。
+
+        必须返回完整 `ProblemDetail`（含 can_manage / 样例 / 标签 / 官方题解），
+        否则前端编辑页无法通过 can_manage 判定，会把可编辑的组织题误判为无权限。
+        """
         await self.require_roles(user, org_id, level=RoleLevel.MEMBER)
-        detail = await self._require_problems().get_org_problem_detail(org_id, problem_id, user)
-        return TeamProblemSummary.model_validate(detail)
+        return await self._require_problems().get_org_problem_detail(org_id, problem_id, user)
 
     async def list_teams(
         self,

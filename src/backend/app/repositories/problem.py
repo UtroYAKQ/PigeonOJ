@@ -427,6 +427,7 @@ class ProblemRepository:
         team_id: uuid.UUID,
         org_id: uuid.UUID | None,
         *,
+        include_org: bool = True,
         keyword: str | None,
         page: int,
         page_size: int,
@@ -434,13 +435,16 @@ class ProblemRepository:
         """团队题目引用候选（引用页列表）：已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）
         + 未被该团队引用过（同团队同源仅一份快照，docs/contracts.md §6.4）。
 
-        团队题目全部为引用快照：来源 = 归属组织的组织题库 ∪ 全站公开题（orgs.md）。
+        `include_org=False`（调用方非组织成员）时只返回全站公开题，组织题完全不可见。
         """
+        org_clause = (
+            Problem.org_id == org_id if (org_id is not None and include_org) else false()
+        )
         conditions: list = [
             Problem.team_id.is_(None),
             Problem.status == ProblemStatus.PUBLISHED,
             or_(
-                Problem.org_id == org_id if org_id is not None else false(),
+                org_clause,
                 Problem.visibility == ProblemVisibility.PUBLIC,
             ),
             Problem.id.not_in(

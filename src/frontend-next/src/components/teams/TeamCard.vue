@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { Users } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EntityCard from '@/components/common/EntityCard.vue'
@@ -42,6 +43,20 @@ const { t } = useI18n()
           {{ team.description || t('teams.detail.descEmpty') }}
         </p>
       </div>
+    </div>
+
+    <div class="mt-2.5 flex items-center gap-2 text-[12px] tabular-nums text-muted-foreground">
+      <div v-if="team.member_avatars?.length" class="flex items-center gap-1">
+        <BaseAvatar
+          v-for="(avatar, index) in team.member_avatars"
+          :key="`${avatar}-${index}`"
+          kind="user"
+          :src="avatar"
+          :size="22"
+        />
+      </div>
+      <Users v-else class="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{{ t('teams.list.memberCountValue', { count: team.member_count }) }}</span>
     </div>
 
     <div

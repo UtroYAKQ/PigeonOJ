@@ -16,6 +16,8 @@ export interface TeamSummary {
   avatar_url: string | null
   created_at: string
   member_count: number
+  /** 前几位成员头像（团队卡片信息栏头像堆叠；旧接口可能缺省） */
+  member_avatars?: string[]
   visibility?: TeamVisibilityType
   my_role: TeamRoleType | null
 }

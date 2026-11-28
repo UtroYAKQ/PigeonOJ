@@ -50,6 +50,7 @@ from app.schemas.team import (
 from app.schemas.contest import (
     AnnouncementUpdate,
     BoardOut,
+    ContestDelayStart,
     ContestDetail,
     ContestExtend,
     ContestSubmissionItem,
@@ -751,6 +752,21 @@ async def update_team_contest_announcement(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[ContestSummary]:
     summary = await service.update_contest_announcement(user, team_id, contest_id, body)
+    return ok(summary)
+
+
+@router.post(
+    "/{team_id}/contests/{contest_id}/delay-start", response_model=ApiResponse[ContestSummary]
+)
+async def delay_team_contest_start(
+    team_id: uuid.UUID,
+    contest_id: uuid.UUID,
+    body: ContestDelayStart,
+    service: TeamSpaceServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ContestSummary]:
+    """赛前延迟开赛（团队管理角色）：开始 / 结束 / 封榜整体后移，比赛时长不变。"""
+    summary = await service.delay_contest_start(user, team_id, contest_id, body)
     return ok(summary)
 
 

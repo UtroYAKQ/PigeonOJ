@@ -56,7 +56,7 @@ from app.models.problem import (
 )
 from app.models.judge import Submission
 from app.models.org import Organization
-from app.models.team import Team
+
 from app.repositories.problem import ProblemRepository, TagRepository, VerificationRepository
 from app.repositories.judge import TestCaseRepository
 from app.schemas.problem import (
@@ -260,6 +260,18 @@ class ProblemService:
             org_id, keyword=keyword, status=status, page=page, page_size=page_size
         )
 
+    async def can_manage_org(self, user: object | None, org_id: uuid.UUID) -> bool:
+        """组织题可见性门：站点 admin 或该组织成员（org_admin / org_member）。
+
+        团队管理者若不隶属该组织，同样返回 False（不可见、不可引用组织题）。
+        """
+        if user is None:
+            return False
+        if await is_admin(self.db, user):
+            return True
+        codes = set(await self.roles.get_org_role_codes(user.id, org_id))
+        return bool({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes)
+
     async def get_org_problem_detail(
         self, org_id: uuid.UUID, problem_id: uuid.UUID, user: object | None
     ) -> ProblemDetail:
@@ -270,20 +282,6 @@ class ProblemService:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该组织题库中", 404)
         return to_problem_detail(await self.get_detail(problem_id, user))
 
-    async def _org_readable_via_team(self, user_id: uuid.UUID, org_id: uuid.UUID) -> bool:
-        """组织名下团队的创建者 / 管理员对组织题库的只读门（docs/contracts.md §5）。"""
-        from sqlalchemy import select as _select
-
-        team_ids = (
-            (await self.db.execute(_select(Team.id).where(Team.org_id == org_id)))
-            .scalars()
-            .all()
-        )
-        if not team_ids:
-            return False
-        return await self.roles.has_team_roles_on_teams(
-            user_id, list(team_ids), {RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN}
-        )
 
     async def verification_flags(self, problem_ids: list[uuid.UUID]) -> dict[uuid.UUID, bool]:
         """返回 {problem_id: needs_reverification} 用于 scope=mine 列表。
@@ -434,10 +432,9 @@ class ProblemService:
         if not can_manage and problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         if problem.org_id is not None and not can_manage:
-            # 组织题库只读门：组织名下团队的创建者 / 管理员可读（引用选题），其余拦截
-            # （docs/contracts.md §5；组织成员经 can_manage 全量读写）
-            if user is None or not await self._org_readable_via_team(user.id, problem.org_id):
-                raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+            # 组织题严格封闭：仅组织成员（can_manage=true）与站点 admin 可见。
+            # 团队管理者若不属于该组织，同样不可见、不可引用（docs/contracts.md §5）。
+            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         # 私有题仅创建者 / admin 可见（docs/contracts.md §3.2）；
         # 题单 / 比赛等引用上下文经各自门控（题单可见 + 归属 / 比赛可见窗口）传入
         # bypass_visibility=True，题库裸路径（直访 / 交题 / 自测）一律严格校验。
@@ -591,15 +588,16 @@ class ProblemService:
         if body.solution is not None:
             problem.solution = body.solution
         if body.visibility is not None:
-            # 可见性不得越分支切换（docs/contracts.md §3.2）：团队题在
-            # team_visible/admin_visible 之间、全站题在 public/private 之间
-            # 可经题库编辑由题目管理者切换；跨分支仅可经团队引用 / 团队空间动作。
-            is_team_branch = problem.team_id is not None
-            incoming_team_branch = body.visibility in (
-                ProblemVisibility.ADMIN_VISIBLE,
-                ProblemVisibility.TEAM_VISIBLE,
-            )
-            if is_team_branch != incoming_team_branch:
+            # 可见性不得越分支切换（docs/contracts.md §3.2）：组织题恒 org_visible（不可改），
+            # 团队题在 team_visible/admin_visible 之间、全站题在 public/private 之间可切换；
+            # 跨分支仅可经团队引用 / 团队空间动作。
+            if problem.org_id is not None:
+                allowed = (ProblemVisibility.ORG_VISIBLE,)
+            elif problem.team_id is not None:
+                allowed = (ProblemVisibility.ADMIN_VISIBLE, ProblemVisibility.TEAM_VISIBLE)
+            else:
+                allowed = (ProblemVisibility.PRIVATE, ProblemVisibility.PUBLIC)
+            if body.visibility not in allowed:
                 raise APIError(PARAM_FORMAT_INVALID, "题目可见性不可跨分支修改", 400)
             problem.visibility = body.visibility
         if body.time_limit_ms is not None:

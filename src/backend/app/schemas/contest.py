@@ -88,6 +88,14 @@ class ContestExtend(BaseModel):
     end_time: datetime
 
 
+class ContestDelayStart(BaseModel):
+    """赛前延迟开赛（POST /contests/{id}/delay-start）：整体后移分钟数，保持比赛时长。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    minutes: int = Field(ge=1, le=24 * 60)
+
+
 class FreezeTimeUpdate(BaseModel):
     """调整封榜时间（PUT /contests/{id}/freeze-time；null = 取消封榜，仅未封榜时）。"""
 

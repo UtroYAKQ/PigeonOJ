@@ -21,6 +21,7 @@ from app.schemas.contest import (
     AnnouncementUpdate,
     BoardOut,
     ContestCreate,
+    ContestDelayStart,
     ContestDetail,
     ContestExtend,
     ContestSubmissionItem,
@@ -269,6 +270,17 @@ async def update_contest_announcement(
 ) -> ApiResponse[ContestSummary]:
     """更新比赛公告（管理角色；赛时允许，空字符串 = 清空）。"""
     return ok(await service.update_announcement(user, contest_id, body))
+
+
+@router.post("/{contest_id}/delay-start", response_model=ApiResponse[ContestSummary])
+async def delay_contest_start(
+    contest_id: uuid.UUID,
+    body: ContestDelayStart,
+    service: ContestServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ContestSummary]:
+    """赛前延迟开赛（管理角色）：开始 / 结束 / 封榜整体后移，比赛时长不变。"""
+    return ok(await service.delay_start(user, contest_id, body))
 
 
 @router.post("/{contest_id}/extend", response_model=ApiResponse[ContestSummary])

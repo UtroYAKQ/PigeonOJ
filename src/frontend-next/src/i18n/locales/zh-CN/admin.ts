@@ -99,6 +99,7 @@
       problemId: '题号',
       problem: '题目',
       problemSource: '题目来源',
+      allSources: '全部来源',
       scopeGlobal: '全站题',
       scopeTeam: '团队题',
       scopeOrg: '组织题',

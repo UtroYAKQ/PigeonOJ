@@ -335,7 +335,7 @@ async def test_org_teams(client: httpx.AsyncClient) -> None:
 
 async def test_org_problem_library(client: httpx.AsyncClient) -> None:
     """组织题库：org_member 直建 / 全员可编辑（组织成员可改他人题目）/
-    列表状态视图（草稿全员可见、归档不返回）/ 组织外拦截 / 团队管理者只读门。"""
+    列表状态视图（草稿全员可见、归档不返回）/ 组织外拦截 / 团队管理者非组织成员不可见不可引用。"""
     mentor, org_id = await _make_org_admin(client, "libboss@pigeonoj.dev")
     member, member_uid = await _extra_user_headers(client, "libmember@pigeonoj.dev")
     outsider, _outsider_uid = await _extra_user_headers(client, "outsider@pigeonoj.dev")
@@ -422,15 +422,30 @@ async def test_org_problem_library(client: httpx.AsyncClient) -> None:
     )
     assert resp.json()["code"] == 0
 
+    # 组织题严格封闭：团队管理者若非组织成员，裸路径不可见、不可编辑
     resp = await client.get(f"/api/v1/problems/{pid2}", headers=outsider)
-    assert resp.json()["code"] == 0, resp.text
-    assert resp.json()["data"]["can_manage"] is False
+    assert resp.json()["code"] == 2003
     resp = await client.put(f"/api/v1/problems/{pid2}", json={"title": "x"}, headers=outsider)
     assert resp.json()["code"] == 2003
 
-    # 组织上下文详情端点（成员门）
+    # 引用候选不返回组织题；引用端点同样拒绝（先成为组织成员才可引用）
+    resp = await client.get(
+        f"/api/v1/teams/{team_id}/problems/referenceable", headers=outsider
+    )
+    assert resp.json()["code"] == 0, resp.text
+    assert all(item["id"] != pid2 for item in resp.json()["data"]["items"])
+    resp = await client.post(
+        f"/api/v1/teams/{team_id}/problems/references",
+        json={"problem_id": pid2, "visibility": "team_visible"},
+        headers=outsider,
+    )
+    assert resp.json()["code"] == 2003
+
+    # 组织上下文详情端点（成员门）：必须是完整 ProblemDetail（含 can_manage），
+    # 否则前端编辑页会把可编辑的组织题误判为「无权限编辑」
     resp = await client.get(f"/api/v1/orgs/{org_id}/problems/{pid2}", headers=member)
     assert resp.json()["code"] == 0, resp.text
+    assert resp.json()["data"]["can_manage"] is True
     resp = await client.get(f"/api/v1/orgs/{org_id}/problems/{pid2}", headers=outsider)
     assert resp.json()["code"] == 2003
 

@@ -103,6 +103,7 @@
       problemId: 'ID',
       problem: 'Problem',
       problemSource: 'Source',
+      allSources: 'All sources',
       scopeGlobal: 'Global',
       scopeTeam: 'Team',
       scopeOrg: 'Org',

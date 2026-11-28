@@ -13,6 +13,7 @@
 
 引用语义（referenced_at 非空标记引用来源）：
 - 团队题目：引用来源 = 本团队归属组织的组织题库 ∪ 全站公开已发布题（docs/contracts.md §6.4），
+  且引用人必须是该组织成员（非组织成员的团队管理者不可见、不可引用组织题）；
   快照复制为新题（统计从零累计），单向、不设移出 / 升级公开通道；
 - 团队题单：团队空间直接创建，恒 team_visible（无可见性入参、无复制来源）；
 - 团队比赛：团队空间直接创建（contest_type='team'），无引用语义。
@@ -39,6 +40,7 @@ from app.enums import (
     ProblemSetVisibility,
     ProblemStatus,
     ProblemVisibility,
+
     RoleLevel,
     SubmissionStatus,
 )
@@ -46,11 +48,13 @@ from app.models.problem import Problem
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.user import User
 from app.repositories.problem import ProblemRepository
+
 from app.repositories.problem_set import ProblemSetRepository, to_summary as set_to_summary
 from app.models.contest import Contest
 from app.schemas.contest import (
     AnnouncementUpdate,
     BoardOut,
+    ContestDelayStart,
     ContestDetail,
     ContestExtend,
     ContestSubmissionItem,
@@ -70,7 +74,7 @@ from app.schemas.team import (
 from app.services.contest import ContestService
 from app.services.judge import SubmissionService
 from app.services.ports import SelfTestPort, SubmissionDispatcher
-from app.services.problem import ProblemService, to_problem_detail
+from app.services.problem import ProblemService, can_manage_problem, to_problem_detail
 from app.services.problem_set import ProblemSetService
 from app.services.team import TeamService
 
@@ -188,9 +192,12 @@ class TeamSpaceService:
         if source.status != ProblemStatus.PUBLISHED:
             raise APIError(RESOURCE_STATE_CONFLICT, "仅可引用已发布题目", 409)
         if source.org_id is not None:
-            # 组织题：仅可引用团队归属组织的题库题目（跨组织不互通）
+            # 组织题对外封闭：仅可引用团队归属组织的题库题目（跨组织不互通），
+            # 且引用人必须同时是该组织成员（站点 admin 例外）；团队管理者非组织成员不可引用。
             if team.org_id is None or source.org_id != team.org_id:
                 raise APIError(AUTH_FORBIDDEN, "仅可引用本组织题库或全站公开题目", 403)
+            if not await can_manage_problem(self.db, user, source):
+                raise APIError(AUTH_FORBIDDEN, "仅组织成员可引用组织题库题目", 403)
         elif source.visibility != ProblemVisibility.PUBLIC:
             raise APIError(AUTH_FORBIDDEN, "仅可引用本组织题库或全站公开题目", 403)
         # 同团队同源题仅一份快照（防重，uq_problems_team_source 兜底）
@@ -463,11 +470,16 @@ class TeamSpaceService:
     ) -> tuple[list[TeamProblemSummary], int]:
         """团队题目引用候选搜索（引用页列表用）：已发布 + 非团队题 +
         （本组织组织题 ∪ 全站公开）+ 未被该团队引用过（同团队同源仅一份快照）；
-        仅团队管理可调（组织名下团队管理者即使非组织成员也可见，orgs.md）。"""
+        仅团队管理可调；组织题候选只对同时具备该组织成员资格的管理者返回
+        （团队管理者非组织成员不可见、不可引用，orgs.md）。"""
         await self.require_manager(user, team_id)
         team = await self.teams._team_or_404(team_id)
+        include_org = False
+        if team.org_id is not None:
+            include_org = await self.problems.can_manage_org(user, team.org_id)
         rows, total = await self.problem_repo.list_referenceable(
-            team_id, team.org_id, keyword=keyword, page=page, page_size=page_size
+            team_id, team.org_id, include_org=include_org,
+            keyword=keyword, page=page, page_size=page_size
         )
         items = [TeamProblemSummary.model_validate(row) for row in rows]
         await self.problems.attach_counters(items)
@@ -672,6 +684,12 @@ class TeamSpaceService:
     ) -> ContestSummary:
         await self.require_team_contest(user, team_id, contest_id, manager=True)
         return await self.contests.update_announcement(user, contest_id, body)
+
+    async def delay_contest_start(
+        self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID, body: ContestDelayStart
+    ) -> ContestSummary:
+        await self.require_team_contest(user, team_id, contest_id, manager=True)
+        return await self.contests.delay_start(user, contest_id, body)
 
     async def extend_contest(
         self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID, body: ContestExtend

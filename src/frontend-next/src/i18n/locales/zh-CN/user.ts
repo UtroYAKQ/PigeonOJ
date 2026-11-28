@@ -1,6 +1,7 @@
 export default {
   user: {
     home: '个人主页',
+    settings: '设置',
     profile: '个人资料',
     security: '安全设置',
     sessions: '会话管理',

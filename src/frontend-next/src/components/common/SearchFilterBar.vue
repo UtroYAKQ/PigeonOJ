@@ -11,8 +11,10 @@ withDefaults(
     placeholder?: string
     searchWidth?: string
     showSearch?: boolean
+    /** 搜索框占满剩余宽度（大区块列表用），默认按 searchWidth 固定宽度 */
+    fill?: boolean
   }>(),
-  { searchWidth: '260px', showSearch: true },
+  { searchWidth: '260px', showSearch: true, fill: false },
 )
 
 const emit = defineEmits<{
@@ -38,7 +40,8 @@ function clear(): void {
   <div class="flex flex-wrap items-center gap-2">
     <div
       v-if="showSearch"
-      class="relative w-full shrink-0 sm:w-[var(--sf-search-w)]"
+      class="relative w-full"
+      :class="fill ? 'min-w-0 flex-1' : 'shrink-0 sm:w-[var(--sf-search-w)]'"
       :style="{ '--sf-search-w': searchWidth }"
     >
       <SearchIcon

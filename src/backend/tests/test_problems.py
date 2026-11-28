@@ -129,6 +129,14 @@ async def test_org_member_manage_and_outsider_gate(client, admin_headers):
     assert resp.json()["code"] == 0, resp.text
     assert resp.json()["data"]["title"] == "同伴改过"
 
+    # 组织题可见性恒 org_visible：显式改为 public 应 1001 且不落库（不再触发 DB CHECK 500）
+    resp = await client.put(
+        f"/api/v1/problems/{own['id']}", json={"visibility": "public"}, headers=member2
+    )
+    assert resp.json()["code"] == 1001
+    detail = (await client.get(f"/api/v1/problems/{own['id']}", headers=member2)).json()["data"]
+    assert detail["visibility"] == "org_visible"
+
     # scope=mine（组织聚合）：组织成员可见组织题；组织外用户不含
     resp = await client.get("/api/v1/problems?scope=mine", headers=member2)
     titles = {it["title"] for it in resp.json()["data"]["items"]}

@@ -6,7 +6,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Lock, Monitor, UserRound } from '@lucide/vue'
+import { Settings } from '@lucide/vue'
 
 import { listMyContests } from '@/api/contests'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -45,12 +45,6 @@ const role = computed(() => {
   return null
 })
 
-const statusTone = computed(() => {
-  const status = user.value?.status
-  if (status === 'active') return 'success'
-  if (status === 'frozen') return 'warning'
-  return 'danger'
-})
 
 async function load(): Promise<void> {
   const seq = beginLoad()
@@ -107,7 +101,17 @@ onMounted(load)
 
 <template>
   <PageShell :title="t('user.home')">
-    <Card v-if="user" class="p-5">
+    <Card v-if="user" class="relative p-5 pr-14">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        class="absolute right-2.5 top-2.5 text-muted-foreground"
+        :title="t('user.settings')"
+        :aria-label="t('user.settings')"
+        @click="go('/user/profile')"
+      >
+        <Settings class="size-4" />
+      </Button>
       <div class="flex flex-col gap-5 lg:flex-row lg:items-start">
         <BaseAvatar
           :src="user.avatar_url"
@@ -120,10 +124,7 @@ onMounted(load)
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="truncate text-lg font-semibold leading-tight">{{ user.nickname }}</h2>
             <ToneBadge v-if="role" tone="info" :label="t(`user.role.${role}`)" />
-            <ToneBadge
-              :tone="statusTone"
-              :label="t(`user.status.${user.status}`)"
-            />
+
           </div>
           <p class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
             {{ user.signature || t('userHome.noSignature') }}
@@ -159,37 +160,19 @@ onMounted(load)
           </dl>
         </div>
 
-        <div class="flex flex-wrap gap-2 lg:w-[164px] lg:shrink-0 lg:flex-col">
-          <Button variant="outline" size="sm" class="justify-start gap-2" @click="go('/user/profile')">
-            <UserRound class="size-4" />
-            {{ t('user.profile') }}
-          </Button>
-          <Button variant="outline" size="sm" class="justify-start gap-2" @click="go('/user/security')">
-            <Lock class="size-4" />
-            {{ t('user.security') }}
-          </Button>
-          <Button variant="outline" size="sm" class="justify-start gap-2" @click="go('/user/sessions')">
-            <Monitor class="size-4" />
-            {{ t('user.sessions') }}
-          </Button>
-        </div>
       </div>
     </Card>
 
-    <section class="mt-5 flex flex-col gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-[15px] font-semibold">{{ t('userHome.contests') }}</h2>
-        <div class="w-full sm:w-[320px]">
-          <SearchFilterBar
-            :keyword="keyword"
-            :placeholder="t('userHome.searchContest')"
-            search-width="200px"
-            @update:keyword="keyword = $event"
-            @search="onSearch"
-            @reset="onSearch"
-          />
-        </div>
-      </div>
+    <section class="mt-6 flex w-full flex-col gap-3">
+      <h2 class="text-[15px] font-semibold">{{ t('userHome.contests') }}</h2>
+      <SearchFilterBar
+        fill
+        :keyword="keyword"
+        :placeholder="t('userHome.searchContest')"
+        @update:keyword="keyword = $event"
+        @search="onSearch"
+        @reset="onSearch"
+      />
 
       <PaginatedCardGrid
         :items="rows"

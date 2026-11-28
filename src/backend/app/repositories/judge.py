@@ -144,11 +144,11 @@ class SubmissionRepository:
     async def list_all_for_admin(
         self, *, submit_type: str | None, user_id: uuid.UUID | None,
         problem_id: uuid.UUID | None, status: str | None, language: str | None,
-        keyword: str | None, page: int, page_size: int,
+        problem_scope: str | None = None, keyword: str | None, page: int, page_size: int,
     ) -> tuple[list[AdminSubmissionRow], int]:
         """全站提交（admin 管理面板）：submit_type / user / problem / status / language 精确过滤，
-        keyword 模糊匹配提交人昵称；join 用户 + 题目取标题，left join 团队 / 组织取归属名称，
-        提交时间倒序分页。
+        problem_scope 按题目归属过滤（global / team / org）；keyword 模糊匹配提交人昵称；
+        join 用户 + 题目取标题，left join 团队 / 组织取归属名称，提交时间倒序分页。
 
         返回 (行, total)；行内含题目归属（global / team / org），供管理端区分团队题与全站题。
         """
@@ -163,6 +163,12 @@ class SubmissionRepository:
             conditions.append(Submission.status == status)
         if language:
             conditions.append(Submission.language == language)
+        if problem_scope == "team":
+            conditions.append(Problem.team_id.is_not(None))
+        elif problem_scope == "org":
+            conditions.append(Problem.org_id.is_not(None))
+        elif problem_scope == "global":
+            conditions.extend([Problem.team_id.is_(None), Problem.org_id.is_(None)])
         if keyword:
             conditions.append(User.nickname.ilike(f"%{keyword}%"))
 
@@ -181,7 +187,12 @@ class SubmissionRepository:
             .outerjoin(Organization, Organization.id == Problem.org_id)
         )
         if conditions:
-            count_stmt = count_stmt.join(User, User.id == Submission.user_id).where(*conditions)
+            count_stmt = (
+                count_stmt
+                .join(User, User.id == Submission.user_id)
+                .join(Problem, Problem.id == Submission.problem_id)
+                .where(*conditions)
+            )
             rows_stmt = rows_stmt.where(*conditions)
         total = (await self.db.scalar(count_stmt)) or 0
         rows = (

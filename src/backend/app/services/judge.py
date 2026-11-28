@@ -293,13 +293,15 @@ class SubmissionService:
     async def list_admin_summaries(
         self, *, submit_type: str | None, user_id: uuid.UUID | None,
         problem_id: uuid.UUID | None, status: str | None, language: str | None,
-        keyword: str | None, page: int, page_size: int,
+        problem_scope: str | None, keyword: str | None, page: int, page_size: int,
     ) -> tuple[list[AdminSubmissionItem], int]:
         """全站提交面板（admin 专用，docs/contracts.md §12）：跨题目 / 跨用户，
-        submit_type / user_id / problem_id / status / language 精确过滤，keyword 模糊匹配昵称。"""
+        submit_type / user_id / problem_id / status / language / problem_scope 精确过滤，
+        keyword 模糊匹配昵称。"""
         rows, total = await self.submissions.list_all_for_admin(
             submit_type=submit_type, user_id=user_id, problem_id=problem_id,
-            status=status, language=language, keyword=keyword, page=page, page_size=page_size,
+            status=status, language=language, problem_scope=problem_scope,
+            keyword=keyword, page=page, page_size=page_size,
         )
         return [
             AdminSubmissionItem(

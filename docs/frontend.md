@@ -66,10 +66,11 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 前台可见性展示：不单独占「可见性」列；题库「我的题目」与团队题目列表仅对 `private` / `admin_visible` 在名称旁打小 tag，组织团队列表仅对 `private` 打 tag；**后台管理列表仍保留独立可见性列**
 - 题库列表「标签」列用 `ProblemTagBadge`（按标签 `color` 取描边 / 文字色），不拼成逗号 / 斜杠纯文本；标签列可在工具条勾选显隐，偏好写 `pigeonoj.problems.showTags`
 - 卡片列表：`EntityCard` 作整卡可点击外壳（支持 Enter / Space 与可见焦点环）。实体卡沿用简约范式：单行头部（头像 + 名称 + 角色 / 状态点标）、描述最多两行截断、底部两行（元信息行 + `border-t` 分隔的时间行）；**不放「查看 / 申请加入」行动文案、右箭头或重复徽标**
-- 比赛 / 团队卡片统一极简结构：**头像在左，标题与简介在右上下两行**（`items-center` 保证左右平齐）；除状态 / 角色 / 封榜等标签外不展示额外元信息；底部 `border-t` 时间行**右对齐**。团队卡片不展示成员数，比赛卡片不展示题数与报名人数
+- 比赛 / 团队卡片统一极简结构：**头像在左，标题与简介在右上下两行**（`items-center` 保证左右平齐）；头部下方一行统计信息（图标 + 人数）：团队展示成员数、比赛展示报名人数；除状态 / 角色等标签与这行人数外不展示额外元信息；底部 `border-t` 时间行**右对齐**。比赛卡片不展示题数与已封榜标签
 - 代码广场卡片第一行是**作者头像 + 昵称**，下面才是标题 + 单行简介（超出省略），语言作为标题行右侧小字；底部更新时间**右对齐**
 - 比赛卡片**不展示题目数量**（赛前题目数属于未公开信息）
 - 提交状态筛选覆盖后端全部 10 个状态（`SUBMISSION_STATUS_VALUES`）：排队 / 评测中 / 通过 / 答案错误 / TLE / MLE / OLE / 运行时错误 / 编译错误 / 系统错误，不允许只列 3 个常见状态
+- 比赛工具页赛程调整（`/admin/contests/:id/tools`，团队同构）：赛前提供「延迟开赛」一键档位（15 / 30 / 60 分钟），开始 / 结束 / 封榜整体后移、比赛时长不变、报名窗口不变；赛中 / 赛后提供延长结束时间
 
 ### 3.2 反馈与确认
 
@@ -137,7 +138,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
 - 路由标题 / 菜单标题设 `meta.titleKey`，由 i18n 生成；无 `titleKey` 的路由不得进导航目录
 - 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
-- 个人主页 `/user`（`hidden`，入口在侧栏底部账户菜单）：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色 / 状态）+ 三个设置按钮进入 `/user/profile`、`/user/security`、`/user/sessions`；下方「参加的比赛」用 `PaginatedCardGrid` + `ContestCard`，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文
+- 个人主页 `/user`（`hidden`，入口在侧栏底部账户菜单）：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色；不展示「正常」等状态标签），右上角单个设置图标进入 `/user/profile`（设置页顶部可切换资料 / 安全 / 会话）；下方「参加的比赛」标题独立成行，搜索栏 `fill` 全宽、`PaginatedCardGrid` 卡片网格占满整行，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文
 - 浏览器标签「页面标题 · 站点名」；`public/` 根目录提供 `favicon.ico`、`favicon.png`、`apple-touch-icon.png`，并在 `index.html` 用绝对路径声明，后台配置 `site.logo` 时再动态覆盖
 - `nginx.conf` 对这三个图标路径做精确匹配与短缓存，缺失文件直接 404，不能回退到 `index.html`；`.ico` → `image/x-icon`
 
@@ -166,7 +167,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ## 7. 组织与社区
 
-- **组织中心**：入口固定在侧栏「组织」；`/orgs/mine` 列表 + `/orgs/:orgId` 详情（成员 / 组织团队 / 组织题库 / 设置）。组织题目路由固定 `/orgs/:orgId/problems/...`，读题 / 交题 / 自测全留在组织上下文
+- **组织中心**：入口固定在侧栏「组织」；`/orgs/mine` 列表 + `/orgs/:orgId` 详情（成员 / 组织团队 / 组织题库 / 设置）。组织题目路由固定 `/orgs/:orgId/problems/...`，读题 / 交题 / 自测全留在组织上下文；组织题编辑页依赖 `GET /orgs/:orgId/problems/:pid` 返回的完整 `ProblemDetail.can_manage`（端点不得降级为摘要，否则可编辑的组织题会被误判「无权限」），可见性固定 `org_visible`、不展示可见性选择器。组织题仅组织成员（与 admin）可见可引用：团队管理者非组织成员时，引用候选不返回组织题、源题裸路径 2003；团队引用成功后生成团队题快照，按 `team_visible` / `admin_visible` 对团队成员可见
 - **团队创建**：唯一入口为组织详情「创建团队」
 - **社区**：题解页随题目上下文挂载（各上下文各自的 `/solutions/*` 路由），官方题解收口题解页 Tab；题解分享列表用 `LineList`（作者头像 + 标题 + 摘要 + 作者 / 日期 + 评论数，行间横线，非表格）；代码广场 `/codes` 列表 / 分享 / 详情，编辑 `/codes/:id/edit` 为详情下级路由；评论与举报统一 `CommentThread.vue` / `ReportDialog.vue`
 - **管理治理**：`/admin/orgs`、`/admin/solutions`、`/admin/codes` 分别负责组织、题解、代码分享；题解预览弹窗内可直接治理评论

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 
@@ -128,11 +129,13 @@ async def list_all_submissions(
     problem_id: uuid.UUID | None = Query(default=None),
     status: str | None = Query(default=None),
     language: str | None = Query(default=None, max_length=32),
+    problem_scope: Literal["global", "team", "org"] | None = Query(default=None),
     keyword: str | None = Query(default=None, max_length=64),
 ) -> ApiResponse[PaginatedResponse[AdminSubmissionItem]]:
-    """全站提交面板（admin）：提交类型 / 用户 / 题目 / 状态 / 语言筛选，keyword 模糊匹配昵称。
+    """全站提交面板（admin）：提交类型 / 用户 / 题目 / 状态 / 语言 / 题目来源筛选，keyword 模糊匹配昵称。
 
-    user_id 亦可经「提交人昵称」搜索定位；行内含题目标题，点击行进入题目管理视角评测详情。
+    user_id 亦可经「提交人昵称」搜索定位；problem_scope 按题目归属过滤
+    （global=全站题 / team=团队题 / org=组织题）。
     """
     try:
         status_value = SubmissionStatus(status) if status else None
@@ -141,7 +144,8 @@ async def list_all_submissions(
         raise APIError.bad_query(exc) from exc
     items, total = await service.list_admin_summaries(
         submit_type=submit_type_value, user_id=user_id, problem_id=problem_id,
-        status=status_value, language=language, keyword=keyword, page=page, page_size=page_size,
+        status=status_value, language=language, problem_scope=problem_scope,
+        keyword=keyword, page=page, page_size=page_size,
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 

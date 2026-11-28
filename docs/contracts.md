@@ -122,7 +122,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 资源 | 归属 | 管理权判定 |
 | --- | --- | --- |
 | 全站题目 / 题单 / 比赛 | `org_id` 与 `team_id` 均空 | `admin` 管全站；其余用户仅管**本人创建**（`owner_id`） |
-| 组织题库题目 | `org_id` 非空 | 组织成员**全员读写**（含他人题与全组织草稿）；`owner_id` 仅为署名、无权限语义；组织名下团队的 team_creator / team_admin 有**只读**浏览权（供引用选题） |
+| 组织题库题目 | `org_id` 非空 | 组织成员**全员读写**（含他人题与全组织草稿）；`owner_id` 仅为署名、无权限语义；非组织成员（含团队成员 / 团队管理者）不可见、不可引用；站点 admin 全权 |
 | 团队资源 | `team_id` 非空 | 团队角色判定（team_creator ⊇ team_admin）；团队题目为快照题，裸路径拦截 |
 
 - 全站内容创建入口仅 `admin`（`tutor` 已下线，公开内容收归 admin）
@@ -306,7 +306,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 - **组织是内容所有者**：管理权按成员资格判定，`problems.owner_id` 仅署名
 - 全员读写含草稿：无个人私稿，草稿箱视图即全组织草稿
-- 封闭上下文：仅组织成员经组织端点访问；组织名下团队管理者额外获得只读浏览权
+- 封闭上下文：仅组织成员与站点 admin 可访问；团队管理者若不属于该组织，同样不可见、不可引用
 - 组织题不进题库中心、不得编入全站题单 / 公开比赛；跨组织不互通
 - 管理动作（题面 / 测试点 / 验题 / 发布 / 归档）**复用 `/problems/{id}/...` 统一端点**，权限门按归属扩展（见 §3.1）；不为组织题库另建一套管理端点
 - 解散为软解散：`status='disbanded'`，清理 org 授权与成员状态，题库题目归档，**名下团队级联软解散**
@@ -330,7 +330,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /orgs/{id}/teams | org 角色 | 组织名下团队列表 |
 | GET | /orgs/{id}/problems | org 角色 | 组织题库列表（缺省 published；`status=draft` 为全组织草稿视图；归档不返回；带 `needs_reverification`） |
 | POST | /orgs/{id}/problems | org_member | 组织题库建题（`visibility` 恒 `org_visible`，`referenced_at` 恒 NULL） |
-| GET | /orgs/{id}/problems/{pid} | org 角色 | 组织题目详情（组织上下文统一入口） |
+| GET | /orgs/{id}/problems/{pid} | org 角色 | 组织题目详情（组织上下文统一入口；返回完整 `ProblemDetail`，含 `can_manage` / 样例 / 标签 / 官方题解，编辑页据此判定权限） |
 
 **管理端**：`GET /admin/orgs`（全量含已解散）、`GET /admin/orgs/{id}`、`GET /admin/orgs/{id}/members`、`PUT /admin/teams/{id}/org`（存量团队指派组织，迁移用）。
 
@@ -361,6 +361,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 索引：INDEX(`creator_id`)、INDEX(`status`)、INDEX(`visibility`, `status`)
 
+> 团队列表 / 摘要响应额外带 `member_count`、`member_avatars`（前 3 位成员头像，供卡片信息栏头像堆叠）与 `my_role`（非成员视图为 null）。
+
 ### 6.2 `team_members` / `team_member_applications`
 
 `team_members`：`team_id` / `user_id` / `status`（`active` / `exited` / `kicked`）/ `joined_at` / `left_at` / `note`（≤64 字符，本人或团队管理者可写）。索引：PARTIAL UNIQUE(`team_id`,`user_id`) WHERE `status='active'`、INDEX(`user_id`)。
@@ -377,7 +379,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
-- **团队题目 = 引用制（快照复制）**：`POST /teams/{team_id}/problems/references` 复制新题，继承题面 / 样例 / 生效测试点（MinIO 对象复制）/ 标签 / 验题发布状态；`source_problem_id` 指向源题（同团队同源唯一，重复 3003）；`referenced_at` = 引用时间。**统计从零累计**（纯团队口径），快照后两题独立演进。来源池 = 本组织组织题库 ∪ 全站公开已发布；团队上下文**直建已移除**
+- **团队题目 = 引用制（快照复制）**：`POST /teams/{team_id}/problems/references` 复制新题，继承题面 / 样例 / 生效测试点（MinIO 对象复制）/ 标签 / 验题发布状态；`source_problem_id` 指向源题（同团队同源唯一，重复 3003）；`referenced_at` = 引用时间。**统计从零累计**（纯团队口径），快照后两题独立演进。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）；引用成功后快照归属团队，按团队可见性对团队成员可见；团队上下文**直建已移除**
 - **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
@@ -417,7 +419,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
 | GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 |
-| GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延时 / 封榜时间 / 滚榜 |
+| GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延迟开赛 / 延时 / 封榜时间 / 滚榜 |
 
 > 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。全站 `GET /contests/{id}` 对团队成员放行（供 admin 只读浏览）。
 
@@ -681,6 +683,8 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/register | auth | 报名 |
 | PUT | /contests/{id}/announcement | 管理角色 | 更新公告（赛时可改） |
 | POST | /contests/{id}/extend | 管理角色 | 赛时延时（新 end_time 必须更晚） |
+| POST | /contests/{id}/delay-start | 管理角色 | 赛前延迟开赛（`minutes` 分钟；开始 / 结束 / 封榜整体后移、时长不变；非 scheduled 3002） |
+| POST | /teams/{team_id}/contests/{id}/delay-start | 团队管理角色 | 团队赛前延迟开赛（同上，团队上下文） |
 | PUT | /contests/{id}/freeze-time | 管理角色 | 调整 / 取消封榜（已封榜或已结束 3002） |
 | GET | /contests/{id}/scoreboard-show | 管理角色 | 滚榜数据包（只读不解冻） |
 | GET | /contests/{id}/board | auth | 榜单（封榜时按快照展示） |
@@ -808,7 +812,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET | /problems/{id}/submissions/{sid} | 题目管理者 | 题目视角提交详情 |
 | POST | /problems/{id}/run-code | auth | 用户自测（不落库不计分） |
 | GET | /sandbox/health | admin | 沙箱节点健康 |
-| GET | /admin/submissions | admin | 全站提交面板 |
+| GET | /admin/submissions | admin | 全站提交面板（提交类型 / 用户 / 题目 / 状态 / 语言 / `problem_scope` 来源筛选） |
 
 **提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。
 **越权**：`submit_type=contest` 的 `contest_id` 由服务端推导；`submit_type=verify` 校验 `verification.verifier_id` 与当前用户一致。
@@ -970,7 +974,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/users | 用户列表 |
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
 | GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备） |
-| GET | /admin/submissions | 全站提交面板（行内含题目归属 `problem_scope`：`global`=全站题 / `team`=团队题 / `org`=组织题，附 `team_name` / `org_name`，管理端据此区分团队题与全站题） |
+| GET | /admin/submissions | 全站提交面板（行内含题目归属 `problem_scope`：`global`=全站题 / `team`=团队题 / `org`=组织题，附 `team_name` / `org_name`；支持 `problem_scope` 按题目来源筛选） |
 | PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色） |
 | POST | /admin/users/{id}/ban、/unban | 封禁 / 解封 |
 | POST | /admin/users/{id}/freeze、/unfreeze | 冻结（`duration_minutes` 1–10080，缺省 15）/ 解冻 |

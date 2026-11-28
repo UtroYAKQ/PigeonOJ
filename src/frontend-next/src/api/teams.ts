@@ -390,6 +390,15 @@ export function updateTeamContestAnnouncement(
   return apiRequest('PUT', `/teams/${teamId}/contests/${contestId}/announcement`, { announcement })
 }
 
+/** 赛前延迟开赛：开始 / 结束 / 封榜整体后移，比赛时长不变 */
+export function delayTeamContestStart(
+  teamId: string,
+  contestId: string,
+  minutes: number,
+): Promise<ContestSummary> {
+  return apiRequest('POST', `/teams/${teamId}/contests/${contestId}/delay-start`, { minutes })
+}
+
 export function extendTeamContest(
   teamId: string,
   contestId: string,

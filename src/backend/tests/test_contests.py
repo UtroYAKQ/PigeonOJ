@@ -1249,6 +1249,48 @@ async def test_extend_running_contest(client: httpx.AsyncClient, user_headers) -
     assert resp.json()["code"] == 3002
 
 
+async def test_delay_start_scheduled_contest(client: httpx.AsyncClient, user_headers) -> None:
+    """赛前延迟开赛：开始 / 结束 / 封榜整体后移；非管理 2003；已开赛 3002。"""
+    manager = await _manager_headers(client)
+    payload = _contest_payload(
+        problems=[], start_offset=3600, end_offset=7200,
+        reg_start_offset=0, reg_end_offset=1800, freeze_before_end=1800,
+    )
+    resp = await client.post("/api/v1/contests", json=payload, headers=manager)
+    cid = resp.json()["data"]["id"]
+    before = resp.json()["data"]
+
+    resp = await client.post(
+        f"/api/v1/contests/{cid}/delay-start", json={"minutes": 15}, headers=manager
+    )
+    assert resp.json()["code"] == 0, resp.text
+    after = resp.json()["data"]
+
+    def _parse(value: str) -> datetime:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    delta = timedelta(minutes=15)
+    assert _parse(after["start_time"]) - _parse(before["start_time"]) == delta
+    assert _parse(after["end_time"]) - _parse(before["end_time"]) == delta
+    assert _parse(after["freeze_time"]) - _parse(before["freeze_time"]) == delta
+
+    # 非管理角色 → 2003
+    resp = await client.post(
+        f"/api/v1/contests/{cid}/delay-start", json={"minutes": 15}, headers=user_headers
+    )
+    assert resp.json()["code"] == 2003
+
+    # 已开赛 → 3002（延长结束请走 extend）
+    running_id = (await client.post(
+        "/api/v1/contests", json=_contest_payload(problems=[]), headers=manager
+    )).json()["data"]["id"]
+    await _start_contest(running_id)
+    resp = await client.post(
+        f"/api/v1/contests/{running_id}/delay-start", json={"minutes": 15}, headers=manager
+    )
+    assert resp.json()["code"] == 3002
+
+
 async def test_freeze_time_adjust_and_immediate_freeze(
     client: httpx.AsyncClient, user_headers
 ) -> None:
