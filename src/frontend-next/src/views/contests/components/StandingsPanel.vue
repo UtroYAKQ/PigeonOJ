@@ -23,19 +23,24 @@ import type {
   ContestSubmissionItem,
 } from '@/types'
 
-const props = defineProps<{
-  detail: ContestDetail
-  teamId: string | null
-  contextBase: string
-  active: boolean
-  pageActive: boolean
-  /** 报名等操作后由父级自增，触发静默重拉榜单 */
-  refreshToken: number
-  /** 后台真实榜单页：强制 reveal，不依赖 URL query */
-  forceReveal?: boolean
-  /** 后台真实榜不插入「我的成绩」额外行 */
-  showMe?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    detail: ContestDetail
+    teamId: string | null
+    contextBase: string
+    active: boolean
+    pageActive: boolean
+    /** 报名等操作后由父级自增，触发静默重拉榜单 */
+    refreshToken: number
+    /** 后台真实榜单页：强制 reveal，不依赖 URL query */
+    forceReveal?: boolean
+    /** 后台真实榜不插入「我的成绩」额外行；普通榜默认插入 */
+    showMe?: boolean
+  }>(),
+  {
+    showMe: true,
+  },
+)
 
 const router = useRouter()
 const route = useRoute()

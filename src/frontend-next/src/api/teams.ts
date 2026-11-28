@@ -101,7 +101,7 @@ export function reviewTeamApplication(
 
 /** 分配 / 取消团队管理员（仅创建者） */
 export function setTeamAdmin(id: string, userId: string, isAdmin: boolean): Promise<null> {
-  return apiRequest('POST', `/teams/${id}/members/${userId}/admin`, { is_admin: isAdmin })
+  return apiRequest('PUT', `/teams/${id}/members/${userId}/admin`, { is_admin: isAdmin })
 }
 
 /** 踢出成员（team_creator / team_admin） */

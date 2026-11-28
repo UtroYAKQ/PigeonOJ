@@ -138,117 +138,106 @@ function onDisband(): void {
 <template>
   <div class="min-h-0 flex-1 overflow-y-auto">
     <div class="mx-auto w-full max-w-[960px] pb-6">
-      <!-- 与组织设置一致：标题 + 说明 + 分隔线 + 无边框表单 -->
-      <h3 class="text-lg font-medium">{{ t('teams.settings.infoTitle') }}</h3>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {{ t('teams.settings.infoDescription') }}
-      </p>
-      <div class="my-5 h-px bg-border" role="separator" />
+      <template v-if="isAdmin">
+        <!-- 与组织设置一致：标题 + 说明 + 分隔线 + 无边框表单 -->
+        <h3 class="text-lg font-medium">{{ t('teams.settings.infoTitle') }}</h3>
+        <p class="mt-1 text-sm text-muted-foreground">
+          {{ t('teams.settings.infoDescription') }}
+        </p>
+        <div class="my-5 h-px bg-border" role="separator" />
 
-      <form v-if="isAdmin" class="space-y-8" @submit.prevent="save">
-        <div class="grid gap-2">
-          <div class="flex items-center justify-between">
-            <Label for="team-settings-name" class="text-sm font-medium">
-              {{ t('teams.create.name') }}
-              <span class="text-destructive">*</span>
+        <form class="space-y-8" @submit.prevent="save">
+          <div class="grid gap-2">
+            <div class="flex items-center justify-between">
+              <Label for="team-settings-name" class="text-sm font-medium">
+                {{ t('teams.create.name') }}
+                <span class="text-destructive">*</span>
+              </Label>
+              <span class="text-[11px] tabular-nums text-muted-foreground">
+                {{ form.name.length }}/64
+              </span>
+            </div>
+            <Input
+              id="team-settings-name"
+              v-model="form.name"
+              :maxlength="64"
+              :placeholder="t('teams.create.namePlaceholder')"
+              class="h-10 text-sm"
+            />
+            <p class="text-[13px] leading-5 text-muted-foreground">
+              {{ t('teams.settings.nameHint') }}
+            </p>
+          </div>
+
+          <div class="grid gap-2">
+            <Label for="team-settings-desc" class="text-sm font-medium">
+              {{ t('teams.create.description') }}
             </Label>
-            <span class="text-[11px] tabular-nums text-muted-foreground">
-              {{ form.name.length }}/64
-            </span>
-          </div>
-          <Input
-            id="team-settings-name"
-            v-model="form.name"
-            :maxlength="64"
-            :placeholder="t('teams.create.namePlaceholder')"
-            class="h-10 text-sm"
-          />
-          <p class="text-[13px] leading-5 text-muted-foreground">
-            {{ t('teams.settings.nameHint') }}
-          </p>
-        </div>
-
-        <div class="grid gap-2">
-          <Label for="team-settings-desc" class="text-sm font-medium">
-            {{ t('teams.create.description') }}
-          </Label>
-          <Textarea
-            id="team-settings-desc"
-            v-model="form.description"
-            :maxlength="2000"
-            :placeholder="t('teams.create.descriptionPlaceholder')"
-            class="min-h-[120px] text-sm"
-          />
-          <p class="text-[13px] leading-5 text-muted-foreground">
-            {{ t('teams.settings.descriptionHint') }}
-          </p>
-        </div>
-
-        <div class="grid gap-2">
-          <Label class="text-sm font-medium">{{ t('teams.settings.visibility') }}</Label>
-          <Select :model-value="form.visibility" @update:model-value="onVisibilityChange">
-            <SelectTrigger class="h-10 w-full text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="private">{{ t('teams.settings.visibilityPrivate') }}</SelectItem>
-              <SelectItem value="public">{{ t('teams.settings.visibilityPublic') }}</SelectItem>
-            </SelectContent>
-          </Select>
-          <p class="text-[13px] leading-5 text-muted-foreground">
-            {{ t('teams.settings.visibilityHint') }}
-          </p>
-        </div>
-
-        <div class="grid gap-2">
-          <Label class="text-sm font-medium">{{ t('teams.settings.avatar') }}</Label>
-          <div class="flex flex-wrap items-center gap-4">
-            <BaseAvatar
-              kind="team"
-              :src="form.avatar_url || null"
-              :name="form.name"
-              :size="64"
-              :round="false"
-              :radius="12"
-              bordered
+            <Textarea
+              id="team-settings-desc"
+              v-model="form.description"
+              :maxlength="2000"
+              :placeholder="t('teams.create.descriptionPlaceholder')"
+              class="min-h-[120px] text-sm"
             />
-            <Button variant="outline" :disabled="uploading" @click="fileInput?.click()">
-              <Loader2 v-if="uploading" class="size-4 animate-spin" />
-              {{ t('action.upload') }}
+            <p class="text-[13px] leading-5 text-muted-foreground">
+              {{ t('teams.settings.descriptionHint') }}
+            </p>
+          </div>
+
+          <div class="grid gap-2">
+            <Label class="text-sm font-medium">{{ t('teams.settings.visibility') }}</Label>
+            <Select :model-value="form.visibility" @update:model-value="onVisibilityChange">
+              <SelectTrigger class="h-10 w-full text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="private">{{ t('teams.settings.visibilityPrivate') }}</SelectItem>
+                <SelectItem value="public">{{ t('teams.settings.visibilityPublic') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p class="text-[13px] leading-5 text-muted-foreground">
+              {{ t('teams.settings.visibilityHint') }}
+            </p>
+          </div>
+
+          <div class="grid gap-2">
+            <Label class="text-sm font-medium">{{ t('teams.settings.avatar') }}</Label>
+            <div class="flex flex-wrap items-center gap-4">
+              <BaseAvatar
+                kind="team"
+                :src="form.avatar_url || null"
+                :name="form.name"
+                :size="64"
+                :round="false"
+                :radius="12"
+                bordered
+              />
+              <Button variant="outline" :disabled="uploading" @click="fileInput?.click()">
+                <Loader2 v-if="uploading" class="size-4 animate-spin" />
+                {{ t('action.upload') }}
+              </Button>
+              <input
+                ref="fileInput"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                class="hidden"
+                @change="onAvatarChange"
+              />
+            </div>
+            <p class="text-[13px] leading-5 text-muted-foreground">
+              {{ t('teams.settings.avatarHint') }}
+            </p>
+          </div>
+
+          <div class="flex justify-start">
+            <Button type="submit" :disabled="saving">
+              <Loader2 v-if="saving" class="size-4 animate-spin" />
+              {{ t('action.save') }}
             </Button>
-            <input
-              ref="fileInput"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              class="hidden"
-              @change="onAvatarChange"
-            />
           </div>
-          <p class="text-[13px] leading-5 text-muted-foreground">
-            {{ t('teams.settings.avatarHint') }}
-          </p>
-        </div>
-
-        <div class="flex justify-start">
-          <Button type="submit" :disabled="saving">
-            <Loader2 v-if="saving" class="size-4 animate-spin" />
-            {{ t('action.save') }}
-          </Button>
-        </div>
-      </form>
-
-      <!-- 普通成员只读摘要 -->
-      <div v-else class="space-y-3">
-        <p class="text-sm leading-6 text-muted-foreground">
-          {{ team.description || t('teams.detail.descEmpty') }}
-        </p>
-        <p class="text-[13px] text-muted-foreground">
-          {{ t('teams.list.memberCount') }}
-          <strong class="ml-1 font-semibold tabular-nums text-foreground">
-            {{ team.member_count }}
-          </strong>
-        </p>
-      </div>
+        </form>
+      </template>
 
       <!-- 危险操作：创建者解散，其余成员退出 -->
       <div class="my-8 h-px bg-border" role="separator" />

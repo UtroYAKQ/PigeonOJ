@@ -23,6 +23,7 @@ import {
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
+import { renderSolveMark } from '@/utils/solveMark'
 
 import type { ProblemSummary, ProblemTagItem } from '@/types'
 
@@ -127,6 +128,13 @@ onMounted(() => {
 
 const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
   const list: AppTableColumn<ProblemSummary>[] = [
+    {
+      key: 'solved',
+      title: t('action.status'),
+      width: '64px',
+      align: 'center',
+      cell: (row) => renderSolveMark(t, row.solved),
+    },
     {
       key: 'title',
       title: t('problems.list.name'),
