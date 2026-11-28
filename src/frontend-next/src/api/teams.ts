@@ -336,8 +336,16 @@ export function createTeamContestSubmission(
   )
 }
 
-export function getTeamContestBoard(teamId: string, contestId: string): Promise<Board> {
-  return apiRequest('GET', `/teams/${teamId}/contests/${contestId}/board`)
+/** 团队比赛榜单；reveal=团队管理角色查看真实榜（含封榜期成绩） */
+export function getTeamContestBoard(
+  teamId: string,
+  contestId: string,
+  reveal = false,
+): Promise<Board> {
+  return apiRequest(
+    'GET',
+    `/teams/${teamId}/contests/${contestId}/board${reveal ? '?reveal=true' : ''}`,
+  )
 }
 
 export function listTeamContestSubmissions(

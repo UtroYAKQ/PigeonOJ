@@ -41,6 +41,8 @@ declare module 'vue-router' {
     backFallback?: string
     /** 复用页的返回按钮文案 key（如提交查看上下文题目预览回「返回提交查看」） */
     backLabelKey?: string
+    /** 面包屑跳过该层级（顶级区块列表与详情平级，如比赛/团队父路由，不作为面包屑父级） */
+    breadcrumbSkip?: boolean
     /**
      * 面包屑父级工作台：上下文页在面包屑中挂到所属工作台下，
      * 如 管理后台/题目管理/编辑题目（{ titleKey: 'nav.problemsManage', path: '/admin/problems' }）。

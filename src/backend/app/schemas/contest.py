@@ -188,12 +188,13 @@ class BoardRow(BaseModel):
 
 
 class BoardOut(BaseModel):
-    """榜单（封榜时按冻结快照展示；board_frozen=true 时前端提示等待解冻）。"""
-
     contest_id: uuid.UUID
     rule_type: RuleType
     board_frozen: bool
     rows: list[BoardRow] = Field(default_factory=list)
+    # 当前登录用户自己的榜单行（封榜后与共享榜单同源快照；未报名 / 无提交为 None）。
+    # 仅按 viewer 逐请求附加，绝不写入榜单缓存，避免串号泄漏。
+    me: BoardRow | None = None
 
 
 class ContestSubmissionItem(BaseModel):

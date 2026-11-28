@@ -116,6 +116,8 @@ export interface Board {
   rule_type: ContestRuleType
   board_frozen: boolean
   rows: BoardRow[]
+  /** 当前登录用户自己的榜单行（封榜后与共享榜单同源快照；未参赛为 null） */
+  me: BoardRow | null
 }
 
 /** 滚榜单步：揭晓一条封榜期提交（队伍行随之重排动画） */

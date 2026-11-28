@@ -143,7 +143,12 @@ export const frontRoutes: RouteRecordRaw[] = [
   {
     path: 'contests',
     redirect: '/contests/list',
-    meta: { title: '比赛', titleKey: 'nav.contests', icon: 'Trophy' },
+    meta: {
+      title: '比赛',
+      titleKey: 'nav.contests',
+      icon: 'Trophy',
+      breadcrumbSkip: true,
+    },
     children: [
       {
         path: 'list',
@@ -176,7 +181,7 @@ export const frontRoutes: RouteRecordRaw[] = [
           contextPage: true,
           breadcrumbParent: {
             titleKey: 'contests.detail.title',
-            path: (route) => `/contests/${String(route.params.cid)}`,
+            path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
           },
         },
       },
@@ -188,7 +193,7 @@ export const frontRoutes: RouteRecordRaw[] = [
         contextParents: [
           {
             titleKey: 'contests.detail.title',
-            path: (route) => `/contests/${String(route.params.cid)}`,
+            path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
           },
         ],
       }),
@@ -206,7 +211,7 @@ export const frontRoutes: RouteRecordRaw[] = [
           breadcrumbParent: [
             {
               titleKey: 'contests.detail.title',
-              path: (route) => `/contests/${String(route.params.cid)}`,
+              path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
             },
             {
               titleKey: 'problems.detail.title',
@@ -231,7 +236,7 @@ export const frontRoutes: RouteRecordRaw[] = [
           keepAlive: true,
           breadcrumbParent: {
             titleKey: 'contests.detail.title',
-            path: (route) => `/contests/${String(route.params.cid)}`,
+            path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
           },
         },
       },
@@ -240,7 +245,7 @@ export const frontRoutes: RouteRecordRaw[] = [
   {
     path: 'teams',
     redirect: '/teams/mine',
-    meta: { title: '团队', titleKey: 'nav.teams', icon: 'UserFilled' },
+    meta: { title: '团队', titleKey: 'nav.teams', icon: 'UserFilled', breadcrumbSkip: true },
     children: [
       {
         path: 'mine',
@@ -412,8 +417,9 @@ export const frontRoutes: RouteRecordRaw[] = [
             },
             {
               titleKey: 'contests.detail.title',
+              // 回到比赛的题目 tab（团队比赛不跳出团队前缀）
               path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}`,
+                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}?tab=problems`,
             },
           ],
         },
@@ -438,7 +444,7 @@ export const frontRoutes: RouteRecordRaw[] = [
             {
               titleKey: 'contests.detail.title',
               path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}`,
+                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}?tab=submissions`,
             },
             {
               titleKey: 'problems.detail.title',
@@ -468,7 +474,7 @@ export const frontRoutes: RouteRecordRaw[] = [
             {
               titleKey: 'contests.detail.title',
               path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}`,
+                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}?tab=submissions`,
             },
           ],
         },

@@ -100,8 +100,8 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="t('user.home')">
-    <Card v-if="user" class="relative p-5 pr-14">
+  <PageShell :title="t('user.home')" fill>
+    <Card v-if="user" class="relative shrink-0 p-5 pr-14">
       <Button
         variant="ghost"
         size="icon-sm"
@@ -163,7 +163,7 @@ onMounted(load)
       </div>
     </Card>
 
-    <section class="mt-6 flex w-full flex-col gap-3">
+    <section class="mt-5 flex min-h-0 w-full flex-1 flex-col gap-3">
       <h2 class="text-[15px] font-semibold">{{ t('userHome.contests') }}</h2>
       <SearchFilterBar
         fill

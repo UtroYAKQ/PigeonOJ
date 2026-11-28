@@ -1040,7 +1040,9 @@ class ContestService:
 
     # ---------------- 榜单 ----------------
 
-    async def board(self, contest_id: uuid.UUID, viewer: User | None = None) -> BoardOut:
+    async def board(
+        self, contest_id: uuid.UUID, viewer: User | None = None, *, reveal: bool = False
+    ) -> BoardOut:
         """榜单：Redis 读缓存（rank:contest:<id>，docs/operations.md「Redis 约定」）优先。
 
         团队比赛限团队成员 / admin（封闭空间，非成员 2003）。
@@ -1048,13 +1050,20 @@ class ContestService:
         进行中 20s / 封榜 60s / 已结束 24h（BOARD_CACHE_TTL_* 常量）；
         写路径（判题回写、封榜、解冻）主动失效。
         并发未命中以 Redis SETNX 重建锁防击穿，Redis 异常一律降级直查数据库。
+
+        `reveal=True`（管理角色）以 submissions 为事实源现算真实榜（含封榜期成绩），
+        绕过快照缓存；`me` 始终按当前 viewer 单独附加，不进入共享缓存。
         """
         contest = await self._get_contest(contest_id)
         await self._ensure_team_view(contest, viewer)
+        if reveal:
+            await self.require_manage(contest_id, viewer)
+            return await self._truth_board(contest, viewer)
+
         cache_key = _board_cache_key(contest_id)
         cached = await self._load_board_cache(cache_key)
         if cached is not None:
-            return cached
+            return await self._attach_me(cached, viewer)
 
         lock_key = f"{cache_key}:lock"
         acquired = False
@@ -1073,18 +1082,61 @@ class ContestService:
                     await asyncio.sleep(0.1)
                     cached = await self._load_board_cache(cache_key)
                     if cached is not None:
-                        return cached
-                return await self._compute_board(contest)
+                        return await self._attach_me(cached, viewer)
+                return await self._attach_me(
+                    await self._compute_board(contest), viewer
+                )
 
             result = await self._compute_board(contest)
-            await self._store_board_cache(contest, result)
-            return result
+            # 共享缓存不得包含任何用户的私有成绩行
+            await self._store_board_cache(contest, result.model_copy(update={"me": None}))
+            return await self._attach_me(result, viewer)
         finally:
             if acquired:
                 try:
                     await get_redis().delete(lock_key)
                 except Exception:
                     pass
+
+    async def _attach_me(self, board: BoardOut, viewer: User | None) -> BoardOut:
+        """附加当前用户自己的榜单行：与共享榜单同源。
+
+        未封榜时即实时成绩与真实排名；封榜后 `board.rows` 已是封榜快照，
+        因此这里也只取自己的封榜成绩，**不暴露封榜期真实成绩**。
+        管理角色查看真实榜走 `_truth_board`（`reveal=true`）。
+        """
+        board.me = (
+            next((row for row in board.rows if row.user_id == viewer.id), None)
+            if viewer is not None
+            else None
+        )
+        return board
+
+    async def _truth_board(self, contest: Contest, viewer: User | None) -> BoardOut:
+        """管理角色真实榜：含封榜期成绩，现算不落库、不写缓存。"""
+        board = await self._build_truth_board(contest)
+        if viewer is not None:
+            board.me = next((row for row in board.rows if row.user_id == viewer.id), None)
+        return board
+
+    async def _build_truth_board(self, contest: Contest) -> BoardOut:
+        contest_problems = await self.repo.list_contest_problems(contest.id)
+        subs = await self.submissions.list_contest_submissions(contest.id)
+        nickname_of = await self.submissions.list_team_nicknames(contest.id)
+        factor = int(
+            await self.config.get_value(
+                "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES
+            )
+        )
+        rows, _cell_state = _aggregate_final_rows(
+            contest, subs, contest_problems, factor, nickname_of
+        )
+        return BoardOut(
+            contest_id=contest.id,
+            rule_type=contest.rule_type,
+            board_frozen=contest.board_frozen,
+            rows=rows,
+        )
 
     async def _load_board_cache(self, cache_key: str) -> BoardOut | None:
         try:

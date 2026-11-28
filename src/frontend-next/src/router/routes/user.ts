@@ -27,6 +27,7 @@ export const userRoutes: RouteRecordRaw[] = [
       icon: 'User',
       hidden: true,
       requiresAuth: true,
+      breadcrumbParent: { titleKey: 'user.home', path: '/user' },
     },
   },
   {
@@ -39,6 +40,7 @@ export const userRoutes: RouteRecordRaw[] = [
       icon: 'Lock',
       hidden: true,
       requiresAuth: true,
+      breadcrumbParent: { titleKey: 'user.home', path: '/user' },
     },
   },
   {
@@ -51,6 +53,7 @@ export const userRoutes: RouteRecordRaw[] = [
       icon: 'Odometer',
       hidden: true,
       requiresAuth: true,
+      breadcrumbParent: { titleKey: 'user.home', path: '/user' },
     },
   },
 ]

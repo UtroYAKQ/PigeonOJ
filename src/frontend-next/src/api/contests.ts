@@ -74,9 +74,9 @@ export function createContestSubmission(
   return apiRequest('POST', `/contests/${contestId}/problems/${problemId}/submissions`, body)
 }
 
-/** 榜单（封榜时按冻结快照展示） */
-export function getContestBoard(id: string): Promise<Board> {
-  return apiRequest('GET', `/contests/${id}/board`)
+/** 榜单（封榜时按冻结快照展示）；reveal=管理角色查看真实榜（含封榜期成绩） */
+export function getContestBoard(id: string, reveal = false): Promise<Board> {
+  return apiRequest('GET', `/contests/${id}/board${reveal ? '?reveal=true' : ''}`)
 }
 
 /** 比赛提交记录（管理角色随时可见，参赛者赛后开放）；

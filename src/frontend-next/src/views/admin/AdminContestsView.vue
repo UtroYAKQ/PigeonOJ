@@ -79,6 +79,11 @@ function openTools(row: ContestSummary): void {
   void router.push(`/admin/contests/${row.id}/tools`)
 }
 
+/** 真实榜单：公开比赛直接带 reveal=1 打开榜单；团队比赛走工具页入口 */
+function openRealBoard(row: ContestSummary): void {
+  void router.push({ path: `/contests/${row.id}`, query: { tab: 'board', reveal: '1' } })
+}
+
 /** 赛前点进编辑向导；开赛后进赛时工具 */
 function openContest(row: ContestSummary): void {
   if (row.status === 'scheduled') openManage(row)
@@ -163,19 +168,28 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
     width: '56px',
     align: 'right',
     cellClass: 'overflow-visible text-clip px-1',
-    cell: (row) =>
-      h(RowActions, {
-        actions: [
-          {
-            key: 'manage',
-            label: t('contests.detail.manage'),
-            disabled: row.status !== 'scheduled',
-          },
-          { key: 'tools', label: t('contests.tools.title') },
-        ],
+    cell: (row) => {
+      const actions = [
+        {
+          key: 'manage',
+          label: t('contests.detail.manage'),
+          disabled: row.status !== 'scheduled',
+        },
+        { key: 'tools', label: t('contests.tools.title') },
+      ]
+      if (row.contest_type === 'public' && row.status !== 'scheduled') {
+        actions.push({ key: 'realBoard', label: t('contests.tools.realBoard') })
+      }
+      return h(RowActions, {
+        actions,
         label: t('action.more'),
-        onSelect: (key: string) => (key === 'manage' ? openManage(row) : openTools(row)),
-      }),
+        onSelect: (key: string) => {
+          if (key === 'manage') openManage(row)
+          else if (key === 'realBoard') openRealBoard(row)
+          else openTools(row)
+        },
+      })
+    },
   },
 ])
 

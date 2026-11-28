@@ -16,6 +16,8 @@ export function buildCrumbs(
 ): CrumbItem[] {
   const items: CrumbItem[] = []
   route.matched.forEach((record, index) => {
+    // 顶级区块列表与详情平级：比赛/团队父路由不进入面包屑（详情页由动态父链声明）
+    if (record.meta?.breadcrumbSkip) return
     if (!record.meta?.titleKey && !record.meta?.title) return
     if (record.path === '') return // 根路由即首页，平级关系不入面包屑
     const label = record.meta?.titleKey

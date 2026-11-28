@@ -662,9 +662,10 @@ async def get_team_contest_board(
     team_id: uuid.UUID,
     contest_id: uuid.UUID,
     service: TeamSpaceServiceDep,
+    reveal: bool = Query(default=False, description="团队管理角色查看真实榜单（含封榜期成绩）"),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[BoardOut]:
-    return ok(await service.get_contest_board(user, team_id, contest_id))
+    return ok(await service.get_contest_board(user, team_id, contest_id, reveal=reveal))
 
 
 @router.get(

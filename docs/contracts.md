@@ -687,7 +687,7 @@ CHECK (register_end_time <= end_time)
 | POST | /teams/{team_id}/contests/{id}/delay-start | 团队管理角色 | 团队赛前延迟开赛（同上，团队上下文） |
 | PUT | /contests/{id}/freeze-time | 管理角色 | 调整 / 取消封榜（已封榜或已结束 3002） |
 | GET | /contests/{id}/scoreboard-show | 管理角色 | 滚榜数据包（只读不解冻） |
-| GET | /contests/{id}/board | auth | 榜单（封榜时按快照展示） |
+| GET | /contests/{id}/board | auth | 榜单（封榜时按快照展示）；响应含 `me`（当前用户自己的榜单行，与共享榜单同源：封榜后即封榜快照，不暴露封榜期真实成绩；未参赛为 null）；`reveal=true` 管理角色查看真实榜（含封榜期成绩） |
 | GET | /contests/{id}/board/{uid}/{pid}/accepted | auth（管理随时 / 赛后） | 单格 AC 提交 |
 | POST | /contests/{id}/unfreeze | 管理角色 | **仅赛后**手动解冻（running 时 3002） |
 | GET | /contests/{id}/problems/{pid} | auth（见窗口规则） | 比赛内题目详情（统一入口） |

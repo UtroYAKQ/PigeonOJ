@@ -1418,6 +1418,28 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
     # 最终榜与序列终态一致：封榜前 1 错 + 冻结期 1 错
     assert final_cell["attempts"] == 2
 
+    # 封榜后普通选手的「我的成绩」行也取封榜快照，不暴露封榜期真实成绩
+    resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
+    assert resp.json()["code"] == 0, resp.text
+    board_data = resp.json()["data"]
+    assert board_data["board_frozen"] is True
+    assert board_data["rows"][0]["cells"][0]["accepted"] is False
+    assert board_data["me"] is not None
+    assert board_data["me"]["rank"] == 1
+    assert board_data["me"]["cells"][0]["accepted"] is False
+    assert board_data["me"]["cells"][0]["attempts"] == 1
+
+    # 管理角色 reveal=true 看真实榜（含封榜期成绩）；普通用户 reveal=true 2003
+    resp = await client.get(
+        f"/api/v1/contests/{cid}/board?reveal=true", headers=manager
+    )
+    assert resp.json()["code"] == 0, resp.text
+    assert resp.json()["data"]["rows"][0]["cells"][0]["accepted"] is True
+    resp = await client.get(
+        f"/api/v1/contests/{cid}/board?reveal=true", headers=user_headers
+    )
+    assert resp.json()["code"] == 2003
+
     # 非管理角色 → 2003
     resp = await client.get(f"/api/v1/contests/{cid}/scoreboard-show", headers=user_headers)
     assert resp.json()["code"] == 2003

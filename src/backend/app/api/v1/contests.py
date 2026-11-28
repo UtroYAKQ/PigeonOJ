@@ -245,10 +245,11 @@ async def create_contest_submission(
 async def get_contest_board(
     contest_id: uuid.UUID,
     service: ContestServiceDep,
+    reveal: bool = Query(default=False, description="管理角色查看真实榜单（含封榜期成绩）"),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[BoardOut]:
-    """榜单（封榜时按冻结快照展示；解冻由 admin 手动触发）。团队比赛限团队成员。"""
-    return ok(await service.board(contest_id, user))
+    """榜单（封榜时按冻结快照展示；`reveal=true` 管理角色看真实榜）。团队比赛限团队成员。"""
+    return ok(await service.board(contest_id, user, reveal=reveal))
 
 
 @router.post("/{contest_id}/unfreeze", response_model=ApiResponse[ContestSummary])

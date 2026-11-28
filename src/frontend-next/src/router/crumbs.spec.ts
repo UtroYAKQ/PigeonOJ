@@ -40,4 +40,29 @@ describe('buildCrumbs', () => {
       { label: 'codes.editTitle', to: undefined },
     ])
   })
+
+  it('比赛题目面包屑不出现公共比赛列表，返回比赛详情保留题目 tab', () => {
+    const route = fakeRoute(
+      [
+        { path: '/contests', meta: { titleKey: 'nav.contests', breadcrumbSkip: true } },
+        {
+          path: '/contests/:cid/problems/:problemId',
+          meta: {
+            titleKey: 'problems.detail.title',
+            breadcrumbParent: {
+              titleKey: 'contests.detail.title',
+              path: (current: RouteLocationNormalizedLoaded) =>
+                `/contests/${current.params.cid}?tab=problems`,
+            },
+          },
+        },
+      ],
+      { cid: 'c1', problemId: 'p1' },
+    )
+
+    expect(buildCrumbs(route, (key) => key)).toEqual([
+      { label: 'contests.detail.title', to: '/contests/c1?tab=problems' },
+      { label: 'problems.detail.title', to: undefined },
+    ])
+  })
 })

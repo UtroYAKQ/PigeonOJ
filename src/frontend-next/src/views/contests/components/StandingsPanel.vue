@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { getContestBoard, listContestCellAccepted } from '@/api/contests'
@@ -32,6 +32,7 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 const userStore = useUserStore()
 
@@ -47,6 +48,9 @@ const page = ref(1)
 let pollTimer: number | null = null
 
 const isAcm = computed(() => board.value?.rule_type === 'ACM')
+
+/** 管理角色经 `?reveal=1` 查看真实榜（含封榜期成绩）；后端仍会二次校验权限 */
+const reveal = computed(() => props.detail.can_manage && route.query.reveal === '1')
 
 /** 每题全场首次 AC 的时间戳（一血判定；封榜格不参与，避免提前揭晓） */
 const firstAcceptedAt = computed<Record<string, number>>(() => {
@@ -110,6 +114,25 @@ const pagedRows = computed<BoardRowView[]>(() => {
   const start = (page.value - 1) * BOARD_PAGE_SIZE
   return filteredRows.value.slice(start, start + BOARD_PAGE_SIZE)
 })
+
+/** 当前用户自己的榜单行：封榜后展示同源快照（后端按 viewer 单独附加，不进共享缓存） */
+const meRow = computed<BoardRowView | null>(() => {
+  const me = board.value?.me
+  if (!me) return null
+  return {
+    rank: me.rank,
+    user_id: me.user_id,
+    nickname: me.nickname,
+    solved: me.solved,
+    metric: isAcm.value ? me.total_penalty : me.total_score,
+    cells: me.cells,
+  }
+})
+
+/** 高亮榜单中自己的行（封榜快照里的自己也可识别） */
+function highlightMe(row: BoardRowView): string {
+  return userStore.user?.id && row.user_id === userStore.user.id ? 'bg-muted/40' : ''
+}
 
 const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
   const headerCells = board.value?.rows[0]?.cells ?? []
@@ -204,12 +227,17 @@ function openSubmission(item: ContestSubmissionItem): void {
   void router.push(`${props.contextBase}/submissions/${item.id}`)
 }
 
+function openMeCell(cell: BoardCellData): void {
+  if (!meRow.value) return
+  void openCell(meRow.value, cell)
+}
+
 async function loadBoard(silent = false): Promise<void> {
   loading.value = !silent
   try {
     board.value = await (props.teamId
-      ? getTeamContestBoard(props.teamId, props.detail.id)
-      : getContestBoard(props.detail.id))
+      ? getTeamContestBoard(props.teamId, props.detail.id, reveal.value)
+      : getContestBoard(props.detail.id, reveal.value))
     loaded.value = true
     syncPolling()
   } catch (error) {
@@ -271,6 +299,13 @@ watch(
   },
 )
 
+watch(
+  () => route.query.reveal,
+  () => {
+    if (loaded.value) void loadBoard(true)
+  },
+)
+
 onBeforeUnmount(stopPolling)
 </script>
 
@@ -288,9 +323,48 @@ onBeforeUnmount(stopPolling)
       </template>
     </SearchFilterBar>
 
-    <InlineNotice v-if="detail.board_frozen" tone="warning">
+    <InlineNotice v-if="detail.board_frozen && !reveal" tone="warning">
       {{ t('contests.frozenHint') }}
     </InlineNotice>
+
+    <InlineNotice v-if="reveal" tone="info">
+      {{ t('contests.board.revealHint') }}
+    </InlineNotice>
+
+    <div
+      v-if="meRow"
+      class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-muted/30 px-3 py-2"
+    >
+      <span class="text-[12.5px] font-medium">{{ t('contests.board.me') }}</span>
+      <span class="text-[12px] tabular-nums text-muted-foreground">
+        {{ t('contests.board.rank') }} #{{ meRow.rank }}
+      </span>
+      <span class="min-w-0 truncate text-[12.5px] font-medium">{{ meRow.nickname }}</span>
+      <span class="text-[12px] tabular-nums text-muted-foreground">
+        {{ t('contests.board.solved') }} {{ meRow.solved }}/{{ meRow.cells.length }}
+      </span>
+      <span class="text-[12px] tabular-nums text-muted-foreground">
+        {{ isAcm ? t('contests.board.penalty') : t('contests.board.totalScore') }}
+        {{ meRow.metric }}
+      </span>
+      <div class="flex flex-wrap gap-1">
+        <BoardCell
+          v-for="cell in meRow.cells"
+          :key="cell.problem_id"
+          :cell="cell"
+          :acm="isAcm"
+          :first="isFirstSolve(cell)"
+          :clickable="canViewSubmissions"
+          @open="openMeCell(cell)"
+        />
+      </div>
+      <span
+        v-if="detail.board_frozen && !reveal"
+        class="text-[11.5px] text-muted-foreground"
+      >
+        {{ t('contests.board.meOnlyHint') }}
+      </span>
+    </div>
 
     <PaginatedTable
       :columns="columns"
@@ -300,6 +374,7 @@ onBeforeUnmount(stopPolling)
       :page="page"
       :page-size="BOARD_PAGE_SIZE"
       :empty-text="t('contests.board.empty')"
+      :row-class="highlightMe"
       @update:page="page = $event"
     >
       <template #pager-left>

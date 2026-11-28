@@ -20,9 +20,9 @@ import {
   updateTeamContestAnnouncement,
   updateTeamContestFreezeTime,
 } from '@/api/teams'
+import PageShell from '@/components/common/PageShell.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Button } from '@/components/ui/button'
 import { copyToClipboard } from '@/utils/clipboard'
 import { confirmDialog, message } from '@/utils/feedback'
@@ -70,6 +70,9 @@ const delayingMinutes = ref<number | null>(null)
 
 const isAfterContest = computed(() => contest.value?.status === 'finished')
 const canUnfreeze = computed(() => Boolean(contest.value?.board_frozen && isAfterContest.value))
+const canViewRealBoard = computed(
+  () => Boolean(contest.value) && contest.value?.status !== 'scheduled',
+)
 const canScrollboard = computed(() => isAfterContest.value)
 const canPreEdit = computed(() => contest.value?.status === 'scheduled')
 const canDelay = computed(() => contest.value?.status === 'scheduled')
@@ -105,7 +108,7 @@ async function load(): Promise<void> {
     await reloadContest()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
-    backToList()
+    goBackOrFallback(router, listFallback.value)
   } finally {
     loading.value = false
   }
@@ -247,9 +250,6 @@ async function copyContestLink(): Promise<void> {
   else message.error(t('common.copyFailed'))
 }
 
-function backToList(): void {
-  goBackOrFallback(router, listFallback.value)
-}
 
 function openContest(): void {
   void router.push(contextBase.value)
@@ -257,6 +257,11 @@ function openContest(): void {
 
 function openBoard(): void {
   void router.push({ path: contextBase.value, query: { tab: 'board' } })
+}
+
+/** 真实榜单入口：带 reveal=1，榜单面板会请求包含封榜期成绩的真实榜（后端再校验管理权限） */
+function openRealBoard(): void {
+  void router.push({ path: contextBase.value, query: { tab: 'board', reveal: '1' } })
 }
 
 function openSubmissions(): void {
@@ -280,7 +285,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <WorkbenchShell>
+  <PageShell :title="t('contests.tools.title')">
     <template #title>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
@@ -303,16 +308,13 @@ onMounted(() => {
       <Button variant="outline" size="sm" @click="openContest">
         {{ t('contests.tools.openContest') }}
       </Button>
-      <Button variant="outline" size="sm" @click="backToList">
-        {{ teamId ? t('contests.list.backToTeam') : t('contests.list.backToList') }}
-      </Button>
     </template>
 
-    <div v-if="loading && !contest" class="grid min-h-[360px] flex-1 place-items-center">
+    <div v-if="loading && !contest" class="grid min-h-[360px] place-items-center">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <div v-else-if="contest" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+    <div v-else-if="contest" class="flex flex-col gap-3">
       <ContestToolsStats :contest="contest" @copy="copyContestLink" />
 
       <div class="grid items-start gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)]">
@@ -341,9 +343,11 @@ onMounted(() => {
           />
           <ContestBoardOpsCard
             :can-unfreeze="canUnfreeze"
+            :can-view-real-board="canViewRealBoard"
             :unfreezing="unfreezing"
             :disabled-hint="unfreezeDisabledHint"
             @unfreeze="doUnfreeze"
+            @view-real-board="openRealBoard"
           />
           <ContestScrollboardCard :can-scrollboard="canScrollboard" @open="openScrollboard" />
           <ContestShortcutsCard
@@ -356,8 +360,8 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-else class="grid flex-1 place-items-center text-[13px] text-muted-foreground">
+    <div v-else class="grid min-h-[360px] place-items-center text-[13px] text-muted-foreground">
       {{ t('common.loadFailed') }}
     </div>
-  </WorkbenchShell>
+  </PageShell>
 </template>

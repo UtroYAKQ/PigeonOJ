@@ -626,10 +626,10 @@ class TeamSpaceService:
         )
 
     async def get_contest_board(
-        self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID
+        self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID, *, reveal: bool = False
     ) -> BoardOut:
-        await self.require_team_contest(user, team_id, contest_id)
-        return await self.contests.board(contest_id, user)
+        await self.require_team_contest(user, team_id, contest_id, manager=reveal)
+        return await self.contests.board(contest_id, user, reveal=reveal)
 
     async def list_contest_cell_accepted(
         self,

@@ -138,7 +138,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
 - 路由标题 / 菜单标题设 `meta.titleKey`，由 i18n 生成；无 `titleKey` 的路由不得进导航目录
 - 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
-- 个人主页 `/user`（`hidden`，入口在侧栏底部账户菜单）：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色；不展示「正常」等状态标签），右上角单个设置图标进入 `/user/profile`（设置页顶部可切换资料 / 安全 / 会话）；下方「参加的比赛」标题独立成行，搜索栏 `fill` 全宽、`PaginatedCardGrid` 卡片网格占满整行，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文
+- 榜单顶部固定「我的成绩」行（`BoardOut.me`，后端按当前用户单独附加、不写入共享缓存）：封榜前展示真实排名，封榜后与共享榜单同源、只展示封榜时刻的成绩，**不暴露封榜期真实成绩**；后台工具页「榜单操作」与后台比赛列表提供「真实榜单」入口（`?tab=board&reveal=1`，管理角色专用，后端二次校验）
+- 个人主页 `/user`（`hidden`，入口在侧栏底部账户菜单）：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色；不展示「正常」等状态标签），右上角单个设置图标进入 `/user/profile`；设置子页是 `/user` 的下级路由，面包屑可回个人主页、不再重复放返回按钮，顶部 Tabs 切换资料 / 安全 / 会话；`PageShell fill` 让「参加的比赛」区占满剩余高度，搜索栏全宽、`PaginatedCardGrid` 网格与分页器贴底，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文
 - 浏览器标签「页面标题 · 站点名」；`public/` 根目录提供 `favicon.ico`、`favicon.png`、`apple-touch-icon.png`，并在 `index.html` 用绝对路径声明，后台配置 `site.logo` 时再动态覆盖
 - `nginx.conf` 对这三个图标路径做精确匹配与短缓存，缺失文件直接 404，不能回退到 `index.html`；`.ico` → `image/x-icon`
 
@@ -162,7 +163,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 2. **禁止跨上下文跳转**：进入下一层、返回上一层、提交后跳转都必须落在本上下文内
 3. **组件复用取参**：按「上下文参数优先」取参（如 `route.params.problemId ?? route.params.id`），内部链接基于上下文动态构造（如评测结果基路径 `submissionsBase`）
 4. **配套后端上下文端点**：上下文内读写调用本上下文的专属端点，不跨模块直调（见 `contracts.md` §3.4）
-5. **面包屑真实层级**：`breadcrumbParent` 支持函数动态解析路径与数组多级父链，中间级必须可点击回跳
+5. **面包屑真实层级**：`breadcrumbParent` 支持函数动态解析路径与数组多级父链，中间级必须可点击回跳；比赛 / 团队顶级列表与详情平级，声明 `meta.breadcrumbSkip` 不进入面包屑。比赛题目页的「比赛详情」回跳必须带 `?tab=problems`（提交结果带 `?tab=submissions`），回到当前比赛上下文而不是公共列表
 6. **管理端只读隔离**：管理后台浏览页点击资源仅打开只读预览，管理操作收敛在 `/admin`
 
 ## 7. 组织与社区
