@@ -172,6 +172,7 @@
       penalty: 'Penalty',
       totalScore: 'Score',
       me: 'My result',
+      meTag: 'Me',
       meOnlyHint: 'During the freeze, your frozen-time result is shown',
       revealHint: 'Real scoreboard including frozen-period submissions; admins only',
       empty: 'No scoreboard data yet',

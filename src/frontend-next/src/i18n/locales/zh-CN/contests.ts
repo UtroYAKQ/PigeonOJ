@@ -160,6 +160,7 @@
       penalty: '罚时',
       totalScore: '总分',
       me: '我的成绩',
+      meTag: '我',
       meOnlyHint: '封榜期间展示封榜时刻的成绩',
       revealHint: '真实榜单：包含封榜期提交，仅管理员可见',
       empty: '暂无榜单数据',

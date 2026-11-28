@@ -9,6 +9,7 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
+import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -115,7 +116,7 @@ const pagedRows = computed<BoardRowView[]>(() => {
   return filteredRows.value.slice(start, start + BOARD_PAGE_SIZE)
 })
 
-/** 当前用户自己的榜单行：封榜后展示同源快照（后端按 viewer 单独附加，不进共享缓存） */
+/** 当前用户自己的榜单行：与共享榜单同源（封榜后即封榜快照，不暴露真实成绩） */
 const meRow = computed<BoardRowView | null>(() => {
   const me = board.value?.me
   if (!me) return null
@@ -129,9 +130,19 @@ const meRow = computed<BoardRowView | null>(() => {
   }
 })
 
-/** 高亮榜单中自己的行（封榜快照里的自己也可识别） */
+/** 自己的行若不在当前页（分页 / 昵称过滤），置顶插入排行榜表格，保证始终可见 */
+const displayRows = computed<BoardRowView[]>(() => {
+  const me = meRow.value
+  if (!me) return pagedRows.value
+  if (pagedRows.value.some((row) => row.user_id === me.user_id)) return pagedRows.value
+  return [me, ...pagedRows.value]
+})
+
+/** 用信息蓝底色 + 主文字色标识自己的行（与「我」标签同色系，深浅主题均可读） */
 function highlightMe(row: BoardRowView): string {
-  return userStore.user?.id && row.user_id === userStore.user.id ? 'bg-muted/40' : ''
+  return userStore.user?.id && row.user_id === userStore.user.id
+    ? 'bg-sky-500/10 dark:bg-sky-500/15'
+    : ''
 }
 
 const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
@@ -149,7 +160,22 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       key: 'user',
       title: t('contests.board.user'),
       width: '170px',
-      cell: (row) => h('span', { class: 'font-medium' }, row.nickname),
+      cell: (row) =>
+        h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
+          h(
+            'span',
+            {
+              class:
+                row.user_id === meRow.value?.user_id
+                  ? 'truncate font-semibold text-sky-700 dark:text-sky-400'
+                  : 'truncate font-medium',
+            },
+            row.nickname,
+          ),
+          row.user_id === meRow.value?.user_id
+            ? h(ToneBadge, { tone: 'info', label: t('contests.board.meTag') })
+            : null,
+        ]),
     },
     {
       key: 'solved',
@@ -227,10 +253,6 @@ function openSubmission(item: ContestSubmissionItem): void {
   void router.push(`${props.contextBase}/submissions/${item.id}`)
 }
 
-function openMeCell(cell: BoardCellData): void {
-  if (!meRow.value) return
-  void openCell(meRow.value, cell)
-}
 
 async function loadBoard(silent = false): Promise<void> {
   loading.value = !silent
@@ -331,44 +353,9 @@ onBeforeUnmount(stopPolling)
       {{ t('contests.board.revealHint') }}
     </InlineNotice>
 
-    <div
-      v-if="meRow"
-      class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-muted/30 px-3 py-2"
-    >
-      <span class="text-[12.5px] font-medium">{{ t('contests.board.me') }}</span>
-      <span class="text-[12px] tabular-nums text-muted-foreground">
-        {{ t('contests.board.rank') }} #{{ meRow.rank }}
-      </span>
-      <span class="min-w-0 truncate text-[12.5px] font-medium">{{ meRow.nickname }}</span>
-      <span class="text-[12px] tabular-nums text-muted-foreground">
-        {{ t('contests.board.solved') }} {{ meRow.solved }}/{{ meRow.cells.length }}
-      </span>
-      <span class="text-[12px] tabular-nums text-muted-foreground">
-        {{ isAcm ? t('contests.board.penalty') : t('contests.board.totalScore') }}
-        {{ meRow.metric }}
-      </span>
-      <div class="flex flex-wrap gap-1">
-        <BoardCell
-          v-for="cell in meRow.cells"
-          :key="cell.problem_id"
-          :cell="cell"
-          :acm="isAcm"
-          :first="isFirstSolve(cell)"
-          :clickable="canViewSubmissions"
-          @open="openMeCell(cell)"
-        />
-      </div>
-      <span
-        v-if="detail.board_frozen && !reveal"
-        class="text-[11.5px] text-muted-foreground"
-      >
-        {{ t('contests.board.meOnlyHint') }}
-      </span>
-    </div>
-
     <PaginatedTable
       :columns="columns"
-      :data="pagedRows"
+      :data="displayRows"
       :loading="loading"
       :total="filteredRows.length"
       :page="page"

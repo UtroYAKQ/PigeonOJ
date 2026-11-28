@@ -181,7 +181,7 @@ export const frontRoutes: RouteRecordRaw[] = [
           contextPage: true,
           breadcrumbParent: {
             titleKey: 'contests.detail.title',
-            path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
+            path: (route) => `/contests/${String(route.params.cid)}?tab=problems`,
           },
         },
       },
