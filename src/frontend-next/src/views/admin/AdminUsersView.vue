@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { USER_STATUS, ROLE_NAME } from '@/constants/dict'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -68,8 +69,47 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    {
+      key: 'keyword',
+      get: () => query.keyword,
+      set: (value: string) => {
+        query.keyword = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'status',
+      get: () => query.status,
+      set: (value: UserStatus | 'all') => {
+        query.status = value
+      },
+      type: 'string',
+      defaultValue: 'all',
+    },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -287,7 +327,7 @@ onMounted(load)
           </SelectContent>
         </Select>
         <template #actions>
-          <RefreshButton :loading="loading" :label="t('action.refresh')" @click="onSearch" />
+          <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
         </template>
       </SearchFilterBar>
     </template>
@@ -302,18 +342,8 @@ onMounted(load)
       :page-sizes="[10, 20, 50]"
       show-size-picker
       :empty-text="t('admin.users.empty')"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     />
 
     <UserRoleDialog v-model:open="roleOpen" :user="roleTarget" @saved="load" />

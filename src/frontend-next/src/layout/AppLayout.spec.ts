@@ -1,0 +1,115 @@
+import { createApp, defineComponent, h, nextTick } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const push = vi.fn()
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/', fullPath: '/' }),
+  useRouter: () => ({ push }),
+}))
+
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+
+vi.mock('@/layout/icons', () => ({ resolveIcon: () => null }))
+vi.mock('@/layout/LocaleMenu.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/layout/ThemeToggle.vue', () => ({ default: { template: '<div />' } }))
+
+vi.mock('@/layout/AppSidebar.vue', () => ({
+  default: {
+    props: ['groups', 'area', 'active', 'mobile'],
+    emits: ['select', 'close', 'back'],
+    setup(
+      props: { groups: Array<{ items: Array<{ key: string }> }> },
+      { emit }: { emit: (event: string, ...args: unknown[]) => void },
+    ) {
+      return () =>
+        h(
+          'div',
+          props.groups.flatMap((group) =>
+            group.items.map((item) =>
+              h('button', { 'data-nav': item.key, onClick: () => emit('select', item.key) }),
+            ),
+          ),
+        )
+    },
+  },
+}))
+
+vi.mock('@/layout/CommandPalette.vue', () => ({
+  default: {
+    props: ['items', 'open'],
+    setup(props: { items: Array<{ key: string; run: () => void }> }) {
+      return () =>
+        h(
+          'div',
+          props.items.map((item) =>
+            h('button', { 'data-command': item.key, onClick: () => item.run() }),
+          ),
+        )
+    },
+  },
+}))
+
+vi.mock('@/components/ui/sheet', () => ({
+  Sheet: { template: '<div><slot /></div>' },
+  SheetContent: { template: '<div><slot /></div>' },
+  SheetDescription: { template: '<span />' },
+  SheetTitle: { template: '<span />' },
+}))
+vi.mock('@/components/ui/tooltip', () => ({ TooltipHint: { template: '<div><slot /></div>' } }))
+
+vi.mock('@/stores/app', () => ({
+  useAppStore: () => ({ siteConfig: { icp: '' }, siteName: 'PigeonOJ' }),
+}))
+vi.mock('@/stores/user', () => ({
+  useUserStore: () => ({ isAdmin: true, isLoggedIn: true, user: null }),
+}))
+
+import AppLayout from './AppLayout.vue'
+
+function mountLayout() {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp(AppLayout)
+  app.component(
+    'router-view',
+    defineComponent({
+      setup(_props: Record<string, never>, { slots }) {
+        return () => h('div', slots.default?.({ Component: null, route: { meta: {} } }))
+      },
+    }),
+  )
+  app.mount(host)
+  return {
+    host,
+    unmount: () => {
+      app.unmount()
+      host.remove()
+    },
+  }
+}
+
+describe('AppLayout', () => {
+  beforeEach(() => {
+    push.mockClear()
+  })
+
+  it('前台菜单和命令面板直达规范列表页', async () => {
+    const { host, unmount } = mountLayout()
+    await nextTick()
+
+    expect(host.querySelector('[data-nav="/orgs"]')).toBeTruthy()
+    expect(host.querySelector('[data-command="/orgs"]')).toBeTruthy()
+
+    host.querySelector<HTMLButtonElement>('[data-nav="/teams"]')?.click()
+    expect(push).toHaveBeenCalledWith('/teams/mine')
+
+    host.querySelector<HTMLButtonElement>('[data-command="/teams"]')?.click()
+    expect(push).toHaveBeenLastCalledWith('/teams/mine')
+
+    host.querySelector<HTMLButtonElement>('[data-command="/problems"]')?.click()
+    expect(push).toHaveBeenLastCalledWith('/problems/list')
+
+    unmount()
+  })
+})

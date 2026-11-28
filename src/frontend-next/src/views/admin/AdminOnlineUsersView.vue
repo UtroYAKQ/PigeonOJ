@@ -11,6 +11,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { ROLE_NAME, USER_STATUS } from '@/constants/dict'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -44,8 +45,30 @@ async function load(options: { silent?: boolean } = {}): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -193,18 +216,8 @@ const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
       :page-sizes="[20, 50, 100]"
       show-size-picker
       :empty-text="t('admin.online.empty')"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     />
   </WorkbenchShell>
 </template>

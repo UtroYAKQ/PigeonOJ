@@ -2,7 +2,10 @@ import { createApp } from 'vue'
 import type { VNodeChild } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => ({ path: '/admin/contests', query: {} }),
+}))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@lucide/vue', () => ({ Plus: { template: '<span />' } }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))

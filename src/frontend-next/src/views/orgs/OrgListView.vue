@@ -9,6 +9,7 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import OrgCard from '@/components/orgs/OrgCard.vue'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import type { OrgSummary } from '@/types'
@@ -41,13 +42,24 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
 function onPageChange(value: number): void {
   changePage(value)
+  sync()
   void load()
 }
 

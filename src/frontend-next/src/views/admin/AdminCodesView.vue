@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { languageOptions } from '@/constants/languages'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -75,8 +76,31 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'status', ref: status, type: 'string', defaultValue: 'all' },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -231,18 +255,8 @@ onMounted(load)
       show-size-picker
       :empty-text="t('admin.codes.empty')"
       :row-click="openPreview"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     />
 
     <Dialog v-model:open="previewOpen">

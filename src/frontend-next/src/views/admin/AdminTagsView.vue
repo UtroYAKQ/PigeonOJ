@@ -12,6 +12,7 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -46,8 +47,30 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -201,18 +224,8 @@ onMounted(load)
       :page-sizes="[20, 50, 100]"
       show-size-picker
       :empty-text="t('admin.tags.empty')"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     />
 
     <TagEditorDialog v-model:open="editorOpen" :tag="editing" @saved="load" />

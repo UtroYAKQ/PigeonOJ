@@ -20,6 +20,7 @@ import { useUserStore } from '@/stores/user'
 
 export interface NavItem {
   key: string
+  to?: string
   label: string
   icon?: unknown
   badge?: string | number

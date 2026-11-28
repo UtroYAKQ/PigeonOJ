@@ -12,6 +12,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -53,14 +54,37 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'mine_only', ref: mineOnly, type: 'boolean', defaultValue: false },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
 function onMineChange(value: boolean): void {
   mineOnly.value = value
   onSearch()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
+  void load()
 }
 
 onMounted(load)
@@ -131,18 +155,8 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
       :page-sizes="[20, 50, 100]"
       :empty-text="t('problemSets.list.empty')"
       :row-click="(row) => router.push(`/problem-sets/${row.id}`)"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     >
       <template #pager-left>
         <span class="tabular-nums">{{ t('problemSets.list.totalCount', { count: total }) }}</span>

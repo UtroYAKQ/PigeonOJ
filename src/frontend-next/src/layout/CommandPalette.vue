@@ -37,8 +37,8 @@ const grouped = computed(() => {
 })
 
 function choose(item: CommandItem): void {
-  open.value = false
   item.run()
+  open.value = false
 }
 </script>
 

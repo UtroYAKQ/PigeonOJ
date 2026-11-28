@@ -24,6 +24,7 @@ import {
 import { languageOptions } from '@/constants/languages'
 import type { TagType } from '@/constants/dict'
 import { SUBMISSION_STATUS_VALUES } from '@/constants/submissionStatus'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -131,6 +132,77 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    {
+      key: 'keyword',
+      get: () => query.keyword,
+      set: (value: string) => {
+        query.keyword = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'submit_type',
+      get: () => query.submitType,
+      set: (value: string) => {
+        query.submitType = value
+      },
+      type: 'string',
+      defaultValue: 'all',
+    },
+    {
+      key: 'status',
+      get: () => query.status,
+      set: (value: string) => {
+        query.status = value
+      },
+      type: 'string',
+      defaultValue: 'all',
+    },
+    {
+      key: 'language',
+      get: () => query.language,
+      set: (value: string) => {
+        query.language = value
+      },
+      type: 'string',
+      defaultValue: 'all',
+    },
+    {
+      key: 'problem_scope',
+      get: () => query.problemScope,
+      set: (value: string) => {
+        query.problemScope = value
+      },
+      type: 'string',
+      defaultValue: 'all',
+    },
+    {
+      key: 'problem_query',
+      get: () => query.problemQuery,
+      set: (value: string) => {
+        query.problemQuery = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'resolved_problem_id',
+      get: () => query.resolvedProblemId,
+      set: (value: string | null) => {
+        query.resolvedProblemId = value
+      },
+      type: 'string',
+      defaultValue: null,
+    },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   query.resolvedProblemId = resolveProblemId(query.problemQuery)
   if (query.problemQuery && !query.resolvedProblemId) {
@@ -138,6 +210,19 @@ function onSearch(): void {
     return
   }
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -378,18 +463,8 @@ onMounted(load)
       show-size-picker
       :empty-text="t('admin.submissions.empty')"
       :row-click="goDetail"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     >
       <template #pager-left>
         <span class="tabular-nums">

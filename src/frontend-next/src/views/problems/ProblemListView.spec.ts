@@ -2,7 +2,10 @@ import { createApp } from 'vue'
 import type { VNodeChild } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => ({ path: '/problems/list', query: {} }),
+}))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/stores/user', () => ({ useUserStore: () => ({ isAdmin: false, isLoggedIn: true }) }))
 vi.mock('@/utils/feedback', () => ({ message: { error: vi.fn() } }))

@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { LOG_LEVEL } from '@/constants/dict'
 import { confirmDialog, message } from '@/utils/feedback'
@@ -98,30 +99,85 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'type', ref: type, type: 'string', defaultValue: 'request' },
+    { key: 'level', ref: level, type: 'string', defaultValue: 'all' },
+    {
+      key: 'keyword',
+      get: () => query.keyword,
+      set: (value: string) => {
+        query.keyword = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'nickname',
+      get: () => query.nickname,
+      set: (value: string) => {
+        query.nickname = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'start',
+      get: () => query.start,
+      set: (value: string) => {
+        query.start = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'end',
+      get: () => query.end,
+      set: (value: string) => {
+        query.end = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+  ],
+  {
+    onChange: (keys) => {
+      if (keys.some((key) => key !== 'level')) void load()
+    },
+  },
+)
+
 function switchType(value: unknown): void {
   type.value = String(value) as LogType
   level.value = 'all'
   rows.value = []
   resetPage()
+  sync()
   void load()
 }
 
 function onLevelChange(value: unknown): void {
   level.value = String(value) as 'all' | 'error' | 'warning' | 'fatal'
+  sync()
 }
 
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
 function onPage(value: number): void {
   changePage(value)
+  sync()
   void load()
 }
 
 function onPageSize(value: number): void {
   changeSize(value)
+  sync()
   void load()
 }
 

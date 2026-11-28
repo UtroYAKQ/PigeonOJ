@@ -15,6 +15,7 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import TeamCard from '@/components/teams/TeamCard.vue'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useTeamsStore } from '@/stores/teams'
 import { message } from '@/utils/feedback'
@@ -56,8 +57,19 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'mine_only', ref: mineOnly, type: 'boolean', defaultValue: false },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
@@ -68,6 +80,7 @@ function onToggleMine(value: boolean): void {
 
 function onPageChange(value: number): void {
   changePage(value)
+  sync()
   void load()
 }
 

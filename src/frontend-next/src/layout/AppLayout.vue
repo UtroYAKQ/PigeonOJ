@@ -7,7 +7,6 @@ import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
 import CommandPalette, { type CommandItem } from '@/layout/CommandPalette.vue'
-import CrumbsBar from '@/layout/CrumbsBar.vue'
 import LocaleMenu from '@/layout/LocaleMenu.vue'
 import ThemeToggle from '@/layout/ThemeToggle.vue'
 import { resolveIcon } from '@/layout/icons'
@@ -32,12 +31,13 @@ const isAdminArea = computed(() => route.path.startsWith('/admin'))
 const isStaff = computed(() => userStore.isAdmin)
 
 const frontItems = computed<NavItem[]>(() => [
-  { key: '/', label: t('nav.home'), icon: resolveIcon('HomeFilled') },
-  { key: '/problems', label: t('nav.problems'), icon: resolveIcon('Collection') },
-  { key: '/problem-sets', label: t('nav.problemSets'), icon: resolveIcon('Document') },
-  { key: '/contests', label: t('nav.contests'), icon: resolveIcon('Trophy') },
-  { key: '/teams', label: t('nav.teams'), icon: resolveIcon('UserFilled') },
-  { key: '/codes', label: t('nav.codePlaza'), icon: resolveIcon('Code') },
+  { key: '/', to: '/', label: t('nav.home'), icon: resolveIcon('HomeFilled') },
+  { key: '/problems', to: '/problems/list', label: t('nav.problems'), icon: resolveIcon('Collection') },
+  { key: '/problem-sets', to: '/problem-sets/list', label: t('nav.problemSets'), icon: resolveIcon('Document') },
+  { key: '/contests', to: '/contests/list', label: t('nav.contests'), icon: resolveIcon('Trophy') },
+  { key: '/teams', to: '/teams/mine', label: t('nav.teams'), icon: resolveIcon('UserFilled') },
+  { key: '/orgs', to: '/orgs/mine', label: t('nav.orgs'), icon: resolveIcon('OfficeBuilding') },
+  { key: '/codes', to: '/codes', label: t('nav.codePlaza'), icon: resolveIcon('Code') },
 ])
 
 const adminGroups = computed<NavGroup[]>(() => {
@@ -117,7 +117,7 @@ const commandItems = computed<CommandItem[]>(() => {
     label: item.label,
     group: isStaff.value ? t('app.groupNav') : t('app.groupPages'),
     icon: item.icon,
-    run: () => router.push(item.key),
+    run: () => router.push(item.to ?? item.key),
   }))
   if (userStore.isLoggedIn) {
     items.push({
@@ -153,7 +153,8 @@ function toggleRail(): void {
 }
 
 function selectNav(key: string): void {
-  router.push(key)
+  const item = allNavItems.value.find((candidate) => candidate.key === key)
+  void router.push(item?.to ?? key)
 }
 
 function backToWorkspace(): void {
@@ -195,10 +196,6 @@ watch(
             <PanelLeft class="size-[18px]" :stroke-width="1.8" />
           </button>
         </TooltipHint>
-
-        <div class="hidden min-w-0 items-center sm:flex">
-          <CrumbsBar />
-        </div>
 
         <button
           type="button"

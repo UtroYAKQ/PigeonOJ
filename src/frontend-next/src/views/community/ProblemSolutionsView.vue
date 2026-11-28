@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/item'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -82,8 +83,19 @@ async function loadSolutions(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'mine_only', ref: mineOnly, type: 'boolean', defaultValue: false },
+  ],
+  { onChange: () => void loadSolutions() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void loadSolutions()
 }
 
@@ -94,6 +106,7 @@ function onMineChange(value: boolean): void {
 
 function onPageChange(value: number): void {
   changePage(value)
+  sync()
   void loadSolutions()
 }
 

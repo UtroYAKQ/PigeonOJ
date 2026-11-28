@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { usePagination } from '@/composables/usePagination'
+import { useListQuery } from '@/composables/useListQuery'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import { renderSolveMark } from '@/utils/solveMark'
@@ -102,6 +103,19 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'mine_only', ref: mineOnly, type: 'boolean', defaultValue: false },
+    { key: 'tag', ref: tag, type: 'string', defaultValue: 'all' },
+    { key: 'difficulty_min', ref: difficultyMin, type: 'string', defaultValue: '' },
+    { key: 'difficulty_max', ref: difficultyMax, type: 'string', defaultValue: '' },
+  ],
+  { onChange: () => void load() },
+)
+
 async function loadTags(): Promise<void> {
   try {
     tagOptions.value = await listActiveTags()
@@ -112,6 +126,19 @@ async function loadTags(): Promise<void> {
 
 function onSearch(): void {
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -259,18 +286,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       min-width="880px"
       :empty-text="t('problems.list.empty')"
       :row-click="(row: ProblemSummary) => router.push(`/problems/${row.id}`)"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     >
       <template #pager-left>
         <span class="tabular-nums">{{ t('problems.list.totalCount', { count: total }) }}</span>

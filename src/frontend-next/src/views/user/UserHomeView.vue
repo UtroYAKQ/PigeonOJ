@@ -17,6 +17,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import ContestCard from '@/components/contests/ContestCard.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -66,19 +67,31 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
 function onPageChange(value: number): void {
   if (value === page.value) return
   changePage(value)
+  sync()
   void load()
 }
 
 function onPageSizeChange(value: number): void {
   changeSize(value)
+  sync()
   void load()
 }
 

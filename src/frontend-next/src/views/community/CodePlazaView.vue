@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { languageOptions } from '@/constants/languages'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -58,8 +59,20 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'language', ref: language, type: 'string', defaultValue: 'all' },
+    { key: 'mine_only', ref: mineOnly, type: 'boolean', defaultValue: false },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
@@ -70,6 +83,7 @@ function onMineChange(value: boolean): void {
 
 function onPageChange(value: number): void {
   changePage(value)
+  sync()
   void load()
 }
 

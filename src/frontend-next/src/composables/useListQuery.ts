@@ -1,0 +1,112 @@
+import { watch, type Ref } from 'vue'
+import { useRoute, useRouter, type LocationQuery } from 'vue-router'
+
+export interface ListQueryField<T = any> {
+  key: string
+  ref?: Ref<T>
+  get?: () => T
+  set?: (value: T) => void
+  type?: 'string' | 'number' | 'boolean'
+  defaultValue?: T
+  parse?: (raw: string | undefined) => T
+  serialize?: (value: T) => string | undefined
+}
+
+export interface UseListQueryOptions {
+  onChange?: (keys: string[]) => void
+}
+
+type QueryMode = 'push' | 'replace'
+
+function rawQuery(query: LocationQuery, key: string): string | undefined {
+  const value = query[key]
+  if (Array.isArray(value)) return value[0] ?? undefined
+  return value ?? undefined
+}
+
+function parseField<T>(field: ListQueryField<T>, raw: string | undefined): T {
+  if (field.parse) return field.parse(raw)
+  if (raw === undefined || raw === '') return field.defaultValue as T
+  if (field.type === 'number') {
+    const value = Number(raw)
+    const valid =
+      Number.isInteger(value) &&
+      value >= 0 &&
+      !(typeof field.defaultValue === 'number' && field.defaultValue >= 1 && value < 1)
+    return (valid ? value : field.defaultValue) as T
+  }
+  if (field.type === 'boolean') {
+    return (raw === '1' || raw === 'true' ? true : raw === '0' || raw === 'false' ? false : field.defaultValue) as T
+  }
+  return raw as T
+}
+
+function serializeField<T>(field: ListQueryField<T>, value: T): string | undefined {
+  if (field.serialize) return field.serialize(value)
+  if (value === undefined || value === null || value === '') return undefined
+  if (field.defaultValue !== undefined && value === field.defaultValue) return undefined
+  if (typeof value === 'boolean') return value ? '1' : '0'
+  return String(value)
+}
+
+function fieldValue<T>(field: ListQueryField<T>): T {
+  return field.get ? field.get() : (field.ref!.value as T)
+}
+
+function setFieldValue<T>(field: ListQueryField<T>, value: T): void {
+  if (field.set) field.set(value)
+  else field.ref!.value = value
+}
+
+function signature(query: LocationQuery): string {
+  return Object.entries(query)
+    .filter(([, value]) => value !== undefined && value !== null)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(',') : String(value)}`)
+    .join('&')
+}
+
+export function useListQuery(fields: ListQueryField[], options: UseListQueryOptions = {}) {
+  const route = useRoute()
+  const router = useRouter()
+
+  function apply(query: LocationQuery): string[] {
+    const changed: string[] = []
+    for (const field of fields) {
+      const next = parseField(field, rawQuery(query, field.key))
+      if (fieldValue(field) === next) continue
+      setFieldValue(field, next)
+      changed.push(field.key)
+    }
+    return changed
+  }
+
+  function build(): LocationQuery {
+    const query: LocationQuery = { ...route.query }
+    for (const field of fields) {
+      const value = serializeField(field, fieldValue(field))
+      if (value === undefined) delete query[field.key]
+      else query[field.key] = value
+    }
+    return query
+  }
+
+  apply(route.query)
+
+  watch(
+    () => route.query,
+    (query) => {
+      const changed = apply(query)
+      if (changed.length) options.onChange?.(changed)
+    },
+    { deep: true },
+  )
+
+  function sync(mode: QueryMode = 'push'): void {
+    const query = build()
+    if (signature(query) === signature(route.query)) return
+    void router[mode]({ path: route.path, query })
+  }
+
+  return { sync, apply, build }
+}

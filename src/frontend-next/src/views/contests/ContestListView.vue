@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import type { ContestStatusType, ContestSummary } from '@/types'
@@ -51,8 +52,19 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'status', ref: statusFilter, type: 'string', defaultValue: null },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
   void load()
 }
 
@@ -65,6 +77,7 @@ function onStatusChange(value: unknown): void {
 function onPageChange(value: number): void {
   if (value === page.value) return
   changePage(value)
+  sync()
   void load()
 }
 

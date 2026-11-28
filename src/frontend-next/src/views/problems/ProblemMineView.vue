@@ -22,6 +22,7 @@ import {
 
 import { TooltipHint } from '@/components/ui/tooltip'
 import { problemStatusLabelKey } from '@/constants/problemStatus'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmAsyncDialog, message } from '@/utils/feedback'
 import type { TagType } from '@/constants/dict'
@@ -85,8 +86,56 @@ async function load(): Promise<void> {
   }
 }
 
+const { sync } = useListQuery(
+  [
+    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
+    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
+    {
+      key: 'keyword',
+      get: () => query.keyword,
+      set: (value: string) => {
+        query.keyword = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'status',
+      get: () => query.status,
+      set: (value: ProblemStatus | '') => {
+        query.status = value
+      },
+      type: 'string',
+      defaultValue: '',
+    },
+    {
+      key: 'ownership',
+      get: () => query.ownership,
+      set: (value: 'all' | 'solo' | 'org' | 'team') => {
+        query.ownership = value
+      },
+      type: 'string',
+      defaultValue: 'all',
+    },
+  ],
+  { onChange: () => void load() },
+)
+
 function onSearch(): void {
   resetPage()
+  sync()
+  void load()
+}
+
+function onPageChange(value: number): void {
+  changePage(value)
+  sync()
+  void load()
+}
+
+function onPageSizeChange(value: number): void {
+  changeSize(value)
+  sync()
   void load()
 }
 
@@ -319,18 +368,8 @@ onMounted(load)
       :empty-text="t('problems.mine.empty')"
       :row-click="goDetail"
       @update:selected-keys="selectedKeys = $event"
-      @update:page="
-        (value: number) => {
-          changePage(value)
-          load()
-        }
-      "
-      @update:page-size="
-        (value: number) => {
-          changeSize(value)
-          load()
-        }
-      "
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     >
       <template #pager-left>
         <span class="tabular-nums">{{ t('problems.list.totalCount', { count: total }) }}</span>
