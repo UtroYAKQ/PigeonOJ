@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { languageOptions } from '@/constants/languages'
+import { SUBMISSION_STATUS_VALUES } from '@/constants/submissionStatus'
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -67,11 +68,13 @@ const problemOptions = computed(() =>
   })),
 )
 
-const statusOptions = computed(() => [
-  { value: 'accepted', label: t('problems.status.accepted') },
-  { value: 'wrong_answer', label: t('problems.status.wrong_answer') },
-  { value: 'compile_error', label: t('problems.status.compile_error') },
-])
+/** 提交状态筛选项：覆盖后端全部状态（系统错误 / 运行时错误 / 各类超限均可过滤） */
+const statusOptions = computed(() =>
+  SUBMISSION_STATUS_VALUES.map((value) => ({
+    value,
+    label: t(`problems.status.${value}`),
+  })),
+)
 
 const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
   const list: AppTableColumn<ContestSubmissionItem>[] = [

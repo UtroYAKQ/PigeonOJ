@@ -51,22 +51,30 @@ const loading = ref(true)
 const registering = ref(false)
 const registerOpen = ref(false)
 const boardRefreshToken = ref(0)
+/** 每秒推进的时钟：倒计时展示与「是否已开赛」的实时判定共用 */
+const nowTick = ref(Date.now())
 
 const requestedTab = tabFromQuery(route.query.tab)
 const activeTab = ref<ContestTab>(requestedTab)
 const mountedTabs = ref<Set<ContestTab>>(new Set<ContestTab>(['home', requestedTab]))
+/** 赛前被可见性拦下的深链 tab：开赛后自动恢复 */
+const pendingTab = ref<ContestTab | null>(null)
 watch(activeTab, (tab) => {
   mountedTabs.value.add(tab)
 })
 
 /** 模块 tab 可见性：管理角色随时可见；赛前对非管理角色隐藏；
- *  比赛期间仅已报名者可见；赛后对所有用户开放 */
+ *  比赛期间仅已报名者可见；赛后对所有用户开放。
+ *  按开始 / 结束时刻实时判定（不只依赖后端 status 快照），倒计时归零当秒即开放。 */
 const moduleTabsVisible = computed(() => {
   const current = detail.value
   if (!current) return false
   if (current.can_manage) return true
-  if (current.status === 'scheduled') return false
-  if (current.status === 'running') return current.my_registration === 'registered'
+  const now = nowTick.value
+  if (now < new Date(current.start_time).getTime()) return false
+  if (now < new Date(current.end_time).getTime()) {
+    return current.my_registration === 'registered'
+  }
   return true
 })
 
@@ -79,8 +87,27 @@ function tabClass(tab: ContestTab, layout: string): string {
   return activeTab.value === tab ? layout : 'hidden'
 }
 
+/**
+ * tab 与 URL query 同步（?tab=problems）：切换 tab 写路由，浏览器回退可回到上一个 tab；
+ * replace=true 用于可见性拦截等非用户操作，避免污染历史。
+ */
+function syncTabToUrl(tab: ContestTab, replace = false): void {
+  const target = tab === 'home' ? undefined : tab
+  const current = typeof route.query.tab === 'string' ? route.query.tab : undefined
+  if (current === target) return
+  const query = { ...route.query }
+  if (target) query.tab = target
+  else delete query.tab
+  const location = { query }
+  if (replace) void router.replace(location)
+  else void router.push(location)
+}
+
 watch(moduleTabsVisible, (visible) => {
-  if (!visible && activeTab.value !== 'home') activeTab.value = 'home'
+  if (!visible && activeTab.value !== 'home') {
+    activeTab.value = 'home'
+    syncTabToUrl('home', true)
+  }
 })
 
 watch(
@@ -88,9 +115,20 @@ watch(
   (raw) => {
     const next = tabFromQuery(raw)
     // 详情未就绪时先按查询参数进入，加载完成后再按可见性校正（修复旧页面深链被吞）
-    activeTab.value = detail.value ? clampTab(next) : next
+    const applied = detail.value ? clampTab(next) : next
+    pendingTab.value = applied === next ? null : next
+    activeTab.value = applied
   },
 )
+
+/** 开赛刷新后恢复赛前被拦下的深链 tab（如 ?tab=problems） */
+function restorePendingTab(): void {
+  const requested = pendingTab.value
+  if (!requested || clampTab(requested) !== requested) return
+  pendingTab.value = null
+  activeTab.value = requested
+  syncTabToUrl(requested, true)
+}
 
 async function load(silent = false): Promise<void> {
   if (!silent) loading.value = true
@@ -98,8 +136,10 @@ async function load(silent = false): Promise<void> {
     detail.value = await (teamId.value
       ? getTeamContest(teamId.value, contestId.value)
       : getContest(contestId.value))
+    reflectTimeBoundaries()
     const next = clampTab(activeTab.value)
     if (next !== activeTab.value) activeTab.value = next
+    restorePendingTab()
   } catch (error) {
     if (!silent) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
@@ -108,7 +148,9 @@ async function load(silent = false): Promise<void> {
 }
 
 function onTabChange(value: string | number): void {
-  activeTab.value = value as ContestTab
+  const next = value as ContestTab
+  activeTab.value = next
+  syncTabToUrl(next)
 }
 
 function openProblem(problemId: string): void {
@@ -151,14 +193,41 @@ async function register(): Promise<void> {
 }
 
 // ---- 倒计时时钟 ----
-const nowTick = ref(Date.now())
+
 let clockTimer: number | null = null
 const pageActive = true
+let startHandled = false
+let endHandled = false
+
+/** load 完成后对齐边界标志：已开赛 / 已结束不触发补拉，避免循环刷新 */
+function reflectTimeBoundaries(): void {
+  const current = detail.value
+  if (!current) return
+  const now = Date.now()
+  startHandled = now >= new Date(current.start_time).getTime()
+  endHandled = now >= new Date(current.end_time).getTime()
+}
+
+/** 倒计时归零跨点：自动重拉详情，让题目 / 榜单 / 提交随状态开放 */
+function syncTimeBoundaries(): void {
+  const current = detail.value
+  if (!current) return
+  const now = Date.now()
+  if (!startHandled && now >= new Date(current.start_time).getTime()) {
+    startHandled = true
+    if (current.status === 'scheduled') void load(true)
+  }
+  if (!endHandled && now >= new Date(current.end_time).getTime()) {
+    endHandled = true
+    if (current.status === 'running') void load(true)
+  }
+}
 
 function startClock(): void {
   if (clockTimer !== null) return
   clockTimer = window.setInterval(() => {
     nowTick.value = Date.now()
+    syncTimeBoundaries()
   }, 1000)
 }
 

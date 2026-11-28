@@ -172,9 +172,9 @@ async function logout(): Promise<void> {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" class="w-[232px]">
-          <DropdownMenuItem class="cursor-pointer text-[13px]" @select="go('/user/profile')">
+          <DropdownMenuItem class="cursor-pointer text-[13px]" @select="go('/user')">
             <UserRound class="mr-2 size-4" />
-            {{ t('user.profile') }}
+            {{ t('user.home') }}
           </DropdownMenuItem>
           <DropdownMenuItem class="cursor-pointer text-[13px]" @select="go('/orgs/mine')">
             <Building2 class="mr-2 size-4" />

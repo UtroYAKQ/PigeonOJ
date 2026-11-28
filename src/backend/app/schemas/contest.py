@@ -209,9 +209,10 @@ class ContestSubmissionItem(BaseModel):
 
 
 class MyContestItem(ContestSummary):
-    """我的比赛项（我报名的比赛 + 报名状态）。"""
+    """我的比赛项（我报名的比赛 + 报名状态；团队赛携带 team_id 供前端回团队上下文）。"""
 
     my_registration: RegistrationStatus = RegistrationStatus.REGISTERED
+    team_id: uuid.UUID | None = None
 
 
 # ---- 滚榜（赛后大屏工具；数据只读，不改变榜单状态） ----

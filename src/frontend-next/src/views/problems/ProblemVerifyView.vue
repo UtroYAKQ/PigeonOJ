@@ -19,6 +19,7 @@ import ProblemWorkbench from '@/components/problem/ProblemWorkbench.vue'
 import { Button } from '@/components/ui/button'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { useSelfTest } from '@/composables/useSelfTest'
+import { readPreferredLanguage } from '@/composables/usePreferredLanguage'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import type { ProblemDetail, ProblemLanguage } from '@/types'
@@ -41,7 +42,7 @@ const detail = ref<ProblemDetail | null>(null)
 
 // ---- 工作台状态（v-model 双向绑定给 ProblemWorkbench）----
 const code = ref('')
-const language = ref<ProblemLanguage>('cpp17')
+const language = ref<ProblemLanguage>(readPreferredLanguage())
 
 // ---- 用户自测（控制台面板；验题人调试代码用，与做题页同款）----
 const {

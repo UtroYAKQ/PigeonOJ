@@ -758,6 +758,8 @@ async def test_admin_submissions_no_cross_join(
     ids = [i["id"] for i in body["data"]["items"]]
     assert len(set(ids)) == 2
     assert all(i["problem_title"] == "面板题一" for i in body["data"]["items"])
+    # 题目归属：全站题（seed 未挂团队 / 组织）
+    assert all(i["problem_scope"] == "global" for i in body["data"]["items"])
 
     # problem_id 精确过滤
     resp = await client.get(f"/api/v1/admin/submissions?problem_id={pids[1]}", headers=admin_headers)

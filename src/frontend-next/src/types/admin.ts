@@ -22,6 +22,10 @@ export interface AdminSubmission {
   id: string
   problem_id: string
   problem_title: string | null
+  /** 题目归属：global=全站题 / team=团队题 / org=组织题 */
+  problem_scope: 'global' | 'team' | 'org'
+  team_name: string | null
+  org_name: string | null
   user_id: string
   nickname: string
   language: string

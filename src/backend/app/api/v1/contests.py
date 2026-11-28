@@ -60,11 +60,12 @@ async def list_my_contests(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     status: str | None = Query(default=None),
+    keyword: str | None = Query(default=None, max_length=128),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[MyContestItem]]:
-    """我的比赛（我报名的比赛 + 报名状态）。"""
+    """我的比赛（我报名的比赛 + 报名状态；可按状态 / 名称关键字筛选）。"""
     rows, total = await service.list_my_contests(
-        user, page=page, page_size=page_size, status=status
+        user, page=page, page_size=page_size, status=status, keyword=keyword
     )
     return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=page_size))
 

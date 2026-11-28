@@ -90,7 +90,7 @@ async function applyFontPrefs(): Promise<void> {
   editor?.updateOptions({
     fontSize: fontSize.value,
     fontFamily: fontOption.value.stack,
-    fontLigatures: false,
+    fontLigatures: fontOption.value.ligatures,
   })
   relayout()
   syncAutoHeight()
@@ -115,7 +115,7 @@ onMounted(() => {
     wordWrap: isNarrow.value ? 'on' : 'off',
     fontSize: fontSize.value,
     fontFamily: fontOption.value.stack,
-    fontLigatures: false,
+    fontLigatures: fontOption.value.ligatures,
     tabSize: 4,
     scrollBeyondLastLine: false,
     readOnly: props.readOnly ?? false,

@@ -748,7 +748,7 @@ export const frontRoutes: RouteRecordRaw[] = [
           icon: 'OfficeBuilding',
           requiresAuth: true,
           keepAlive: true,
-          breadcrumbParent: { titleKey: 'user.profile', path: '/user/profile' },
+          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
         },
       },
       {

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/select'
 import { languageOptions } from '@/constants/languages'
 import type { TagType } from '@/constants/dict'
+import { SUBMISSION_STATUS_VALUES } from '@/constants/submissionStatus'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -46,11 +47,21 @@ const query = reactive({
   resolvedProblemId: null as string | null,
 })
 
-const statusOptions = computed(() => [
-  { value: 'accepted', label: t('problems.status.accepted') },
-  { value: 'wrong_answer', label: t('problems.status.wrong_answer') },
-  { value: 'compile_error', label: t('problems.status.compile_error') },
-])
+/** 提交状态筛选项：覆盖后端全部状态（系统错误 / 运行时错误 / 各类超限均可过滤） */
+const statusOptions = computed(() =>
+  SUBMISSION_STATUS_VALUES.map((value) => ({
+    value,
+    label: t(`problems.status.${value}`),
+  })),
+)
+
+/** 题目来源：管理端需区分团队题与全站题（组织题单独标注） */
+const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: string; tone: TagType }> =
+  {
+    global: { labelKey: 'admin.submissions.scopeGlobal', tone: 'info' },
+    team: { labelKey: 'admin.submissions.scopeTeam', tone: 'primary' },
+    org: { labelKey: 'admin.submissions.scopeOrg', tone: 'warning' },
+  }
 
 const submitTypes = [
   { value: 'practice', labelKey: 'problems.submissionsManage.typePractice' },
@@ -162,6 +173,22 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     key: 'problem_title',
     title: t('admin.submissions.problem'),
     cell: (row) => h('span', { class: 'font-medium' }, row.problem_title ?? '—'),
+  },
+  {
+    key: 'problem_scope',
+    title: t('admin.submissions.problemSource'),
+    width: '104px',
+    cell: (row) => {
+      const scope = row.problem_scope in problemScopeMeta ? row.problem_scope : 'global'
+      const meta = problemScopeMeta[scope]
+      const ownerName =
+        scope === 'team' ? row.team_name : scope === 'org' ? row.org_name : null
+      return h(ToneBadge, {
+        tone: meta.tone,
+        label: t(meta.labelKey),
+        title: ownerName ?? undefined,
+      })
+    },
   },
   {
 

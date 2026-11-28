@@ -1,7 +1,7 @@
 /**
  * 代码编辑器字体偏好（docs/contracts.md §4）：
  * value 与后端白名单一致；stack 为 CSS 字体栈；ligatures 控制 Monaco 连字。
- * 仅 JetBrains Mono 随应用打包，其余字体使用系统已安装版本，未安装时回退等宽字体。
+ * 全部字体随应用打包（@fontsource），不依赖用户系统是否安装。
  */
 export type EditorFontValue =
   | 'jetbrains-mono'

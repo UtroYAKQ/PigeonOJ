@@ -297,26 +297,29 @@ class SubmissionService:
     ) -> tuple[list[AdminSubmissionItem], int]:
         """全站提交面板（admin 专用，docs/contracts.md §12）：跨题目 / 跨用户，
         submit_type / user_id / problem_id / status / language 精确过滤，keyword 模糊匹配昵称。"""
-        rows, title_map, total = await self.submissions.list_all_for_admin(
+        rows, total = await self.submissions.list_all_for_admin(
             submit_type=submit_type, user_id=user_id, problem_id=problem_id,
             status=status, language=language, keyword=keyword, page=page, page_size=page_size,
         )
         return [
             AdminSubmissionItem(
-                id=submission.id,
-                problem_id=submission.problem_id,
-                problem_title=title_map.get(submission.problem_id),
-                user_id=submission.user_id,
-                nickname=user_row.nickname,
-                language=submission.language,
-                submit_type=submission.submit_type,
-                status=submission.status,
-                score=submission.score,
-                time_used_ms=submission.time_used_ms,
-                memory_used_kb=submission.memory_used_kb,
-                created_at=submission.created_at,
+                id=row.submission.id,
+                problem_id=row.submission.problem_id,
+                problem_title=row.problem_title,
+                problem_scope=row.problem_scope,
+                team_name=row.team_name,
+                org_name=row.org_name,
+                user_id=row.submission.user_id,
+                nickname=row.user.nickname,
+                language=row.submission.language,
+                submit_type=row.submission.submit_type,
+                status=row.submission.status,
+                score=row.submission.score,
+                time_used_ms=row.submission.time_used_ms,
+                memory_used_kb=row.submission.memory_used_kb,
+                created_at=row.submission.created_at,
             )
-            for submission, user_row in rows
+            for row in rows
         ], total
 
     async def list_problem_summaries(

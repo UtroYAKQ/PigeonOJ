@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
+import { readPreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import type { ProblemLanguage } from '@/types'
@@ -45,7 +46,7 @@ const appStore = useAppStore()
 const resolving = ref(true)
 const failed = ref('')
 const invite = ref<InviteResolution | null>(null)
-const language = ref<ProblemLanguage>('cpp17')
+const language = ref<ProblemLanguage>(readPreferredLanguage())
 const code = ref('')
 const submitting = ref(false)
 

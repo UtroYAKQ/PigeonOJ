@@ -102,6 +102,10 @@
     submissions: {
       problemId: 'ID',
       problem: 'Problem',
+      problemSource: 'Source',
+      scopeGlobal: 'Global',
+      scopeTeam: 'Team',
+      scopeOrg: 'Org',
       submitter: 'Submitter',
       searchUser: 'Search submitter nickname',
       problemQuery: 'Problem ID',

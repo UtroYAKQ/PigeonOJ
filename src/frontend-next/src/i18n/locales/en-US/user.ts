@@ -1,5 +1,6 @@
 export default {
   user: {
+    home: 'Profile home',
     profile: 'Profile',
     security: 'Security',
     sessions: 'Sessions',
@@ -8,6 +9,18 @@ export default {
     logout: 'Log out',
     role: { admin: 'Administrator', user: 'User' },
     status: { active: 'Active', frozen: 'Frozen', banned: 'Banned', deleted: 'Deleted' },
+  },
+  userHome: {
+    noSignature: 'No signature yet',
+    email: 'Email',
+    createdAt: 'Joined',
+    lastLoginAt: 'Last login',
+    never: 'No record',
+    contests: 'Contests joined',
+    searchContest: 'Search contest name',
+    contestsEmpty: 'No contests joined yet',
+    contestCount: '{count} contests joined',
+    contestsTotal: '{count} contests in total',
   },
   profile: {
     title: 'Profile',

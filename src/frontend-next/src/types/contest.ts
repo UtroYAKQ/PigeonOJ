@@ -1,6 +1,6 @@
 /**
  * 比赛模块类型（docs/contracts.md §9）。
- * 团队比赛（contest_type='team'）随 teams 模块开放，当前接口不产生。
+ * 团队比赛（contest_type='team'）随 teams 模块开放，我的比赛列表会返回并携带 team_id。
  */
 import type { SubmissionStatus } from './judge'
 
@@ -149,6 +149,8 @@ export interface ScoreboardShow {
 
 export interface MyContestItem extends ContestSummary {
   my_registration: RegistrationStatusType
+  /** 团队赛所属团队；个人主页点击时用于回到团队上下文 */
+  team_id: string | null
 }
 
 /** 比赛提交记录列表项（比赛期间隐藏，赛后开放；行可点开详情） */

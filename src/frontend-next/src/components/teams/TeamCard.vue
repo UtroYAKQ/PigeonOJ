@@ -20,7 +20,7 @@ const { t } = useI18n()
 
 <template>
   <EntityCard @select="emit('open', team)">
-    <div class="flex items-start gap-3">
+    <div class="flex items-center gap-3">
       <BaseAvatar
         kind="team"
         :src="team.avatar_url"
@@ -29,6 +29,7 @@ const { t } = useI18n()
         :round="false"
         :radius="8"
         bordered
+        class="shrink-0"
       />
       <div class="min-w-0 flex-1">
         <div class="flex min-w-0 items-center gap-2">
@@ -43,12 +44,8 @@ const { t } = useI18n()
       </div>
     </div>
 
-    <div class="mt-3 flex items-center gap-2 text-[12px] tabular-nums text-muted-foreground">
-      {{ t('teams.list.memberCountValue', { count: team.member_count }) }}
-    </div>
-
     <div
-      class="mt-auto flex items-center border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
+      class="mt-auto flex items-center justify-end border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
       <span class="truncate">
         {{ t('common.createdAtValue', { time: formatDate(team.created_at) }) }}

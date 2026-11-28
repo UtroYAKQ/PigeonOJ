@@ -1,6 +1,7 @@
 import { nextTick, watch, type Ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 
+import { readPreferredLanguage, savePreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useUserStore } from '@/stores/user'
 import type { ProblemLanguage } from '@/types'
 
@@ -83,10 +84,10 @@ export function useCodeDraft(opts: {
 
   const debouncedSave = useDebounceFn(() => saveDraft(opts.language.value), 400)
 
-  /** 进入页面时恢复：优先用 meta 记住的语言，再载入该语言草稿 */
+  /** 进入页面时恢复：优先本题 meta 记住的语言，其次浏览器语言偏好，再载入该语言草稿 */
   function restore() {
     restoring = true
-    let lang: ProblemLanguage = opts.language.value
+    let lang: ProblemLanguage = readPreferredLanguage()
     const metaRaw = safeGet(metaKey())
     if (metaRaw) {
       try {
@@ -109,6 +110,8 @@ export function useCodeDraft(opts: {
 
   watch(opts.language, (newLang, oldLang) => {
     if (restoring || newLang === oldLang) return
+    // 记住用户主动选择的语言（跨题目 / 刷新沿用）
+    savePreferredLanguage(newLang)
     // 先存旧语言草稿，再载入新语言草稿（无则清空），并更新 meta 语言
     saveDraft(oldLang)
     restoring = true

@@ -42,6 +42,9 @@ const draftProblems = ref<ContestProblemItem[]>([])
 const poolKeyword = ref('')
 const poolLoading = ref(false)
 const poolOptions = ref<PoolCandidate[]>([])
+const poolPage = ref(1)
+const poolPageSize = ref(20)
+const poolTotal = ref(0)
 
 function contestDetail() {
   return teamId.value ? getTeamContest(teamId.value, contestId.value) : getContest(contestId.value)
@@ -64,11 +67,12 @@ onMounted(async () => {
   void searchPool('')
 })
 
-async function searchPool(keyword: string): Promise<void> {
+async function searchPool(keyword: string, page = 1): Promise<void> {
+  poolPage.value = page
   poolLoading.value = true
   try {
     // 编排专属搜索：公开题 + 本人私有题（已发布），排除已在列表中的
-    const query = { page: 1, page_size: 20, keyword: keyword || undefined }
+    const query = { page, page_size: poolPageSize.value, keyword: keyword || undefined }
     const result = await (teamId.value
       ? searchTeamContestProblems(teamId.value, contestId.value, query)
       : searchContestProblems(contestId.value, query))
@@ -80,11 +84,23 @@ async function searchPool(keyword: string): Promise<void> {
         title: item.title,
         difficulty: item.difficulty ?? null,
       }))
+    poolTotal.value = result.total
   } catch {
     poolOptions.value = []
+    poolTotal.value = 0
   } finally {
     poolLoading.value = false
   }
+}
+
+function changePoolPage(value: number): void {
+  if (value === poolPage.value) return
+  void searchPool(poolKeyword.value, value)
+}
+
+function changePoolPageSize(value: number): void {
+  poolPageSize.value = value
+  void searchPool(poolKeyword.value, 1)
 }
 
 const debouncedPoolSearch = useDebounceFn(() => {
@@ -274,6 +290,14 @@ function goPrev(): void {
             :items="poolOptions"
             :empty-text="t('contests.detail.noResult')"
             :get-key="(item: PoolCandidate) => item.problem_id"
+            :total="poolTotal"
+            :page="poolPage"
+            :page-size="poolPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            show-pager
+            show-size-picker
+            @update:page="changePoolPage"
+            @update:page-size="changePoolPageSize"
           >
             <template #item="{ item }">
               <button

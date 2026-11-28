@@ -1,5 +1,6 @@
 export default {
   user: {
+    home: '个人主页',
     profile: '个人资料',
     security: '安全设置',
     sessions: '会话管理',
@@ -8,6 +9,18 @@ export default {
     logout: '退出登录',
     role: { admin: '系统管理员', user: '普通用户' },
     status: { active: '正常', frozen: '冻结', banned: '封禁', deleted: '已注销' },
+  },
+  userHome: {
+    noSignature: '还没有个性签名',
+    email: '邮箱',
+    createdAt: '注册时间',
+    lastLoginAt: '上次登录',
+    never: '暂无记录',
+    contests: '参加的比赛',
+    searchContest: '搜索比赛名称',
+    contestsEmpty: '还没有参加过比赛',
+    contestCount: '参加过 {count} 场比赛',
+    contestsTotal: '共参加 {count} 场比赛',
   },
   profile: {
     title: '个人资料',

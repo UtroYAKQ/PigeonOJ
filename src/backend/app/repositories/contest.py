@@ -184,12 +184,15 @@ class ContestRepository:
         await self.db.flush()
 
     async def list_user_registrations(
-        self, user_id: uuid.UUID, *, page: int, page_size: int, status: str | None
+        self, user_id: uuid.UUID, *, page: int, page_size: int, status: str | None,
+        keyword: str | None = None,
     ) -> tuple[list[tuple[ContestRegistration, Contest]], int]:
-        """我的比赛：报名记录 join 比赛，按开赛时间倒序。"""
+        """我的比赛：报名记录 join 比赛，按开赛时间倒序；keyword 模糊匹配比赛名称。"""
         conditions = [ContestRegistration.user_id == user_id]
         if status:
             conditions.append(ContestRegistration.status == status)
+        if keyword:
+            conditions.append(Contest.title.ilike(f"%{keyword}%"))
         total = (
             await self.db.scalar(
                 select(func.count())

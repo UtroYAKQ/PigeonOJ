@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -9,9 +10,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.models.judge import Submission, SubmissionTestCaseResult
+from app.models.org import Organization
 from app.models.problem import Problem, TestCase
+from app.models.team import Team
 from app.models.user import User
 from app.schemas.judge import CaseResultRow
+
+
+@dataclass(slots=True)
+class AdminSubmissionRow:
+    """全站提交面板行：提交 + 提交人 + 题目归属（全站 / 团队 / 组织）。"""
+
+    submission: Submission
+    user: User
+    problem_title: str | None
+    problem_scope: str
+    team_name: str | None
+    org_name: str | None
 
 
 class JudgeRepository:
@@ -130,11 +145,12 @@ class SubmissionRepository:
         self, *, submit_type: str | None, user_id: uuid.UUID | None,
         problem_id: uuid.UUID | None, status: str | None, language: str | None,
         keyword: str | None, page: int, page_size: int,
-    ) -> tuple[list[tuple[Submission, User]], dict[uuid.UUID, str], int]:
+    ) -> tuple[list[AdminSubmissionRow], int]:
         """全站提交（admin 管理面板）：submit_type / user / problem / status / language 精确过滤，
-        keyword 模糊匹配提交人昵称；join 用户 + join 题目取标题，提交时间倒序分页。
+        keyword 模糊匹配提交人昵称；join 用户 + 题目取标题，left join 团队 / 组织取归属名称，
+        提交时间倒序分页。
 
-        返回 (行, 题目标题映射, total)；标题映射供 service 组装（列表项含题号短 ID + 标题）。
+        返回 (行, total)；行内含题目归属（global / team / org），供管理端区分团队题与全站题。
         """
         conditions = []
         if submit_type:
@@ -152,11 +168,17 @@ class SubmissionRepository:
 
         count_stmt = select(func.count()).select_from(Submission)
         rows_stmt = (
-            select(Submission, User, Problem.title)
+            select(
+                Submission, User, Problem.title, Problem.team_id, Problem.org_id,
+                Team.name, Organization.name,
+            )
             # 显式 join：rows_stmt 引用 Problem.title，缺 join 会退化为笛卡尔积
             # （每行被题目总数放大，列表出现同一提交重复多行，回归修复）
             .join(User, User.id == Submission.user_id)
             .join(Problem, Problem.id == Submission.problem_id)
+            # 题目归属可能为空（全站题），用 left join 取团队 / 组织名称
+            .outerjoin(Team, Team.id == Problem.team_id)
+            .outerjoin(Organization, Organization.id == Problem.org_id)
         )
         if conditions:
             count_stmt = count_stmt.join(User, User.id == Submission.user_id).where(*conditions)
@@ -170,10 +192,23 @@ class SubmissionRepository:
                 .limit(page_size)
             )
         ).all()
-        title_map = {submission.problem_id: title for submission, _user, title in rows}
         return (
-            [(submission, user) for submission, user, _title in rows],
-            title_map,
+            [
+                AdminSubmissionRow(
+                    submission=submission,
+                    user=user,
+                    problem_title=title,
+                    problem_scope=(
+                        "team" if problem_team_id else "org" if problem_org_id else "global"
+                    ),
+                    team_name=team_name,
+                    org_name=org_name,
+                )
+                for (
+                    submission, user, title, problem_team_id, problem_org_id,
+                    team_name, org_name,
+                ) in rows
+            ],
             int(total),
         )
 

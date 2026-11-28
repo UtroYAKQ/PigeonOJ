@@ -2,6 +2,10 @@
 @import '@fontsource-variable/geist-mono';
 @import '@fontsource-variable/noto-sans-sc';
 @import '@fontsource/jetbrains-mono';
+@import '@fontsource/fira-code/400.css';
+@import '@fontsource/cascadia-code/400.css';
+@import '@fontsource/source-code-pro/400.css';
+@import '@fontsource/ibm-plex-mono/400.css';
 @import 'tailwindcss';
 @import 'tw-animate-css';
 

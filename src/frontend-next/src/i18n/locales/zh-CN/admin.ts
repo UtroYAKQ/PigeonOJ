@@ -98,6 +98,10 @@
     submissions: {
       problemId: '题号',
       problem: '题目',
+      problemSource: '题目来源',
+      scopeGlobal: '全站题',
+      scopeTeam: '团队题',
+      scopeOrg: '组织题',
       submitter: '提交人',
       searchUser: '搜索提交人昵称',
       problemQuery: '题号',

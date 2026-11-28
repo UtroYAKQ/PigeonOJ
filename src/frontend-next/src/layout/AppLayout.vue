@@ -121,11 +121,11 @@ const commandItems = computed<CommandItem[]>(() => {
   }))
   if (userStore.isLoggedIn) {
     items.push({
-      key: '/user/profile',
-      label: t('user.profile'),
+      key: '/user',
+      label: t('user.home'),
       group: t('app.groupAccount'),
       icon: resolveIcon('User'),
-      run: () => router.push('/user/profile'),
+      run: () => router.push('/user'),
     })
   }
   return items
@@ -235,9 +235,9 @@ watch(
       <main ref="scroller" class="min-h-0 flex-1 overscroll-contain overflow-y-auto">
         <router-view v-slot="{ Component, route: current }" :key="cacheScope">
           <keep-alive :max="8">
-            <component :is="Component" v-if="current.meta.keepAlive" :key="current.fullPath" />
+            <component :is="Component" v-if="current.meta.keepAlive" :key="current.path" />
           </keep-alive>
-          <component :is="Component" v-if="!current.meta.keepAlive" :key="current.fullPath" />
+          <component :is="Component" v-if="!current.meta.keepAlive" :key="current.path" />
         </router-view>
       </main>
 

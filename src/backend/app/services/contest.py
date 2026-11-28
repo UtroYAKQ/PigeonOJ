@@ -745,15 +745,20 @@ class ContestService:
         )
 
     async def list_my_contests(
-        self, user: User, *, page: int, page_size: int, status: str | None
+        self, user: User, *, page: int, page_size: int, status: str | None,
+        keyword: str | None = None,
     ) -> tuple[list[MyContestItem], int]:
         rows, total = await self.repo.list_user_registrations(
-            user.id, page=page, page_size=page_size, status=status
+            user.id, page=page, page_size=page_size, status=status, keyword=keyword
         )
         summaries = await self._to_summaries(self.repo, [contest for _, contest in rows])
         items = [
-            MyContestItem(**summary.model_dump(), my_registration=registration.status)
-            for (registration, _contest), summary in zip(rows, summaries)
+            MyContestItem(
+                **summary.model_dump(),
+                my_registration=registration.status,
+                team_id=contest.team_id,
+            )
+            for (registration, contest), summary in zip(rows, summaries)
         ]
         return items, total
 

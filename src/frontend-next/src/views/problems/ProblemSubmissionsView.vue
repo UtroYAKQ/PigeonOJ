@@ -18,8 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
 import { languageOptions } from '@/constants/languages'
+import { SUBMISSION_STATUS_VALUES } from '@/constants/submissionStatus'
 import { usePagination } from '@/composables/usePagination'
 import { formatDateTime } from '@/utils/format'
 import { message } from '@/utils/feedback'
@@ -37,12 +38,13 @@ const { page, pageSize, total, changePage, changeSize, resetPage } = usePaginati
 
 const query = reactive({ status: 'all', keyword: '', language: 'all', submitType: 'all' })
 
-const statusTabs = [
-  { value: 'all', labelKey: 'problems.mine.all' },
-  { value: 'accepted', labelKey: 'problems.status.accepted' },
-  { value: 'wrong_answer', labelKey: 'problems.status.wrong_answer' },
-  { value: 'compile_error', labelKey: 'problems.status.compile_error' },
-] as const
+/** 提交状态筛选项：覆盖后端全部状态 */
+const statusOptions = computed(() =>
+  SUBMISSION_STATUS_VALUES.map((value) => ({
+    value,
+    label: t(`problems.status.${value}`),
+  })),
+)
 
 const submitTypes = [
   { value: 'practice', labelKey: 'problems.submissionsManage.typePractice', tone: 'primary' },
@@ -205,31 +207,21 @@ onMounted(() => {
               </SelectItem>
             </SelectContent>
           </Select>
+          <Select v-model="query.status" @update:model-value="onSearch">
+            <SelectTrigger class="h-9 w-[140px] text-[13px]">
+              <SelectValue :placeholder="t('common.allStatus')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{{ t('common.allStatus') }}</SelectItem>
+              <SelectItem v-for="item in statusOptions" :key="item.value" :value="item.value">
+                {{ item.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
           <template #actions>
             <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
           </template>
         </SearchFilterBar>
-
-        <Tabs
-          :model-value="query.status"
-          @update:model-value="
-            (value) => {
-              query.status = String(value)
-              onSearch()
-            }
-          "
-        >
-          <TabsList>
-            <TabsTrigger
-              v-for="tab in statusTabs"
-              :key="tab.value"
-              :value="tab.value"
-              class="px-3 text-[12px]"
-            >
-              {{ t(tab.labelKey) }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
       </div>
     </template>
 

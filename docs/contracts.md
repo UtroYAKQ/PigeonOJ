@@ -690,7 +690,7 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/problems/{pid}/submissions | auth | 比赛交题（赛后自动标记补题） |
 | GET | /contests/{id}/submissions | 管理随时 / 赛后所有登录用户 | 提交记录列表 |
 | GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口） |
-| GET | /users/me/contests | auth | 我的比赛 / 报名 |
+| GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
 **窗口规则**：赛前（`now < start_time`）题目仅管理角色可见；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
 
@@ -970,7 +970,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/users | 用户列表 |
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
 | GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备） |
-| GET | /admin/submissions | 全站提交面板 |
+| GET | /admin/submissions | 全站提交面板（行内含题目归属 `problem_scope`：`global`=全站题 / `team`=团队题 / `org`=组织题，附 `team_name` / `org_name`，管理端据此区分团队题与全站题） |
 | PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色） |
 | POST | /admin/users/{id}/ban、/unban | 封禁 / 解封 |
 | POST | /admin/users/{id}/freeze、/unfreeze | 冻结（`duration_minutes` 1–10080，缺省 15）/ 解冻 |

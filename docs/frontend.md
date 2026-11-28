@@ -34,7 +34,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 1. **侧栏**：展开 256px / 收起 0；`bg-sidebar` 浅灰面，品牌块（站点 Logo 或 Bird 图标，透底无底色块）+ 站点名 + 副标题；导航项 36px 高、圆角 6px，选中项白底 + 边框；前台导航为 首页 / 题库 / 题单 / 比赛 / 团队 / 组织 / 代码广场
 2. **后台空间**：`/admin/*` 时侧栏切换为管理菜单（内容 / 社区 / 数据 / 系统 四组），底部「返回前台」；管理入口与区块仅 `admin`
-3. **顶栏**：56px 下边框；左侧侧栏开关 + 面包屑（<640px 隐藏）、命令面板入口（Ctrl/⌘+K），右侧语言 / 明暗切换；账户菜单统一收在侧栏底部用户区（个人资料 / 管理后台 / 退出）
+3. **顶栏**：56px 下边框；左侧侧栏开关 + 面包屑（<640px 隐藏）、命令面板入口（Ctrl/⌘+K），右侧语言 / 明暗切换；账户菜单统一收在侧栏底部用户区（个人主页 / 管理后台 / 退出）
 4. **内容画布**：列表页桌面（≥`lg`）用 `WorkbenchShell` 视口锁定（工具栏 + 列表内部滚动）；窄屏自然高度整页滚动。列表壳最小高度兜底：`ColumnLineList` / `PaginatedCardGrid` 320px、`LineList` 240px；团队 / 组织详情下半区最小 420px。内容页用 `PageShell`（最大 1360px 居中、自然滚动）
 5. **面包屑**：只反映真实层级；`router/crumbs.ts` 为唯一解析来源
 6. **命令面板**：可搜索全部前台 / 后台菜单与账户页；`↑↓` 选择、`Enter` 打开、`Esc` 关闭
@@ -66,7 +66,10 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 前台可见性展示：不单独占「可见性」列；题库「我的题目」与团队题目列表仅对 `private` / `admin_visible` 在名称旁打小 tag，组织团队列表仅对 `private` 打 tag；**后台管理列表仍保留独立可见性列**
 - 题库列表「标签」列用 `ProblemTagBadge`（按标签 `color` 取描边 / 文字色），不拼成逗号 / 斜杠纯文本；标签列可在工具条勾选显隐，偏好写 `pigeonoj.problems.showTags`
 - 卡片列表：`EntityCard` 作整卡可点击外壳（支持 Enter / Space 与可见焦点环）。实体卡沿用简约范式：单行头部（头像 + 名称 + 角色 / 状态点标）、描述最多两行截断、底部两行（元信息行 + `border-t` 分隔的时间行）；**不放「查看 / 申请加入」行动文案、右箭头或重复徽标**
-- 比赛 / 代码分享卡片保持极简：头像 / 图标 + 标题 + 两行简介 + 纯文本元信息；只在确有必要时保留一个状态徽标；hover 只轻微描边
+- 比赛 / 团队卡片统一极简结构：**头像在左，标题与简介在右上下两行**（`items-center` 保证左右平齐）；除状态 / 角色 / 封榜等标签外不展示额外元信息；底部 `border-t` 时间行**右对齐**。团队卡片不展示成员数，比赛卡片不展示题数与报名人数
+- 代码广场卡片第一行是**作者头像 + 昵称**，下面才是标题 + 单行简介（超出省略），语言作为标题行右侧小字；底部更新时间**右对齐**
+- 比赛卡片**不展示题目数量**（赛前题目数属于未公开信息）
+- 提交状态筛选覆盖后端全部 10 个状态（`SUBMISSION_STATUS_VALUES`）：排队 / 评测中 / 通过 / 答案错误 / TLE / MLE / OLE / 运行时错误 / 编译错误 / 系统错误，不允许只列 3 个常见状态
 
 ### 3.2 反馈与确认
 
@@ -92,7 +95,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 ### 3.4 代码展示与编辑器
 
 - 只读代码统一 `ui/code-block`（`CodeBlockView.vue` 封装：语言标签 + Shiki 高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后补高亮。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`，新增语言须在 `ui/code-block/highlighter.ts` 注册
-- 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效
+- 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效；6 种等宽字体全部随应用打包（`@fontsource`），不依赖用户系统是否安装，`fontLigatures` 按字体选项配置（不要硬编码 `false`）
+- 语言选择偏好写浏览器 `localStorage`（`pigeonoj.preferredLanguage`）：题目草稿 meta 优先，其次全局偏好；用户切换语言即更新，新开题目不再固定回 C++17
 - `CodeEditor` 自身不设最小高度（`min-h-0`），由父容器给定；需要时在父级 `min-h-*` 声明，避免嵌套最小高度叠加导致相邻面板溢出
 - Monaco 字体偏好变更必须按「显式 `document.fonts.load` 等字体 → `remeasureFonts()` 清度量缓存 → `updateOptions`」顺序应用，否则字符宽度误差会累积成光标 / 文本偏移；容器不设 `padding`、隐藏横向滚动条；keep-alive 返回与容器尺寸变化都要 `layout()`；关闭 `minimap` 与 `stickyScroll`（顶部粘性代码块），编辑区只保留代码本体
 
@@ -132,15 +136,17 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 一级侧栏是业务区块入口；子路由激活时一级菜单保持激活
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
 - 路由标题 / 菜单标题设 `meta.titleKey`，由 i18n 生成；无 `titleKey` 的路由不得进导航目录
+- 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
+- 个人主页 `/user`（`hidden`，入口在侧栏底部账户菜单）：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色 / 状态）+ 三个设置按钮进入 `/user/profile`、`/user/security`、`/user/sessions`；下方「参加的比赛」用 `PaginatedCardGrid` + `ContestCard`，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文
 - 浏览器标签「页面标题 · 站点名」；`public/` 根目录提供 `favicon.ico`、`favicon.png`、`apple-touch-icon.png`，并在 `index.html` 用绝对路径声明，后台配置 `site.logo` 时再动态覆盖
 - `nginx.conf` 对这三个图标路径做精确匹配与短缓存，缺失文件直接 404，不能回退到 `index.html`；`.ico` → `image/x-icon`
 
 ### 6.1 页面实例缓存
 
-`AppLayout.vue` 对 `router-view` 采用插槽分流：`meta.keepAlive: true` 的页面进 `<KeepAlive>`（key 为 `route.fullPath`），从上下文页返回时保留筛选、页码与已加载数据；`:max=8` LRU 兜底；缓存 key 绑定当前登录用户 id，登出 / 换号后整体作废。滚动容器是 `main`，每次导航重置到顶部。
+`AppLayout.vue` 对 `router-view` 采用插槽分流：`meta.keepAlive: true` 的页面进 `<KeepAlive>`（key 为 `route.path`），从上下文页返回时保留筛选、页码与已加载数据；`:max=8` LRU 兜底；缓存 key 绑定当前登录用户 id，登出 / 换号后整体作废。滚动容器是 `main`，每次导航重置到顶部。`route.path` 已包含动态参数，足以区分不同资源；**query 变化不重建页面实例**（比赛 tab、URL 筛选等只改 query 的交互不会触发重新挂载）。
 
 - **缓存**：各列表 / 工作台（题库、题单、比赛、团队、组织、代码广场、管理后台列表与在线用户）、评测结果页
-- **不缓存**：所有详情页、编辑页、上下文写题页、题目预览、邀请页、个人资料 / 安全设置
+- **不缓存**：所有详情页、编辑页、上下文写题页、题目预览、邀请页、个人主页 / 设置页
 - 评测结果页轮询必须在 `onDeactivated` 暂停、`onActivated` 恢复；在线用户列表同理
 - 写题代码不依赖页面缓存：按「用户 + 题目 + 语言」经 `useCodeDraft` 持久化到 localStorage
 - 新增页面默认不缓存，仅列表 / 工作台可声明 `meta.keepAlive`

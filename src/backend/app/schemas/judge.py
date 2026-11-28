@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -117,11 +118,15 @@ class ProblemSubmissionItem(BaseModel):
 
 
 class AdminSubmissionItem(BaseModel):
-    """全站提交面板条目（admin 专用：跨题目 / 跨用户，附题目标题）。"""
+    """全站提交面板条目（admin 专用：跨题目 / 跨用户，附题目标题与题目归属）。"""
 
     id: uuid.UUID
     problem_id: uuid.UUID
     problem_title: str | None = None
+    # 题目归属：global=全站题 / team=团队题 / org=组织题（管理端据此区分）
+    problem_scope: Literal["global", "team", "org"] = "global"
+    team_name: str | None = None
+    org_name: str | None = None
     user_id: uuid.UUID
     nickname: str
     language: str
