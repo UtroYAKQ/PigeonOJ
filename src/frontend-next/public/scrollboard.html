@@ -5,593 +5,269 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>滚榜 · PigeonOJ</title>
 <style>
-  /* ==========================================================================
-     滚榜大屏（ICPC Resolver 式）· 赛后颁奖用独立大屏，不进入应用壳
-     --------------------------------------------------------------------------
-     · 起点 = 封榜榜单快照；终点 = 含封榜期提交的最终榜
-     · 「下一步」逐条揭晓封榜期提交：结算中的队伍钉住不动，最后一条揭晓完
-       整行滑向最终名次；已结算队伍只会被更强的队伍往下压（ICPC 不变式）
-     · 镜头跟随当前结算队伍；支持键盘操作与全屏演示
-     · 数据源 GET /api/v1/contests/:id/scoreboard-show（管理角色），
-       团队赛经 /teams/:teamId/contests/:id/scoreboard-show
-     · token 读同源 localStorage（pigeonoj.token），与应用会话一致
-     ========================================================================== */
+  /* ICPC Resolver 视觉：纯黑底 / 灰色榜单行 / 蓝色整行高亮 / 绿色 AC 块 */
   :root {
-    --bg: #04070d;
-    --text: #eef3fc;
-    --muted: #8d9bb5;
-    --dim: #55627b;
-    --line: rgba(255, 255, 255, 0.07);
-    --line-strong: rgba(255, 255, 255, 0.14);
-    --gold: #ffc83d;
-    --gold-deep: #d9a41f;
-    --gold-soft: rgba(255, 200, 61, 0.14);
-    --silver: #c9d4e4;
-    --bronze: #d08a4f;
-    --green: #38d98c;
-    --green-soft: rgba(56, 217, 140, 0.14);
-    --red: #ff7a7a;
-    --red-soft: rgba(255, 122, 122, 0.12);
-    --row-h: 58px;
-    --cols: 78px minmax(170px, 1.6fr) 76px 100px;
-    --ease: cubic-bezier(0.19, 1, 0.22, 1);
+    --bg: #000;
+    --row-a: #3c3c3c;
+    --row-b: #333333;
+    --head: #1c1c1c;
+    --line: #555555;
+    --text: #ffffff;
+    --muted: #c8c8c8;
+    --dim: #8a8a8a;
+    --blue: #5782d9;
+    --blue-dark: #3f63ad;
+    --green: #3f9b26;
+    --red: #c0392b;
+    --gold: #ffd54a;
+    --row-h: 44px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body {
-    background:
-      radial-gradient(1100px 460px at 50% -12%, rgba(38, 62, 110, 0.55) 0%, transparent 72%),
-      radial-gradient(900px 600px at 108% 108%, rgba(255, 200, 61, 0.06) 0%, transparent 60%),
-      var(--bg);
+    background: var(--bg);
     color: var(--text);
-    font-family: "Geist", "Inter", "Segoe UI Variable", "Segoe UI",
-      "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
+    font-family: Arial, "Liberation Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column;
     overflow: hidden;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
   }
 
-  /* ---------------------------------------------------------------- 顶栏 */
+  /* 顶栏：一条细线 + 简洁标题，不做任何装饰 */
   .topbar {
     flex: none;
-    display: flex;
-    align-items: center;
-    gap: 22px;
-    padding: 20px 38px 16px;
-    border-bottom: 1px solid var(--line);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent);
+    height: 58px;
+    padding: 0 22px;
+    display: flex; align-items: center; gap: 16px;
+    border-bottom: 1px solid #2a2a2a;
+    background: #0a0a0a;
   }
-  .titles { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .eyebrow {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.3em;
-    color: var(--gold);
-    text-transform: uppercase;
-    white-space: nowrap;
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 30px; height: 30px; flex: none;
+    display: grid; place-items: center;
+    background: var(--blue); color: #fff;
+    font-size: 12px; font-weight: 800; letter-spacing: .02em;
   }
-  .eyebrow .ruleline { width: 26px; height: 1px; background: var(--gold); opacity: 0.6; }
+  .brand-text { min-width: 0; }
+  .brand-kicker {
+    font-size: 9px; letter-spacing: .2em; color: var(--dim); font-weight: 700;
+  }
   h1 {
-    font-size: clamp(20px, 2.05vw, 31px);
-    font-weight: 750;
-    letter-spacing: -0.015em;
-    line-height: 1.1;
+    margin-top: 2px;
+    font-size: 17px; font-weight: 700; letter-spacing: .01em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: min(56vw, 880px);
   }
-  .topbar .spacer { flex: 1; }
-  .topbar-right { display: flex; align-items: center; gap: 10px; flex: none; }
+  .top-spacer { flex: 1; }
   .pill {
-    padding: 5px 13px;
-    border: 1px solid var(--line-strong);
-    border-radius: 7px;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 11px;
+    border: 1px solid #3a3a3a;
+    font-size: 11px; font-weight: 700; letter-spacing: .08em;
     color: var(--muted);
-    font-size: 11.5px;
-    font-weight: 650;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     white-space: nowrap;
   }
-  .pill.frozen {
-    color: var(--gold);
-    border-color: rgba(255, 200, 61, 0.4);
-    background: var(--gold-soft);
-  }
-  .status {
-    display: flex; align-items: center; gap: 9px;
-    padding: 5px 14px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.02);
-    color: var(--muted);
-    font-size: clamp(12px, 0.95vw, 14px);
-    white-space: nowrap;
-  }
-  .status .beacon {
-    width: 7px; height: 7px; border-radius: 999px;
-    background: var(--dim);
-    flex: none;
-  }
-  .status.live .beacon { background: var(--gold); animation: beacon 1.5s ease-in-out infinite; }
-  .status.done .beacon { background: var(--green); }
-  @keyframes beacon {
-    0%, 100% { opacity: 0.35; transform: scale(0.8); }
-    50% { opacity: 1; transform: scale(1.2); box-shadow: 0 0 10px currentColor; }
-  }
-  .counter {
-    font-variant-numeric: tabular-nums;
-    font-size: clamp(13px, 1.05vw, 16px);
-    color: var(--muted);
-    padding: 6px 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.03);
-    white-space: nowrap;
-  }
-  .counter b { color: var(--gold); font-weight: 750; font-size: 1.08em; }
+  .pill.live { color: var(--gold); border-color: #7a6520; }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-  /* ---------------------------------------------------------------- 舞台 */
-  .stage {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    padding: 0 38px;
+  /* 榜单：无卡片、无圆角、无阴影，行紧密排列 */
+  .stage { flex: 1; min-height: 0; padding: 0; }
+  .board { height: 100%; display: flex; flex-direction: column; background: #000; }
+  .board-head, .row {
+    display: grid; align-items: center;
+    grid-template-columns: 64px minmax(180px, 1.8fr) 82px 104px 14px repeat(8, minmax(38px, 1fr));
+    column-gap: 2px;
+    padding: 0 16px;
   }
   .board-head {
-    flex: none;
-    display: grid;
-    grid-template-columns: var(--cols);
-    align-items: center;
-    gap: 0;
-    height: 40px;
-    padding: 0 20px;
-    margin-top: 10px;
-    border-bottom: 1px solid var(--line-strong);
+    flex: none; height: 36px;
+    background: var(--head);
+    border-bottom: 1px solid #000;
     color: var(--dim);
-    font-size: clamp(10.5px, 0.82vw, 12.5px);
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    font-size: 10px; font-weight: 800; letter-spacing: .16em;
   }
-  .board-head .h { text-align: center; }
-  .board-head .h.team { text-align: left; padding-left: 10px; letter-spacing: 0.22em; }
-  .board-head .h.rank { text-align: center; }
-  .board-head .h.letter {
-    letter-spacing: 0.04em;
-    color: #93a2bd;
-    font-weight: 800;
-    font-size: clamp(11.5px, 0.92vw, 14px);
+  .board-head .num { text-align: center; }
+  .board-head .sep, .row .sep {
+    width: 1px; height: 22px; justify-self: center;
+    background: #333;
   }
-
-  .viewport {
-    flex: 1;
-    min-height: 0;
-    position: relative;
-    overflow: hidden;
-    padding: 10px 0 6px;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 14px), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 14px), transparent 100%);
+  .board-head .letter {
+    display: grid; place-items: center;
+    color: var(--muted); font-size: 12px;
   }
-  #canvas {
-    position: absolute;
-    left: 0; right: 0; top: 0;
-    transition: transform 0.6s var(--ease);
-    will-change: transform;
-  }
-
+  .viewport { flex: 1; min-height: 0; position: relative; overflow-x: hidden; overflow-y: auto; background: #000; }
+  .viewport::-webkit-scrollbar { width: 8px; }
+  .viewport::-webkit-scrollbar-track { background: #111; }
+  .viewport::-webkit-scrollbar-thumb { background: #555; }
+  .viewport::-webkit-scrollbar-thumb:hover { background: var(--blue); }
+  .canvas { position: relative; left: 0; right: 0; top: 0; }
   .row {
-    position: absolute;
-    left: 0; right: 0; top: 0;
-    display: grid;
-    grid-template-columns: var(--cols);
-    align-items: center;
+    position: absolute; left: 0; right: 0;
     height: var(--row-h);
-    padding: 0 20px;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    transition:
-      transform 0.66s var(--ease),
-      background-color 0.3s ease,
-      border-color 0.3s ease,
-      box-shadow 0.3s ease;
+    background: var(--row-b);
+    border-bottom: 1px solid #000;
+    transition: transform .5s cubic-bezier(.2,.8,.2,1), background-color .2s;
     will-change: transform;
   }
-  .row:nth-child(odd) { background: rgba(255, 255, 255, 0.021); }
-  .row::before {
-    content: "";
-    position: absolute;
-    left: 0; top: 50%;
-    width: 3px; height: 0;
-    border-radius: 0 3px 3px 0;
-    transform: translateY(-50%);
-    background: transparent;
-    transition: height 0.3s ease, background-color 0.3s ease;
+  .row:nth-child(even) { background: var(--row-a); }
+  /* 蓝色 = 当前聚焦（下一步要操作的队伍）；绿色 = 正在往上飞的队伍 */
+  .row.resolving, .row.resolving:nth-child(even) {
+    background: var(--blue);
+    color: #fff;
+    z-index: 2;
   }
-  .row[data-rank="1"]::before { height: 46%; background: var(--gold); }
-  .row[data-rank="2"]::before { height: 34%; background: var(--silver); opacity: 0.85; }
-  .row[data-rank="3"]::before { height: 34%; background: var(--bronze); opacity: 0.85; }
-  .row.leader { background: linear-gradient(90deg, rgba(255, 200, 61, 0.1), transparent 55%); }
-  .row.resolving {
-    background: linear-gradient(90deg, rgba(255, 200, 61, 0.17), rgba(255, 200, 61, 0.02) 70%);
-    border-color: rgba(255, 200, 61, 0.52);
-    box-shadow: 0 0 28px rgba(255, 200, 61, 0.13), inset 0 0 0 1px rgba(255, 200, 61, 0.12);
+  .row.flying, .row.flying:nth-child(even) {
+    background: var(--green);
+    border-color: #2e7a1a;
+    color: #fff;
+    z-index: 3;
   }
-  .row.just-settled { animation: settle 0.9s var(--ease); }
+  .row.just-settled { animation: settle .9s ease-out; }
   @keyframes settle {
-    0% { box-shadow: 0 0 0 2px rgba(255, 200, 61, 0.6); }
-    100% { box-shadow: 0 0 0 1px rgba(255, 200, 61, 0.06); }
+    0% { background: var(--green); }
+    100% { background: var(--row-b); }
   }
-
-  .c {
-    min-width: 0;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-  .c.rk {
-    font-size: clamp(15px, 1.25vw, 20px);
-    font-weight: 800;
-    color: #6f7d97;
-    letter-spacing: 0.01em;
-  }
-  .row[data-rank="1"] .c.rk { color: var(--gold); }
-  .row[data-rank="2"] .c.rk { color: var(--silver); }
-  .row[data-rank="3"] .c.rk { color: var(--bronze); }
-  .c.nm {
-    text-align: left;
-    padding-left: 10px;
-    font-size: clamp(13.5px, 1.08vw, 17.5px);
-    font-weight: 650;
-    letter-spacing: -0.005em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .row.leader .c.nm { font-weight: 750; }
-  .c.solved {
-    font-size: clamp(15px, 1.2vw, 19.5px);
-    font-weight: 750;
-    color: var(--text);
-  }
-  .c.total {
-    font-size: clamp(13px, 1.02vw, 16.5px);
-    font-weight: 600;
+  .rk {
+    display: grid; place-items: center;
+    width: 26px; height: 26px;
+    font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
-
-  /* 单题格 */
+  .row.resolving .rk { color: #fff; }
+  .nm {
+    font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .c.num {
+    text-align: center;
+    font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .c.total { color: var(--muted); }
+  .row.resolving .c.total { color: #fff; }
   .cell {
-    justify-self: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: calc(100% - 8px);
-    max-width: 74px;
-    height: calc(var(--row-h) - 17px);
-    min-height: 28px;
-    border: 1px solid rgba(255, 255, 255, 0.045);
-    border-radius: 7px;
-    background: rgba(4, 8, 15, 0.5);
-    color: var(--dim);
-    font-size: clamp(12px, 0.94vw, 15px);
-    font-weight: 700;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
+    display: grid; place-items: center;
+    height: 30px; min-width: 30px;
+    background: #222;
+    border: 1px solid #111;
+    color: #777;
+    font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
     position: relative;
-    transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease;
   }
-  .cell .sub {
-    font-size: 0.64em;
-    font-weight: 650;
-    margin-top: 3px;
-    opacity: 0.85;
-    letter-spacing: 0.02em;
+  .cell.ac { background: var(--green); border-color: #2e7a1a; color: #fff; }
+  .cell.try { background: var(--red); border-color: #96271c; color: #fff; }
+  .cell.empty { background: #262626; color: #666; }
+  .cell.pending { background: #1b3a6b; border-color: #5782d9; color: #ffd54a; font-size: 15px; }
+  .cell.first::after {
+    content: ""; position: absolute; top: 0; right: 0;
+    border: 5px solid transparent; border-top-color: var(--gold); border-right-color: var(--gold);
   }
-  .cell.empty { color: rgba(255, 255, 255, 0.13); font-weight: 500; }
-  .cell.ac {
-    background: var(--green-soft);
-    border-color: rgba(56, 217, 140, 0.32);
-    color: var(--green);
-    font-weight: 800;
-  }
-  .cell.try {
-    background: var(--red-soft);
-    border-color: rgba(255, 122, 122, 0.2);
-    color: var(--red);
-  }
-  .cell.first { box-shadow: inset 0 0 0 1px rgba(255, 200, 61, 0.5); }
-  .cell.first::before {
-    content: "";
-    position: absolute;
-    top: 0; left: 0;
-    width: 0; height: 0;
-    border-top: 9px solid var(--gold);
-    border-right: 9px solid transparent;
-    border-top-left-radius: 6px;
-    opacity: 0.9;
-  }
-  .cell.flash { animation: flip 0.82s var(--ease); }
-  @keyframes flip {
-    0% { transform: scale(0.72); filter: brightness(1.7); }
-    42% { transform: scale(1.16); filter: brightness(1.25); }
+  .cell .sub { font-size: 9px; margin-left: 1px; vertical-align: super; opacity: .85; }
+  .cell.flash { animation: flash .6s ease-out; }
+  @keyframes flash {
+    0% { transform: scale(1.25); filter: brightness(1.7); }
     100% { transform: scale(1); filter: brightness(1); }
   }
-  .cell.flash::after {
-    content: "";
-    position: absolute;
-    inset: -3px;
-    border-radius: 9px;
-    border: 1.5px solid var(--gold);
-    animation: ring 0.82s var(--ease) forwards;
-    pointer-events: none;
-  }
-  @keyframes ring {
-    0% { opacity: 0.9; transform: scale(0.9); }
-    100% { opacity: 0; transform: scale(1.3); }
-  }
 
-  /* ------------------------------------------------- 结算提示（聚光灯卡片） */
-  .spotlight {
-    position: absolute;
-    left: 50%;
-    bottom: 16px;
-    transform: translate(-50%, 14px);
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 12px 22px 12px 14px;
-    border: 1px solid rgba(255, 200, 61, 0.32);
-    border-radius: 12px;
-    background: rgba(10, 16, 27, 0.94);
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
-    backdrop-filter: blur(14px);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.26s ease, transform 0.32s var(--ease);
-    z-index: 5;
-    max-width: min(760px, 82vw);
-  }
-  .spotlight.show { opacity: 1; transform: translate(-50%, 0); }
-  .spotlight .tile {
-    width: 52px; height: 52px;
-    display: grid; place-items: center;
-    border-radius: 9px;
-    background: var(--gold-soft);
-    border: 1px solid rgba(255, 200, 61, 0.45);
-    color: var(--gold);
-    font-size: 22px;
-    font-weight: 800;
-    flex: none;
-  }
-  .spotlight.is-ac .tile { background: var(--green-soft); border-color: rgba(56, 217, 140, 0.45); color: var(--green); }
-  .spotlight.is-wa .tile { background: var(--red-soft); border-color: rgba(255, 122, 122, 0.4); color: var(--red); }
-  .spot-body { min-width: 0; }
-  .spot-team {
-    font-size: clamp(15px, 1.15vw, 18px);
-    font-weight: 750;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .spot-meta {
-    margin-top: 3px;
-    font-size: 12px;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .spot-verdict {
-    flex: none;
-    padding-left: 16px;
-    border-left: 1px solid var(--line-strong);
-    font-size: clamp(13px, 1.02vw, 15px);
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .spotlight.is-ac .spot-verdict { color: var(--green); }
-  .spotlight.is-wa .spot-verdict { color: var(--red); }
-
-  /* ---------------------------------------------------------------- 控制条 */
-  .controls {
-    flex: none;
-    border-top: 1px solid var(--line);
-    background: linear-gradient(0deg, rgba(255, 255, 255, 0.02), transparent);
-  }
-  .progress { height: 2px; background: rgba(255, 255, 255, 0.05); }
-  .progress i {
-    display: block;
-    height: 100%;
-    width: 0;
-    background: linear-gradient(90deg, var(--gold-deep), var(--gold));
-    box-shadow: 0 0 12px rgba(255, 200, 61, 0.7);
-    transition: width 0.4s var(--ease);
-  }
-  .controls-inner {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 13px 38px 15px;
-  }
-  .controls button {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 9px 18px;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.035);
-    color: var(--text);
-    font-family: inherit;
-    font-size: 13.5px;
-    font-weight: 650;
+  /* 控制条：黑底、方形按钮 */
+  .controls { flex: none; border-top: 1px solid #2a2a2a; background: #080808; }
+  .controls-inner { display: flex; align-items: center; gap: 8px; padding: 9px 22px; }
+  button {
+    padding: 7px 14px;
+    border: 1px solid #444; background: #1c1c1c; color: var(--muted);
+    font-family: inherit; font-size: 12px; font-weight: 700;
     cursor: pointer;
-    transition: border-color 0.18s, color 0.18s, background-color 0.18s, opacity 0.18s;
   }
-  .controls button:hover:not(:disabled) {
-    border-color: rgba(255, 200, 61, 0.6);
-    color: var(--gold);
-    background: rgba(255, 200, 61, 0.07);
-  }
-  .controls button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-  .controls button:disabled { opacity: 0.3; cursor: not-allowed; }
-  .controls button.primary {
-    min-width: 158px;
-    justify-content: center;
-    background: linear-gradient(180deg, #ffd257, var(--gold-deep));
-    border-color: rgba(255, 214, 102, 0.9);
-    color: #1d1400;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-  }
-  .controls button.primary:hover:not(:disabled) {
-    background: linear-gradient(180deg, #ffe082, #edb72c);
-    color: #1d1400;
-    box-shadow: 0 6px 22px rgba(255, 200, 61, 0.22);
-  }
+  button:hover:not(:disabled) { border-color: var(--blue); color: #fff; background: #252525; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
   .controls .spacer { flex: 1; }
-  .now {
-    min-width: 0;
-    color: var(--muted);
-    font-size: 12.5px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: 34vw;
-  }
-  .now b { color: var(--text); font-weight: 700; }
-  .keys { color: var(--dim); font-size: 11.5px; white-space: nowrap; letter-spacing: 0.02em; }
-  kbd {
-    display: inline-block;
-    padding: 1px 6px;
-    margin: 0 1px;
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.03);
-    font-family: inherit;
-    font-size: 10.5px;
-    color: var(--muted);
-  }
+  .status { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .status.live { color: var(--gold); }
+  .status.done { color: var(--green); }
+  .hint { color: #666; font-size: 10px; white-space: nowrap; }
+  kbd { border: 1px solid #444; padding: 0 4px; font-size: 9px; color: var(--muted); }
 
-  /* ---------------------------------------------------------------- 窄屏 */
-  /* 大屏是第一场景，但现场也可能用笔记本外接或投影 16:10 小窗，
-     这里按 Tailwind 的 md/lg 语义收一档间距与固定列宽，保证不横向溢出。 */
-  @media (max-width: 1280px) {
-    .topbar { padding: 16px 24px 13px; gap: 16px; }
-    .stage { padding: 0 24px; }
-    .board-head { padding: 0 14px; }
-    .row { padding: 0 14px; }
-    .controls-inner { padding: 11px 24px 13px; }
-    .keys { display: none; }
-    .now { max-width: 40vw; }
-  }
-  @media (max-width: 900px) {
-    .topbar { flex-wrap: wrap; }
-    .topbar-right { flex-basis: 100%; justify-content: flex-end; }
-    h1 { max-width: 100%; white-space: normal; }
-    .status, .counter { font-size: 12px; }
+  @media (max-width: 1100px) { .hint { display: none; } }
+  @media (max-width: 800px) {
+    .topbar, .controls-inner { padding-left: 12px; padding-right: 12px; }
     .controls-inner { flex-wrap: wrap; }
-    .controls button { flex: 1 1 auto; justify-content: center; padding: 8px 12px; font-size: 12.5px; }
-    .controls button.primary { flex-basis: 100%; order: -1; }
-    .now { order: 2; flex-basis: 100%; max-width: none; }
-    .spotlight { left: 24px; right: 24px; transform: translate(0, 14px); max-width: none; }
-    .spotlight.show { transform: translate(0, 0); }
-    .spot-verdict { display: none; }
+    .status { flex-basis: 100%; }
   }
 
-  /* ---------------------------------------------------------------- 错误态 */
+  [hidden] { display: none !important; }
   .fatal {
-    height: 100vh;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    gap: 14px; padding: 40px; text-align: center;
+    height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    text-align: center; padding: 24px;
   }
-  .fatal .code { font-size: 12px; letter-spacing: 0.24em; color: var(--red); text-transform: uppercase; }
+  .fatal .code { color: var(--red); font-size: 13px; font-weight: 800; letter-spacing: .18em; }
   .fatal .msg { font-size: 20px; font-weight: 700; }
-  .fatal .hint { color: var(--muted); font-size: 13.5px; max-width: 520px; line-height: 1.7; }
+  .fatal .hint { color: var(--muted); font-size: 12px; line-height: 1.8; white-space: normal; }
 </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="titles">
-      <div class="eyebrow"><span class="ruleline"></span>PigeonOJ · Live Resolution</div>
-      <h1 id="title">加载中…</h1>
-    </div>
-    <span class="spacer"></span>
-    <div class="topbar-right">
-      <span class="pill" id="rulePill">—</span>
-      <span class="pill frozen" id="statePill" hidden>封榜快照</span>
-      <span class="status" id="status"><span class="beacon"></span><span id="statusText">正在载入榜单</span></span>
-      <span class="counter" id="stepCount"><b>0</b> / 0</span>
-    </div>
-  </header>
 
-  <main class="stage">
-    <div class="board-head" id="headRow"></div>
-    <div class="viewport" id="viewport">
-      <div id="canvas"></div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">PC</div>
+    <div class="brand-text">
+      <div class="brand-kicker">PigeonOJ · ACM ICPC</div>
+      <h1 id="title">2026 区域程序设计竞赛 · 颁奖典礼</h1>
     </div>
-    <div class="spotlight" id="spotlight">
-      <div class="tile" id="spotTile">A</div>
-      <div class="spot-body">
-        <div class="spot-team" id="spotTeam"></div>
-        <div class="spot-meta" id="spotMeta"></div>
-      </div>
-      <div class="spot-verdict" id="spotVerdict"></div>
-    </div>
-  </main>
+  </div>
+  <div class="top-spacer"></div>
+  <div class="pill live" id="frozenPill"><span class="dot"></span>SCOREBOARD FROZEN</div>
+  <div class="pill acm">ACM · 罚时制</div>
+</header>
 
-  <footer class="controls">
-    <div class="progress"><i id="progressBar"></i></div>
-    <div class="controls-inner">
-      <button id="homeBtn" type="button" disabled>⟲ 回到起点</button>
-      <button id="prevBtn" type="button" disabled>← 上一步</button>
-      <button class="primary" id="nextBtn" type="button" disabled>下一步 →</button>
-      <button id="endBtn" type="button" disabled>跳到终榜 ⤒</button>
-      <button id="fsBtn" type="button">⛶ 全屏</button>
-      <span class="now" id="now"></span>
-      <span class="spacer"></span>
-      <span class="keys">
-        <kbd>→</kbd> / <kbd>空格</kbd> 下一步　<kbd>←</kbd> 上一步　<kbd>Home</kbd> 起点　<kbd>End</kbd> 终榜
-      </span>
-    </div>
-  </footer>
+<main class="stage">
+  <section class="board">
+    <div class="board-head" id="head"></div>
+    <div class="viewport" id="viewport"><div class="canvas" id="canvas"></div></div>
+  </section>
+</main>
+
+<footer class="controls">
+  <div class="controls-inner">
+    <button id="prevBtn">上一步</button>
+    <button id="nextBtn">下一步</button>
+    <button id="autoBtn">自动播放</button>
+    <button id="resetBtn">重置</button>
+    <div class="spacer"></div>
+    <div class="status live" id="status">封榜快照 · 待揭晓</div>
+    <div class="hint"><kbd>→</kbd> 下一步 <kbd>←</kbd> 上一步 <kbd>空格</kbd> 播放</div>
+  </div>
+</footer>
 
 <script>
 (() => {
   'use strict'
 
+  const $ = (id) => document.getElementById(id)
   const API_BASE = '/api/v1'
   const TOKEN_KEY = 'pigeonoj.token'
-  const ROW_GAP = 4
-  const ROW_MIN = 42
-  const ROW_MAX = 66
-  const SPOT_MS = 2100
-
   const params = new URLSearchParams(location.search)
   const contestId = params.get('contest_id')
   const teamId = params.get('team_id')
   const wantMock = params.get('mock') === '1'
-
-  const $ = (id) => document.getElementById(id)
+  const ROW_H = 44
+  const ROW_GAP = 4
 
   const state = {
-    data: null,
+    raw: null,
+    problems: [],
+    letters: [],
+    teams: [],
+    steps: [],
+    firstBlood: new Map(),
     applied: 0,
     order: [],
-    teams: new Map(),
-    problemIds: [],
-    rowH: 58,
-    stepOfUser: new Map(),
-    firstBlood: new Map(),
+    cells: {},
     rowEls: new Map(),
     cellEls: new Map(),
-    cameraY: 0,
-    spotTimer: 0,
+    auto: null,
+    focusUid: null,
+    flyingUid: null,
+    scrollFrame: 0,
   }
-
-  // ------------------------------------------------------------------ 工具
 
   function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
@@ -608,10 +284,6 @@
     return Number.isFinite(n) ? n : fallback
   }
 
-  function emptyCell(problemId) {
-    return { problem_id: problemId, accepted: false, attempts: 0, penalty: 0 }
-  }
-
   async function apiGet(path) {
     const token = localStorage.getItem(TOKEN_KEY)
     const resp = await fetch(API_BASE + path, {
@@ -624,10 +296,28 @@
     return body.data
   }
 
-  // ------------------------------------------------ 演示数据（?mock=1）
-  // 不需要后端即可预览大屏：按后端同一口径（封榜快照为起点、按最终名次从差到好
-  // 逐条揭晓、部分演化 ⊆ 终局）生成一份自洽的数据包，便于调版式与动效。
+  function normalize(data) {
+    if (!data || data.rule_type !== 'ACM') {
+      throw new Error('滚榜仅支持 ACM 赛制（当前为 ' + (data && data.rule_type || '未知') + '）')
+    }
+    return Object.assign({}, data, {
+      problems: (data.problems || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
+      base_rows: data.base_rows || [],
+      final_rows: data.final_rows || [],
+      steps: data.steps || [],
+    })
+  }
 
+  async function loadData() {
+    if (wantMock) return normalize(mockPackage(params))
+    if (!contestId) throw new Error('缺少 contest_id 参数')
+    const path = teamId
+      ? '/teams/' + encodeURIComponent(teamId) + '/contests/' + encodeURIComponent(contestId) + '/scoreboard-show'
+      : '/contests/' + encodeURIComponent(contestId) + '/scoreboard-show'
+    return normalize(await apiGet(path))
+  }
+
+  // 官方 mock 数据源：直接复用后端口径，前端只取 base/final 生成盲盒与揭晓序列
   const NAME_POOL = [
     '晨曦战队', 'NightOwl', '键盘侠联盟', '递归深处', 'ZeroError', '月见黑',
     '堆栈猎人', '编译通过', 'lazy_cat', '三分钟热度', '摸鱼选手', 'CtrlCV 大师',
@@ -652,21 +342,17 @@
     const rand = mulberry32(toInt(query.get('seed'), 20260903))
     const factor = 20
     const start = Date.now() - 5 * 3600 * 1000
-
-    const problems = Array.from({ length: nProblems }, (_, i) => ({
+    const rawProblems = Array.from({ length: nProblems }, (_, i) => ({
       problem_id: 'p' + i,
       letter: String.fromCharCode(65 + i),
       title: '题目 ' + String.fromCharCode(65 + i),
-      score: 100,
       sort_order: i,
+      score: 100,
     }))
-    const letterOf = new Map(problems.map((p) => [p.problem_id, p.letter]))
 
-    // 1) 封榜快照：每队每格终态（罚时口径同后端 = 首过分钟 + 错误数 × 系数）
     const teams = Array.from({ length: nTeams }, (_, i) => ({
       uid: 'team-' + String(i).padStart(2, '0'),
-      nickname:
-        NAME_POOL[i % NAME_POOL.length] +
+      nickname: NAME_POOL[i % NAME_POOL.length] +
         (i >= NAME_POOL.length ? ' ' + (Math.floor(i / NAME_POOL.length) + 1) : ''),
       base: new Map(),
       pending: [],
@@ -676,11 +362,10 @@
       const team = teams[ti]
       const skill = clamp(
         0.9 - 0.62 * (teams.length > 1 ? ti / (teams.length - 1) : 0) + (rand() - 0.5) * 0.16,
-        0.05,
-        0.98,
+        0.05, 0.98,
       )
-      for (let pi = 0; pi < problems.length; pi++) {
-        const rel = problems.length > 1 ? pi / (problems.length - 1) : 0
+      for (let pi = 0; pi < rawProblems.length; pi++) {
+        const rel = rawProblems.length > 1 ? pi / (rawProblems.length - 1) : 0
         const cell = { accepted: false, attempts: 0, penalty: 0, acceptedAt: null }
         const pSolve = clamp(skill * 0.96 - rel * 0.55 + (rand() - 0.5) * 0.16, 0.02, 0.97)
         if (rand() < pSolve) {
@@ -693,26 +378,24 @@
         } else if (rand() < 0.6) {
           cell.attempts = 1 + Math.floor(rand() * 3)
         }
-        team.base.set(problems[pi].problem_id, cell)
+        team.base.set(rawProblems[pi].problem_id, cell)
       }
 
-      // 2) 封榜期提交：优先打没过的题；一队最多 2 题，每题材 1~2 次错误 + 可能通过
       if (rand() < 0.22) continue
-      const unsolved = problems.filter((p) => !team.base.get(p.problem_id).accepted)
-      const pool = (unsolved.length > 0 && rand() < 0.85 ? unsolved : problems).slice()
+      const unsolved = rawProblems.filter((p) => !team.base.get(p.problem_id).accepted)
+      const pool = (unsolved.length && rand() < 0.85 ? unsolved : rawProblems).slice()
       const topics = Math.min(pool.length, 1 + Math.floor(rand() * 2))
       for (let k = 0; k < topics; k++) {
         const p = pool.splice(Math.floor(rand() * pool.length), 1)[0]
         team.pending.push({
           pid: p.problem_id,
-          ok: rand() < 0.46,
+          ok: rand() < 0.5,
           wrongs: 1 + Math.floor(rand() * 2),
           at: 242 + Math.floor(rand() * 52),
         })
       }
     }
 
-    // 3) 终局真值 = 快照 + 封榜期提交（与后端 _aggregate_cells 同口径）
     const finalCells = new Map()
     for (const team of teams) {
       const cells = new Map()
@@ -728,7 +411,6 @@
         const cell = cells.get(ev.pid)
         if (ok) {
           if (cell.accepted) continue
-          // 错误数 = 封榜前的错误 + 封榜期首过前的错误（后端 attempts 口径）
           const before = wrongBefore.get(ev.pid) || 0
           cell.accepted = true
           cell.attempts += before
@@ -739,14 +421,19 @@
         }
       }
       for (const [pid, cell] of cells) {
-        if (cell.accepted) continue
-        cell.attempts += wrongBefore.get(pid) || 0
+        if (!cell.accepted) cell.attempts += wrongBefore.get(pid) || 0
       }
       finalCells.set(team.uid, cells)
     }
 
-    const rowOf = (team, cells) => {
-      const list = problems.map((p) => {
+    const rowOf = (team, cells) => ({
+      rank: 0,
+      user_id: team.uid,
+      nickname: team.nickname,
+      solved: rawProblems.filter((p) => cells.get(p.problem_id).accepted).length,
+      total_penalty: rawProblems.reduce((sum, p) => sum + (cells.get(p.problem_id).accepted ? cells.get(p.problem_id).penalty : 0), 0),
+      total_score: 0,
+      cells: rawProblems.map((p) => {
         const c = cells.get(p.problem_id)
         return {
           problem_id: p.problem_id,
@@ -758,498 +445,455 @@
           score: 0,
           accepted_at: c.acceptedAt ? new Date(c.acceptedAt).toISOString() : null,
         }
-      })
-      return {
-        rank: 0,
-        user_id: team.uid,
-        nickname: team.nickname,
-        solved: list.filter((c) => c.accepted).length,
-        total_penalty: list.reduce((a, c) => a + c.penalty, 0),
-        total_score: 0,
-        cells: list,
-      }
-    }
-    const compare = (a, b) =>
-      b.solved - a.solved || a.total_penalty - b.total_penalty || (a.user_id < b.user_id ? -1 : 1)
-
-    const baseRows = teams.map((t) => rowOf(t, t.base)).sort(compare)
-    const finalRows = teams.map((t) => rowOf(t, finalCells.get(t.uid))).sort(compare)
-    finalRows.forEach((row, i) => {
-      row.rank = i + 1
+      }),
     })
-    const finalRankOf = new Map(finalRows.map((r) => [r.user_id, r.rank]))
 
-    // 4) 揭晓序列：最差终局名次先滚；同队内按提交时刻。逐步演化只向前、
-    //    永不越过终局值（后端 build_reveal_steps 的不变式）
-    const ordered = teams
-      .filter((t) => t.pending.length > 0)
-      .sort((a, b) => finalRankOf.get(b.uid) - finalRankOf.get(a.uid))
-    const steps = []
-    for (const team of ordered) {
-      const live = new Map()
-      for (const [pid, cell] of team.base) live.set(pid, { ...cell })
-      const events = []
-      for (const ev of team.pending) {
-        for (let w = 1; w <= ev.wrongs; w++) events.push({ ev, ok: false, minute: ev.at - 8 + w })
-        if (ev.ok) events.push({ ev, ok: true, minute: ev.at })
-      }
-      events.sort((a, b) => a.minute - b.minute)
-      for (const { ev, ok, minute } of events) {
-        const cell = live.get(ev.pid)
-        const fin = finalCells.get(team.uid).get(ev.pid)
-        if (ok) {
-          cell.accepted = true
-          cell.attempts = fin.attempts
-          cell.penalty = fin.penalty
-          cell.acceptedAt = start + minute * 60000
-        } else if (!cell.accepted) {
-          // 部分演化 ⊆ 终局：错误数不越过终局值（首过后的错误不计）
-          cell.attempts = Math.min(cell.attempts + 1, fin.attempts)
-        }
-        steps.push({
-          user_id: team.uid,
-          nickname: team.nickname,
-          problem_id: ev.pid,
-          letter: letterOf.get(ev.pid),
-          submission_id: team.uid + '-' + ev.pid + '-' + (ok ? 'ac' : 'w' + minute),
-          created_at: new Date(start + minute * 60000).toISOString(),
-          accepted: ok,
-          score: 0,
-          penalty: cell.penalty,
-          attempts: cell.attempts,
-        })
-      }
-    }
+    const rowsOf = (getCells) => teams.map((t) => rowOf(t, getCells(t)))
+      .sort((a, b) => b.solved - a.solved || a.total_penalty - b.total_penalty || (a.user_id < b.user_id ? -1 : 1))
+    const baseRows = rowsOf((t) => t.base)
+    const finalRows = rowsOf((t) => finalCells.get(t.uid))
+    finalRows.forEach((r, i) => { r.rank = i + 1 })
 
     return {
       contest_id: 'mock-contest',
-      title: 'ACM 区域赛 · 演示数据',
+      title: 'ACM 区域赛 · 滚榜演示',
       rule_type: 'ACM',
       board_frozen: true,
       frozen_at: new Date(start + 240 * 60000).toISOString(),
-      problems,
+      problems: rawProblems,
       base_rows: baseRows,
       final_rows: finalRows,
-      steps,
+      steps: [],
     }
   }
 
-  // ------------------------------------------------------------ 榜单计算
+  function cellOf(row, pid) {
+    const cells = row && row.cells ? row.cells : []
+    return cells.find((c) => c.problem_id === pid) || {
+      problem_id: pid, accepted: false, attempts: 0, penalty: 0, accepted_at: null,
+    }
+  }
+
+  function buildModel(raw) {
+    state.raw = raw
+    state.problems = raw.problems.map((p, i) => Object.assign({}, p, {
+      letter: p.letter || String.fromCharCode(65 + i),
+    }))
+    state.letters = state.problems.map((p) => p.letter)
+
+    const baseByUid = new Map(raw.base_rows.map((r) => [r.user_id, r]))
+    const finalByUid = new Map(raw.final_rows.map((r) => [r.user_id, r]))
+    const uids = []
+    const seen = new Set()
+    for (const row of raw.final_rows.concat(raw.base_rows)) {
+      if (!seen.has(row.user_id)) { seen.add(row.user_id); uids.push(row.user_id) }
+    }
+
+    state.teams = uids.map((uid) => {
+      const baseRow = baseByUid.get(uid) || { cells: [] }
+      const finalRow = finalByUid.get(uid) || { cells: [] }
+      const team = {
+        uid,
+        name: (finalRow.nickname || baseRow.nickname || uid),
+        base: {},
+        blind: {},
+      }
+      for (const p of state.problems) {
+        const b = cellOf(baseRow, p.problem_id)
+        const f = cellOf(finalRow, p.problem_id)
+        const baseCell = {
+          letter: p.letter,
+          accepted: !!b.accepted,
+          attempts: toInt(b.attempts, 0),
+          penalty: toInt(b.penalty, 0),
+          at: b.accepted_at || null,
+        }
+        team.base[p.letter] = baseCell
+        const delta = Math.max(0, toInt(f.attempts, 0) - baseCell.attempts)
+        // 后端 attempts 只计首过前的错误；封榜期提交次数还需算上通过那一次
+        const submissions = delta + (f.accepted && !baseCell.accepted ? 1 : 0)
+        const changed = !!f.accepted !== baseCell.accepted || delta > 0 ||
+          toInt(f.penalty, 0) !== baseCell.penalty
+        if (changed) {
+          team.blind[p.letter] = {
+            letter: p.letter,
+            accepted: !!f.accepted,
+            at: f.accepted_at || null,
+            count: Math.max(1, submissions),
+            attempts: toInt(f.attempts, 0),
+            penalty: toInt(f.penalty, 0),
+          }
+        }
+      }
+      return team
+    })
+
+    state.firstBlood = new Map()
+    for (const row of raw.final_rows) {
+      for (const cell of row.cells || []) {
+        if (!cell.accepted || !cell.accepted_at) continue
+        const letter = cell.letter || (state.problems.find((p) => p.problem_id === cell.problem_id) || {}).letter
+        if (!letter) continue
+        const cur = state.firstBlood.get(letter)
+        if (!cur || cell.accepted_at < cur.at) {
+          state.firstBlood.set(letter, { uid: row.user_id, at: cell.accepted_at })
+        }
+      }
+    }
+
+    state.steps = buildRevealSteps()
+  }
+
+  function stats(cells) {
+    const visible = state.letters.map((L) => cells[L]).filter((c) => c && !c.pending)
+    return {
+      solved: visible.filter((c) => c.accepted).length,
+      penalty: visible.reduce((sum, c) => sum + (c.accepted ? c.penalty || 0 : 0), 0),
+    }
+  }
+
+  function compare(a, b) {
+    return b.solved - a.solved || a.penalty - b.penalty || (a.uid < b.uid ? -1 : 1)
+  }
+
+  function rankNow(live) {
+    return state.teams.map((t) => Object.assign({ uid: t.uid }, stats(live[t.uid])))
+      .sort(compare).map((r) => r.uid)
+  }
+
+  function buildRevealSteps() {
+    const live = {}
+    const remaining = {}
+    for (const t of state.teams) {
+      live[t.uid] = {}
+      for (const L of state.letters) {
+        live[t.uid][L] = Object.assign({}, t.base[L], { pending: !!t.blind[L] })
+      }
+      remaining[t.uid] = Object.keys(t.blind).slice()
+    }
+    const steps = []
+    const focusedEmpty = new Set()
+    const needsFocus = () => state.teams.some((t) => remaining[t.uid].length || !focusedEmpty.has(t.uid))
+    const findTeam = (uid) => state.teams.find((t) => t.uid === uid)
+
+    while (needsFocus()) {
+      const order = rankNow(live)
+      let picked = null
+      for (let i = order.length - 1; i >= 0; i--) {
+        const uid = order[i]
+        if (remaining[uid].length || !focusedEmpty.has(uid)) { picked = uid; break }
+      }
+      if (!picked) break
+      const beforeRank = order.indexOf(picked) + 1
+      const team = findTeam(picked)
+      steps.push({
+        phase: 'focus', uid: picked, user_id: picked, nickname: team.name,
+        name: team.name, rank: beforeRank,
+      })
+
+      const queue = remaining[picked].sort((a, b) => state.letters.indexOf(a) - state.letters.indexOf(b))
+      for (let qi = 0; qi < queue.length; qi++) {
+        const letter = queue[qi]
+        const b = team.blind[letter]
+        const prior = rankNow(live).indexOf(picked) + 1
+        Object.assign(live[picked][letter], {
+          accepted: b.accepted, attempts: b.attempts, penalty: b.penalty, at: b.at, pending: false,
+        })
+        steps.push({
+          phase: 'reveal', uid: picked, user_id: picked, nickname: team.name, name: team.name,
+          letter, problem_id: (state.problems.find((p) => p.letter === letter) || {}).problem_id,
+          accepted: b.accepted, attempts: b.attempts, penalty: b.penalty, count: b.count,
+          at: b.at,
+        })
+        remaining[picked] = queue.slice(qi + 1)
+        const after = rankNow(live).indexOf(picked) + 1
+        if (b.accepted && after < prior) {
+          steps.push({
+            phase: 'settle', uid: picked, user_id: picked, nickname: team.name, name: team.name,
+            beforeRank: prior, afterRank: after,
+          })
+          break
+        }
+      }
+      if (!queue.length) {
+        remaining[picked] = []
+        focusedEmpty.add(picked)
+      }
+    }
+    return steps
+  }
+
+  function initCells() {
+    state.cells = {}
+    for (const t of state.teams) {
+      state.cells[t.uid] = {}
+      for (const L of state.letters) {
+        const cell = Object.assign({}, t.base[L], { pending: !!t.blind[L] })
+        if (cell.pending) {
+          cell.accepted = false
+          cell.attempts = 0
+          cell.penalty = 0
+          cell.count = t.blind[L].count
+        }
+        state.cells[t.uid][L] = cell
+      }
+    }
+  }
 
   function statsOf(uid) {
-    const team = state.teams.get(uid)
-    const cells = state.problemIds.map((pid) => (team && team.cells.get(pid)) || emptyCell(pid))
-    let solved = 0
-    let totalPenalty = 0
-    for (const c of cells) {
-      if (!c.accepted) continue
-      solved += 1
-      totalPenalty += c.penalty || 0
+    const cells = state.letters.map((L) => state.cells[uid][L]).filter((c) => c && !c.pending)
+    return {
+      solved: cells.filter((c) => c.accepted).length,
+      penalty: cells.reduce((sum, c) => sum + (c.accepted ? c.penalty || 0 : 0), 0),
     }
-    return { uid, nickname: team ? team.nickname : '', cells, solved, totalPenalty }
-  }
-
-  /** 排序键：通过数↓、罚时↑，末级用 uid 保证确定性（与后端 _row_key 同序）。 */
-  function sortKey(row) {
-    return [-row.solved, row.totalPenalty, row.uid]
   }
 
   function sortedUids() {
-    return [...state.teams.keys()].sort((a, b) => {
-      const ka = sortKey(statsOf(a))
-      const kb = sortKey(statsOf(b))
-      for (let i = 0; i < ka.length; i++) {
-        if (ka[i] < kb[i]) return -1
-        if (ka[i] > kb[i]) return 1
-      }
-      return 0
-    })
+    return state.teams.map((t) => Object.assign({ uid: t.uid }, statsOf(t.uid)))
+      .sort(compare).map((r) => r.uid)
   }
 
-  function computeRows() {
-    return state.order.map((uid, i) => Object.assign(statsOf(uid), { rank: i + 1 }))
-  }
-
-  // ------------------------------------------------------------ 渲染
-
-  function applyGridTemplate(el) {
-    const cols = '76px minmax(160px, 1.6fr) 72px 98px repeat(' +
-      state.problemIds.length + ', minmax(38px, 1fr))'
-    el.style.gridTemplateColumns = cols
-    document.documentElement.style.setProperty('--cols', cols)
+  function nameOf(uid) {
+    const t = state.teams.find((x) => x.uid === uid)
+    return t ? t.name : uid
   }
 
   function buildHead() {
-    const head = $('headRow')
-    const letters = state.data.problems
-      .map((p) => '<span class="h letter" title="' + escapeHtml(p.title || '') + '">' +
-        escapeHtml(p.letter || '') + '</span>')
-      .join('')
+    const head = $('head')
+    const letters = state.problems.map((p) =>
+      '<span class="letter" title="' + escapeHtml(p.title || '') + '">' + escapeHtml(p.letter) + '</span>'
+    ).join('')
     head.innerHTML =
-      '<span class="h rank">#</span>' +
-      '<span class="h team">Team</span>' +
-      '<span class="h num">Solved</span>' +
-      '<span class="h num">Penalty</span>' +
-      letters
-    applyGridTemplate(head)
+      '<span>#</span><span>TEAM</span><span class="num">SOLVED</span><span class="num">PENALTY</span>' +
+      '<span class="sep"></span>' + letters
+    head.style.gridTemplateColumns = columnTemplate()
   }
 
-  function buildBoard() {
+  function columnTemplate() {
+    return '64px minmax(180px,1.8fr) 82px 104px 14px repeat(' +
+      state.problems.length + ', minmax(38px,1fr))'
+  }
+
+  function buildRows() {
     const canvas = $('canvas')
     canvas.innerHTML = ''
     state.rowEls.clear()
     state.cellEls.clear()
-
-    for (const uid of state.teams.keys()) {
-      const team = state.teams.get(uid)
+    for (const t of state.teams) {
       const row = document.createElement('div')
       row.className = 'row'
-      row.dataset.uid = uid
-      applyGridTemplate(row)
-
-      const rank = document.createElement('div')
-      rank.className = 'c rk'
-      const name = document.createElement('div')
-      name.className = 'c nm'
-      name.textContent = team.nickname || '未命名队伍'
-      name.title = team.nickname || ''
-      const solved = document.createElement('div')
-      solved.className = 'c solved'
-      const total = document.createElement('div')
-      total.className = 'c total'
-      row.append(rank, name, solved, total)
-
+      row.dataset.uid = t.uid
+      row.style.gridTemplateColumns = columnTemplate()
+      row.innerHTML =
+        '<div class="rk"></div><div class="nm">' + escapeHtml(t.name) + '</div>' +
+        '<div class="c num solved"></div><div class="c num total"></div><div class="sep"></div>' +
+        state.problems.map((p) =>
+          '<div class="cell empty" data-l="' + escapeHtml(p.letter) + '">·</div>'
+        ).join('')
+      canvas.appendChild(row)
       const cells = new Map()
-      for (const pid of state.problemIds) {
-        const cell = document.createElement('div')
-        cell.className = 'cell'
-        cell.dataset.pid = pid
-        row.append(cell)
-        cells.set(pid, cell)
+      for (const p of state.problems) {
+        cells.set(p.letter, row.querySelector('.cell[data-l="' + p.letter + '"]'))
       }
-      state.cellEls.set(uid, cells)
-      state.rowEls.set(uid, row)
-      canvas.append(row)
+      state.rowEls.set(t.uid, row)
+      state.cellEls.set(t.uid, cells)
     }
   }
 
-  function paintCell(uid, cell, el) {
-    const pid = cell.problem_id
-    const done = cell.accepted
-    const first = state.firstBlood.get(pid) === uid
+  function paintCell(uid, letter, el) {
+    const cell = state.cells[uid][letter]
+    const first = state.firstBlood.get(letter) && state.firstBlood.get(letter).uid === uid
     const classes = ['cell']
-    let inner = ''
-
-    if (done) {
+    if (cell.pending) {
+      el.className = 'cell pending'
+      el.textContent = String(cell.count || 1)
+      return
+    }
+    let inner = '·'
+    if (cell.accepted) {
       classes.push('ac')
-      if (first) classes.push('first')
-      inner = '+' + (cell.attempts > 0 ? '<span class="sub">' + cell.attempts + '</span>' : '')
+      inner = String(cell.penalty || 0) + (cell.attempts > 0 ? '<span class="sub">' + cell.attempts + '</span>' : '')
     } else if (cell.attempts > 0) {
       classes.push('try')
       inner = '−' + cell.attempts
     } else {
       classes.push('empty')
-      inner = '·'
     }
+    if (first && cell.accepted) classes.push('first')
     el.className = classes.join(' ')
     el.innerHTML = inner
   }
 
   function paintRow(uid) {
-    const rowEl = state.rowEls.get(uid)
-    const team = state.teams.get(uid)
-    if (!rowEl || !team) return
-    const stats = statsOf(uid)
+    const row = state.rowEls.get(uid)
+    if (!row) return
     const rank = state.order.indexOf(uid) + 1
-    rowEl.dataset.rank = String(rank)
-    rowEl.classList.toggle('leader', rank === 1)
-    rowEl.querySelector('.c.rk').textContent = rank
-    rowEl.querySelector('.c.solved').textContent = stats.solved
-    rowEl.querySelector('.c.total').textContent = String(stats.totalPenalty)
-    const cellEls = state.cellEls.get(uid)
-    for (const cell of stats.cells) paintCell(uid, cell, cellEls.get(cell.problem_id))
+    const st = statsOf(uid)
+    row.dataset.rank = rank
+    row.classList.toggle('leader', rank === 1)
+    row.querySelector('.rk').textContent = rank
+    row.querySelector('.solved').textContent = st.solved
+    row.querySelector('.total').textContent = st.penalty
+    for (const L of state.letters) paintCell(uid, L, state.cellEls.get(uid).get(L))
   }
 
-  function layoutRows(animate) {
+  function layout(animate) {
+    const canvas = $('canvas')
+    canvas.style.height = state.order.length * (ROW_H + ROW_GAP) + 'px'
     for (let i = 0; i < state.order.length; i++) {
-      const el = state.rowEls.get(state.order[i])
-      if (!el) continue
-      el.style.transform = 'translateY(' + i * (state.rowH + ROW_GAP) + 'px)'
+      const row = state.rowEls.get(state.order[i])
+      if (!row) continue
+      row.style.transform = 'translateY(' + i * (ROW_H + ROW_GAP) + 'px)'
       if (!animate) {
-        el.style.transition = 'none'
-        void el.offsetHeight
-        el.style.transition = ''
+        row.style.transition = 'none'
+        void row.offsetHeight
+        row.style.transition = ''
       }
     }
   }
 
-  function updateCamera(focusUid) {
+  function stopCamera() {
+    if (state.scrollFrame) cancelAnimationFrame(state.scrollFrame)
+    state.scrollFrame = 0
+  }
+
+  // 蓝色聚焦行平滑居中；绿色飞行的队伍不参与镜头计算
+  function camera(uid, immediate) {
     const viewport = $('viewport')
-    const canvas = $('canvas')
-    const viewH = viewport.clientHeight
-    if (!viewH) {
-      state.cameraY = 0
-      canvas.style.transform = 'translateY(0px)'
+    const h = viewport.clientHeight
+    if (!h || !uid) return
+    const idx = state.order.indexOf(uid)
+    if (idx < 0) return
+    const maxY = Math.max(0, viewport.scrollHeight - h)
+    const y = idx * (ROW_H + ROW_GAP)
+    const target = clamp(y - h / 2 + ROW_H / 2, 0, maxY)
+    stopCamera()
+    const from = viewport.scrollTop
+    const delta = target - from
+    if (immediate || Math.abs(delta) < 1) {
+      viewport.scrollTop = target
       return
     }
-    const contentH = state.order.length * (state.rowH + ROW_GAP)
-    const maxY = Math.max(0, contentH - viewH + 4)
-    let target = clamp(state.cameraY, 0, maxY)
-    if (focusUid) {
-      const idx = state.order.indexOf(focusUid)
-      if (idx >= 0 && contentH > viewH) {
-        target = clamp(idx * (state.rowH + ROW_GAP) - (viewH - state.rowH) / 2, 0, maxY)
-      } else if (contentH <= viewH) {
-        target = 0
-      }
+    const started = performance.now()
+    const tick = (now) => {
+      const t = Math.min(1, (now - started) / 320)
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+      viewport.scrollTop = from + delta * ease
+      if (t < 1) state.scrollFrame = requestAnimationFrame(tick)
+      else state.scrollFrame = 0
     }
-    state.cameraY = target
-    canvas.style.transform = 'translateY(' + (-target) + 'px)'
+    state.scrollFrame = requestAnimationFrame(tick)
   }
 
-  // ------------------------------------------------------------ 交互
-
-  function isLastStepOfTeam(index) {
-    const step = state.data.steps[index]
-    return !!step && state.stepOfUser.get(step.user_id) === index
-  }
-
-  function applyStep(index) {
-    const step = state.data.steps[index]
-    const team = state.teams.get(step.user_id)
-    if (!team) return
-    const cell = team.cells.get(step.problem_id) || emptyCell(step.problem_id)
-    if (step.accepted) {
-      cell.accepted = true
-      cell.penalty = step.penalty
-      cell.attempts = step.attempts
-    } else if (!cell.accepted) {
-      // 已通过的题再报错不改写该格（榜单终值只计首次通过前的错误）
-      cell.attempts = step.attempts
-    }
-    team.cells.set(step.problem_id, cell)
-  }
-
-  function flash(uid, pid) {
-    const el = state.cellEls.get(uid) && state.cellEls.get(uid).get(pid)
-    if (!el) return
-    el.classList.remove('flash')
-    void el.offsetWidth
-    el.classList.add('flash')
-  }
-
-  function showSpotlight(step) {
-    const box = $('spotlight')
-    box.classList.remove('is-ac', 'is-wa')
-    $('spotTile').textContent = step.letter || '?'
-    $('spotTeam').textContent = step.nickname || '未命名队伍'
-    box.classList.add(step.accepted ? 'is-ac' : 'is-wa')
-    // 罚时只在通过时才有意义：错误的封榜期提交罚时为 0，改为显示该格当前尝试数
-    const meta = step.accepted
-      ? '罚时 ' + step.penalty + ' 分钟' +
-        (step.attempts > 0 ? ' · 含 ' + step.attempts + ' 次错误' : '')
-      : '本题已累计 ' + step.attempts + ' 次错误'
-    $('spotMeta').textContent = meta
-    $('spotVerdict').textContent = step.accepted ? 'ACCEPTED' : 'WRONG ANSWER'
-    box.classList.add('show')
-    window.clearTimeout(state.spotTimer)
-    state.spotTimer = window.setTimeout(() => box.classList.remove('show'), SPOT_MS)
-  }
-
-  function hideSpotlight() {
-    window.clearTimeout(state.spotTimer)
-    $('spotlight').classList.remove('show')
-  }
-
-  function renderAll(animate) {
-    for (const uid of state.order) paintRow(uid)
-    layoutRows(animate)
+  function applyStep(i) {
+    const step = state.steps[i]
+    if (!step || step.phase !== 'reveal') return
+    const cell = state.cells[step.uid][step.letter]
+    cell.pending = false
+    cell.accepted = step.accepted
+    cell.attempts = step.attempts
+    cell.penalty = step.penalty
+    cell.at = step.at
   }
 
   function refreshChrome() {
-    const total = state.data.steps.length
-    const applied = state.applied
-    $('stepCount').innerHTML = '<b>' + applied + '</b> / ' + total
-    const pct = total === 0 ? 100 : (applied / total) * 100
-    $('progressBar').style.width = pct + '%'
-    $('homeBtn').disabled = applied === 0
-    $('prevBtn').disabled = applied === 0
-    $('nextBtn').disabled = applied >= total
-    $('endBtn').disabled = applied >= total
-
-    const statusEl = $('status')
-    statusEl.classList.remove('live', 'done')
-    if (total === 0) {
-      $('statusText').textContent = '封榜期间没有待揭晓的提交'
-    } else if (applied >= total) {
-      $('statusText').textContent = '全部揭晓完毕 · 最终榜单'
-      statusEl.classList.add('done')
-    } else if (applied === 0) {
-      $('statusText').textContent = '封榜快照 · 待揭晓 ' + total + ' 条'
-      statusEl.classList.add('live')
-    } else {
-      $('statusText').textContent = '揭晓中 · 还剩 ' + (total - applied) + ' 条'
-      statusEl.classList.add('live')
+    const total = state.steps.length
+    $('prevBtn').disabled = state.applied === 0
+    $('nextBtn').disabled = state.applied >= total
+    const status = $('status')
+    status.classList.remove('live', 'done')
+    const upcoming = state.applied < total ? state.steps[state.applied] : null
+    if (!total) status.textContent = '封榜快照 · 最终榜单'
+    else if (state.applied >= total) { status.textContent = '全部揭晓完毕 · 最终榜单'; status.classList.add('done') }
+    else {
+      status.classList.add('live')
+      status.textContent = upcoming.phase === 'focus' ? '聚焦队伍'
+        : upcoming.phase === 'settle' ? '结算名次' : '揭晓题目'
     }
-
-    const next = applied < total ? state.data.steps[applied] : null
-    $('now').innerHTML = next
-      ? '下一条：<b>' + escapeHtml(next.nickname || '') + '</b> · 题目 <b>' +
-        escapeHtml(next.letter || '') + '</b>'
-      : ''
-    // 结算中的队伍：还有未揭晓提交的那支队伍钉住高亮；否则预告下一条
-    const current = applied > 0 ? state.data.steps[applied - 1] : null
-    const pinnedUid =
-      current && state.stepOfUser.get(current.user_id) >= applied ? current.user_id : null
-    const focusUid = pinnedUid || (next ? next.user_id : null)
-    for (const [uid, el] of state.rowEls) el.classList.toggle('resolving', uid === focusUid)
+    for (const [uid, el] of state.rowEls) {
+      el.classList.toggle('resolving', uid === state.focusUid)
+      el.classList.toggle('flying', uid === state.flyingUid)
+    }
   }
 
   function next() {
-    if (state.applied >= state.data.steps.length) return
-    const index = state.applied
-    const step = state.data.steps[index]
-    applyStep(index)
-    state.applied = index + 1
-    if (isLastStepOfTeam(index)) {
-      state.order = sortedUids()
-      renderAll(true)
-      const rowEl = state.rowEls.get(step.user_id)
-      if (rowEl) {
-        rowEl.classList.remove('just-settled')
-        void rowEl.offsetWidth
-        rowEl.classList.add('just-settled')
-        window.setTimeout(() => rowEl.classList.remove('just-settled'), 1000)
-      }
-      updateCamera(step.user_id)
-    } else {
-      paintRow(step.user_id)
-      layoutRows(true)
-      updateCamera(step.user_id)
+    if (state.applied >= state.steps.length) return
+    const i = state.applied
+    const step = state.steps[i]
+
+    if (step.phase === 'focus') {
+      state.focusUid = step.uid
+      state.flyingUid = null
+      state.applied = i + 1
+      camera(step.uid)
+      refreshChrome()
+      return
     }
-    flash(step.user_id, step.problem_id)
-    showSpotlight(step)
+
+    if (step.phase === 'reveal') {
+      applyStep(i)
+      state.applied = i + 1
+      paintRow(step.uid)
+      const el = state.cellEls.get(step.uid).get(step.letter)
+      el.classList.remove('flash')
+      void el.offsetWidth
+      el.classList.add('flash')
+      refreshChrome()
+      return
+    }
+
+    state.flyingUid = step.uid
+    const upcoming = state.steps[state.applied + 1]
+    state.focusUid = upcoming ? upcoming.uid : null
+    state.applied = i + 1
+    state.order = sortedUids()
+    state.order.forEach(paintRow)
+    layout(true)
+    if (state.focusUid) camera(state.focusUid)
     refreshChrome()
+    setTimeout(() => {
+      if (state.flyingUid === step.uid) {
+        state.flyingUid = null
+        refreshChrome()
+      }
+    }, 1100)
   }
 
   function rebuildTo(n) {
-    hideSpotlight()
     state.applied = 0
-    for (const [uid, team] of state.teams) team.cells = baseCellsOf(uid)
-    // 起点顺序恒等于封榜快照顺序；重放时每队结算完才重排
+    state.flyingUid = null
+    initCells()
     state.order = sortedUids()
     for (let i = 0; i < n; i++) {
-      applyStep(i)
-      if (isLastStepOfTeam(i)) state.order = sortedUids()
+      const step = state.steps[i]
+      if (step.phase === 'reveal') applyStep(i)
+      if (step.phase === 'settle') state.order = sortedUids()
     }
     state.applied = n
-    renderAll(false)
-    const focus = n < state.data.steps.length ? state.data.steps[n].user_id : null
-    if (n === 0) state.cameraY = 0
-    updateCamera(focus)
+    state.focusUid = n < state.steps.length ? state.steps[n].uid : (n > 0 ? state.steps[n - 1].uid : null)
+    state.order.forEach(paintRow)
+    layout(false)
+    camera(state.focusUid, true)
     refreshChrome()
   }
 
-  function baseCellsOf(uid) {
-    const base = state.baseByUid.get(uid)
-    const cells = new Map()
-    for (const pid of state.problemIds) {
-      const src = base && base.cells ? base.cells.find((c) => c.problem_id === pid) : null
-      if (!src) {
-        cells.set(pid, emptyCell(pid))
-        continue
+  function toggleAuto() {
+    if (state.auto) {
+      clearInterval(state.auto)
+      state.auto = null
+      $('autoBtn').textContent = '自动播放'
+      return
+    }
+    $('autoBtn').textContent = '暂停'
+    state.auto = setInterval(() => {
+      if (state.applied >= state.steps.length) {
+        clearInterval(state.auto)
+        state.auto = null
+        $('autoBtn').textContent = '自动播放'
+        return
       }
-      cells.set(pid, {
-        problem_id: pid,
-        accepted: !!src.accepted,
-        attempts: src.attempts || 0,
-        penalty: src.penalty || 0,
-      })
-    }
-    return cells
-  }
-
-  // ------------------------------------------------------------ 初始化
-
-  function buildTeams(data) {
-    const nicknames = new Map()
-    for (const row of data.base_rows) nicknames.set(row.user_id, row.nickname)
-    for (const row of data.final_rows) {
-      if (!nicknames.get(row.user_id)) nicknames.set(row.user_id, row.nickname)
-    }
-    for (const step of data.steps) {
-      if (!nicknames.has(step.user_id)) nicknames.set(step.user_id, step.nickname)
-    }
-    for (const [uid, nickname] of nicknames) {
-      state.teams.set(uid, {
-        uid,
-        nickname,
-        cells: new Map(state.problemIds.map((pid) => [pid, emptyCell(pid)])),
-      })
-    }
-  }
-
-  function buildStepsIndex(steps) {
-    state.stepOfUser = new Map()
-    steps.forEach((step, i) => state.stepOfUser.set(step.user_id, i))
-  }
-
-  function computeFirstBlood(finalRows) {
-    const best = new Map()
-    const rankOf = new Map()
-    finalRows.forEach((row, i) => rankOf.set(row.user_id, i + 1))
-    for (const row of finalRows) {
-      for (const cell of row.cells) {
-        if (!cell.accepted) continue
-        const at = cell.accepted_at ? Date.parse(cell.accepted_at) : NaN
-        const candidate = {
-          uid: row.user_id,
-          at: Number.isFinite(at) ? at : Number.POSITIVE_INFINITY,
-          rank: rankOf.get(row.user_id),
-        }
-        const cur = best.get(cell.problem_id)
-        if (!cur || candidate.at < cur.at ||
-          (candidate.at === cur.at && candidate.rank < cur.rank)) {
-          best.set(cell.problem_id, candidate)
-        }
-      }
-    }
-    const result = new Map()
-    for (const [pid, v] of best) result.set(pid, v.uid)
-    return result
-  }
-
-  function measureRowH() {
-    const viewH = $('viewport').clientHeight
-    const n = Math.max(1, state.teams.size)
-    if (!viewH) return 58
-    const fit = Math.floor((viewH - 14) / n) - ROW_GAP
-    return clamp(fit, ROW_MIN, ROW_MAX)
-  }
-
-  function normalize(data) {
-    // 滚榜只支持 ACM：后端端点已拒绝 IOI，这里再兜一层，避免出错版数据静默显示
-    if (data.rule_type !== 'ACM') {
-      throw new Error('滚榜仅支持 ACM 赛制（当前为 ' + (data.rule_type || '未知') + '）')
-    }
-    const problems = (data.problems || [])
-      .slice()
-      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
-    return Object.assign({}, data, {
-      problems,
-      base_rows: data.base_rows || [],
-      final_rows: data.final_rows || [],
-      steps: data.steps || [],
-    })
-  }
-
-  async function loadData() {
-    if (wantMock) return normalize(mockPackage(params))
-    if (!contestId) throw new Error('缺少 contest_id 参数')
-    const path = teamId
-      ? '/teams/' + encodeURIComponent(teamId) + '/contests/' + encodeURIComponent(contestId) + '/scoreboard-show'
-      : '/contests/' + encodeURIComponent(contestId) + '/scoreboard-show'
-    return normalize(await apiGet(path))
+      next()
+    }, 500)
   }
 
   function fatal(error) {
@@ -1262,97 +906,72 @@
       '</div>'
   }
 
+  Object.defineProperty(window, '__sbDebug', {
+    configurable: true,
+    get() {
+      if (!state.raw) return null
+      return {
+        get data() {
+          return Object.assign({}, state.raw, {
+            steps: state.steps.map((s) => Object.assign({}, s, {
+              user_id: s.uid, nickname: s.name || s.nickname,
+            })),
+          })
+        },
+        get applied() { return state.applied },
+        get rows() {
+          return state.order.map((uid, i) => {
+            const st = statsOf(uid)
+            return {
+              uid, nickname: nameOf(uid), rank: i + 1,
+              solved: st.solved, totalPenalty: st.penalty,
+              cells: state.letters.map((L, idx) => Object.assign({}, state.cells[uid][L], {
+                problem_id: state.problems[idx].problem_id, letter: L,
+              })),
+            }
+          })
+        },
+        get rankOf() { return new Map(state.order.map((uid, i) => [uid, i + 1])) },
+        get nick() { return new Map(state.teams.map((t) => [t.uid, t.name])) },
+        get cellState() {
+          return new Map(state.teams.map((t) => [t.uid, new Map(state.letters.map((L) => [L, state.cells[t.uid][L]]))]))
+        },
+        get order() { return state.order.slice() },
+        get rowH() { return ROW_H },
+      }
+    },
+  })
+
   async function init() {
     try {
-      const data = await loadData()
-      state.data = data
-      state.problemIds = data.problems.map((p) => p.problem_id)
-      state.baseByUid = new Map(data.base_rows.map((r) => [r.user_id, r]))
-
-      buildTeams(data)
-      buildStepsIndex(data.steps)
-      state.firstBlood = computeFirstBlood(data.final_rows)
-
-      $('title').textContent = data.title
-      $('rulePill').textContent = 'ACM'
-      $('statePill').hidden = !data.board_frozen
-      document.title = data.title + ' · 滚榜'
+      const raw = await loadData()
+      buildModel(raw)
+      $('title').textContent = raw.title || '滚榜大屏'
+      $('frozenPill').hidden = !raw.board_frozen
 
       buildHead()
-      buildBoard()
-      state.rowH = measureRowH()
-      document.documentElement.style.setProperty('--row-h', state.rowH + 'px')
-
+      buildRows()
       rebuildTo(0)
+
+      $('nextBtn').addEventListener('click', next)
+      $('prevBtn').addEventListener('click', () => rebuildTo(state.applied - 1))
+      $('resetBtn').addEventListener('click', () => rebuildTo(0))
+      $('autoBtn').addEventListener('click', toggleAuto)
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next() }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); rebuildTo(state.applied - 1) }
+      })
+      $('viewport').addEventListener('wheel', stopCamera, { passive: true })
+      $('viewport').addEventListener('touchstart', stopCamera, { passive: true })
+      window.addEventListener('resize', stopCamera)
     } catch (error) {
       fatal(error)
     }
   }
 
-  function prev() {
-    if (state.applied === 0) return
-    rebuildTo(state.applied - 1)
-  }
-
-  function goEnd() {
-    rebuildTo(state.data.steps.length)
-  }
-
-  function onResize() {
-    if (!state.data) return
-    state.rowH = measureRowH()
-    document.documentElement.style.setProperty('--row-h', state.rowH + 'px')
-    layoutRows(false)
-    updateCamera(state.applied < state.data.steps.length ? state.data.steps[state.applied].user_id : null)
-  }
-
-  // 调试接口（冒烟测试读它；每次访问都取实时状态）
-  Object.defineProperty(window, '__sbDebug', {
-    configurable: true,
-    get() {
-      if (!state.data) return null
-      return {
-        get data() { return state.data },
-        get applied() { return state.applied },
-        get rows() { return computeRows() },
-        get rankOf() { return new Map(computeRows().map((r) => [r.uid, r.rank])) },
-        get nick() { return new Map(computeRows().map((r) => [r.uid, r.nickname])) },
-        get cellState() {
-          return new Map([...state.teams.entries()].map(([uid, t]) => [uid, new Map(t.cells)]))
-        },
-        get order() { return state.order.slice() },
-        get rowH() { return state.rowH },
-      }
-    },
-  })
-
-  $('nextBtn').addEventListener('click', next)
-  $('prevBtn').addEventListener('click', prev)
-  $('homeBtn').addEventListener('click', () => rebuildTo(0))
-  $('endBtn').addEventListener('click', goEnd)
-  $('fsBtn').addEventListener('click', () => {
-    if (document.fullscreenElement) document.exitFullscreen()
-    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen()
-  })
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault()
-      next()
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault()
-      prev()
-    } else if (e.key === 'Home') {
-      e.preventDefault()
-      rebuildTo(0)
-    } else if (e.key === 'End') {
-      e.preventDefault()
-      goEnd()
-    }
-  })
-  window.addEventListener('resize', onResize)
-
   init()
 })()
+
 </script>
 </body>
 </html>
