@@ -112,8 +112,11 @@ export default {
       continueEdit: '继续编辑',
       referenceProblem: '引用题目',
       referenceProblemHint:
-        '从你自己创建的已发布公开题目中挑选，引用后归属本团队（单向，不可移出）。',
+        '勾选一道或多道已发布题目，一次性引用进本团队（单向，不可移出）；题面与测试点跟随源题目。',
       referenceEmpty: '没有可引用的题目',
+      referenceSelected: '引用选中（{count}）',
+      referenceBatchSuccess: '已引用 {count} 道题目进团队',
+      referenceBatchPartial: '已引用 {ok} 道，{failed} 道失败，请重试失败项',
       referenced: '引用',
       created: '自建',
       setCopied: '复制',

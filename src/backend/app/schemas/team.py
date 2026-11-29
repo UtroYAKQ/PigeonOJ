@@ -14,6 +14,7 @@ from app.enums import (
     TeamVisibility,
 )
 from app.schemas.contest import ContestCreate
+from app.schemas.problem import TeamProblemSummary
 from app.utils.validation import validate_nickname
 
 
@@ -188,6 +189,34 @@ class TeamProblemReferenceCreate(BaseModel):
         if self.visibility not in (ProblemVisibility.TEAM_VISIBLE, ProblemVisibility.ADMIN_VISIBLE):
             raise ValueError("团队题目可见性仅支持 team_visible / admin_visible")
         return self
+
+
+class TeamProblemReferenceBatch(BaseModel):
+    """批量引用进团队题库（一次 1~50 题）：可见性对整批统一生效。"""
+
+    problem_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+    visibility: ProblemVisibility = ProblemVisibility.TEAM_VISIBLE
+
+    @model_validator(mode="after")
+    def check_visibility(self) -> TeamProblemReferenceBatch:
+        if self.visibility not in (ProblemVisibility.TEAM_VISIBLE, ProblemVisibility.ADMIN_VISIBLE):
+            raise ValueError("团队题目可见性仅支持 team_visible / admin_visible")
+        return self
+
+
+class TeamProblemReferenceFailure(BaseModel):
+    """批量引用中单题失败项（已成功项照常落库）。"""
+
+    problem_id: uuid.UUID
+    code: int
+    message: str
+
+
+class TeamProblemReferenceBatchResult(BaseModel):
+    """批量引用结果：部分成功语义（成功项 + 失败项逐题返回）。"""
+
+    referenced: list[TeamProblemSummary] = Field(default_factory=list)
+    failed: list[TeamProblemReferenceFailure] = Field(default_factory=list)
 
 
 class TeamProblemSetCreate(BaseModel):

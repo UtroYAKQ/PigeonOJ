@@ -8,7 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, RefreshCw } from '@lucide/vue'
 
-import { referenceTeamProblem, searchTeamReferenceableProblems } from '@/api/teams'
+import { referenceTeamProblemsBatch, searchTeamReferenceableProblems } from '@/api/teams'
 import ErrorState from '@/components/common/ErrorState.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
@@ -41,7 +41,8 @@ const denied = computed(() => !gateLoading.value && !allowed.value)
 const items = ref<TeamProblemSummary[]>([])
 const loading = ref(false)
 const keyword = ref('')
-const referencingId = ref('')
+const referencing = ref(false)
+const selectedKeys = ref<Array<string | number>>([])
 const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
 
 async function load(): Promise<void> {
@@ -83,17 +84,33 @@ async function retryGate(): Promise<void> {
   await reloadGate()
 }
 
-async function reference(row: TeamProblemSummary): Promise<void> {
-  if (referencingId.value) return
-  referencingId.value = row.id
+async function referenceSelected(): Promise<void> {
+  if (!selectedKeys.value.length || referencing.value) return
+  referencing.value = true
   try {
-    await referenceTeamProblem(teamId, { problem_id: row.id, visibility: 'team_visible' })
-    message.success(t('teams.space.referenceSuccess'))
+    const result = await referenceTeamProblemsBatch(teamId, {
+      problem_ids: selectedKeys.value.map(String),
+      visibility: 'team_visible',
+    })
+    if (result.failed.length) {
+      selectedKeys.value = []
+      message.warning(
+        t('teams.space.referenceBatchPartial', {
+          ok: result.referenced.length,
+          failed: result.failed.length,
+        }),
+      )
+      void load()
+      return
+    }
+    message.success(
+      t('teams.space.referenceBatchSuccess', { count: result.referenced.length }),
+    )
     void router.replace(`/teams/${teamId}`)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
-    referencingId.value = ''
+    referencing.value = false
   }
 }
 
@@ -119,27 +136,7 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => [
     cell: (row) => `${row.time_limit_ms ?? '--'} ms / ${row.memory_limit_mb ?? '--'} MB`,
     cellClass: 'text-[12.5px] text-muted-foreground tabular-nums',
   },
-  {
-    key: 'ops',
-    width: '90px',
-    align: 'right',
-    cell: (row) =>
-      h(
-        Button,
-        {
-          size: 'xs',
-          variant: 'outline',
-          disabled: Boolean(referencingId.value),
-          onClick: () => reference(row),
-        },
-        {
-          default: () => [
-            referencingId.value === row.id ? h(Loader2, { class: 'size-3 animate-spin' }) : null,
-            t('teams.space.reference'),
-          ],
-        },
-      ),
-  },
+
 ])
 
 // 团队门控通过后再拉候选（避免非成员场景多发一次 403 请求）
@@ -203,6 +200,14 @@ watch(
         @reset="onSearch"
       >
         <template #actions>
+          <Button
+            size="sm"
+            :disabled="!selectedKeys.length || referencing"
+            @click="referenceSelected"
+          >
+            <Loader2 v-if="referencing" class="size-3.5 animate-spin" />
+            {{ t('teams.space.referenceSelected', { count: selectedKeys.length }) }}
+          </Button>
           <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
         </template>
       </SearchFilterBar>
@@ -215,6 +220,10 @@ watch(
         :page="page"
         :page-size="pageSize"
         :empty-text="t('teams.space.referenceEmpty')"
+        selectable
+        :row-key="(row: TeamProblemSummary) => row.id"
+        :selected-keys="selectedKeys"
+        @update:selected-keys="selectedKeys = $event"
         @update:page="onPageChange"
       >
         <template #pager-left>

@@ -12,9 +12,10 @@
   对非成员 2003），创建与编排收敛在团队空间端点。
 
 引用语义（referenced_at 非空标记引用来源）：
-- 团队题目：引用来源 = 本团队归属组织的组织题库 ∪ 全站公开已发布题（docs/contracts.md §6.4），
-  且引用人必须是该组织成员（非组织成员的团队管理者不可见、不可引用组织题）；
-  快照复制为新题（统计从零累计），单向、不设移出 / 升级公开通道；
+- 团队题目：薄引用（壳行）——引用来源 = 本团队归属组织的组织题库 ∪ 全站公开已发布题
+  （docs/contracts.md §6.4），且引用人必须是该组织成员（非组织成员的团队管理者不可见、不可引用组织题）；
+  题面 / 样例 / 测试点 / 时限 / 难度 / 官方题解实时取源题，壳行只保留团队归属、可见性与发布事实；
+  统计按壳行 id 独立累计；单向、不设移出 / 升级公开通道；源题归档后仍可读取作答；
 - 团队题单：团队空间直接创建，恒 team_visible（无可见性入参、无复制来源）；
 - 团队比赛：团队空间直接创建（contest_type='team'），无引用语义。
 """
@@ -46,6 +47,7 @@ from app.enums import (
 )
 from app.models.problem import Problem
 from app.models.problem_set import ProblemSet, ProblemSetItem
+from app.models.team import Team
 from app.models.user import User
 from app.repositories.problem import ProblemRepository
 
@@ -64,11 +66,14 @@ from app.schemas.contest import (
     ScoreboardShowOut,
 )
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
-from app.schemas.problem import ProblemDetail, ProblemUpdate, TeamProblemSummary
+from app.schemas.problem import ProblemDetail, ProblemUpdate, TagPublic, TeamProblemSummary
 from app.schemas.problem_set import ProblemSetSummary
 from app.schemas.team import (
     TeamContestCreate,
+    TeamProblemReferenceBatch,
+    TeamProblemReferenceBatchResult,
     TeamProblemReferenceCreate,
+    TeamProblemReferenceFailure,
     TeamProblemSetCreate,
 )
 from app.services.contest import ContestService
@@ -132,6 +137,26 @@ class TeamSpaceService:
     async def _is_team_manager(self, user: User, team_id: uuid.UUID) -> bool:
         return await self.teams.has_team_roles(user, team_id, level=RoleLevel.ADMIN)
 
+    async def _overlay_reference_content(
+        self, rows: list[Problem], items: list[TeamProblemSummary]
+    ) -> None:
+        """薄引用题：标题 / 难度 / 标签实时取源题；计数与作答状态仍按壳行 id 统计。"""
+        pairs = [(row, item) for row, item in zip(rows, items) if row.source_problem_id is not None]
+        if not pairs:
+            return
+        source_ids = [row.source_problem_id for row, _ in pairs]
+        sources = {source.id: source for source in await self.problem_repo.get_by_ids(source_ids)}
+        tags_map = await self.problems.verifications.tags_for_problems(source_ids)
+        for row, item in pairs:
+            source = sources.get(row.source_problem_id)
+            if source is None:
+                continue
+            item.title = source.title
+            item.difficulty = source.difficulty
+            item.time_limit_ms = source.time_limit_ms
+            item.memory_limit_mb = source.memory_limit_mb
+            item.tags = [TagPublic.model_validate(tag) for tag in tags_map.get(source.id, [])]
+
     # ---------------- 团队题库 ----------------
 
     async def list_problems(
@@ -166,6 +191,7 @@ class TeamSpaceService:
                 item.needs_reverification = flags.get(item.id, False)
         await self.problems.attach_counters(items)
         await self.problems.attach_tags(items)
+        await self._overlay_reference_content(rows, items)
         await self.problems.attach_solve_status(items, user)
         return items, total
 
@@ -174,17 +200,51 @@ class TeamSpaceService:
     ) -> TeamProblemSummary:
         """引用题目进入团队题库（team_creator / team_admin）。
 
-        引用 = 快照复制新题（docs/contracts.md §6.4 / orgs.md）：
+        引用 = 薄引用壳行（docs/contracts.md §6.4）：
         - 来源池 = 本组织组织题库（org_id = 团队归属组织）∪ 全站公开题，已发布；
           不再要求本人创建（组织题库为组织所有，成员全员可引用）
-        - 新题继承题面 / 样例 / 生效测试点（MinIO 对象复制）/ 验题与发布状态，
-          归属团队、可见性落团队分支、referenced_at = 引用时间
-        - 统计数据（problem_counters / submissions）从零开始 → 团队通过率为纯团队口径；
-          源题留在原题库，复制后两题独立演进（源题改动不跟随）
+        - 壳行只落团队归属 / 可见性 / 引用时间 / 发布事实；题面镜像仅作 NOT NULL 占位，
+          读取、判题与自测一律实时回源（题面 / 样例 / 测试点 / 时限 / 难度 / 官方题解）
+        - 不复制测试点对象与标签关联，源题归档后团队题仍可读取作答
+        - 统计数据（problem_counters / submissions）按壳行 id 独立累计 → 团队通过率为纯团队口径
         """
         await self.require_manager(user, team_id)
         team = await self.teams._team_or_404(team_id)
-        source = await self.problem_repo.get_by_id(body.problem_id)
+        return await self._reference_source(user, team, body.problem_id, body.visibility)
+
+    async def reference_problems(
+        self, user: User, team_id: uuid.UUID, body: TeamProblemReferenceBatch
+    ) -> TeamProblemReferenceBatchResult:
+        """批量引用（一次 ≤50 题）：逐题校验，部分成功照常落库。
+
+        失败项（不存在 / 来源池外 / 已引用 / 并发重复）不影响其余题；批内重复 id 去重。
+        """
+        await self.require_manager(user, team_id)
+        team = await self.teams._team_or_404(team_id)
+        referenced: list[TeamProblemSummary] = []
+        failed: list[TeamProblemReferenceFailure] = []
+        for source_id in dict.fromkeys(body.problem_ids):
+            try:
+                referenced.append(
+                    await self._reference_source(user, team, source_id, body.visibility)
+                )
+            except APIError as exc:
+                failed.append(
+                    TeamProblemReferenceFailure(
+                        problem_id=source_id, code=exc.code, message=exc.message
+                    )
+                )
+        return TeamProblemReferenceBatchResult(referenced=referenced, failed=failed)
+
+    async def _reference_source(
+        self,
+        user: User,
+        team: Team,
+        source_problem_id: uuid.UUID,
+        visibility: ProblemVisibility,
+    ) -> TeamProblemSummary:
+        """单题引用核心（单题 / 批量共用）：来源池校验 + 建薄引用壳行。"""
+        source = await self.problem_repo.get_by_id(source_problem_id)
         if source is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         if source.team_id is not None:
@@ -200,8 +260,8 @@ class TeamSpaceService:
                 raise APIError(AUTH_FORBIDDEN, "仅组织成员可引用组织题库题目", 403)
         elif source.visibility != ProblemVisibility.PUBLIC:
             raise APIError(AUTH_FORBIDDEN, "仅可引用本组织题库或全站公开题目", 403)
-        # 同团队同源题仅一份快照（防重，uq_problems_team_source 兜底）
-        if await self.problem_repo.get_team_source(team_id, source.id):
+        # 同团队同源题仅一份壳行（防重，uq_problems_team_source 兜底）
+        if await self.problem_repo.get_team_source(team.id, source.id):
             raise APIError(RESOURCE_DUPLICATE, "该题目已引用进团队", 409)
 
         problem = Problem(
@@ -214,7 +274,7 @@ class TeamSpaceService:
             solution=source.solution,
             samples=source.samples,
             samples_updated_at=source.samples_updated_at,
-            # 快照继承生效测试点集合（暂存集不复制：新题在团队内独立暂存 / 验题）
+            # 壳行题面字段仅作 NOT NULL 占位；读取与判题一律回源，不复制测试点对象
             active_case_ids=source.active_case_ids,
             pending_case_ids=None,
             case_status=source.case_status,
@@ -223,10 +283,10 @@ class TeamSpaceService:
             time_limit_ms=source.time_limit_ms,
             memory_limit_mb=source.memory_limit_mb,
             difficulty=source.difficulty,
-            visibility=body.visibility,
-            team_id=team_id,
+            visibility=visibility,
+            team_id=team.id,
             status=source.status,
-            # 验题事实继承：快照题面与源题发布版一致，无需重新验题
+            # 验题发布事实继承：壳行只读且内容回源，团队题无需重新验题
             verified_by=source.verified_by,
             verified_at=source.verified_at,
             published_at=source.published_at,
@@ -235,11 +295,10 @@ class TeamSpaceService:
             owner_id=user.id,
         )
         problem = await self.problem_repo.create(problem)
-        await self.problem_repo.copy_test_cases(source, problem)
-        await self.problem_repo.copy_tag_relations(source, problem)
         item = TeamProblemSummary.model_validate(problem)
         await self.problems.attach_counters([item])
         await self.problems.attach_tags([item])
+        await self._overlay_reference_content([problem], [item])
         return item
 
     async def _team_problem_or_404(
@@ -456,7 +515,9 @@ class TeamSpaceService:
         rows, total = await self.problem_repo.list_team_arrangeable_search(
             team_id, user.id, keyword=keyword, page=page, page_size=page_size
         )
-        return [TeamProblemSummary.model_validate(row) for row in rows], total
+        items = [TeamProblemSummary.model_validate(row) for row in rows]
+        await self._overlay_reference_content(rows, items)
+        return items, total
 
     async def list_referenceable_problems(
         self,
@@ -779,6 +840,7 @@ class TeamSpaceService:
         items = [TeamProblemSummary.model_validate(row) for row in rows]
         await self.problems.attach_counters(items)
         await self.problems.attach_tags(items)
+        await self._overlay_reference_content(rows, items)
         return items, total
 
     async def admin_list_problem_sets(

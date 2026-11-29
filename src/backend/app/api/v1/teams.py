@@ -42,6 +42,8 @@ from app.schemas.team import (
     TeamInviteResolved,
     TeamMemberNote,
     TeamMemberOut,
+    TeamProblemReferenceBatch,
+    TeamProblemReferenceBatchResult,
     TeamProblemReferenceCreate,
     TeamProblemSetCreate,
     TeamSummary,
@@ -294,9 +296,24 @@ async def reference_team_problem(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[TeamProblemSummary]:
     """引用题目进入团队题库（team_creator / team_admin）：来源 = 本组织组织题库
-    ∪ 全站公开题，快照复制新题（单向，无移出通道；docs/contracts.md §6 / orgs.md）。"""
+    ∪ 全站公开题，薄引用壳行（单向，无移出通道；docs/contracts.md §6 / orgs.md）。"""
     item = await service.reference_problem(user, team_id, body)
     return ok(item)
+
+
+@router.post(
+    "/{team_id}/problems/references/batch",
+    response_model=ApiResponse[TeamProblemReferenceBatchResult],
+)
+async def reference_team_problems_batch(
+    team_id: uuid.UUID,
+    body: TeamProblemReferenceBatch,
+    service: TeamSpaceServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[TeamProblemReferenceBatchResult]:
+    """批量引用题目（team_creator / team_admin，一次 ≤50 题）：
+    逐题校验、部分成功照常落库，失败项随响应返回。"""
+    return ok(await service.reference_problems(user, team_id, body))
 
 
 @router.get(

@@ -106,12 +106,16 @@ class SelfTestService:
         config = await self.db.scalar(select(SandboxConfig).where(SandboxConfig.language == body.language))
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
+        # 团队薄引用题：时限 / 内存实时取源题（自测冷却仍按壳行 id 计）
+        content = problem
+        if problem.source_problem_id is not None:
+            content = await self.db.get(Problem, problem.source_problem_id) or problem
         return SelfTestOrder(
             problem_id=problem.id,
             language=body.language,
             code=body.code.encode("utf-8"),
             stdin_data=(body.input or "").encode("utf-8"),
-            problem=problem,
+            problem=content,
             sandbox_config=config,
             cooldown_seconds=int(
                 await self.config_service.get_value("sandbox", "sandbox.cooldown_seconds", 2)
@@ -424,6 +428,9 @@ class SubmissionService:
         problem = await self.db.get(Problem, submission.problem_id)
         if problem is None:
             return {}
+        # 团队薄引用题：判定集顺序按源题当前生效集（旧集历史结果按落库顺序排尾）
+        if problem.source_problem_id is not None:
+            problem = await self.db.get(Problem, problem.source_problem_id) or problem
         if submission.submit_type == SubmitType.VERIFY:
             ids = judged_case_ids(problem, verify=True)
             known = set(ids)

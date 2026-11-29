@@ -25,7 +25,7 @@ class ProblemCreate(BaseModel):
 
     题面要素（题目背景 / 题面 / 输入说明 / 输出说明）均为必填；tags 为激活标签名（≤8）。
     全站题（无 org 上下文）仅 admin 可建；组织题经 /orgs/{org_id}/problems 创建，
-    visibility 恒 org_visible；团队直建已移除——团队题目只来自引用快照
+    visibility 恒 org_visible；团队直建已移除——团队题目只来自引用（薄引用壳行）
     （docs/contracts.md §7 / orgs.md / teams.md）。
     """
 

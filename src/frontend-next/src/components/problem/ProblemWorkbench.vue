@@ -13,6 +13,7 @@ import ProblemMetaBar from '@/components/problem/ProblemMetaBar.vue'
 import ProblemStatement from '@/components/problem/ProblemStatement.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { message } from '@/utils/feedback'
 
 import type { ProblemDetail, ProblemLanguage, SelfTestResult } from '@/types'
 
@@ -46,7 +47,7 @@ const router = useRouter()
 /**
  * 自测控制台常驻底部：常态只露控制条（自测 / 提交按钮都在这一行），
  * 拖动上方分隔条可自由调整高度，双击复位。高度按 px 持久化，
- * 下限保证可读；拖拽 / 键盘拉伸允许覆盖整个编辑器，其他场景保留编辑器最小高度。
+ * 下限保证可读；拖拽 / 展开共用同一上限，保证下次展开沿用同一高度。
  */
 // 默认展开高度按样例输入可读性调高；下限保留 140px 便于手动压缩
 const CONSOLE_HEIGHT_KEY = 'pigeonoj.problems.consoleHeight.v2'
@@ -54,6 +55,8 @@ const LEGACY_CONSOLE_HEIGHT_KEY = 'pigeonoj.problems.consoleHeight'
 const CONSOLE_HEIGHT_DEFAULT = 520
 const CONSOLE_HEIGHT_MIN = 140
 const EDITOR_MIN_HEIGHT = 220
+/** 允许覆盖编辑器时仍保留少量高度，避免 Monaco 归零卡死 */
+const EDITOR_MIN_HEIGHT_COVER = 64
 
 function loadConsoleHeight(): number {
   for (const key of [CONSOLE_HEIGHT_KEY, LEGACY_CONSOLE_HEIGHT_KEY]) {
@@ -107,9 +110,11 @@ const consoleStyle = computed(() =>
 
 function clampConsoleHeight(value: number, allowCover = false): number {
   const available = rightRef.value?.clientHeight ?? 0
-  // 拖拽 / 键盘拉伸允许覆盖整个编辑器；其他场景保留编辑器最小高度。
-  // 右栏（含窄屏）高度固定，拖拽只改变控制台在区域内的占比，不会把页面越拉越长
-  const editorMin = allowCover ? 0 : EDITOR_MIN_HEIGHT
+  // 布局尚未就绪时不做压缩，避免把记忆高度压到最小值
+  if (available <= 0) return Math.max(CONSOLE_HEIGHT_MIN, value)
+  // 拖拽 / 展开共用同一套上限：允许覆盖编辑器时也保留少量高度，避免 Monaco 归零卡死。
+  // 两者口径必须一致，否则展开时会把拖拽保存的高度压小并覆盖 localStorage
+  const editorMin = allowCover ? EDITOR_MIN_HEIGHT_COVER : EDITOR_MIN_HEIGHT
   const reserved = (toolbarRef.value?.offsetHeight ?? 0) + editorMin
   const max = Math.max(CONSOLE_HEIGHT_MIN, Math.floor(available - reserved))
   return Math.min(max, Math.max(CONSOLE_HEIGHT_MIN, value))
@@ -130,9 +135,9 @@ function applyResize(): void {
   consoleCollapsed.value = false
 }
 
-/** 展开控制台：沿用上次高度（含手动压缩到较小的值），只按上下限约束，不再抬高到固定下限 */
+/** 展开控制台：沿用上次高度（含手动压缩后的较小值），只按与拖拽一致的上限约束 */
 function openConsole(): void {
-  consoleHeight.value = clampConsoleHeight(consoleHeight.value)
+  consoleHeight.value = clampConsoleHeight(consoleHeight.value, true)
   consoleCollapsed.value = false
 }
 
@@ -235,17 +240,25 @@ useEventListener(window, 'pointerup', onResizeEnd)
 useEventListener(window, 'pointercancel', onResizeEnd)
 useEventListener(window, 'blur', onResizeEnd)
 // 容器尺寸变化（窗口缩放 / 左右分栏拖动导致工具栏换行）后重新约束高度
+let rightHeightReady = false
 useResizeObserver(rightRef, () => {
   // 输入区聚焦（移动端键盘弹起）或拖拽中：保持用户当前高度，不做任何自动约束
   if (resizing || consoleFocused.value) return
   const height = rightRef.value?.clientHeight ?? 0
+  if (height <= 0) return
+  // 首帧只记录基准高度：此时布局未稳定，压缩会覆盖已记忆的高度
+  if (!rightHeightReady) {
+    rightHeightReady = true
+    lastRightHeight = height
+    return
+  }
   // 右栏变矮（输入法 / 视口收缩）时不回退用户已调好的高度，只在变高时重新约束
   if (height <= lastRightHeight) {
     lastRightHeight = height
     return
   }
   lastRightHeight = height
-  consoleHeight.value = clampConsoleHeight(consoleHeight.value)
+  consoleHeight.value = clampConsoleHeight(consoleHeight.value, true)
 })
 
 // 除拖拽外的所有高度变化（展开、切 tab、自测、窗口自适应）都立即落盘，保证下次打开沿用同一高度
@@ -274,6 +287,14 @@ function runSelfTest(): void {
   openConsole()
   emit('self-test')
 }
+
+/** 样例输入一键填入自测输入框，并切到输入分区 */
+function importSampleInput(input: string): void {
+  selfTestInput.value = input
+  activeTab.value = 'input'
+  openConsole()
+  message.success(t('problems.detail.sampleImported'))
+}
 </script>
 
 <template>
@@ -288,7 +309,12 @@ function runSelfTest(): void {
           />
         </div>
         <div class="px-4 py-4">
-          <ProblemStatement :problem="problem" :show-solution="showSolution" />
+          <ProblemStatement
+            :problem="problem"
+            :show-solution="showSolution"
+            allow-import
+            @import-input="importSampleInput"
+          />
         </div>
       </Card>
     </template>

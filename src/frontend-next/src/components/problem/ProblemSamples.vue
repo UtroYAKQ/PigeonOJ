@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Copy } from '@lucide/vue'
+import { ArrowDownToLine, Check, Copy } from '@lucide/vue'
 
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import { TONE_TEXT_CLASSES } from '@/components/common/tone'
@@ -9,9 +9,16 @@ import { Button } from '@/components/ui/button'
 import { copyToClipboard } from '@/utils/clipboard'
 import { message } from '@/utils/feedback'
 
-defineProps<{
-  samples: Array<{ name: string; input: string; output: string; explanation?: string }>
-}>()
+withDefaults(
+  defineProps<{
+    samples: Array<{ name: string; input: string; output: string; explanation?: string }>
+    /** 是否提供「导入到自测输入」按钮（仅写题工作台开启） */
+    allowImport?: boolean
+  }>(),
+  { allowImport: false },
+)
+
+const emit = defineEmits<{ 'import-input': [input: string] }>()
 
 const { t } = useI18n()
 const copiedKeys = ref<Set<string>>(new Set())
@@ -35,15 +42,27 @@ async function copyText(text: string, key: string): Promise<void> {
         <div class="overflow-hidden rounded-lg border border-border">
           <div class="flex items-center justify-between py-0.5 pl-3 pr-1">
             <span class="text-[12px] text-muted-foreground">{{ t('problems.detail.stdin') }}</span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              :aria-label="t('action.copy')"
-              @click="copyText(sample.input, `${index}-in`)"
-            >
-              <Check v-if="copiedKeys.has(`${index}-in`)" class="size-3.5" :class="TONE_TEXT_CLASSES.success" />
-              <Copy v-else class="size-3.5" />
-            </Button>
+            <div class="flex items-center gap-0.5">
+              <Button
+                v-if="allowImport"
+                variant="ghost"
+                size="icon-xs"
+                :title="t('problems.detail.importToSelfTest')"
+                :aria-label="t('problems.detail.importToSelfTest')"
+                @click="emit('import-input', sample.input)"
+              >
+                <ArrowDownToLine class="size-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                :aria-label="t('action.copy')"
+                @click="copyText(sample.input, `${index}-in`)"
+              >
+                <Check v-if="copiedKeys.has(`${index}-in`)" class="size-3.5" :class="TONE_TEXT_CLASSES.success" />
+                <Copy v-else class="size-3.5" />
+              </Button>
+            </div>
           </div>
           <pre
             class="max-h-[240px] min-h-[42px] overflow-auto whitespace-pre-wrap break-all px-3 pb-2.5 font-mono text-[12px] leading-6"

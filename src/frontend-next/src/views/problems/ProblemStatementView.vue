@@ -80,7 +80,7 @@ async function loadExisting(): Promise<void> {
   if (!isEdit.value) return
   loading.value = true
   try {
-    // 团队上下文回读走团队端点（快照题题库裸路径拦截）；保存也走团队端点
+    // 团队上下文回读走团队端点（团队题题库裸路径拦截）；保存也走团队端点
     const loaded: ProblemDetail = isOrg.value
       ? await getOrgProblem(orgId.value!, String(route.params.problemId))
       : isTeam.value

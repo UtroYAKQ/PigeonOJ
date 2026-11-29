@@ -176,6 +176,8 @@ class ProblemDetailData:
     # 通过率计数（problem_counters，无记录按 0）
     submission_count: int = 0
     accepted_count: int = 0
+    # 内容源（团队薄引用题 = 源题；其余情况与 problem 相同，None 视为同体）
+    content: Problem | None = None
 
 
 # 持有清理任务引用，防止 fire-and-forget 任务被 GC 中途回收
@@ -373,7 +375,7 @@ class ProblemService:
     async def create(self, user: object, body: ProblemCreate, *, org_id: uuid.UUID | None = None) -> Problem:
         """创建题目。全站题（org_id 为空）：仅站点 admin（tutor 已下线，公开内容收归 admin）；
         组织题（org_id 非空）：org_member 门，visibility 恒 org_visible，owner_id 为创建人署名。
-        团队直建已移除——团队题目只来自引用快照（docs/contracts.md §6）。"""
+        团队直建已移除——团队题目只来自引用（薄引用壳行，docs/contracts.md §6）。"""
         if org_id is not None:
             org = await self.db.get(Organization, org_id)
             if org is None or org.status != OrgStatus.ACTIVE:
@@ -413,6 +415,18 @@ class ProblemService:
             await self._sync_tags(problem.id, body.tags)
         return problem
 
+    async def resolve_content(self, problem: Problem) -> Problem:
+        """内容源解析：团队薄引用题的题面 / 测试点 / 限制一律实时取源题。
+
+        壳行仅保留团队归属、可见性与发布事实，源题归档后仍可继续读取作答。
+        """
+        if problem.source_problem_id is None:
+            return problem
+        source = await self.problems.get_by_id(problem.source_problem_id)
+        if source is None:
+            raise APIError(RESOURCE_STATE_CONFLICT, "源题已不存在，无法读取", 409)
+        return source
+
     async def get_detail(
         self, problem_id: uuid.UUID, user: object | None, *, bypass_visibility: bool = False
     ) -> ProblemDetailData:
@@ -420,7 +434,7 @@ class ProblemService:
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         can_manage = user is not None and await _can_manage(self.db, user, problem)
-        # 团队快照题（source_problem_id 非空 = 经引用复制）：题库裸路径一律拦截，
+        # 团队薄引用题（source_problem_id 非空 = 经引用创建的壳行）：题库裸路径一律拦截，
         # 访问 / 交题 / 自测只能走团队上下文端点（成员 + 归属门控，docs/contracts.md §6）；
         # 例外：全局 admin（管理动线只读浏览团队资源，teams.md 管理端）
         if (
@@ -444,9 +458,10 @@ class ProblemService:
             and problem.visibility != ProblemVisibility.PUBLIC
         ):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
-        tags = await self.verifications.tags_for(problem_id)
+        content = await self.resolve_content(problem)
+        tags = await self.verifications.tags_for(content.id)
         tag_list = [TagPublic.model_validate(t) for t in tags]
-        samples = self._samples_view(problem)
+        samples = self._samples_view(content)
         counter = await self.db.get(ProblemCounter, problem_id)
         return ProblemDetailData(
             problem=problem,
@@ -454,10 +469,11 @@ class ProblemService:
             tags=tag_list,
             can_manage=can_manage,
             needs_reverification=(
-                needs_reverification(problem) if problem.verified_at and problem.is_verified else False
+                needs_reverification(content) if content.verified_at and content.is_verified else False
             ),
             submission_count=counter.submission_count if counter else 0,
             accepted_count=counter.accepted_count if counter else 0,
+            content=content,
         )
 
     async def get_cases_managed(self, user: object, problem_id: uuid.UUID) -> TestCaseListOut:
@@ -1035,19 +1051,23 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
 
     题库路由（GET /problems/{id}）与题单路由（GET /problem-sets/{id}/problems/{pid}）共用，
     保证两个入口的详情结构与可见性门控完全一致（docs/contracts.md §8.2）。
+
+    团队薄引用题：id / 可见性 / 发布事实 / 计数取壳行，题面、时限、难度、标签、
+    case_status 等取 `content`（源题实时状态）；源题归档不影响团队题作答。
     """
     problem = detail.problem
+    content = detail.content or problem
     return ProblemDetail(
         id=problem.id,
-        title=problem.title,
-        background=problem.background,
-        description=problem.description,
-        input_description=problem.input_description,
-        output_description=problem.output_description,
-        note=problem.note,
-        solution=problem.solution if detail.can_manage else None,
-        time_limit_ms=problem.time_limit_ms,
-        memory_limit_mb=problem.memory_limit_mb,
+        title=content.title,
+        background=content.background,
+        description=content.description,
+        input_description=content.input_description,
+        output_description=content.output_description,
+        note=content.note,
+        solution=content.solution if detail.can_manage else None,
+        time_limit_ms=content.time_limit_ms,
+        memory_limit_mb=content.memory_limit_mb,
         status=problem.status,
         visibility=problem.visibility,
         is_verified=problem.is_verified,
@@ -1056,17 +1076,17 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
         owner_id=problem.owner_id,
         published_at=problem.published_at,
         created_at=problem.created_at,
-        updated_at=problem.updated_at,
-        difficulty=problem.difficulty,
+        updated_at=content.updated_at,
+        difficulty=content.difficulty,
         submission_count=detail.submission_count,
         accepted_count=detail.accepted_count,
         samples=detail.samples,
         tags=detail.tags,
         can_manage=detail.can_manage,
         needs_reverification=bool(detail.needs_reverification),
-        case_status=problem.case_status,
-        samples_updated_at=problem.samples_updated_at,
-        has_spj=bool(problem.spj_oss_id),
+        case_status=content.case_status,
+        samples_updated_at=content.samples_updated_at,
+        has_spj=bool(content.spj_oss_id),
     )
 
 

@@ -18,9 +18,13 @@ withDefaults(
       | 'solution'
     >
     showSolution?: boolean
+    /** 样例旁提供「导入到自测输入」按钮（仅写题工作台开启） */
+    allowImport?: boolean
   }>(),
-  { showSolution: true },
+  { showSolution: true, allowImport: false },
 )
+
+const emit = defineEmits<{ 'import-input': [input: string] }>()
 
 const { t } = useI18n()
 </script>
@@ -56,7 +60,11 @@ const { t } = useI18n()
       <h3 class="mb-2 mt-6 border-t border-border pt-4 text-[15px] font-semibold">
         {{ t('problems.detail.samples') }}
       </h3>
-      <ProblemSamples :samples="problem.samples" />
+      <ProblemSamples
+        :samples="problem.samples"
+        :allow-import="allowImport"
+        @import-input="emit('import-input', $event)"
+      />
     </template>
 
     <template v-if="problem.note">

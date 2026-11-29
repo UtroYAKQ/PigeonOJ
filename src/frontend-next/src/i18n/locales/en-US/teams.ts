@@ -86,8 +86,11 @@ export default {
       continueEdit: 'Continue editing',
       referenceProblem: 'Reference problem',
       referenceProblemHint:
-        'Pick from your own published public problems; referencing moves ownership to this team (one-way).',
+        'Select one or more published problems to reference at once; ownership moves to this team (one-way) and content follows the source problem.',
       referenceEmpty: 'No problems available to reference',
+      referenceSelected: 'Reference selected ({count})',
+      referenceBatchSuccess: 'Referenced {count} problems into the team',
+      referenceBatchPartial: 'Referenced {ok}, {failed} failed — please retry',
       referenced: 'Referenced',
       created: 'Created',
       setCopied: 'Copied',

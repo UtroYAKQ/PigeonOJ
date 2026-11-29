@@ -219,6 +219,8 @@ export default {
       explanation: '解释',
       noSamples: '暂无样例',
       copied: '已复制到剪贴板',
+      importToSelfTest: '导入到自测输入',
+      sampleImported: '已导入样例输入',
       mySubmissions: '我的提交',
       noSubmissions: '还没有提交记录',
       language: '语言',

@@ -123,7 +123,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | --- | --- | --- |
 | 全站题目 / 题单 / 比赛 | `org_id` 与 `team_id` 均空 | `admin` 管全站；其余用户仅管**本人创建**（`owner_id`） |
 | 组织题库题目 | `org_id` 非空 | 组织成员**全员读写**（含他人题与全组织草稿）；`owner_id` 仅为署名、无权限语义；非组织成员（含团队成员 / 团队管理者）不可见、不可引用；站点 admin 全权 |
-| 团队资源 | `team_id` 非空 | 团队角色判定（team_creator ⊇ team_admin）；团队题目为快照题，裸路径拦截 |
+| 团队资源 | `team_id` 非空 | 团队角色判定（team_creator ⊇ team_admin）；团队引用题为薄引用壳行，裸路径拦截 |
 
 - 全站内容创建入口仅 `admin`（`tutor` 已下线，公开内容收归 admin）
 - 一个用户的**全局角色恰好一个**（`admin` / `user` 互斥）
@@ -141,7 +141,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 团队题 | `team_id` 非空 | `admin_visible` / `team_visible` | 否（封闭上下文） |
 
 - `status` 表达生命周期（`draft` / `published` / `archived`），`visibility` 表达开放范围；草稿仅管理者可见（组织题草稿对全组织可见可编辑，无个人私稿）
-- 团队快照题（`source_problem_id` 非空）裸路径一律拦截，只能经团队上下文端点访问；**例外**：全局 admin 可经裸路径只读
+- 团队薄引用题（`source_problem_id` 非空）裸路径一律拦截，只能经团队上下文端点访问；**例外**：全局 admin 可经裸路径只读
 - 跨可见性分支切换（public ↔ private、team_visible ↔ admin_visible）以外的改动返回 `1001`
 - 题目被题单 / 比赛引用时不物理删除，下线走 `archived`
 
@@ -379,7 +379,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
-- **团队题目 = 引用制（只读快照）**：`POST /teams/{team_id}/problems/references` 复制新题，继承题面 / 样例 / 生效测试点（MinIO 对象复制）/ 标签 / 验题发布状态；`source_problem_id` 指向源题（同团队同源唯一，重复 3003）；`referenced_at` = 引用时间。**统计从零累计**（纯团队口径），快照生成后不可编辑。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）；引用成功后快照归属团队，按团队可见性对团队成员可见；团队上下文**直建已移除**
+- **团队题目 = 薄引用（壳行 + 实时回源）**：`POST /teams/{team_id}/problems/references` 创建团队壳行，**不复制**题面 / 样例 / 测试点 / MinIO 对象 / 标签关联（壳行题面字段仅作 NOT NULL 占位，读取与判题不消费）；`source_problem_id` 指向源题（同团队同源唯一，重复 3003），`referenced_at` = 引用时间。题面 / 样例 / 生效测试点 / 时限 / 内存 / 难度 / 官方题解 / `case_status` **一律实时读源题**，判题与自测同样按源题当前判定集与限制执行。**统计按壳行 id 独立累计**（`problem_counters` / submissions 纯团队口径），壳行不可编辑。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）；引用成功后壳行归属团队，按团队可见性对团队成员可见。**源题归档 / 可见性收紧后，已引用团队题仍可读、可交**；新引用仍只接受已发布源题。团队上下文**直建已移除**；存量快照（含复制测试点 / 标签）待迁移清理，读取语义已按薄引用执行。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题，可见性对整批生效；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
 - **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
@@ -412,15 +412,16 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | --- | --- | --- | --- |
 | GET | /teams/{tid}/problems | team 角色 | 团队题库（成员见 published+team_visible；管理者仅见已发布；带 `referenced_at` / `needs_reverification` / 计数） |
 | POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（来源池外 2003、二次引用 3003） |
+| POST | /teams/{tid}/problems/references/batch | 管理者 | 批量引用（1~50 题；部分成功，返回 `referenced` + `failed`） |
 | GET | /teams/{tid}/problems/referenceable | 管理者 | 引用候选搜索（已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）+ 未被本团队引用） |
 | GET | /teams/{tid}/problems/arrangeable | 管理者 | 编排候选（见 §3.3） |
-| GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（归属 + 可见性门；引用快照只读） |
+| GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（归属 + 可见性门；薄引用壳行只读，内容实时回源） |
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
 | GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 |
 | GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延迟开赛 / 延时 / 封榜时间 / 滚榜 |
 
-> 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队题快照禁止任何编辑：`PUT /teams/{tid}/problems/{pid}/statement` 已禁用并返回 2003，裸路径 `/problems/{pid}` 的题面 / 测试点 / 样例 / 验题 / 发布 / 归档写操作同样 2003。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
+> 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队薄引用壳行禁止任何编辑：`PUT /teams/{tid}/problems/{pid}/statement` 已禁用并返回 2003，裸路径 `/problems/{pid}` 的题面 / 测试点 / 样例 / 验题 / 发布 / 归档写操作同样 2003（源题改动自动生效，团队侧无需同步）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
 
 **管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
 
@@ -464,8 +465,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | verified_at | TIMESTAMPTZ | NULL | 「已验题」≡ 本字段非空（API 字段派生输出） |
 | verified_by | UUID | NULL, FK → users.id | |
 | published_at | TIMESTAMPTZ | NULL | |
-| referenced_at | TIMESTAMPTZ | NULL | 非空 = 团队引用快照题 |
-| source_problem_id | UUID | NULL, FK → problems.id ON DELETE SET NULL | 快照源题（`uq_problems_team_source` 防重） |
+| referenced_at | TIMESTAMPTZ | NULL | 非空 = 团队薄引用壳行 |
+| source_problem_id | UUID | NULL, FK → problems.id ON DELETE SET NULL | 薄引用源题（`uq_problems_team_source` 防重） |
 | created_at / updated_at | TIMESTAMPTZ | NOT NULL DEFAULT now() | |
 
 CHECK（归属与可见性匹配）：
@@ -932,7 +933,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 ### 11.6 数据所有权
 
 - 题目可见性继承：题解 / 评论的一切读写先过题目访问检查，无权用户一律 `2003`（不泄漏存在性）
-- 团队快照题沿用裸路径拦截：非 admin 走裸端点 `2003`，团队上下文不提供题解入口
+- 团队薄引用题沿用裸路径拦截：非 admin 走裸端点 `2003`，团队上下文不提供题解入口
 - 软删评论若有未删回复，列表返回占位行（`content=null`、作者置空）；无未删回复则整行隐藏
 - 举报人身份不向被举报方暴露；`removed` 内容仅作者与 admin 可读
 
@@ -1057,4 +1058,4 @@ ORDER BY r.created_at DESC, r.id DESC
 
 **判题**：沙箱默认禁网且不提供例外开关；不提供用户可控 URL 执行接口；**后端进程不执行任何用户代码**；特判程序不跨作业缓存二进制、不回传编译错误 / stderr
 
-**社区**：评论不物理删除；不做三级楼中楼；不做点赞与排序；不做独立管理后台评论列表页；团队快照题不提供题解 / 评论
+**社区**：评论不物理删除；不做三级楼中楼；不做点赞与排序；不做独立管理后台评论列表页；团队薄引用题不提供题解 / 评论

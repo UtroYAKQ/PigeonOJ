@@ -26,6 +26,8 @@ import type {
   TeamListQuery,
   TeamMemberItem,
   TeamProblemListQuery,
+  TeamProblemReferenceBatchPayload,
+  TeamProblemReferenceBatchResult,
   TeamProblemReferencePayload,
   TeamProblemSummary,
   TeamSetCreatePayload,
@@ -140,6 +142,14 @@ export function referenceTeamProblem(
   body: TeamProblemReferencePayload,
 ): Promise<TeamProblemSummary> {
   return apiRequest('POST', `/teams/${teamId}/problems/references`, body)
+}
+
+/** 批量引用（一次 1~50 题，部分成功逐题返回失败项） */
+export function referenceTeamProblemsBatch(
+  teamId: string,
+  body: TeamProblemReferenceBatchPayload,
+): Promise<TeamProblemReferenceBatchResult> {
+  return apiRequest('POST', `/teams/${teamId}/problems/references/batch`, body)
 }
 
 /** 团队编排候选搜索（team_creator / team_admin）：本团队题目 ∪ 全站公开 ∪ 本人私有 */

@@ -237,7 +237,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
     title: t('problems.list.source'),
     width: '88px',
     cell: (row) => {
-      // 团队题（引用快照 / 团队直建）与全站题、组织题来源区分：三档各用一色
+      // 团队题（引用题 / 团队直建）与全站题、组织题来源区分：三档各用一色
       const isTeam = row.visibility === 'team_visible' || row.visibility === 'admin_visible'
       const isOrg = row.visibility === 'org_visible'
       return h(ToneBadge, {

@@ -263,22 +263,36 @@ async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext
     ).scalar_one_or_none()
     if submission is None:
         return None
+    dispatch_columns = (
+        Problem.id,
+        Problem.time_limit_ms,
+        Problem.memory_limit_mb,
+        Problem.active_case_ids,
+        Problem.pending_case_ids,
+        Problem.spj_oss_id,
+        Problem.pending_spj_oss_id,
+    )
     row = (
         await db.execute(
-            select(
-                Problem.id,
-                Problem.time_limit_ms,
-                Problem.memory_limit_mb,
-                Problem.active_case_ids,
-                Problem.pending_case_ids,
-                Problem.spj_oss_id,
-                Problem.pending_spj_oss_id,
-            ).where(Problem.id == submission.problem_id)
+            select(*dispatch_columns, Problem.source_problem_id).where(
+                Problem.id == submission.problem_id
+            )
         )
     ).one_or_none()
     if row is None:
         return None
-    problem = DispatchProblem(*row)
+    # 团队薄引用题：判题一律按源题实时判定集 / 限制 / SPJ 执行；提交仍归属壳行 id
+    if row[-1] is not None:
+        row = (
+            await db.execute(
+                select(*dispatch_columns, Problem.source_problem_id).where(
+                    Problem.id == row[-1]
+                )
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+    problem = DispatchProblem(*row[:-1])
     config = await db.scalar(
         select(SandboxConfig).where(SandboxConfig.language == submission.language)
     )
@@ -562,6 +576,11 @@ async def build_problem_data_plan(
     problem = await problems.get_problem(db, problem_id)
     if problem is None:
         return None
+    # 团队薄引用题：节点按壳 id 拉取，数据一律回源（判定集 / SPJ / data_version 均取源题）
+    if problem.source_problem_id is not None:
+        problem = await problems.get_problem(db, problem.source_problem_id)
+        if problem is None:
+            return None
     candidates = [
         (await problems.list_active_cases(db, problem), problems.judged_spj_key(problem)),
         (await problems.list_judged_cases(db, problem, verify=True), problems.judged_spj_key(problem, verify=True)),

@@ -1,7 +1,7 @@
 """题库仓储：Problem / Tag / Verification 数据访问。"""
 from __future__ import annotations
 
-import asyncio
+
 import uuid
 
 from sqlalchemy import delete, false, func, or_, select
@@ -56,6 +56,13 @@ class ProblemRepository:
     async def get_by_id(self, problem_id: uuid.UUID) -> Problem | None:
         return await self.db.get(Problem, problem_id)
 
+    async def get_by_ids(self, problem_ids: list[uuid.UUID]) -> list[Problem]:
+        """批量读取题目行（团队薄引用列表回源，避免逐题 N+1）。"""
+        if not problem_ids:
+            return []
+        stmt = select(Problem).where(Problem.id.in_(problem_ids))
+        return list((await self.db.execute(stmt)).scalars())
+
     async def get_titles(self, problem_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
         """批量读取题目标题（社区管理列表定位用；缺失题目不出现在结果中）。"""
         if not problem_ids:
@@ -66,7 +73,7 @@ class ProblemRepository:
     async def get_team_source(
         self, team_id: uuid.UUID, source_problem_id: uuid.UUID
     ) -> Problem | None:
-        """团队题库内是否已存在某源题的引用快照（引用防重）。"""
+        """团队题库内是否已存在某源题的薄引用壳行（引用防重）。"""
         stmt = select(Problem).where(
             Problem.team_id == team_id,
             Problem.source_problem_id == source_problem_id,
@@ -78,76 +85,6 @@ class ProblemRepository:
         await self.db.flush()
         return problem
 
-    async def copy_test_cases(self, source: Problem, target: Problem) -> None:
-        """快照复制生效测试点（引用题继承判题数据；docs/contracts.md §6.4）。
-
-        - 仅复制 source.active_case_ids 引用的行（暂存集不复制）
-        - MinIO 对象逐份复制（新 oss id），源 / 目标对象互不影响，可独立清理
-        - 判题读取按 problems.active_case_ids 指向新行 id
-        """
-        from app.core.storage import get_storage
-
-        if not source.active_case_ids:
-            return
-        rows = list(
-            (
-                await self.db.execute(
-                    select(TestCase).where(
-                        TestCase.problem_id == source.id,
-                        TestCase.id.in_(source.active_case_ids),
-                    )
-                )
-            ).scalars()
-        )
-        by_id = {row.id: row for row in rows}
-        storage = get_storage()
-        # 源题生效集按 active_case_ids 顺序取行（缺失行跳过，保持集合完整）
-        ordered_rows = [by_id[case_id] for case_id in source.active_case_ids if case_id in by_id]
-        if not ordered_rows:
-            target.active_case_ids = []
-            target.cases_revision = 0
-            await self.db.flush()
-            return
-        # MinIO 对象拷贝相互独立，全量并行（同一对象存储客户端安全）
-        pairs = await asyncio.gather(
-            *(
-                asyncio.gather(
-                    storage.copy_object(row.input_oss_id),
-                    storage.copy_object(row.expected_output_oss_id),
-                )
-                for row in ordered_rows
-            )
-        )
-        copies: list[TestCase] = []
-        for (input_oss_id, expected_oss_id), row in zip(pairs, ordered_rows):
-            copies.append(
-                TestCase(
-                    problem_id=target.id,
-                    name=row.name,
-                    input_oss_id=input_oss_id,
-                    expected_output_oss_id=expected_oss_id,
-                    origin_id=row.id,  # 指回源题行（版本化语义：复制来源）
-                    sort_order=row.sort_order,
-                )
-            )
-        self.db.add_all(copies)
-        await self.db.flush()
-        target.active_case_ids = [copy.id for copy in copies]
-        target.cases_revision = 0  # 新题生效集即基线，暂存集为空
-        await self.db.flush()
-
-    async def copy_tag_relations(self, source: Problem, target: Problem) -> None:
-        """复制题目-标签关联（引用快照继承分类，docs/contracts.md §6.4）。"""
-        rows = list(
-            (
-                await self.db.execute(
-                    select(ProblemTagRelation).where(ProblemTagRelation.problem_id == source.id)
-                )
-            ).scalars()
-        )
-        for row in rows:
-            self.db.add(ProblemTagRelation(problem_id=target.id, tag_id=row.tag_id))
-        await self.db.flush()
 
     async def bump_counters(self, problem_id: uuid.UUID, *, accepted: bool) -> None:
         """通过率计数 upsert 原子累加（INSERT ... ON CONFLICT，并发安全；docs/contracts.md §10）。

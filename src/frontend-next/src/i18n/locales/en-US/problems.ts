@@ -228,6 +228,8 @@ list: {
       explanation: 'Explanation',
       noSamples: 'No samples',
       copied: 'Copied to clipboard',
+      importToSelfTest: 'Use as custom input',
+      sampleImported: 'Sample input imported',
       mySubmissions: 'My submissions',
       noSubmissions: 'No submissions yet',
       language: 'Language',

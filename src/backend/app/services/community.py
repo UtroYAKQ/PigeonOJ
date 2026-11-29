@@ -202,7 +202,8 @@ class CommunityService:
         self, problem_id: uuid.UUID, user: User | None
     ) -> EditorialOut:
         detail = await self._require_problem_readable(problem_id, user)
-        return EditorialOut(solution=detail.problem.solution, can_manage=detail.can_manage)
+        content = detail.content or detail.problem
+        return EditorialOut(solution=content.solution, can_manage=detail.can_manage)
 
     # ---- 用户题解 ----
 
