@@ -32,9 +32,9 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 2.3 应用壳
 
-1. **侧栏**：展开 256px / 收起 0；`bg-sidebar` 浅灰面，品牌块（站点 Logo 或 Bird 图标，透底无底色块）+ 站点名 + 副标题；导航项 36px 高、圆角 6px，选中项白底 + 边框；前台导航为 首页 / 题库 / 题单 / 比赛 / 团队 / 组织 / 代码广场
+1. **侧栏**：展开 256px / 收起 0；`bg-sidebar` 浅灰面，品牌块（站点 Logo 或 Bird 图标，透底无底色块）+ 站点名 + 副标题；导航项 36px 高、圆角 6px，选中项白底 + 边框；前台导航为 首页 / 题库 / 题单 / 比赛 / 团队 / 代码广场；组织入口只在账户菜单（`/orgs/mine`），不进侧栏与命令面板
 2. **后台空间**：`/admin/*` 时侧栏切换为管理菜单（内容 / 社区 / 数据 / 系统 四组），底部「返回前台」；管理入口与区块仅 `admin`
-3. **顶栏**：56px 下边框；左侧侧栏开关 + 命令面板入口（Ctrl/⌘+K），右侧语言 / 明暗切换；账户菜单统一收在侧栏底部用户区（个人主页 / 管理后台 / 退出）
+3. **顶栏**：56px 下边框；左侧侧栏开关 + 命令面板入口（Ctrl/⌘+K），右侧语言 / 明暗切换；账户菜单统一收在侧栏底部用户区（个人主页 / 我的组织 / 管理后台 / 退出）
 4. **内容画布**：列表页桌面（≥`lg`）用 `WorkbenchShell` 视口锁定（工具栏 + 列表内部滚动）；窄屏自然高度整页滚动。列表壳最小高度兜底：`ColumnLineList` / `PaginatedCardGrid` 320px、`LineList` 240px；团队 / 组织详情下半区最小 420px。内容页用 `PageShell`（最大 1360px 居中、自然滚动）
 5. **导航回退**：不展示面包屑，层级回退由浏览器前进 / 后退承担；上下文内跳转仍遵守 §6.2 隔离规则
 6. **命令面板**：可搜索全部前台 / 后台菜单与账户页；`↑↓` 选择、`Enter` 打开、`Esc` 关闭；选择后直达对应区块的规范列表页，不依赖父级重定向
@@ -204,6 +204,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 | `components/problemsets/ProblemPicker.vue` | 题库选择弹窗 |
 | `components/contests/*`、`components/teams/*` | 比赛 / 团队领域组件 |
 | `components/community/CommentThread.vue`、`ReportDialog.vue` | 评论与举报 |
+| `components/auth/*` | 登录 / 注册壳：左栏波浪面板 + 信号点阵 + 像素点阵字标（Canvas，取 `--brand` / `--foreground` / `--sidebar`，`prefers-reduced-motion` 降级为静态帧；<1280px 收起左栏只留表单） |
 | `layout/*` | 应用壳、侧栏、顶栏、命令面板、面包屑、语言 / 主题 / 用户菜单 |
 
 ## 9. 代码组织

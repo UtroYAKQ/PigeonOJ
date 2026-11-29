@@ -1,7 +1,14 @@
 <script setup lang="ts">
+/**
+ * 登录 / 注册共用壳：左栏品牌视觉（波浪面板 + 信号点阵 + 像素字标），右栏表单。
+ * 视觉层整页平铺，<1280px 收起左栏只留表单，窄屏首屏不做重动画。
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AuthPixelWordmark from '@/components/auth/AuthPixelWordmark.vue'
+import AuthSignalField from '@/components/auth/AuthSignalField.vue'
+import AuthWaveScene from '@/components/auth/AuthWaveScene.vue'
 import BrandMark from '@/layout/BrandMark.vue'
 import { useAppStore } from '@/stores/app'
 
@@ -14,57 +21,37 @@ const siteName = computed(() => appStore.siteName)
 
 <template>
   <div
-    class="grid min-h-dvh bg-background text-foreground lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]"
+    class="relative grid min-h-dvh bg-background text-foreground xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]"
   >
-    <aside
-      class="relative hidden overflow-hidden border-r border-border bg-surface lg:flex lg:flex-col"
-    >
-      <div class="dot-grid pointer-events-none absolute inset-0 opacity-[0.55]" />
-      <div
-        class="pointer-events-none absolute -right-32 -top-32 size-[420px] rounded-full bg-brand-soft blur-3xl"
-      />
+    <AuthWaveScene class="hidden xl:block" />
 
-      <div class="relative flex flex-1 flex-col p-10 xl:p-14">
-        <router-link to="/" class="flex w-fit items-center gap-2.5 text-[14px] font-semibold">
-          <BrandMark size="sm" />
-          <span>{{ siteName }}</span>
-        </router-link>
+    <aside class="relative hidden min-h-dvh flex-col px-14 pb-12 pt-9 xl:flex">
+      <AuthSignalField />
 
-        <div class="my-auto max-w-[520px] py-16">
-          <p class="text-[12.5px] font-medium tracking-[0.18em] text-brand">
-            {{ t('auth.heroKicker') }}
-          </p>
-          <h1
-            class="mt-4 max-w-[15ch] text-balance text-[34px] font-semibold leading-[1.2] tracking-tight"
-          >
-            {{ t('auth.heroTitle') }}
-          </h1>
-          <p class="mt-4 max-w-[42ch] text-[14px] leading-7 text-muted-foreground">
-            {{ t('home.intro') }}
-          </p>
-
-          <div
-            class="mt-10 grid max-w-[420px] gap-3 border-t border-border pt-6 text-[13px] text-muted-foreground"
-          >
-            <p class="flex items-center justify-between gap-6">
-              <span>{{ t('auth.featureLanguages') }}</span>
-              <span class="font-mono text-foreground">C++17 · Python 3.12 · Java 21</span>
-            </p>
-            <p class="flex items-center justify-between gap-6">
-              <span>{{ t('auth.featureRuntime') }}</span>
-              <span class="text-foreground">{{ t('auth.featureRuntimeValue') }}</span>
-            </p>
-          </div>
-        </div>
-
-        <p class="text-[11.5px] text-muted-foreground">{{ siteName }} · {{ t('app.tagline') }}</p>
-      </div>
-    </aside>
-
-    <main class="flex flex-col px-6 py-8 sm:px-10">
       <router-link
         to="/"
-        class="flex w-fit items-center gap-2.5 text-[13.5px] font-semibold lg:hidden"
+        class="relative z-10 flex w-fit items-center gap-2.5 text-sm font-semibold"
+      >
+        <BrandMark size="sm" />
+        <span>{{ siteName }}</span>
+      </router-link>
+
+      <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center px-10">
+        <AuthPixelWordmark
+          :text="siteName.toUpperCase()"
+          class="h-[clamp(56px,9vh,88px)] w-full max-w-[520px]"
+        />
+      </div>
+
+      <p class="relative z-10 mt-auto text-[11.5px] text-muted-foreground">
+        {{ siteName }} · {{ t('app.tagline') }}
+      </p>
+    </aside>
+
+    <main class="relative flex flex-col px-6 py-10 sm:px-10 xl:min-h-dvh xl:py-8 xl:pl-16 xl:pr-14">
+      <router-link
+        to="/"
+        class="flex w-fit items-center gap-2.5 text-[13.5px] font-semibold xl:hidden"
       >
         <BrandMark size="sm" />
         <span>{{ siteName }}</span>
@@ -72,17 +59,13 @@ const siteName = computed(() => appStore.siteName)
 
       <div class="fade-in m-auto w-full max-w-[336px]">
         <header>
-          <h2 class="text-[26px] font-semibold leading-tight tracking-tight">{{ title }}</h2>
+          <h1 class="text-[26px] font-semibold leading-tight tracking-tight">{{ title }}</h1>
           <p v-if="subtitle" class="mt-2 text-[13px] leading-6 text-muted-foreground">
             {{ subtitle }}
           </p>
         </header>
         <slot />
       </div>
-
-      <p class="pt-10 text-center text-[11px] text-muted-foreground lg:text-right">
-        {{ siteName }}
-      </p>
     </main>
   </div>
 </template>

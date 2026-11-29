@@ -31,9 +31,12 @@ const statusTone = computed(() => {
 
 const statusLabel = computed(() => t(`problems.status.${props.submission.status}`))
 
+/** ACM 是二值计分（AC=满分否则 0），得分即状态，不展示 IOI 式的分数瓦片与逐点得分列 */
+const isAcm = computed(() => props.submission.rule_type === 'ACM')
+
 const stats = computed(() => {
   const items: Array<{ label: string; value: string; unit?: string }> = []
-  if (props.submission.score !== null) {
+  if (!isAcm.value && props.submission.score !== null) {
     items.push({ label: t('problems.submission.score'), value: String(props.submission.score) })
   }
   items.push({
@@ -49,39 +52,44 @@ const stats = computed(() => {
   return items
 })
 
-const caseColumns = computed<AppTableColumn<any>[]>(() => [
-  {
-    key: 'case_name',
-    title: '#',
-    cell: (item) => h('span', { class: 'font-mono text-[12px]' }, item.case_name ?? '-'),
-  },
-  {
-    key: 'status',
-    title: t('problems.detail.status'),
-    cell: (item) => h(StatusTag, { status: item.status }),
-  },
-  {
-    key: 'time_used_ms',
-    title: t('problems.submission.time'),
-    align: 'right',
-    cell: (item) => `${item.time_used_ms ?? '-'} ms`,
-    cellClass: 'tabular-nums text-muted-foreground',
-  },
-  {
-    key: 'memory_used_kb',
-    title: t('problems.submission.memory'),
-    align: 'right',
-    cell: (item) => `${item.memory_used_kb ?? '-'} KB`,
-    cellClass: 'tabular-nums text-muted-foreground',
-  },
-  {
-    key: 'score',
-    title: t('problems.submission.score'),
-    align: 'right',
-    cell: (item) => String(item.score ?? '-'),
-    cellClass: 'tabular-nums',
-  },
-])
+const caseColumns = computed<AppTableColumn<any>[]>(() => {
+  const columns: AppTableColumn<any>[] = [
+    {
+      key: 'case_name',
+      title: '#',
+      cell: (item) => h('span', { class: 'font-mono text-[12px]' }, item.case_name ?? '-'),
+    },
+    {
+      key: 'status',
+      title: t('problems.detail.status'),
+      cell: (item) => h(StatusTag, { status: item.status }),
+    },
+    {
+      key: 'time_used_ms',
+      title: t('problems.submission.time'),
+      align: 'right',
+      cell: (item) => `${item.time_used_ms ?? '-'} ms`,
+      cellClass: 'tabular-nums text-muted-foreground',
+    },
+    {
+      key: 'memory_used_kb',
+      title: t('problems.submission.memory'),
+      align: 'right',
+      cell: (item) => `${item.memory_used_kb ?? '-'} KB`,
+      cellClass: 'tabular-nums text-muted-foreground',
+    },
+  ]
+  if (!isAcm.value) {
+    columns.push({
+      key: 'score',
+      title: t('problems.submission.score'),
+      align: 'right',
+      cell: (item) => String(item.score ?? '-'),
+      cellClass: 'tabular-nums',
+    })
+  }
+  return columns
+})
 </script>
 
 <template>

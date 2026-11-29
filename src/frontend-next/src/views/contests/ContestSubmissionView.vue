@@ -10,7 +10,6 @@ import { getContestSubmission } from '@/api/contests'
 import { getTeamContestSubmission } from '@/api/teams'
 import SubmissionResultPage from '@/components/submission/SubmissionResultPage.vue'
 import { useSubmissionPolling } from '@/composables/useSubmissionPolling'
-import type { Submission } from '@/types'
 
 const route = useRoute()
 
@@ -23,16 +22,6 @@ const { submission, loading, pollingStopped, load, refreshNow } = useSubmissionP
     : getContestSubmission(contestId.value, String(route.params.sid)),
 )
 
-/** ACM 二值分（AC=满分否则 0）不展示为 IOI 分数框：置空分数让共享结果组件隐藏该瓦片 */
-const displaySubmission = computed<Submission | null>(() => {
-  const current = submission.value
-  if (!current) return null
-  if (current.rule_type === 'ACM' && current.score !== null) {
-    return { ...current, score: null }
-  }
-  return current
-})
-
 onMounted(() => {
   void load()
 })
@@ -40,7 +29,7 @@ onMounted(() => {
 
 <template>
   <SubmissionResultPage
-    :submission="displaySubmission"
+    :submission="submission"
     :loading="loading"
     :polling-stopped="pollingStopped"
     :refreshing="loading"

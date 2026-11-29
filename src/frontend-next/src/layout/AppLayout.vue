@@ -36,7 +36,7 @@ const frontItems = computed<NavItem[]>(() => [
   { key: '/problem-sets', to: '/problem-sets/list', label: t('nav.problemSets'), icon: resolveIcon('Document') },
   { key: '/contests', to: '/contests/list', label: t('nav.contests'), icon: resolveIcon('Trophy') },
   { key: '/teams', to: '/teams/mine', label: t('nav.teams'), icon: resolveIcon('UserFilled') },
-  { key: '/orgs', to: '/orgs/mine', label: t('nav.orgs'), icon: resolveIcon('OfficeBuilding') },
+  // 组织入口只在左下角账户菜单（/orgs/mine），不进侧栏与命令面板
   { key: '/codes', to: '/codes', label: t('nav.codePlaza'), icon: resolveIcon('Code') },
 ])
 

@@ -40,7 +40,7 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AuthLayout :title="t('user.login')" :subtitle="t('home.intro')">
+  <AuthLayout :title="t('user.login')">
     <form class="mt-8 grid gap-5" @submit.prevent="onSubmit">
       <div class="grid gap-2">
         <Label for="login-email" class="text-[13px] font-medium">{{ t('auth.email') }}</Label>

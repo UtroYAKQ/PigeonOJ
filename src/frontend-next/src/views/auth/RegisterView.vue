@@ -58,10 +58,7 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AuthLayout
-    :title="t('auth.registerTitle', { name: appStore.siteName })"
-    :subtitle="t('home.intro')"
-  >
+  <AuthLayout :title="t('auth.registerTitle', { name: appStore.siteName })">
     <InlineNotice v-if="registrationClosed" tone="warning" :icon="TriangleAlert" class="mt-6">
       {{ t('auth.registerDisabled') }}
     </InlineNotice>

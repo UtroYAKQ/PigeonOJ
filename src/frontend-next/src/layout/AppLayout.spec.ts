@@ -98,8 +98,9 @@ describe('AppLayout', () => {
     const { host, unmount } = mountLayout()
     await nextTick()
 
-    expect(host.querySelector('[data-nav="/orgs"]')).toBeTruthy()
-    expect(host.querySelector('[data-command="/orgs"]')).toBeTruthy()
+    // 组织入口只在左下角账户菜单，不进侧栏与命令面板
+    expect(host.querySelector('[data-nav="/orgs"]')).toBeNull()
+    expect(host.querySelector('[data-command="/orgs"]')).toBeNull()
 
     host.querySelector<HTMLButtonElement>('[data-nav="/teams"]')?.click()
     expect(push).toHaveBeenCalledWith('/teams/mine')
