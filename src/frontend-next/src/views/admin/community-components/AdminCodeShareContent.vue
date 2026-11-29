@@ -14,10 +14,14 @@ import { languageOptions } from '@/constants/languages'
 import { formatDateTime } from '@/utils/format'
 import type { AdminCodeShareDetail } from '@/types'
 
-const props = defineProps<{
-  share: AdminCodeShareDetail
-  showComments?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    share: AdminCodeShareDetail
+    showComments?: boolean
+  }>(),
+  // Boolean prop 未传时 Vue 会默认 false，这里必须显式声明默认值
+  { showComments: true },
+)
 
 const { t } = useI18n()
 
@@ -57,7 +61,7 @@ const statusLabel = computed(() =>
     </section>
 
     <CommentThread
-      v-if="showComments !== false"
+      v-if="showComments"
       target-type="code_share"
       :target-id="share.id"
       admin-mode

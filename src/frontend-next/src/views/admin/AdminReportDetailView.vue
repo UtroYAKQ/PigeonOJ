@@ -17,6 +17,7 @@ import {
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import CommentContent from '@/components/community/CommentContent.vue'
 import { Button } from '@/components/ui/button'
 import { REPORT_STATUS, REPORT_TYPE } from '@/constants/dict'
 import { message } from '@/utils/feedback'
@@ -156,7 +157,9 @@ onMounted(load)
           </div>
           <div class="flex items-start gap-3 sm:col-span-2">
             <dt class="w-16 shrink-0 text-muted-foreground">{{ t('admin.reports.reason') }}</dt>
-            <dd class="whitespace-pre-wrap leading-6">{{ report.reason }}</dd>
+            <dd class="min-w-0 flex-1">
+              <CommentContent :source="report.reason" />
+            </dd>
           </div>
         </dl>
       </section>
@@ -183,8 +186,12 @@ onMounted(load)
               {{ formatDateTime(targetComment.created_at) }}
             </span>
           </div>
-          <p class="whitespace-pre-wrap text-[13px] leading-6">
-            {{ targetComment.content ?? t('community.comment.deletedContent') }}
+          <CommentContent
+            v-if="targetComment.content != null"
+            :source="targetComment.content"
+          />
+          <p v-else class="text-[13px] italic text-muted-foreground">
+            {{ t('community.comment.deletedContent') }}
           </p>
           <p class="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
             <span>{{ t('admin.reports.commentOwner') }}：{{ targetComment.target_type }}</span>
