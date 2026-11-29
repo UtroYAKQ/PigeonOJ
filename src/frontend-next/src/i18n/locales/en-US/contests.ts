@@ -147,12 +147,12 @@
       currentStart: 'Starts at',
       extend: 'Extend',
       extendHint:
-        'Delay the start before the contest begins; push the end time later while running or after it ends (a finished contest reopens when extended).',
+        'Delay the start before the contest begins; push the end time later while the contest is running. A finished contest is final and cannot be extended.',
       extendBy15: '+15 min',
       extendBy30: '+30 min',
       extendBy60: '+1 hour',
       extendConfirm: 'Extend the end time to {time}?',
-      extendDisabled: 'Extend is available while running or after the contest ends',
+      extendDisabled: 'Extend is available only while the contest is running',
       currentEnd: 'Ends at',
       freezeHint:
         'Change or clear the freeze time before the board freezes. If the new time is already due, the board freezes immediately.',

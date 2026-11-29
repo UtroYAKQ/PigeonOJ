@@ -291,7 +291,7 @@ async def extend_contest(
     service: ContestServiceDep,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[ContestSummary]:
-    """赛时延时（管理角色）：新结束时间必须晚于当前结束时间；已结束则重新开赛。"""
+    """赛时延时（管理角色）：仅 running 可用；已结束返回 3002，新结束时间必须晚于当前结束时间。"""
     return ok(await service.extend(user, contest_id, body))
 
 

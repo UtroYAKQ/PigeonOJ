@@ -683,7 +683,7 @@ CHECK (register_end_time <= end_time)
 | PUT | /contests/{id} | 同上 | 编辑（`status != scheduled` 时拒绝全部字段改动，3002） |
 | POST | /contests/{id}/register | auth | 报名 |
 | PUT | /contests/{id}/announcement | 管理角色 | 更新公告（赛时可改） |
-| POST | /contests/{id}/extend | 管理角色 | 赛时延时（新 end_time 必须更晚） |
+| POST | /contests/{id}/extend | 管理角色 | 赛时延时：仅 running 可用（已结束 3002，结束即终态不重开），新 end_time 必须更晚 |
 | POST | /contests/{id}/delay-start | 管理角色 | 赛前延迟开赛（`minutes` 分钟；开始 / 结束 / 封榜整体后移、时长不变；非 scheduled 3002） |
 | POST | /teams/{team_id}/contests/{id}/delay-start | 团队管理角色 | 团队赛前延迟开赛（同上，团队上下文） |
 | PUT | /contests/{id}/freeze-time | 管理角色 | 调整 / 取消封榜（已封榜或已结束 3002） |

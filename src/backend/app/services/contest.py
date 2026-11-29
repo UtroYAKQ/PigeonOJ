@@ -1505,13 +1505,16 @@ class ContestService:
         return await self._to_summary(self.repo, contest)
 
     async def extend(self, user: User, contest_id: uuid.UUID, body: ContestExtend) -> ContestSummary:
-        """赛时延时：把结束时间推后；已结束的比赛延时后重新进入 running。
+        """赛时延时：把结束时间推后；仅比赛进行中可用（结束即终态，不重开）。
 
-        赛前请走 PUT 编辑。新结束时间必须晚于当前结束时间且晚于现在。
+        赛前请走 PUT 编辑；结束后不可延时——补题已按快照标记，重开会与计分 / 封榜口径冲突。
+        新结束时间必须晚于当前结束时间且晚于现在。
         """
         contest = await self.require_manage(contest_id, user)
         if contest.status == ContestStatus.SCHEDULED:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛未开始，请使用赛前管理修改时间", 409)
+        if contest.status == ContestStatus.FINISHED:
+            raise APIError(RESOURCE_STATE_CONFLICT, "比赛已结束，不可延时", 409)
         new_end = _aware(body.end_time)
         now = _now()
         current_end = _aware(contest.end_time)
@@ -1522,8 +1525,7 @@ class ContestService:
         if new_end <= _aware(contest.start_time):
             raise APIError(PARAM_FORMAT_INVALID, "结束时间必须晚于开始时间", 400)
         contest.end_time = new_end
-        if contest.status == ContestStatus.FINISHED:
-            contest.status = ContestStatus.RUNNING
+
         await self.db.flush()
         return await self._to_summary(self.repo, contest)
 

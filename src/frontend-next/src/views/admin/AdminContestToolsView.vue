@@ -77,9 +77,8 @@ const canViewRealBoard = computed(
 const canScrollboard = computed(() => isAfterContest.value && contest.value?.rule_type === 'ACM')
 const canPreEdit = computed(() => contest.value?.status === 'scheduled')
 const canDelay = computed(() => contest.value?.status === 'scheduled')
-const canExtend = computed(
-  () => contest.value?.status === 'running' || contest.value?.status === 'finished',
-)
+/** 延时只在比赛进行中可用：结束即终态，后端 finished 返回 3002 */
+const canExtend = computed(() => contest.value?.status === 'running')
 const canAdjustFreeze = computed(
   () =>
     Boolean(contest.value) && contest.value?.status !== 'finished' && !contest.value?.board_frozen,

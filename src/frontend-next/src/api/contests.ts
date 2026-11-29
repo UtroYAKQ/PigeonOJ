@@ -127,7 +127,7 @@ export function delayContestStart(id: string, minutes: number): Promise<ContestS
   return apiRequest('POST', `/contests/${id}/delay-start`, { minutes })
 }
 
-/** 赛时延时：新结束时间必须晚于当前结束时间；已结束则重新开赛 */
+/** 赛时延时：仅进行中可用；已结束不可延时，新结束时间必须晚于当前结束时间 */
 export function extendContest(id: string, endTime: string): Promise<ContestSummary> {
   return apiRequest('POST', `/contests/${id}/extend`, { end_time: endTime })
 }

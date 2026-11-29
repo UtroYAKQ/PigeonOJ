@@ -1253,6 +1253,38 @@ async def test_extend_running_contest(client: httpx.AsyncClient, user_headers) -
     assert resp.json()["code"] == 3002
 
 
+async def _finish_contest(cid: str) -> None:
+    """把进行中的比赛推进到已结束（end_time 改到过去后走状态机）。"""
+    async with SessionLocal() as db:
+        contest = await db.get(Contest, uuid_mod.UUID(cid))
+        contest.end_time = datetime.now(timezone.utc) - timedelta(minutes=1)
+        await db.commit()
+        from app.services.contest import ContestService
+
+        await ContestService(db).transition()
+        await db.commit()
+
+
+async def test_extend_finished_contest_rejected(client: httpx.AsyncClient) -> None:
+    """结束即终态：已结束的比赛不可延时（3002），不再重开。"""
+    manager = await _manager_headers(client)
+    payload = _contest_payload(problems=[])
+    resp = await client.post("/api/v1/contests", json=payload, headers=manager)
+    cid = resp.json()["data"]["id"]
+    await _start_contest(cid)
+    await _finish_contest(cid)
+
+    detail = (await client.get(f"/api/v1/contests/{cid}")).json()["data"]
+    assert detail["status"] == "finished"
+
+    resp = await client.post(
+        f"/api/v1/contests/{cid}/extend",
+        json={"end_time": _iso(datetime.now(timezone.utc) + timedelta(hours=1))},
+        headers=manager,
+    )
+    assert resp.json()["code"] == 3002
+
+
 async def test_delay_start_scheduled_contest(client: httpx.AsyncClient, user_headers) -> None:
     """赛前延迟开赛：开始 / 结束 / 封榜整体后移；非管理 2003；已开赛 3002。"""
     manager = await _manager_headers(client)
