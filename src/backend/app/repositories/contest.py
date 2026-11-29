@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, insert, or_, select, update
+from sqlalchemy import case, delete, distinct, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -295,6 +295,50 @@ class ContestRepository:
         ).all()
         return {row.problem_id: bool(row.solved) for row in rows}
 
+    async def problem_submission_stats(
+        self,
+        contest_id: uuid.UUID,
+        problem_ids: list[uuid.UUID],
+        *,
+        cutoff: datetime | None = None,
+    ) -> dict[uuid.UUID, tuple[int, int]]:
+        """本场逐题统计：通过人数（按 user 去重）+ 提交数。
+
+        口径与本场榜单一致：仅 submit_type=contest 且排除赛后补题；
+        cutoff 非空时只统计该时刻之前的提交（封榜期与榜单同边界，不泄漏赛果）。
+        返回 {problem_id: (accepted_count, submission_count)}。
+        """
+        if not problem_ids:
+            return {}
+        conditions = [
+            Submission.contest_id == contest_id,
+            Submission.submit_type == SubmitType.CONTEST,
+            Submission.is_after_contest == False,  # noqa: E712
+            Submission.problem_id.in_(problem_ids),
+        ]
+        if cutoff is not None:
+            conditions.append(Submission.created_at < cutoff)
+        rows = (
+            await self.db.execute(
+                select(
+                    Submission.problem_id,
+                    func.count(
+                        distinct(
+                            case(
+                                (Submission.status == SubmissionStatus.ACCEPTED, Submission.user_id),
+                            )
+                        )
+                    ).label("accepted_count"),
+                    func.count(Submission.id).label("submission_count"),
+                )
+                .where(*conditions)
+                .group_by(Submission.problem_id)
+            )
+        ).all()
+        return {
+            row.problem_id: (int(row.accepted_count), int(row.submission_count)) for row in rows
+        }
+
     async def replace_problems(self, contest_id: uuid.UUID, rows: list[ContestProblem]) -> None:
         await self.db.execute(delete(ContestProblem).where(ContestProblem.contest_id == contest_id))
         self.db.add_all(rows)
@@ -429,15 +473,6 @@ class ContestRepository:
         )
         return (await self.db.execute(stmt)).first() is not None
 
-    async def list_user_nicknames(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-        """批量取用户当前昵称：榜单展示字段不随缓存固化，改昵称即时生效。"""
-        if not user_ids:
-            return {}
-        rows = await self.db.execute(
-            select(User.id, User.nickname).where(User.id.in_(user_ids))
-        )
-        return dict(rows.all())
-
 
 class ContestRankingRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -551,6 +586,15 @@ class ContestSubmissionQueryRepository:
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    async def list_user_nicknames(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """批量取用户当前昵称：榜单展示字段不随缓存固化，改昵称即时生效。"""
+        if not user_ids:
+            return {}
+        rows = await self.db.execute(
+            select(User.id, User.nickname).where(User.id.in_(user_ids))
+        )
+        return dict(rows.all())
 
     async def list_team_nicknames(self, contest_id: uuid.UUID) -> dict[uuid.UUID, str]:
         """该比赛出现过提交的用户昵称映射（滚榜/榜单装配用，单查询无 N+1）。"""

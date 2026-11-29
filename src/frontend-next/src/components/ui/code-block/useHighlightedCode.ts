@@ -2,7 +2,7 @@ import type { GrammarState } from "shiki/core"
 import type { MaybeRefOrGetter } from "vue"
 import type { HighlightedToken, Highlighter } from "./highlighter"
 import { computed, shallowRef, toValue, watch } from "vue"
-import { loadHighlighter } from "./highlighter"
+
 
 export function useHighlightedCode(
   value: MaybeRefOrGetter<string>,
@@ -19,7 +19,9 @@ export function useHighlightedCode(
     onCleanup(() => (cancelled = true))
     highlighter.value = null
 
-    loadHighlighter(lang)
+    // 高亮器按需加载，避免把 Shiki 静态打进代码页首屏
+    void import("./highlighter")
+      .then(({ loadHighlighter }) => loadHighlighter(lang))
       .then((next) => {
         if (!cancelled)
           highlighter.value = next

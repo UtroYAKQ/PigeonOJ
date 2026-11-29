@@ -29,13 +29,13 @@ from app.api.deps import (
     get_user_service,
 )
 from app.core.database import SessionLocal
-from app.repositories.contest import ContestRepository
+from app.repositories.contest import ContestSubmissionQueryRepository
 
 pytestmark = pytest.mark.no_db
 
 
 def test_contest_repository_exposes_board_nickname_lookup() -> None:
-    assert hasattr(ContestRepository, "list_user_nicknames")
+    assert hasattr(ContestSubmissionQueryRepository, "list_user_nicknames")
 
 
 async def test_provider_factories_wire_collaborators_on_shared_session() -> None:

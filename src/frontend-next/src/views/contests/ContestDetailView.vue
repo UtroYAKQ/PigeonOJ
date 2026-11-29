@@ -324,7 +324,12 @@ onBeforeUnmount(stopClock)
             value="problems"
             :class="tabClass('problems', 'flex min-h-0 flex-col')"
           >
-            <ProblemsPanel :detail="detail" @open="openProblem" />
+            <ProblemsPanel
+              :detail="detail"
+              :team-id="teamId"
+              :active="activeTab === 'problems'"
+              @open="openProblem"
+            />
           </TabsContent>
 
           <TabsContent

@@ -115,7 +115,7 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
 </script>
 
 <template>
-  <div class="flex min-h-[320px] flex-1 flex-col">
+  <div class="flex min-h-[320px] min-w-0 flex-1 flex-col">
     <div
       class="flex min-h-0 flex-1 flex-col overflow-auto [&_[data-slot=table-container]]:overflow-visible"
     >

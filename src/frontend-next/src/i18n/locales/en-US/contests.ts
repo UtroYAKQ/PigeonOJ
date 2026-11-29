@@ -85,6 +85,7 @@
       noDescription: 'No description yet',
       letter: '#',
       difficulty: 'Difficulty',
+      stats: 'Accepted / Submissions',
       noResult: 'No matching problems',
       startsIn: 'Starts in',
       endsIn: 'Ends in',

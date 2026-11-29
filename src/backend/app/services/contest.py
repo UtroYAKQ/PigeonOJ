@@ -632,7 +632,11 @@ class ContestService:
         if can_view_problems:
             rows = await self._visible_problem_rows(contest, full_access=registered or can_manage)
             solved_map = await self._contest_solve_map(contest.id, viewer, rows)
+            stats_map = await self._problem_stats_map(
+                contest, viewer, [problem.id for _, problem in rows], can_manage=can_manage
+            )
             for cp, problem in rows:
+                accepted_count, submission_count = stats_map.get(problem.id, (0, 0))
                 items.append(
                     ContestProblemItemOut(
                         problem_id=problem.id,
@@ -642,6 +646,8 @@ class ContestService:
                         title=problem.title,
                         difficulty=problem.difficulty,
                         solved=solved_map.get(problem.id),
+                        accepted_count=accepted_count,
+                        submission_count=submission_count,
                     )
                 )
         in_register_window = (
@@ -677,16 +683,37 @@ class ContestService:
             contest_id, viewer.id, [problem.id for _, problem in rows]
         )
 
+    async def _problem_stats_map(
+        self,
+        contest: Contest,
+        viewer: User | None,
+        problem_ids: list[uuid.UUID],
+        *,
+        can_manage: bool | None = None,
+    ) -> dict[uuid.UUID, tuple[int, int]]:
+        """本场逐题统计（通过人数 / 提交数）。
+
+        封榜期对非管理角色按封榜边界截断，与榜单同口径，避免通过题目列表
+        推断封榜后的赛果；管理角色看实时值（与 reveal=true 一致）。
+        """
+        if can_manage is None:
+            can_manage = await self._can_manage(viewer, contest)
+        cutoff = _freeze_moment(contest) if contest.board_frozen and not can_manage else None
+        return await self.repo.problem_submission_stats(contest.id, problem_ids, cutoff=cutoff)
+
     async def list_problems(
         self, user: User, contest_id: uuid.UUID
     ) -> list[ContestProblemItemOut]:
         """比赛题目列表：赛中限报名者，赛后对所有登录用户开放（补题浏览）；带本场作答状态。"""
         contest = await self._get_contest(contest_id)
         await self._ensure_problems_visible(contest, user)
-        rows = await self._visible_problem_rows(
-            contest, full_access=await self._has_full_problem_access(contest, user)
-        )
+        registered = await self._is_registered(contest, user)
+        can_manage = await self._can_manage(user, contest)
+        rows = await self._visible_problem_rows(contest, full_access=registered or can_manage)
         solved_map = await self._contest_solve_map(contest.id, user, rows)
+        stats_map = await self._problem_stats_map(
+            contest, user, [problem.id for _, problem in rows], can_manage=can_manage
+        )
         return [
             ContestProblemItemOut(
                 problem_id=problem.id,
@@ -696,6 +723,8 @@ class ContestService:
                 title=problem.title,
                 difficulty=problem.difficulty,
                 solved=solved_map.get(problem.id),
+                accepted_count=stats_map.get(problem.id, (0, 0))[0],
+                submission_count=stats_map.get(problem.id, (0, 0))[1],
             )
             for cp, problem in rows
         ]
@@ -1199,7 +1228,7 @@ class ContestService:
         user_ids = [row.user_id for row in board.rows]
         if not user_ids:
             return
-        nicknames = await self.repo.list_user_nicknames(user_ids)
+        nicknames = await self.submissions.list_user_nicknames(user_ids)
         for row in board.rows:
             row.nickname = nicknames.get(row.user_id, row.nickname)
         if board.me is not None:

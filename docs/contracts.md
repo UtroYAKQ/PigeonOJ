@@ -677,8 +677,8 @@ CHECK (register_end_time <= end_time)
 | --- | --- | --- | --- |
 | GET | /contests | public | 比赛中心（公开赛） |
 | GET | /admin/contests | admin | 管理视图（公开 + 团队，全部状态） |
-| GET | /contests/{id} | public / owner | 比赛详情（题目带本场 `solved`） |
-| GET | /contests/{id}/problems | auth（见窗口规则） | 比赛题目列表 |
+| GET | /contests/{id} | public / owner | 比赛详情（题目带本场 `solved` 与逐题 `accepted_count` / `submission_count`） |
+| GET | /contests/{id}/problems | auth（见窗口规则） | 比赛题目列表（含本场 `solved` 与逐题统计） |
 | GET | /contests/{id}/problems/search | 管理角色 | 编排候选搜索（§3.3） |
 | POST | /contests | admin（公开）/ 团队管理者（团队） | 创建 |
 | PUT | /contests/{id} | 同上 | 编辑（`status != scheduled` 时拒绝全部字段改动，3002） |
@@ -700,6 +700,8 @@ CHECK (register_end_time <= end_time)
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
 **窗口规则**：赛前（`now < start_time`）题目仅管理角色可见；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
+
+**逐题统计口径**：`accepted_count` = 本场 AC 去重人数，`submission_count` = 本场提交条数；均只计 `submit_type=contest` 且排除赛后补题。封榜期对非管理角色的统计按封榜边界（`frozen_at`）截断，与榜单同口径；管理角色与解冻后为全量实时值。详情与列表端点共用该口径。
 
 **详情页 tab**：赛前对非管理角色隐藏，赛中仅已报名可见，管理角色随时可见，赛后全员恢复。
 

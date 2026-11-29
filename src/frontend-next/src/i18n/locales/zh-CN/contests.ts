@@ -81,6 +81,7 @@
       noDescription: '暂无比赛说明',
       letter: '题号',
       difficulty: '难度',
+      stats: '通过 / 提交',
       noResult: '没有匹配的题目',
       startsIn: '距开赛',
       endsIn: '距结束',

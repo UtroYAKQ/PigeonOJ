@@ -213,6 +213,8 @@ list: {
       spjBadge: 'Special Judge',
       hideTags: 'Hide tags',
       showTags: 'Show tags',
+      loadingEditor: 'Loading editor',
+      tapToLoadEditor: 'Tap to load editor',
 
       stdin: 'Standard input',
       expected: 'Expected output',

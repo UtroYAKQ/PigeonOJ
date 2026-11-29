@@ -427,9 +427,16 @@ async def test_contest_detail_problem_solved(client: httpx.AsyncClient, user_hea
     def solved_map(items: list[dict]) -> dict:
         return {it["problem_id"]: it["solved"] for it in items}
 
+    def stats_map(items: list[dict]) -> dict:
+        return {
+            it["problem_id"]: (it["accepted_count"], it["submission_count"])
+            for it in items
+        }
+
     # 无提交 → 全 null；匿名不在看题窗口，题目列表为空
     detail = (await client.get(f"/api/v1/contests/{cid}", headers=user_headers)).json()["data"]
     assert solved_map(detail["problems"]) == {p1: None, p2: None}
+    assert stats_map(detail["problems"]) == {p1: (0, 0), p2: (0, 0)}
     anon = (await client.get(f"/api/v1/contests/{cid}")).json()["data"]
     assert anon["problems"] == []
 
@@ -442,6 +449,7 @@ async def test_contest_detail_problem_solved(client: httpx.AsyncClient, user_hea
     assert resp.json()["code"] == 0, resp.text
     detail = (await client.get(f"/api/v1/contests/{cid}", headers=user_headers)).json()["data"]
     assert solved_map(detail["problems"]) == {p1: False, p2: None}
+    assert stats_map(detail["problems"]) == {p1: (0, 1), p2: (0, 0)}
 
     # 本场 p1 AC → true；练习渠道 AC p2 不计入本场 → 仍 null
     async with SessionLocal() as db:
@@ -474,12 +482,14 @@ async def test_contest_detail_problem_solved(client: httpx.AsyncClient, user_hea
         await db.commit()
     detail = (await client.get(f"/api/v1/contests/{cid}", headers=user_headers)).json()["data"]
     assert solved_map(detail["problems"]) == {p1: True, p2: None}
+    assert stats_map(detail["problems"]) == {p1: (1, 1), p2: (0, 0)}
 
     # 题目列表端点同口径
     problems = (
         await client.get(f"/api/v1/contests/{cid}/problems", headers=user_headers)
     ).json()["data"]
     assert solved_map(problems) == {p1: True, p2: None}
+    assert stats_map(problems) == {p1: (1, 1), p2: (0, 0)}
 
 
 async def test_contest_after_end_open_to_unregistered(
@@ -1476,6 +1486,18 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
     assert board_data["me"]["rank"] == 1
     assert board_data["me"]["cells"][0]["accepted"] is False
     assert board_data["me"]["cells"][0]["attempts"] == 1
+
+    # 逐题统计与榜单同口径：普通用户截断在封榜边界，管理角色看全量
+    def contest_stats(items: list[dict]) -> dict:
+        return {
+            it["problem_id"]: (it["accepted_count"], it["submission_count"])
+            for it in items
+        }
+
+    detail = (await client.get(f"/api/v1/contests/{cid}", headers=user_headers)).json()["data"]
+    assert contest_stats(detail["problems"])[p1] == (0, 1)
+    manager_detail = (await client.get(f"/api/v1/contests/{cid}", headers=manager)).json()["data"]
+    assert contest_stats(manager_detail["problems"])[p1] == (1, 3)
 
     # 管理角色 reveal=true 看真实榜（含封榜期成绩）；普通用户 reveal=true 2003
     resp = await client.get(

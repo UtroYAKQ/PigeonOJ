@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowDownToLine, Check, Copy } from '@lucide/vue'
+import { Check, Copy, TextCursorInput } from '@lucide/vue'
 
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import { TONE_TEXT_CLASSES } from '@/components/common/tone'
@@ -51,7 +51,7 @@ async function copyText(text: string, key: string): Promise<void> {
                 :aria-label="t('problems.detail.importToSelfTest')"
                 @click="emit('import-input', sample.input)"
               >
-                <ArrowDownToLine class="size-3.5" />
+                <TextCursorInput class="size-3.5" />
               </Button>
               <Button
                 variant="ghost"

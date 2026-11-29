@@ -20,6 +20,11 @@ withDefaults(
 
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
+
+// 高亮器与常用语言和提交接口并行预热，避免代码返回后才开始下载
+void import('@/components/ui/code-block/highlighter').then(({ preloadCodeHighlighting }) =>
+  preloadCodeHighlighting(['cpp']),
+)
 </script>
 
 <template>

@@ -32,6 +32,10 @@ const loading = ref(false)
 const reportOpen = ref(false)
 
 const shareId = String(route.params.id)
+// 深链进入代码详情也先预热高亮器，和接口并行
+void import('@/components/ui/code-block/highlighter').then(({ preloadCodeHighlighting }) =>
+  preloadCodeHighlighting(['cpp']),
+)
 const isOwner = computed(() => share.value?.author.id === userStore.user?.id)
 const canManage = computed(() => isOwner.value || userStore.isAdmin)
 const removed = computed(() => share.value?.status === 'removed')

@@ -52,6 +52,10 @@ export interface ContestProblemItem {
   difficulty?: number | null
   /** 本人在该比赛内的作答状态：true=已通过 / false=已尝试未通过 / null=未提交过（匿名恒 null） */
   solved?: boolean | null
+  /** 本场通过人数（去重用户；排除赛后补题；封榜期按封榜边界截断） */
+  accepted_count?: number
+  /** 本场提交数（排除赛后补题） */
+  submission_count?: number
 }
 
 export interface ContestSummary {

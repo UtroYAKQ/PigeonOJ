@@ -102,6 +102,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 语言选择偏好写浏览器 `localStorage`（`pigeonoj.preferredLanguage`）：题目草稿 meta 优先，其次全局偏好；用户切换语言即更新，新开题目不再固定回 C++17
 - `CodeEditor` 自身不设最小高度（`min-h-0`），由父容器给定；需要时在父级 `min-h-*` 声明，避免嵌套最小高度叠加导致相邻面板溢出
 - Monaco 字体偏好变更必须按「显式 `document.fonts.load` 等字体 → `remeasureFonts()` 清度量缓存 → `updateOptions`」顺序应用，否则字符宽度误差会累积成光标 / 文本偏移；容器不设 `padding`、隐藏横向滚动条；keep-alive 返回与容器尺寸变化都要 `layout()`；关闭 `minimap` 与 `stickyScroll`（顶部粘性代码块），编辑区只保留代码本体
+- **首屏性能**：Monaco 只能经 `CodeEditor.vue` 异步壳加载，页面一律不要静态引入 `@/monaco/setup` 或 `CodeEditorImpl.vue`。策略：只读展示与自适应高度编辑页立即加载；桌面写题空闲预取；窄屏写题显示占位、点击才下载。Shiki 走 Oniguruma WASM，高亮器由 `MarkdownView` / `CodeBlockView` / 提交详情按需动态加载（`highlighter.ts` 不得被页面静态引入），进入代码路由时与接口并行 `preloadCodeHighlighting`
 
 ### 3.5 「题面 + 编辑器」双栏工作台
 

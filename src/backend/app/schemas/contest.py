@@ -109,6 +109,8 @@ class ContestProblemItemOut(BaseModel):
 
     solved 为本人在该比赛内的作答状态（仅详情 / 列表端点对登录用户填充）：
     true=本场已通过 / false=已尝试未通过 / null=未提交过（或匿名）。
+    accepted_count / submission_count 为本场逐题统计（排除赛后补题）；
+    封榜期对非管理角色按封榜边界截断，与榜单同口径。
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -120,6 +122,8 @@ class ContestProblemItemOut(BaseModel):
     title: str
     difficulty: int | None = None
     solved: bool | None = None
+    accepted_count: int = 0
+    submission_count: int = 0
 
 
 class ContestSummary(BaseModel):

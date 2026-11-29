@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-import { highlightCode } from '@/components/ui/code-block'
+
 import { renderMarkdown } from '@/utils/markdown'
 import 'katex/dist/katex.min.css'
 
@@ -42,6 +42,9 @@ async function highlightBlocks(): Promise<void> {
   if (!element) return
   const current = html.value
   const blocks = Array.from(element.querySelectorAll<HTMLElement>('pre > code'))
+  if (blocks.length === 0) return
+  // 题面没有代码块时完全不加载 Shiki；有才按需拉高亮器
+  const { highlightCode } = await import('@/components/ui/code-block/highlighter')
   await Promise.all(
     blocks.map(async (block) => {
       if (block.dataset.highlighted === 'true') return

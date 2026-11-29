@@ -9,7 +9,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
+
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatDateTime } from '@/utils/format'
@@ -77,22 +77,28 @@ function onOpenChange(value: boolean): void {
 
 <template>
   <Dialog :open="open" @update:open="onOpenChange">
-    <DialogContent class="sm:max-w-3xl">
-      <DialogHeader>
-        <DialogTitle>{{ title }} · {{ t('contests.board.successfulSubmissions') }}</DialogTitle>
+    <DialogContent
+      class="flex h-[min(72vh,520px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+    >
+      <div class="border-b border-border px-5 py-4 pr-12">
+        <DialogTitle class="text-[15px] font-semibold">
+          {{ title }} · {{ t('contests.board.successfulSubmissions') }}
+        </DialogTitle>
         <DialogDescription class="sr-only">
           {{ t('contests.board.successfulSubmissions') }}
         </DialogDescription>
-      </DialogHeader>
+      </div>
 
-      <ColumnLineList
-        class="max-h-[420px]"
-        :columns="columns"
-        :items="props.items"
-        :loading="loading"
-        :row-click="(item) => emit('openSubmission', item)"
-        :empty-text="t('contests.board.emptyCellSubmissions')"
-      />
+      <div class="min-h-0 flex-1 p-4">
+        <ColumnLineList
+          class="h-full"
+          :columns="columns"
+          :items="props.items"
+          :loading="loading"
+          :row-click="(item) => emit('openSubmission', item)"
+          :empty-text="t('contests.board.emptyCellSubmissions')"
+        />
+      </div>
     </DialogContent>
   </Dialog>
 </template>
