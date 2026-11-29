@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from '@lucide/vue'
 
-import {
-  adminListSolutions,
-  adminSetSolutionStatus,
-  getSolution,
-} from '@/api/community'
-import CommentThread from '@/components/community/CommentThread.vue'
-import MarkdownView from '@/components/common/MarkdownView.vue'
+import { adminListSolutions, adminSetSolutionStatus } from '@/api/community'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -18,13 +12,6 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import RowActions from '@/components/teams/RowActions.vue'
 import type { RowAction } from '@/components/teams/types'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import {
   Select,
   SelectContent,
@@ -36,8 +23,9 @@ import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
-import type { AdminSolution, SolutionDetail, SolutionStatus } from '@/types'
+import type { AdminSolution, SolutionStatus } from '@/types'
 
+const router = useRouter()
 const { t } = useI18n()
 
 const items = ref<AdminSolution[]>([])
@@ -46,10 +34,6 @@ const keyword = ref('')
 const status = ref<'all' | SolutionStatus>('all')
 const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isCurrent } =
   usePagination()
-
-const previewOpen = ref(false)
-const previewLoading = ref(false)
-const preview = ref<SolutionDetail | null>(null)
 
 async function load(): Promise<void> {
   const seq = beginLoad()
@@ -100,17 +84,8 @@ function onPageSizeChange(value: number): void {
   void load()
 }
 
-async function openPreview(row: AdminSolution): Promise<void> {
-  previewOpen.value = true
-  previewLoading.value = true
-  preview.value = null
-  try {
-    preview.value = await getSolution(row.id)
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : t('admin.solutions.previewNotFound'))
-  } finally {
-    previewLoading.value = false
-  }
+function openDetail(row: AdminSolution): void {
+  void router.push(`/admin/solutions/${row.id}`)
 }
 
 async function setStatus(row: AdminSolution, next: 'published' | 'removed'): Promise<void> {
@@ -135,7 +110,7 @@ async function setStatus(row: AdminSolution, next: 'published' | 'removed'): Pro
 
 function actionsFor(row: AdminSolution): RowAction[] {
   return [
-    { key: 'preview', label: t('admin.solutions.preview') },
+    { key: 'detail', label: t('action.view') },
     row.status === 'published'
       ? { key: 'remove', label: t('admin.solutions.remove'), destructive: true }
       : { key: 'restore', label: t('admin.solutions.restore') },
@@ -143,8 +118,8 @@ function actionsFor(row: AdminSolution): RowAction[] {
 }
 
 function onAction(key: string, row: AdminSolution): void {
-  if (key === 'preview') {
-    void openPreview(row)
+  if (key === 'detail') {
+    openDetail(row)
     return
   }
   void setStatus(row, key === 'remove' ? 'removed' : 'published')
@@ -263,36 +238,9 @@ onMounted(load)
       :page-sizes="[20, 50, 100]"
       show-size-picker
       :empty-text="t('admin.solutions.empty')"
-      :row-click="openPreview"
+      :row-click="openDetail"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     />
-
-    <Dialog v-model:open="previewOpen">
-      <DialogContent class="max-h-[86vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>{{ preview?.title ?? t('admin.solutions.preview') }}</DialogTitle>
-          <DialogDescription class="sr-only">{{ t('admin.solutions.preview') }}</DialogDescription>
-        </DialogHeader>
-        <div v-if="previewLoading" class="grid h-40 place-items-center">
-          <Loader2 class="size-6 animate-spin text-muted-foreground" />
-        </div>
-        <template v-else-if="preview">
-          <p class="text-[12.5px] text-muted-foreground">
-            {{ preview.problem_id }} · {{ preview.author.nickname }} ·
-            {{ formatDateTime(preview.updated_at) }}
-          </p>
-          <MarkdownView :source="preview.content" />
-          <CommentThread
-            target-type="solution"
-            :target-id="preview.id"
-            admin-mode
-          />
-        </template>
-        <p v-else class="py-10 text-center text-[13px] text-muted-foreground">
-          {{ t('admin.solutions.previewNotFound') }}
-        </p>
-      </DialogContent>
-    </Dialog>
   </WorkbenchShell>
 </template>

@@ -106,6 +106,12 @@ async def test_code_share_lifecycle(client, admin_headers, user_headers):
     body = resp.json()["data"]
     assert body["total"] == 2
     assert {row["language"] for row in body["items"]} == {"cpp17", "python3.12"}
+
+    # 管理详情回传说明与完整代码（管理台 / 举报详情页展示）
+    resp = await client.get(f"/api/v1/admin/codes/{sid}", headers=admin_headers)
+    assert resp.json()["code"] == 0, resp.text
+    assert "quick_sort" in resp.json()["data"]["code"]
+
     resp = await client.get("/api/v1/admin/codes", headers=user_headers)
     assert resp.json()["code"] == 2003
 

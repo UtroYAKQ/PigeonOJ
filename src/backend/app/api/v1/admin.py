@@ -33,9 +33,11 @@ from app.models.user import User
 from app.enums import ContestStatus, ContestType, ProblemSetStatus, SubmissionStatus, SubmitType, TeamStatus
 from app.schemas.contest import ContestSummary
 from app.schemas.community import (
+    AdminCodeShareDetailOut,
     AdminCodeShareOut,
     AdminCodeShareStatusUpdate,
     AdminCommentStatusUpdate,
+    AdminSolutionDetailOut,
     AdminSolutionOut,
     AdminSolutionStatusUpdate,
     CommentAdminOut,
@@ -270,6 +272,16 @@ async def list_reports(
     return ok(await service.list(page, page_size, status))
 
 
+@router.get("/reports/{report_id}", response_model=ApiResponse[ReportOut])
+async def get_report(
+    report_id: uuid.UUID,
+    service: ReportServiceDep,
+    admin: User = _admin,
+) -> ApiResponse[ReportOut]:
+    """单条举报详情（举报详情页按 id 直接打开，无需先经列表）。"""
+    return ok(await service.get(report_id))
+
+
 @router.post("/reports/{report_id}/handle", response_model=ApiResponse[None])
 async def handle_report(
     report_id: uuid.UUID,
@@ -300,13 +312,13 @@ async def admin_list_solutions(
     return ok(await service.admin_list_solutions(page, page_size, status, keyword, problem_id))
 
 
-@router.get("/solutions/{solution_id}", response_model=ApiResponse[AdminSolutionOut])
+@router.get("/solutions/{solution_id}", response_model=ApiResponse[AdminSolutionDetailOut])
 async def admin_get_solution(
     solution_id: uuid.UUID,
     service: CommunityServiceDep,
     admin: User = _admin,
-) -> ApiResponse[AdminSolutionOut]:
-    """题解管理详情（按 id 直接打开预览；community.md）。"""
+) -> ApiResponse[AdminSolutionDetailOut]:
+    """题解管理详情（含正文；管理台与举报详情页按 id 直接打开）。"""
     return ok(await service.admin_get_solution(solution_id))
 
 
@@ -361,12 +373,13 @@ async def admin_list_code_shares(
     )
 
 
-@router.get("/codes/{share_id}", response_model=ApiResponse[AdminCodeShareOut])
+@router.get("/codes/{share_id}", response_model=ApiResponse[AdminCodeShareDetailOut])
 async def admin_get_code_share(
     share_id: uuid.UUID,
     service: CommunityServiceDep,
     admin: User = _admin,
-) -> ApiResponse[AdminCodeShareOut]:
+) -> ApiResponse[AdminCodeShareDetailOut]:
+    """代码分享管理详情（含说明与代码；管理台与举报详情页按 id 直接打开）。"""
     return ok(await service.admin_get_code_share(share_id))
 
 

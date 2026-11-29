@@ -49,6 +49,11 @@ export interface AdminSolution {
   updated_at: string
 }
 
+/** 题解管理详情（含完整正文，管理台与举报详情页共读） */
+export interface AdminSolutionDetail extends AdminSolution {
+  content: string
+}
+
 /** 评论输出（软删占位：content / author 为 null） */
 export interface CommentNode {
   id: string
@@ -114,6 +119,12 @@ export interface AdminCodeShare {
   status: CodeShareStatus
   created_at: string
   updated_at: string
+}
+
+/** 代码分享管理详情（含说明与完整代码，管理台与举报详情页共读） */
+export interface AdminCodeShareDetail extends AdminCodeShare {
+  description: string | null
+  code: string
 }
 
 export interface CodeSharePayload {

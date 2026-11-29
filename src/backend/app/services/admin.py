@@ -231,22 +231,36 @@ class ReportService:
         reporter_ids = {r.reporter_id for r in rows}
         nicknames = await self.users.get_nicknames(list(reporter_ids))
         summaries = await self._target_summaries(rows)
-        items = [
-            ReportOut(
-                id=str(r.id),
-                target_type=r.target_type,
-                target_id=str(r.target_id),
-                target_summary=summaries.get(r.target_id),
-                reporter_nickname=nicknames.get(r.reporter_id, "未知用户"),
-                reason=r.reason,
-                status=r.status,
-                handled_by=str(r.handled_by) if r.handled_by else None,
-                handled_at=r.handled_at.isoformat() if r.handled_at else None,
-                created_at=r.created_at.isoformat(),
-            )
-            for r in rows
-        ]
+        items = [self._to_out(row, nicknames, summaries) for row in rows]
         return PaginatedResponse[ReportOut](items=items, total=total, page=page, page_size=page_size)
+
+    async def get(self, report_id: uuid.UUID) -> ReportOut:
+        """单条举报详情（举报详情页按 id 直接打开，无需先经列表）。"""
+        report = await self.repo.get_by_id(report_id)
+        if report is None:
+            raise APIError(RESOURCE_NOT_FOUND, "举报不存在", 404)
+        nicknames = await self.users.get_nicknames([report.reporter_id])
+        summaries = await self._target_summaries([report])
+        return self._to_out(report, nicknames, summaries)
+
+    def _to_out(
+        self,
+        row,
+        nicknames: dict[uuid.UUID, str],
+        summaries: dict[uuid.UUID, str],
+    ) -> ReportOut:
+        return ReportOut(
+            id=str(row.id),
+            target_type=row.target_type,
+            target_id=str(row.target_id),
+            target_summary=summaries.get(row.target_id),
+            reporter_nickname=nicknames.get(row.reporter_id, "未知用户"),
+            reason=row.reason,
+            status=row.status,
+            handled_by=str(row.handled_by) if row.handled_by else None,
+            handled_at=row.handled_at.isoformat() if row.handled_at else None,
+            created_at=row.created_at.isoformat(),
+        )
 
     async def _target_summaries(self, rows: list) -> dict[uuid.UUID, str]:
         """回填被举报内容摘要（题解标题 / 代码分享标题 / 评论正文截断 / 题目标题；community.md）。"""

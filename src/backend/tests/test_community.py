@@ -232,6 +232,13 @@ async def test_solution_lifecycle(client, admin_headers, user_headers):
     resp = await client.get("/api/v1/admin/solutions", headers=user_headers)
     assert resp.json()["code"] == 2003
 
+    # 管理详情回传完整正文（管理台 / 举报详情页展示正文）
+    resp = await client.get(f"/api/v1/admin/solutions/{row['id']}", headers=admin_headers)
+    assert resp.json()["code"] == 0, resp.text
+    detail = resp.json()["data"]
+    assert detail["title"] == row["title"]
+    assert detail["content"]
+
 
 @pytest.mark.asyncio
 async def test_solution_inherits_problem_visibility(client, admin_headers, user_headers):

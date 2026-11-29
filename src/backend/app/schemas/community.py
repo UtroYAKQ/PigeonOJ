@@ -303,3 +303,15 @@ class AdminSolutionOut(BaseModel):
     comment_count: int = 0
     created_at: datetime
     updated_at: datetime
+
+class AdminCodeShareDetailOut(AdminCodeShareOut):
+    """代码分享管理详情（含说明与完整代码，管理台与举报处理页共读）。"""
+
+    description: str | None = None
+    code: str
+
+
+class AdminSolutionDetailOut(AdminSolutionOut):
+    """题解管理详情（含完整正文，管理台与举报处理页共读）。"""
+
+    content: str

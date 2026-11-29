@@ -228,6 +228,11 @@ export function adminListReports(
   return apiRequest<PageResult<Report>>('GET', `/admin/reports${buildQuery(query)}`)
 }
 
+/** GET /admin/reports/:id — 举报详情（详情页按 id 直接打开） */
+export function adminGetReport(reportId: string) {
+  return apiRequest<Report>('GET', `/admin/reports/${reportId}`)
+}
+
 /** POST /admin/reports/:id/handle — 处理举报（handled 通过 / ignored 驳回，docs/contracts.md §11） */
 export function adminHandleReport(reportId: string, action: 'handled' | 'ignored') {
   return apiRequest<null>('POST', `/admin/reports/${reportId}/handle`, { action })

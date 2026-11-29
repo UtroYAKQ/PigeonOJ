@@ -409,6 +409,24 @@ export const adminRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        // 题解详情：正文 + 评论区治理（列表行跳转，不再弹窗预览）
+        path: 'solutions/:id',
+        name: 'admin-solution-detail',
+        component: () => import('@/views/admin/AdminSolutionDetailView.vue'),
+        meta: {
+          title: '题解详情',
+          titleKey: 'admin.solutions.detailTitle',
+          roles: ['admin'],
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'nav.solutionsManage',
+            path: '/admin/solutions',
+          },
+        },
+      },
+      {
         path: 'codes',
         name: 'admin-codes',
         component: () => import('@/views/admin/AdminCodesView.vue'),
@@ -418,6 +436,24 @@ export const adminRoutes: RouteRecordRaw[] = [
           icon: 'Code',
           roles: ['admin'],
           keepAlive: true,
+        },
+      },
+      {
+        // 代码分享详情：说明 + 代码 + 评论区治理（列表行跳转，不再弹窗预览）
+        path: 'codes/:id',
+        name: 'admin-code-share-detail',
+        component: () => import('@/views/admin/AdminCodeShareDetailView.vue'),
+        meta: {
+          title: '代码分享详情',
+          titleKey: 'admin.codes.detailTitle',
+          roles: ['admin'],
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'nav.codesManage',
+            path: '/admin/codes',
+          },
         },
       },
       {
@@ -534,6 +570,24 @@ export const adminRoutes: RouteRecordRaw[] = [
         name: 'admin-reports',
         component: () => import('@/views/admin/AdminReportsView.vue'),
         meta: { title: '举报管理', titleKey: 'nav.reports', icon: 'Warning', roles: ['admin'] },
+      },
+      {
+        // 举报详情：举报信息 + 被举报内容（题解 / 代码分享 / 评论），可在此处理
+        path: 'reports/:id',
+        name: 'admin-report-detail',
+        component: () => import('@/views/admin/AdminReportDetailView.vue'),
+        meta: {
+          title: '举报详情',
+          titleKey: 'admin.reports.detailTitle',
+          roles: ['admin'],
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'nav.reports',
+            path: '/admin/reports',
+          },
+        },
       },
       {
         path: 'tags',

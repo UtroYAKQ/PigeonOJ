@@ -43,7 +43,9 @@ from app.repositories.community import (
 from app.repositories.problem import ProblemRepository
 from app.repositories.user import UserRepository
 from app.schemas.community import (
+    AdminCodeShareDetailOut,
     AdminCodeShareOut,
+    AdminSolutionDetailOut,
     AdminSolutionOut,
     AuthorBrief,
     CodeShareCreate,
@@ -636,13 +638,13 @@ class CommunityService:
             items=items, total=total, page=page, page_size=page_size
         )
 
-    async def admin_get_solution(self, solution_id: uuid.UUID) -> AdminSolutionOut:
-        """题解管理详情（举报处理页按 id 直接打开预览，无需先入列表）。"""
+    async def admin_get_solution(self, solution_id: uuid.UUID) -> AdminSolutionDetailOut:
+        """题解管理详情（含正文；管理台与举报处理页按 id 直接打开）。"""
         row = await self._require_solution(solution_id)
         counts = await self.solutions.count_comments([row.id])
         authors = await self._author_briefs([row.user_id])
         titles = await self.problem_repo.get_titles([row.problem_id])
-        return AdminSolutionOut(
+        return AdminSolutionDetailOut(
             id=row.id,
             problem=ProblemBrief(id=row.problem_id, title=titles.get(row.problem_id, "未知题目")),
             author=authors.get(
@@ -654,6 +656,7 @@ class CommunityService:
             comment_count=counts.get(row.id, 0),
             created_at=row.created_at,
             updated_at=row.updated_at,
+            content=row.content,
         )
 
     async def admin_set_solution_status(self, solution_id: uuid.UUID, status: str) -> None:
@@ -718,11 +721,11 @@ class CommunityService:
             items=items, total=total, page=page, page_size=page_size
         )
 
-    async def admin_get_code_share(self, share_id: uuid.UUID) -> AdminCodeShareOut:
-        """代码分享管理详情（举报处理页按 id 直接打开预览）。"""
+    async def admin_get_code_share(self, share_id: uuid.UUID) -> AdminCodeShareDetailOut:
+        """代码分享管理详情（含说明与代码；管理台与举报处理页按 id 直接打开）。"""
         row = await self._require_code_share(share_id)
         authors = await self._author_briefs([row.user_id])
-        return AdminCodeShareOut(
+        return AdminCodeShareDetailOut(
             id=row.id,
             author=authors.get(
                 row.user_id, AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME)
@@ -733,6 +736,8 @@ class CommunityService:
             status=row.status,
             created_at=row.created_at,
             updated_at=row.updated_at,
+            description=row.description,
+            code=row.code,
         )
 
     async def admin_set_code_share_status(self, share_id: uuid.UUID, status: str) -> None:

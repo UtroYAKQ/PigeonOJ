@@ -130,6 +130,15 @@
       handleTitle: 'Handle report: {target}',
       approve: 'Approve & remove content',
       ignore: 'Ignore report',
+      detailTitle: 'Report detail',
+      detailMissing: 'Report not found',
+      reportInfo: 'Report info',
+      targetContent: 'Reported content',
+      targetMissing: 'Reported content has been deleted or does not exist',
+      targetUnsupported: 'Online preview is not supported for this content type',
+      openProblem: 'Open problem',
+      commentOwner: 'Belongs to',
+      openOwner: 'View original content',
     },
     solutions: {
       search: 'Search title / content',
@@ -147,6 +156,8 @@
       removeTitle: 'Remove solution',
       removeConfirm: 'Remove "{title}"? It will be hidden from users and can be restored anytime.',
       previewNotFound: 'Solution not found; it may have been deleted',
+      detailTitle: 'Solution detail',
+      content: 'Solution content',
     },
     codes: {
       search: 'Search title / description',
@@ -162,6 +173,7 @@
       removeTitle: 'Remove share',
       removeConfirm: 'Remove "{title}"? It will be hidden from users and can be restored anytime.',
       previewNotFound: 'Share not found; it may have been deleted',
+      detailTitle: 'Code share detail',
     },
     tags: {
       title: 'Tag management',

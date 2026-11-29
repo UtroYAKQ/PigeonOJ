@@ -5,7 +5,9 @@ import { apiRequest } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
   AdminCodeShare,
+  AdminCodeShareDetail,
   AdminSolution,
+  AdminSolutionDetail,
   CodeShareDetail,
   CodeShareLanguage,
   CodeSharePayload,
@@ -130,7 +132,7 @@ export function adminListSolutions(
   return apiRequest('GET', `/admin/solutions${buildQuery(query)}`)
 }
 
-export function adminGetSolution(id: string): Promise<AdminSolution> {
+export function adminGetSolution(id: string): Promise<AdminSolutionDetail> {
   return apiRequest('GET', `/admin/solutions/${id}`)
 }
 
@@ -161,7 +163,7 @@ export function adminListCodeShares(
   return apiRequest('GET', `/admin/codes${buildQuery(query)}`)
 }
 
-export function adminGetCodeShare(id: string): Promise<AdminCodeShare> {
+export function adminGetCodeShare(id: string): Promise<AdminCodeShareDetail> {
   return apiRequest('GET', `/admin/codes/${id}`)
 }
 

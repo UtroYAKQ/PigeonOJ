@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { adminListReports } from '@/api/admin'
@@ -26,6 +27,7 @@ import ReportHandleDialog from './report-components/ReportHandleDialog.vue'
 import type { Report, ReportStatus } from '@/types'
 
 const { t } = useI18n()
+const router = useRouter()
 
 const loading = ref(false)
 const list = ref<Report[]>([])
@@ -108,6 +110,10 @@ const handleTarget = ref<Report | null>(null)
 function openHandle(report: Report): void {
   handleTarget.value = report
   handleOpen.value = true
+}
+
+function openDetail(report: Report): void {
+  void router.push(`/admin/reports/${report.id}`)
 }
 
 function targetText(report: Report): string {
@@ -220,6 +226,7 @@ onMounted(load)
       :page-sizes="[10, 20, 50]"
       show-size-picker
       :empty-text="t('admin.reports.empty')"
+      :row-click="openDetail"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     />

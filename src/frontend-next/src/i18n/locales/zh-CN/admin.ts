@@ -126,6 +126,15 @@
       handleTitle: '处理举报：{target}',
       approve: '通过并删除违规内容',
       ignore: '忽略该举报',
+      detailTitle: '举报详情',
+      detailMissing: '举报不存在',
+      reportInfo: '举报信息',
+      targetContent: '被举报内容',
+      targetMissing: '被举报内容已删除或不存在',
+      targetUnsupported: '该类型内容暂不支持在线预览',
+      openProblem: '打开题目',
+      commentOwner: '所属内容',
+      openOwner: '查看所属内容',
     },
     solutions: {
       search: '搜索标题 / 正文',
@@ -143,6 +152,8 @@
       removeTitle: '下架题解',
       removeConfirm: '确定下架「{title}」吗？下架后对用户不可见，可随时恢复。',
       previewNotFound: '未找到该题解，可能已被删除',
+      detailTitle: '题解详情',
+      content: '题解正文',
     },
     codes: {
       search: '搜索标题 / 说明',
@@ -158,6 +169,7 @@
       removeTitle: '下架分享',
       removeConfirm: '确定下架「{title}」吗？下架后对用户不可见，可随时恢复。',
       previewNotFound: '未找到该分享，可能已被删除',
+      detailTitle: '代码分享详情',
     },
     tags: {
       title: '标签管理',

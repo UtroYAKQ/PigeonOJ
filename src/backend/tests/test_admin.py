@@ -712,6 +712,12 @@ async def test_admin_reports(client: httpx.AsyncClient, admin_headers: dict[str,
     assert row["status"] == "pending"
     assert row["reporter_nickname"] == "普通用户"
 
+    # 单条举报详情（举报详情页按 id 直接打开）
+    resp = await client.get(f"/api/v1/admin/reports/{report_id}", headers=admin_headers)
+    assert resp.json()["code"] == 0, resp.text
+    assert resp.json()["data"]["id"] == str(report_id)
+    assert resp.json()["data"]["target_type"] == "solution"
+
     resp = await client.post(f"/api/v1/admin/reports/{report_id}/handle", json={"action": "handled"}, headers=admin_headers)
     assert resp.json()["code"] == 0
     # 重复处理 → 3002
