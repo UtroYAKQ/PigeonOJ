@@ -129,7 +129,8 @@ export default {
       contestTitleRequired: 'Please enter a title',
       contestTitleHint: 'Shown in the team contest list and standings.',
       contestRuleHint: 'ACM ranks by solved problems and penalties; IOI ranks by score.',
-      contestTimeHint: 'Registration must end before the contest ends; times can be edited later.',
+      contestTimeHint:
+        'Registration must fall within the contest period; times can be edited later.',
       contestArrangeHint:
         'Arrange problems from the contest edit page after creation: team problems, public problems and your own private problems are all allowed.',
     },

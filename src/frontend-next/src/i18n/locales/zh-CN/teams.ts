@@ -151,7 +151,7 @@ export default {
       contestTitleRequired: '请输入比赛名称',
       contestTitleHint: '比赛名称会展示在团队比赛列表与榜单中。',
       contestRuleHint: 'ACM 按通过题数与罚时排名，IOI 按题目得分排名。',
-      contestTimeHint: '报名截止不能晚于比赛结束；创建后仍可在编辑页调整时间。',
+      contestTimeHint: '报名区间须在比赛区间内；创建后仍可在编辑页调整时间。',
       contestArrangeHint:
         '创建后可在比赛编辑页编排题目：本团队题目、全站公开题与你自己的私有题均可入赛。',
     },
