@@ -22,7 +22,7 @@ const themeRules: Record<string, Record<string, string>> = {
   '.cm-scroller': {
     fontFamily: 'var(--cm-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
     fontSize: 'var(--cm-font-size, 14px)',
-    lineHeight: '1.6',
+    lineHeight: '1.4',
     scrollbarWidth: 'thin',
     scrollbarColor: 'var(--code-scrollbar-thumb) transparent',
   },
@@ -39,7 +39,7 @@ const themeRules: Record<string, Record<string, string>> = {
     backgroundColor: 'var(--code-scrollbar-thumb-hover)',
   },
   '.cm-scroller::-webkit-scrollbar-corner': { background: 'transparent' },
-  '.cm-content': { padding: '10px 0', caretColor: 'var(--code-cursor)' },
+  '.cm-content': { padding: '0 0 10px', caretColor: 'var(--code-cursor)' },
   '.cm-line': { padding: '0 2px 0 0' },
   '.cm-gutters': { backgroundColor: 'var(--code-bg)', border: 'none', color: 'var(--code-gutter-fg)' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px', minWidth: '30px' },
