@@ -2,6 +2,7 @@
 @import '@fontsource-variable/geist-mono';
 @import '@fontsource-variable/noto-sans-sc';
 @import '@fontsource/jetbrains-mono';
+
 @import '@fontsource/fira-code/400.css';
 @import '@fontsource/cascadia-code/400.css';
 @import '@fontsource/source-code-pro/400.css';
@@ -94,6 +95,30 @@
   --brand-soft: rgba(217, 72, 15, 0.08);
   --code-bg: #fafafa;
   --code-fg: #1a1a1a;
+  /* CodeMirror 语法着色（GitHub Light 对齐） */
+  --code-comment: #6e7781;
+  --code-string: #0a3069;
+  --code-escape: #0550ae;
+  --code-number: #0550ae;
+  --code-keyword: #cf222e;
+  --code-type: #953800;
+  --code-function: #8250df;
+  --code-meta: #8250df;
+  --code-gutter-fg: #9a9aa3;
+  --code-gutter-active-fg: #1a1a1a;
+  --code-cursor: #d9480f;
+  --code-selection: rgba(217, 72, 15, 0.18);
+  --code-selection-match: rgba(217, 72, 15, 0.12);
+  --code-active-line: rgba(0, 0, 0, 0.045);
+  --code-tooltip-bg: #ffffff;
+  --code-tooltip-border: #e5e5e5;
+  --code-tooltip-fg: #1a1a1a;
+  --code-selected-bg: rgba(217, 72, 15, 0.14);
+  --code-detail-fg: #8a9099;
+  --code-highlight-fg: #c2410c;
+  --code-panel-bg: #fafafa;
+  --code-panel-border: #e5e5e5;
+  --code-shadow: 0 10px 30px rgba(16, 16, 20, 0.14);
 
   --sidebar: #f7f7f8;
   --sidebar-foreground: #0d0d0d;
@@ -136,6 +161,30 @@
   --brand-soft: rgba(240, 138, 93, 0.12);
   --code-bg: #1b1b1b;
   --code-fg: #e8e8e8;
+  /* CodeMirror 语法着色（GitHub Dark 对齐） */
+  --code-comment: #8b949e;
+  --code-string: #a5d6ff;
+  --code-escape: #79c0ff;
+  --code-number: #79c0ff;
+  --code-keyword: #ff7b72;
+  --code-type: #ffa657;
+  --code-function: #d2a8ff;
+  --code-meta: #d2a8ff;
+  --code-gutter-fg: #7a7a85;
+  --code-gutter-active-fg: #e8e8e8;
+  --code-cursor: #d9480f;
+  --code-selection: rgba(240, 138, 93, 0.2);
+  --code-selection-match: rgba(240, 138, 93, 0.15);
+  --code-active-line: rgba(255, 255, 255, 0.07);
+  --code-tooltip-bg: #2f2f2f;
+  --code-tooltip-border: #3a3a3a;
+  --code-tooltip-fg: #e8e8e8;
+  --code-selected-bg: rgba(240, 138, 93, 0.2);
+  --code-detail-fg: #9aa0aa;
+  --code-highlight-fg: #ffa657;
+  --code-panel-bg: #1b1b1b;
+  --code-panel-border: #3a3a3a;
+  --code-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 
   --sidebar: #1b1b1b;
   --sidebar-foreground: #ececec;

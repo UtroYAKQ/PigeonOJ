@@ -1,0 +1,79 @@
+// CodeMirror 6 主题：只保留结构（行高/间距/浮层），颜色统一走 main.css 的 --code-* 变量，
+// 明暗由 html.dark 切换变量，无需维护两套色板。
+import type { Extension } from '@codemirror/state'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { EditorView } from '@codemirror/view'
+import { tags as t } from '@lezer/highlight'
+
+const pigeonHighlight = HighlightStyle.define([
+  { tag: t.comment, color: 'var(--code-comment)', fontStyle: 'italic' },
+  { tag: t.string, color: 'var(--code-string)' },
+  { tag: t.special(t.string), color: 'var(--code-escape)' },
+  { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--code-number)' },
+  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: 'var(--code-keyword)' },
+  { tag: [t.typeName, t.className, t.namespace, t.typeOperator], color: 'var(--code-type)' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--code-function)' },
+  { tag: [t.meta, t.processingInstruction, t.macroName], color: 'var(--code-meta)' },
+  { tag: [t.variableName, t.propertyName], color: 'var(--code-fg)' },
+])
+
+const themeRules: Record<string, Record<string, string>> = {
+  '&': { color: 'var(--code-fg)', backgroundColor: 'var(--code-bg)', height: '100%' },
+  '.cm-scroller': {
+    fontFamily: 'var(--cm-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
+    fontSize: 'var(--cm-font-size, 14px)',
+    lineHeight: '1.6',
+  },
+  '.cm-content': { padding: '10px 0', caretColor: 'var(--code-cursor)' },
+  '.cm-line': { padding: '0 2px 0 0' },
+  '.cm-gutters': { backgroundColor: 'var(--code-bg)', border: 'none', color: 'var(--code-gutter-fg)' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px', minWidth: '30px' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--code-gutter-active-fg)' },
+  '.cm-activeLine': { backgroundColor: 'var(--code-active-line)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--code-cursor)', borderLeftWidth: '3px' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+    backgroundColor: 'var(--code-selection)',
+  },
+  '.cm-selectionMatch': { backgroundColor: 'var(--code-selection-match)' },
+  '.cm-tooltip': {
+    border: '1px solid var(--code-tooltip-border)',
+    borderRadius: 'var(--radius-lg)',
+    backgroundColor: 'var(--code-tooltip-bg)',
+    color: 'var(--code-tooltip-fg)',
+    boxShadow: 'var(--code-shadow)',
+    overflow: 'hidden',
+  },
+  '.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '260px' },
+  '.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+    backgroundColor: 'var(--code-selected-bg)',
+    color: 'var(--code-tooltip-fg)',
+  },
+  '.cm-completionIcon': { marginRight: '6px' },
+  '.cm-completionDetail': { fontSize: '12px', color: 'var(--code-detail-fg)' },
+  '.cm-completionMatchedText': {
+    fontWeight: '600',
+    textDecoration: 'none',
+    color: 'var(--code-highlight-fg)',
+  },
+  '.cm-panels': {
+    fontFamily: 'inherit',
+    borderTop: '1px solid var(--code-panel-border)',
+    backgroundColor: 'var(--code-panel-bg)',
+    color: 'var(--code-fg)',
+  },
+  '.cm-searchMatch': { borderRadius: '2px', backgroundColor: 'var(--code-selection-match)' },
+}
+
+const lightTheme = EditorView.theme(themeRules, { dark: false })
+const darkTheme = EditorView.theme(themeRules, { dark: true })
+
+/** 自适应高度：容器随内容撑开，去掉内部滚动条 */
+export const autoHeightTheme = EditorView.theme({
+  '&': { height: 'auto' },
+  '.cm-scroller': { overflow: 'visible' },
+})
+
+export function themeExtension(dark: boolean): Extension {
+  return [dark ? darkTheme : lightTheme, syntaxHighlighting(pigeonHighlight)]
+}

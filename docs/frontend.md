@@ -101,14 +101,14 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效；6 种等宽字体全部随应用打包（`@fontsource`），不依赖用户系统是否安装，`fontLigatures` 按字体选项配置（不要硬编码 `false`）
 - 语言选择偏好写浏览器 `localStorage`（`pigeonoj.preferredLanguage`）：题目草稿 meta 优先，其次全局偏好；用户切换语言即更新，新开题目不再固定回 C++17
 - `CodeEditor` 自身不设最小高度（`min-h-0`），由父容器给定；需要时在父级 `min-h-*` 声明，避免嵌套最小高度叠加导致相邻面板溢出
-- Monaco 字体偏好变更必须按「显式 `document.fonts.load` 等字体 → `remeasureFonts()` 清度量缓存 → `updateOptions`」顺序应用，否则字符宽度误差会累积成光标 / 文本偏移；容器不设 `padding`、隐藏横向滚动条；keep-alive 返回与容器尺寸变化都要 `layout()`；关闭 `minimap` 与 `stickyScroll`（顶部粘性代码块），编辑区只保留代码本体
-- **首屏性能**：Monaco 只能经 `CodeEditor.vue` 异步壳加载，页面一律不要静态引入 `@/monaco/setup` 或 `CodeEditorImpl.vue`。策略：只读展示与自适应高度编辑页立即加载；桌面写题空闲预取；窄屏写题显示占位、点击才下载。Shiki 走内置 JavaScript 正则引擎（纯 JS、无 WASM，避免 wasm 加载/部署导致的静默降级），高亮器由 `MarkdownView` / `CodeBlockView` / 提交详情按需动态加载（`highlighter.ts` 不得被页面静态引入），进入代码路由时与接口并行 `preloadCodeHighlighting`
+- CodeMirror 字体偏好经宿主 CSS 变量（`--cm-font-family` / `--cm-font-size` / `--cm-ligatures`）注入，变更后 `requestMeasure()` 重新测量；容器不设 `padding`、隐藏横向滚动条；keep-alive 返回与容器尺寸变化都要 `requestMeasure()`；关闭 minimap 类装饰，编辑区只保留代码本体
+- **首屏性能**：CodeMirror 只能经 `CodeEditor.vue` 异步壳加载，页面一律不要静态引入 `@/editor/*` 或 `CodeEditorImpl.vue`。策略：进入页面即异步加载（加载期间显示占位），不再区分桌面 / 窄屏，也无需点击触发。Shiki 走内置 JavaScript 正则引擎（纯 JS、无 WASM，避免 wasm 加载/部署导致的静默降级），高亮器由 `MarkdownView` / `CodeBlockView` / 提交详情按需动态加载（`highlighter.ts` 不得被页面静态引入），进入代码路由时与接口并行 `preloadCodeHighlighting`
 
 ### 3.5 「题面 + 编辑器」双栏工作台
 
 - `SplitPane`：桌面左右独立滚动、分隔条可拖拽且比例持久化（双击复位）；<900px 自动上下堆叠
 - `ProblemWorkbench`：左题面（`ProblemMetaBar` + `ProblemStatement`），右编辑器 + 自测控制台
-  - **右栏高度固定**：窄屏 `h-[min(70lvh,640px)]`（`lvh` 取大视口，软键盘弹出不改变高度）、≥900px `h-full`；编辑器宿主 `min-h-0 flex-1`，Monaco 高度链在固定区域内闭合。窄屏**不要**用自然高度，否则拖控制台会让页面越拉越长
+  - **右栏高度固定**：窄屏 `h-[min(70lvh,640px)]`（`lvh` 取大视口，软键盘弹出不改变高度）、≥900px `h-full`；编辑器宿主 `min-h-0 flex-1`，CodeMirror 高度链在固定区域内闭合。窄屏**不要**用自然高度，否则拖控制台会让页面越拉越长
   - 编辑器宿主窄屏用 `h-[clamp(220px,42vh,300px)]` 给 Monaco 确定高度；只写 `h-full` 时上层为 auto，Monaco 的 `height:100%` 会塌成 0（只剩边框）
   - 工具行：「语言」靠左、「我的提交 / 题解」靠右；「自测运行 / 提交」放进下方控制台标题行
   - 样例区「标准输入」旁提供「导入到自测输入」按钮（仅 `ProblemWorkbench` 开启，`ProblemSamples.allowImport`）：点击把该样例输入写入自测输入框并展开到「自测输入」分区

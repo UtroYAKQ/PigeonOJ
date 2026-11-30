@@ -205,7 +205,8 @@ export default {
       hideTags: '隐藏标签',
       showTags: '展示标签',
       loadingEditor: '编辑器加载中',
-      tapToLoadEditor: '点击加载编辑器',
+      syntaxError: '语法错误',
+
 
       stdin: '标准输入',
       expected: '期望输出',

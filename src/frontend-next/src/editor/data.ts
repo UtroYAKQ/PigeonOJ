@@ -1,36 +1,17 @@
-// 竞赛向代码补全：为 C++17 / Python3.12 / Java21 提供常用关键字、标准库 API 与成员方法补全。
-// 通过 monaco.languages.registerCompletionItemProvider 注册，纯前端、零新依赖。
-//
-// 两档能力：
-//  1) 关键字 / 标准库 API / 文档词：基于词典 + 文档扫描（规避 monaco #2646 关闭内置词补全问题）。
-//  2) 成员方法（a. ）：声明扫描式类型推断。用正则扫当前文件里的 `Type name` 声明，建一张
-//     「变量名 -> 容器类型」映射；输入 `a.` 时按 a 的实际类型只弹对应方法表，未知类型回退全部方法。
-import * as monaco from '@/monaco/setup'
+// 补全词典数据：C++17 / Python3.12 / Java21 的关键字、标准库 API 与成员方法表。
 
-type LangKey = 'cpp' | 'python' | 'java'
+export type LangKey = 'cpp' | 'python' | 'java'
 
-type EntryKind = 'keyword' | 'class' | 'function' | 'module' | 'method' | 'constant'
+export type EntryKind = 'keyword' | 'class' | 'function' | 'module' | 'method' | 'constant'
 
-interface CompletionEntry {
+export interface CompletionEntry {
   label: string
   kind: EntryKind
   detail?: string
   documentation?: string
 }
 
-const KIND_MAP: Record<EntryKind, monaco.languages.CompletionItemKind> = {
-  keyword: monaco.languages.CompletionItemKind.Keyword,
-  class: monaco.languages.CompletionItemKind.Class,
-  function: monaco.languages.CompletionItemKind.Function,
-  module: monaco.languages.CompletionItemKind.Module,
-  method: monaco.languages.CompletionItemKind.Method,
-  constant: monaco.languages.CompletionItemKind.Constant,
-}
-
-// ---------------------------------------------------------------------------
-// C++17
-// ---------------------------------------------------------------------------
-const cppCompletions: CompletionEntry[] = [
+export const cppCompletions: CompletionEntry[] = [
   // 关键字
   ...[
     'int',
@@ -175,7 +156,7 @@ const cppCompletions: CompletionEntry[] = [
 // ---------------------------------------------------------------------------
 // Python 3.12
 // ---------------------------------------------------------------------------
-const pythonCompletions: CompletionEntry[] = [
+export const pythonCompletions: CompletionEntry[] = [
   ...[
     'def',
     'class',
@@ -310,7 +291,7 @@ const pythonCompletions: CompletionEntry[] = [
 // ---------------------------------------------------------------------------
 // Java 21
 // ---------------------------------------------------------------------------
-const javaCompletions: CompletionEntry[] = [
+export const javaCompletions: CompletionEntry[] = [
   ...[
     'public',
     'private',
@@ -436,7 +417,7 @@ const javaCompletions: CompletionEntry[] = [
 // ---------------------------------------------------------------------------
 // 成员方法表：变量被推断为某容器类型时，a. 只弹这些
 // ---------------------------------------------------------------------------
-const METHOD_TABLES: Record<LangKey, Record<string, string[]>> = {
+export const METHOD_TABLES: Record<LangKey, Record<string, string[]>> = {
   cpp: {
     vector: [
       'push_back',
@@ -887,7 +868,7 @@ const METHOD_TABLES: Record<LangKey, Record<string, string[]>> = {
 
 // 预置接收者：静态字段 / 全局对象（声明扫描无法识别），如 System.out、Math。
 // 命中时直接给出对应方法，避免回退成「全部方法」而显示错误列表。
-const PRESET_RECEIVERS: Partial<Record<LangKey, Record<string, string[]>>> = {
+export const PRESET_RECEIVERS: Partial<Record<LangKey, Record<string, string[]>>> = {
   java: {
     System: [
       'out',
@@ -1081,198 +1062,3 @@ const PRESET_RECEIVERS: Partial<Record<LangKey, Record<string, string[]>>> = {
 // ---------------------------------------------------------------------------
 // 声明扫描：建「变量名 -> 容器类型」映射
 // ---------------------------------------------------------------------------
-function baseTypeOf(typeToken: string): string {
-  return (
-    typeToken
-      .replace(/^std::/, '')
-      .split('<')[0]
-      .split('::')
-      .pop() ?? typeToken
-  )
-}
-
-function scanCpp(model: monaco.editor.ITextModel): Map<string, string> {
-  const text = model.getValue()
-  // 先收集 using 别名：using vi = vector<int>;
-  const alias = new Map<string, string>()
-  const aliasRe =
-    /\busing\s+([A-Za-z_]\w*)\s*=\s*((?:std::)?[A-Za-z_]\w*(?:::\w+)*)\s*(?:<[^;{}()]*>)?\s*;/g
-  let am: RegExpExecArray | null
-  while ((am = aliasRe.exec(text)) !== null) alias.set(am[1], baseTypeOf(am[2]))
-  const known = Object.keys(METHOD_TABLES.cpp)
-  const names = Array.from(new Set([...known, ...alias.keys()]))
-  const map = new Map<string, string>()
-  for (const n of names) {
-    const base = alias.get(n) ?? (known.includes(n) ? n : null)
-    if (!base) continue
-    const re = new RegExp(
-      `\\b(?:std::)?${n}\\b\\s*(?:<[^;{}()]*>)?\\s+([A-Za-z_]\\w*)\\s*(?:=|\\(|\\[|;|\\{)`,
-      'g',
-    )
-    let m: RegExpExecArray | null
-    while ((m = re.exec(text)) !== null) map.set(m[1], base)
-  }
-  return map
-}
-
-function scanPython(model: monaco.editor.ITextModel): Map<string, string> {
-  const text = model.getValue()
-  const map = new Map<string, string>()
-  const known = ['list', 'dict', 'set', 'str', 'tuple']
-  const push = (name: string, type: string) => map.set(name, type)
-  let m: RegExpExecArray | null
-  const reAssign = new RegExp(`\\b([A-Za-z_]\\w*)\\s*=\\s*(${known.join('|')})\\s*\\(`, 'g')
-  while ((m = reAssign.exec(text)) !== null) push(m[1], m[2])
-  const reAnno = new RegExp(`\\b([A-Za-z_]\\w*)\\s*:\\s*(${known.join('|')})\\b`, 'g')
-  while ((m = reAnno.exec(text)) !== null) push(m[1], m[2])
-  const reList = /\b([A-Za-z_]\w*)\s*=\s*\[\]/g
-  while ((m = reList.exec(text)) !== null) push(m[1], 'list')
-  const reDict = /\b([A-Za-z_]\w*)\s*=\s*\{\}/g
-  while ((m = reDict.exec(text)) !== null) push(m[1], 'dict')
-  return map
-}
-
-function scanJava(model: monaco.editor.ITextModel): Map<string, string> {
-  const text = model.getValue()
-  const map = new Map<string, string>()
-  const modifiers =
-    '(?:private |protected |public |static |final |volatile |transient |synchronized )*'
-  for (const type of Object.keys(METHOD_TABLES.java)) {
-    const re = new RegExp(
-      `\\b${modifiers}(?:[A-Za-z_][\\w.]*)?\\s*${type}\\s*(?:<[^;{}()]*>)?\\s+([A-Za-z_]\\w*)\\s*(?:=|;)`,
-      'g',
-    )
-    let m: RegExpExecArray | null
-    while ((m = re.exec(text)) !== null) map.set(m[1], type)
-  }
-  return map
-}
-
-const SCANNERS: Record<LangKey, (model: monaco.editor.ITextModel) => Map<string, string>> = {
-  cpp: scanCpp,
-  python: scanPython,
-  java: scanJava,
-}
-
-// 基于当前文档收集词，作为补全项（规避 #2646）。
-// exclude 为已存在的词典标签，避免「关键字/API」与「文档词」重复出现。
-function buildWordSuggestions(
-  model: monaco.editor.ITextModel,
-  range: monaco.IRange,
-  exclude: Set<string>,
-): monaco.languages.CompletionItem[] {
-  const text = model.getValue()
-  const seen = new Set<string>()
-  const re = /[A-Za-z_][A-Za-z0-9_]*/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(text)) !== null) {
-    if (match[0].length >= 3) seen.add(match[0])
-  }
-  return Array.from(seen)
-    .slice(0, 400)
-    .filter((word) => !exclude.has(word))
-    .map((word) => ({
-      label: word,
-      kind: monaco.languages.CompletionItemKind.Text,
-      insertText: word,
-      range,
-      sortText: '2' + word,
-    }))
-}
-
-function makeProvider(
-  lang: LangKey,
-  entries: CompletionEntry[],
-): monaco.languages.CompletionItemProvider {
-  // 预计算词典标签，供文档词去重
-  const curatedLabels = new Set(entries.map((e) => e.label))
-  return {
-    triggerCharacters: ['.'],
-    provideCompletionItems(model, position) {
-      const linePrefix = model.getValueInRange({
-        startLineNumber: position.lineNumber,
-        startColumn: 1,
-        endLineNumber: position.lineNumber,
-        endColumn: position.column,
-      })
-      // 成员访问：a. 或 a.part（支持多级链 System.out.）
-      const member = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.\s*(\w*)$/.exec(linePrefix)
-      if (member) {
-        const receiver = member[1]
-        const partial = member[2]
-        const range: monaco.IRange = {
-          startLineNumber: position.lineNumber,
-          startColumn: position.column - partial.length,
-          endLineNumber: position.lineNumber,
-          endColumn: position.column,
-        }
-        // 预置接收者：System.out / Math / Arrays / Collections 等
-        const preset = PRESET_RECEIVERS[lang]?.[receiver]
-        if (preset) {
-          const suggestions = preset.map((m) => ({
-            label: m,
-            kind: monaco.languages.CompletionItemKind.Method,
-            insertText: m,
-            range,
-            sortText: '0' + m,
-            detail: receiver,
-          }))
-          return { suggestions }
-        }
-        // 普通局部变量：声明扫描推断类型。推断不到则不要乱弹（避免 System. 等无关列表）
-        const typeMap = SCANNERS[lang](model)
-        const typeName = receiver.split('.').length === 1 ? typeMap.get(receiver) : undefined
-        const methodList = typeName ? METHOD_TABLES[lang][typeName] : undefined
-        if (!methodList) return { suggestions: [] }
-        const suggestions = methodList.map((m) => ({
-          label: m,
-          kind: monaco.languages.CompletionItemKind.Method,
-          insertText: m,
-          range,
-          sortText: '0' + m,
-          detail: typeName,
-        }))
-        return { suggestions }
-      }
-
-      // 常规路径：关键字 / 标准库 API / 文档词
-      const word = model.getWordUntilPosition(position)
-      const range: monaco.IRange = {
-        startLineNumber: position.lineNumber,
-        startColumn: word.startColumn,
-        endLineNumber: position.lineNumber,
-        endColumn: word.endColumn,
-      }
-      const suggestions: monaco.languages.CompletionItem[] = entries.map((entry) => ({
-        label: entry.label,
-        kind: KIND_MAP[entry.kind],
-        detail: entry.detail,
-        documentation: entry.documentation,
-        insertText: entry.label,
-        range,
-        sortText: '0' + entry.label,
-      }))
-      return { suggestions: [...suggestions, ...buildWordSuggestions(model, range, curatedLabels)] }
-    },
-  }
-}
-
-// dev HMR 会重新执行本模块，若仅用布尔守卫，旧的 provider 不会被注销而持续累积，
-// 导致同一条建议重复出现多次。故把 disposable 存到 globalThis，每次注册前先全部 dispose。
-const DISPOSE_KEY = '__pigeon_completion_disposables__'
-const globalRef = globalThis as unknown as Record<string, monaco.IDisposable[] | undefined>
-const disposables: monaco.IDisposable[] = globalRef[DISPOSE_KEY] ?? []
-globalRef[DISPOSE_KEY] = disposables
-
-export function registerProblemCompletions(): void {
-  for (const d of disposables) d.dispose()
-  disposables.length = 0
-  disposables.push(
-    monaco.languages.registerCompletionItemProvider('cpp', makeProvider('cpp', cppCompletions)),
-    monaco.languages.registerCompletionItemProvider(
-      'python',
-      makeProvider('python', pythonCompletions),
-    ),
-    monaco.languages.registerCompletionItemProvider('java', makeProvider('java', javaCompletions)),
-  )
-}

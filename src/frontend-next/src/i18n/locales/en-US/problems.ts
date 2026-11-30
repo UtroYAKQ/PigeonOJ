@@ -214,7 +214,8 @@ list: {
       hideTags: 'Hide tags',
       showTags: 'Show tags',
       loadingEditor: 'Loading editor',
-      tapToLoadEditor: 'Tap to load editor',
+      syntaxError: 'Syntax error',
+
 
       stdin: 'Standard input',
       expected: 'Expected output',

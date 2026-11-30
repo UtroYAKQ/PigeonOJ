@@ -1,13 +1,37 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery, useResizeObserver } from '@vueuse/core'
-// 随编辑器组件按需加载：放 main.ts 会让 monaco 样式进首屏
-import '@/assets/monaco.css'
-import * as monaco from '@/monaco/setup'
+import { useI18n } from 'vue-i18n'
+import { Compartment, EditorState, type Extension } from '@codemirror/state'
+import {
+  EditorView,
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from '@codemirror/view'
+import {
+  acceptCompletion,
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
+
+import { problemCompletionSource } from '@/editor/completions'
+import { languageExtension } from '@/editor/languages'
+import { syntaxLinter } from '@/editor/lint'
+import { autoHeightTheme, themeExtension } from '@/editor/theme'
 import type { ProblemLanguage } from '@/types'
 import { editorFontOption } from '@/constants/editorFonts'
-import { registerProblemCompletions } from '@/monaco/completions'
-import { definePigeonThemes, pigeonThemeName } from '@/monaco/theme'
 import { useUserStore } from '@/stores/user'
 
 const props = withDefaults(
@@ -22,25 +46,16 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const userStore = useUserStore()
+const { t } = useI18n()
 const host = ref<HTMLElement>()
-let editor: monaco.editor.IStandaloneCodeEditor | undefined
+let view: EditorView | undefined
 let themeObserver: MutationObserver | undefined
-let contentSizeListener: monaco.IDisposable | undefined
 
 /** 自适应高度时的最小可视高度，空代码也保留可编辑区域 */
 const AUTO_HEIGHT_MIN = 360
-const hostStyle = ref<Record<string, string> | undefined>(
-  props.autoHeight ? { height: `${AUTO_HEIGHT_MIN}px` } : undefined,
-)
+const autoHeightPx = ref(AUTO_HEIGHT_MIN)
 
-function syncAutoHeight(): void {
-  if (!props.autoHeight || !editor) return
-  hostStyle.value = {
-    height: `${Math.max(editor.getContentHeight(), AUTO_HEIGHT_MIN)}px`,
-  }
-}
-
-const monacoLanguage: Record<ProblemLanguage, string> = {
+const langKey: Record<ProblemLanguage, 'cpp' | 'python' | 'java'> = {
   cpp17: 'cpp',
   'python3.12': 'python',
   java21: 'java',
@@ -54,90 +69,120 @@ const fontSize = computed(() => {
   return Math.min(24, Math.max(11, size))
 })
 
-function currentTheme(): string {
-  return pigeonThemeName(document.documentElement.classList.contains('dark'))
+const hostStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {
+    '--cm-font-family': fontOption.value.stack,
+    '--cm-font-size': `${fontSize.value}px`,
+    '--cm-ligatures': fontOption.value.ligatures ? 'normal' : 'none',
+  }
+  if (props.autoHeight) style.height = `${autoHeightPx.value}px`
+  return style
+})
+
+function isDark(): boolean {
+  return document.documentElement.classList.contains('dark')
 }
 
-let resizeFrame: number | undefined
+function languageConf(language: ProblemLanguage): Extension {
+  return [
+    languageExtension(language),
+    autocompletion({
+      override: [problemCompletionSource(langKey[language])],
+      activateOnTyping: true,
+    }),
+  ]
+}
+
+function readOnlyConf(readOnly: boolean): Extension {
+  return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
+}
+
+function wrapConf(narrow: boolean): Extension {
+  return narrow ? EditorView.lineWrapping : []
+}
+
+const themeCompartment = new Compartment()
+const languageCompartment = new Compartment()
+const wrapCompartment = new Compartment()
+const readOnlyCompartment = new Compartment()
+
+function syncAutoHeight(target: EditorView): void {
+  if (!props.autoHeight) return
+  autoHeightPx.value = Math.max(target.contentHeight + 20, AUTO_HEIGHT_MIN)
+}
+
+const baseExtensions: Extension[] = [
+  lineNumbers(),
+  foldGutter(),
+  highlightActiveLine(),
+  highlightActiveLineGutter(),
+  highlightSpecialChars(),
+  drawSelection(),
+  dropCursor(),
+  rectangularSelection(),
+  crosshairCursor(),
+  history(),
+  indentOnInput(),
+  bracketMatching(),
+  closeBrackets(),
+  highlightSelectionMatches(),
+  EditorState.tabSize.of(4),
+  // 缩进固定 4 空格（未显式设置时按语言默认，cpp/java 可能落到 2）
+  indentUnit.of('    '),
+  keymap.of([
+    ...closeBracketsKeymap,
+    ...defaultKeymap,
+    ...historyKeymap,
+    ...foldKeymap,
+    ...completionKeymap,
+    // 补全弹窗打开时 Tab 接受补全；没有补全时 acceptCompletion 返回 false，自动落到下面的缩进
+    { key: 'Tab', run: acceptCompletion },
+    ...searchKeymap,
+    indentWithTab,
+  ]),
+  EditorView.updateListener.of((update) => {
+    if (update.docChanged) emit('update:modelValue', update.state.doc.toString())
+    if (props.autoHeight && (update.docChanged || update.geometryChanged))
+      syncAutoHeight(update.view)
+  }),
+]
+
+let measureFrame: number | undefined
 
 /** 合并同一帧内的多次重排请求，避免拖拽分栏 / 展开控制台时抖动 */
 function relayout(): void {
-  if (resizeFrame !== undefined) return
-  resizeFrame = requestAnimationFrame(() => {
-    resizeFrame = undefined
-    editor?.layout()
+  if (measureFrame !== undefined) return
+  measureFrame = requestAnimationFrame(() => {
+    measureFrame = undefined
+    view?.requestMeasure()
   })
-}
-
-/** 显式等待字体就绪：否则 Monaco 会用回退字体的度量排版，逐字符累积宽度误差 */
-async function ensureFontLoaded(fontFamily: string, fontSize: number): Promise<void> {
-  const name = fontFamily.match(/['"]([^'"]+)['"]/)?.[1]
-  if (!name) return
-  try {
-    await Promise.all([
-      document.fonts.load(`${fontSize}px "${name}"`),
-      document.fonts.load(`500 ${fontSize}px "${name}"`),
-    ])
-  } catch {
-    /* 字体加载失败时按回退字体渲染 */
-  }
-}
-
-/** 与旧 UI 一致：先等字体加载，再清 Monaco 度量缓存，最后应用新字体 */
-async function applyFontPrefs(): Promise<void> {
-  await ensureFontLoaded(fontOption.value.stack, fontSize.value)
-  monaco.editor.remeasureFonts()
-  editor?.updateOptions({
-    fontSize: fontSize.value,
-    fontFamily: fontOption.value.stack,
-    fontLigatures: fontOption.value.ligatures,
-  })
-  relayout()
-  syncAutoHeight()
 }
 
 onMounted(() => {
   if (!host.value) return
-  registerProblemCompletions()
-  definePigeonThemes()
-  editor = monaco.editor.create(host.value, {
-    value: props.modelValue,
-    language: monacoLanguage[props.language],
-    theme: currentTheme(),
-    automaticLayout: true,
-    minimap: { enabled: false },
-    // 关闭顶部粘性代码块，编辑区只保留代码本体
-    stickyScroll: { enabled: false },
-    // 控制台拖拽时容器高频重排，避免可见的横向滚动条被误触发
-    scrollbar: props.autoHeight
-      ? { horizontal: 'hidden', vertical: 'hidden', alwaysConsumeMouseWheel: false }
-      : { horizontal: 'hidden' },
-    wordWrap: isNarrow.value ? 'on' : 'off',
-    fontSize: fontSize.value,
-    fontFamily: fontOption.value.stack,
-    fontLigatures: fontOption.value.ligatures,
-    tabSize: 4,
-    scrollBeyondLastLine: false,
-    readOnly: props.readOnly ?? false,
-    // 行号区收窄：去掉 glyph margin 占位，行号最少 3 字符宽，行号与代码间距收到 4px
-    glyphMargin: false,
-    lineNumbersMinChars: 3,
-    lineDecorationsWidth: 4,
+  view = new EditorView({
+    parent: host.value,
+    state: EditorState.create({
+      doc: props.modelValue,
+      extensions: [
+        baseExtensions,
+        syntaxLinter(t('problems.detail.syntaxError')),
+        themeCompartment.of(themeExtension(isDark())),
+        languageCompartment.of(languageConf(props.language)),
+        wrapCompartment.of(wrapConf(isNarrow.value)),
+        readOnlyCompartment.of(readOnlyConf(props.readOnly)),
+        props.autoHeight ? autoHeightTheme : [],
+      ],
+    }),
   })
-  editor.onDidChangeModelContent(() => emit('update:modelValue', editor?.getValue() ?? ''))
-  if (props.autoHeight) {
-    contentSizeListener = editor.onDidContentSizeChange((event) => {
-      if (event.contentHeightChanged) syncAutoHeight()
-    })
-    syncAutoHeight()
-  }
+  syncAutoHeight(view)
   themeObserver = new MutationObserver(() => {
-    monaco.editor.setTheme(currentTheme())
+    view?.dispatch({ effects: themeCompartment.reconfigure(themeExtension(isDark())) })
   })
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   // 首次挂载时父容器从 0 变为实际高度；字体加载完成后再测量一次
   relayout()
-  void applyFontPrefs()
+  void document.fonts?.ready.then(() => relayout())
 })
 
 useResizeObserver(host, relayout)
@@ -148,40 +193,51 @@ onActivated(() => {
 })
 
 watch(isNarrow, (narrow) => {
-  editor?.updateOptions({ wordWrap: narrow ? 'on' : 'off' })
+  view?.dispatch({ effects: wrapCompartment.reconfigure(wrapConf(narrow)) })
   relayout()
 })
 
 watch(
   () => [fontOption.value.value, fontSize.value] as const,
   () => {
-    void applyFontPrefs()
+    void nextTick().then(relayout)
   },
 )
 watch(
   () => props.language,
   (value) => {
-    const model = editor?.getModel()
-    if (model) monaco.editor.setModelLanguage(model, monacoLanguage[value])
+    view?.dispatch({ effects: languageCompartment.reconfigure(languageConf(value)) })
   },
 )
 watch(
   () => props.modelValue,
   (value) => {
-    if (editor && value !== editor.getValue()) editor.setValue(value)
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (value !== current) {
+      view.dispatch({ changes: { from: 0, to: current.length, insert: value } })
+    }
   },
 )
 watch(
   () => props.readOnly,
   (value) => {
-    editor?.updateOptions({ readOnly: value ?? false })
+    view?.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyConf(value ?? false)) })
+  },
+)
+watch(
+  () => props.autoHeight,
+  () => {
+    if (view) syncAutoHeight(view)
+    relayout()
   },
 )
 
 onBeforeUnmount(() => {
-  contentSizeListener?.dispose()
   themeObserver?.disconnect()
-  editor?.dispose()
+  if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
+  view?.destroy()
+  view = undefined
 })
 </script>
 
