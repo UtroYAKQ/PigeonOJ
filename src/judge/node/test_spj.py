@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import threading
 import uuid as uuid_mod
+from pathlib import Path
 
 import pytest
 
@@ -128,7 +129,18 @@ def test_prepare_spj_success_returns_jail_binary_path(tmp_path):
 
 
 def test_run_case_with_spj_stages_three_files_and_runs_checker(tmp_path):
-    executor = FakeExecutor(
+    staged: dict[str, bytes] = {}
+
+    class CapturingExecutor(FakeExecutor):
+        def run(self, command, **kwargs):
+            if command and command[0] == "/box/prog/spj":
+                cwd = Path(kwargs["cwd"])
+                for arg in command[1:]:
+                    name = Path(arg).name
+                    staged[name] = (cwd / name).read_bytes()
+            return super().run(command, **kwargs)
+
+    executor = CapturingExecutor(
         ExecutionResult("ok", b"", b"", 800, 2000, 0),  # spj 编译
         _user_run(b"2\n"),                              # 用户程序
         ExecutionResult("ok", b"ok", b"", 2, 300, 0),   # 特判运行
@@ -139,18 +151,18 @@ def test_run_case_with_spj_stages_three_files_and_runs_checker(tmp_path):
         spj = submission.prepare_spj(SPJ_SOURCE, LIMITS)
         result = submission.run_case(case.stdin, case.expected_stdout, case.limits, spj=spj, spj_limits=LIMITS)
         checker_cmd = executor.commands[-1]
-        staged_input = (submission.workdir / "spj_in.0").read_bytes()
-        staged_user_out = (submission.workdir / "user_out.0").read_bytes()
-        staged_answer = (submission.workdir / "spj_ans.0").read_bytes()
+        # 特判源码/二进制不得落在用户作业目录（该目录会挂成 /box/prog 给用户程序）
+        assert SPJ_SOURCE_NAME not in [p.name for p in submission.workdir.iterdir()]
+        assert not (submission.workdir / "spj").exists()
     assert result.status == "accepted"
     assert spj.binary == "/box/prog/spj"
-    # 内联数据：三文件都在作业目录内，直接复用 /box/prog 挂载点（无需额外 bind）
+    # 三文件暂存在特判独立目录，argv 仍使用 /box/prog 挂载点
     assert checker_cmd == [
         "/box/prog/spj", "/box/prog/spj_in.0", "/box/prog/user_out.0", "/box/prog/spj_ans.0",
     ]
-    assert staged_input == case.stdin
-    assert staged_user_out == b"2\n"
-    assert staged_answer == case.expected_stdout
+    assert staged["spj_in.0"] == case.stdin
+    assert staged["user_out.0"] == b"2\n"
+    assert staged["spj_ans.0"] == case.expected_stdout
 
 
 def test_user_run_failure_skips_spj(tmp_path):
@@ -247,7 +259,7 @@ def test_prepare_spj_uses_cached_binary_without_compiling(tmp_path):
     worker = _worker(executor, tmp_path)
     with worker.prepare_submission("python3.12", _case().source, LIMITS) as submission:
         spj = submission.prepare_spj(SPJ_SOURCE, LIMITS, cache_path=cache)
-        assert (submission.workdir / "spj").read_bytes() == b"ELF"
+        assert (submission.spj_workdir / "spj").read_bytes() == b"ELF"
     assert spj.binary == "/box/prog/spj"
     assert executor.commands == []
 
@@ -257,7 +269,7 @@ def test_prepare_spj_writes_cache_after_compile(tmp_path):
     worker = _worker(executor, tmp_path)
     cache = tmp_path / "cache" / "spj.bin"
     with worker.prepare_submission("python3.12", _case().source, LIMITS) as submission:
-        (submission.workdir / "spj").write_bytes(b"ELF2")  # 模拟编译产物
+        (submission.spj_workdir / "spj").write_bytes(b"ELF2")  # 模拟编译产物
         submission.prepare_spj(SPJ_SOURCE, LIMITS, cache_path=cache)
     assert cache.read_bytes() == b"ELF2"
 

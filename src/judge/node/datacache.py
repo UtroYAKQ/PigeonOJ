@@ -17,8 +17,10 @@ def _dir_size(path: Path) -> int:
 
 
 class ProblemDataCache:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, max_bytes: int = 0) -> None:
         self.root = Path(root)
+        # 单个数据包写入上限（与 /cache 总容量同源）；0 = 不限制
+        self.max_bytes = max(0, int(max_bytes))
         self.root.mkdir(parents=True, exist_ok=True)
         self._in_use: set[str] = set()
         self._sizes: dict[str, int] = {}
@@ -30,7 +32,11 @@ class ProblemDataCache:
                     self._sizes[d.name] = _dir_size(d)
 
     def dir_for(self, problem_id: str, data_version: str) -> Path:
-        return self.root / f"{problem_id}-{data_version}"
+        name = f"{problem_id}-{data_version}"
+        # 目录名只允许单段：拒绝 /、\、.. 等，防止上游下发脏字段造成路径穿越
+        if not name or name in (".", "..") or Path(name).name != name:
+            raise ValueError("invalid problem data directory")
+        return self.root / name
 
     def has(self, problem_id: str, data_version: str) -> bool:
         target = self.dir_for(problem_id, data_version)
@@ -66,11 +72,16 @@ class ProblemDataCache:
         tmp = target.with_name(target.name + f".tmp-{task_name}")
         tmp.mkdir(parents=True, exist_ok=True)
         count = 0
+        total = 0
         try:
             async for chunk in chunk_stream:
                 rel = str(chunk.path).replace("\\", "/").lstrip("/")
                 if not rel or rel.startswith("/") or ".." in Path(rel).parts:
                     raise RuntimeError("invalid problem data path")
+                size = len(chunk.content or b"")
+                total += size
+                if self.max_bytes > 0 and total > self.max_bytes:
+                    raise RuntimeError("problem data exceeds cache size limit")
                 dest = tmp / rel
                 # 顺序 await 保证同 path 分块严格按流中顺序追加；文件 I/O 不占事件循环线程
                 await asyncio.to_thread(self._write_chunk, dest, chunk.content or b"")

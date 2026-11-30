@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import socket
 import tomllib
@@ -115,7 +116,9 @@ def load_config(path: str | Path) -> JudgeNodeConfig:
 
 
 def _toml_str(value: str) -> str:
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    # json 字符串转义是 TOML 基本字符串的子集：换行/回车/制表/控制字符都会被转义，
+    # 避免管理页写入含换行的 name/token 后把 node.toml 写坏（TOML 基本字符串不允许裸换行）
+    return json.dumps(value, ensure_ascii=False)
 
 
 def save_config(path: str | Path, cfg: JudgeNodeConfig) -> None:

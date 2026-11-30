@@ -67,6 +67,10 @@ class ProblemVerificationPort(Protocol):
         self, user: object, problem_id: uuid.UUID, invite_expires_hours: int | None
     ) -> object: ...
 
+    async def authorize_verify_submission(
+        self, user: object, problem_id: uuid.UUID, invite_token: str | None
+    ) -> None: ...
+
 
 class TeamRolePort(Protocol):
     """团队角色判定端口（其他上下文判断团队可见性 / 管理权）。"""

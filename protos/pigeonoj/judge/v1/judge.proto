@@ -39,6 +39,7 @@ message ResourceLimits {
   int32 output_limit_kb = 3;
   int32 process_limit = 4;
   int32 cpu_cores = 5;
+  int32 disk_quota_mb = 6;   // 沙箱可写区配额；0 = 不限制
 }
 
 message TestCaseFile {
@@ -66,6 +67,9 @@ message SubmitJob {
   // ACM 赛制短路标记：true 时节点在首个非 accepted 测试点后停止执行，
   // 仅回传已执行测试点的结果（docs/contracts/judge.md「赛制计分」）
   bool stop_on_failure = 9;
+  // 本次派发的唯一令牌（uuid4 hex）：节点须在 JudgeResult 原样回传；
+  // 重新派发会生成新令牌，旧执行者的迟到结果因令牌不匹配被丢弃
+  string dispatch_token = 10;
 }
 
 message CancelJob { string submission_id = 1; }
@@ -139,6 +143,8 @@ message JudgeResult {
   int32 memory_used_kb = 5;
   string error_message = 6; // 编译/运行错误摘要（≤8KB）
   repeated CaseResult cases = 7;
+  // SubmitJob.dispatch_token 原样回传；与当前派发令牌不一致的结果被拒（防旧执行者迟到）
+  string dispatch_token = 8;
 }
 
 // ── 题目数据拉取 ──────────────────────────────────────────────

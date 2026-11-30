@@ -33,8 +33,10 @@ pytestmark = pytest.mark.skipif(
 )
 
 TOKEN = "e2e-token"
-PROBLEM_ID = "p1"
-DATA_VERSION = "v1"
+PROBLEM_ID = str(uuid.uuid4())
+DATA_VERSION = "a" * 32
+CASE_1 = str(uuid.uuid4())
+CASE_2 = str(uuid.uuid4())
 CC_SOURCE = b"""
 #include <iostream>
 int main() { long long a, b; std::cin >> a >> b; std::cout << a + b << std::endl; }
@@ -55,7 +57,7 @@ int main(int argc, char** argv) {
 }
 """
 
-CASES = {"c1": (b"1 2\n", b"3\n"), "c2": (b"10 20\n", b"30\n")}
+CASES = {CASE_1: (b"1 2\n", b"3\n"), CASE_2: (b"10 20\n", b"30\n")}
 
 
 class FakeGateway(judge_pb2_grpc.JudgeGatewayServicer):

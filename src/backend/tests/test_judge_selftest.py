@@ -143,7 +143,7 @@ async def test_run_code_dispatch_and_result_roundtrip(client, admin_headers):
 
     await _handle_run_code_result(judge_pb2.RunCodeResult(
         request_id=job.request_id, status="ok", output=b"hello\n", time_used_ms=12,
-    ))
+    ), conn)
     resp = await asyncio.wait_for(task, timeout=5)
     body = resp.json()
     assert body["code"] == 0, body
@@ -168,7 +168,9 @@ async def test_run_code_cooldown_blocks_second_request(client, admin_headers):
 
     first = asyncio.create_task(run())
     msg = await asyncio.wait_for(conn.outbox.get(), timeout=5)
-    await _handle_run_code_result(judge_pb2.RunCodeResult(request_id=msg.run_code.request_id, status="ok"))
+    await _handle_run_code_result(
+        judge_pb2.RunCodeResult(request_id=msg.run_code.request_id, status="ok"), conn
+    )
     resp = await asyncio.wait_for(first, timeout=5)
     assert resp.json()["code"] == 0
 
@@ -233,4 +235,25 @@ async def test_run_code_ignores_orphan_result():
     """超时后才回传的结果（Future 已移除）静默丢弃，不抛异常。"""
     conn = NodeConnection(node_id="st-orphan", name="n", capacity=1, version="t")
     REGISTRY.register(conn)
-    await _handle_run_code_result(judge_pb2.RunCodeResult(request_id="gone", status="ok"))
+    await _handle_run_code_result(judge_pb2.RunCodeResult(request_id="gone", status="ok"), conn)
+
+
+@pytest.mark.asyncio
+async def test_run_code_result_from_other_node_is_ignored():
+    """回归（自测结果伪造）：其他节点不能唤醒本节点 pending_runs 中的 Future。"""
+    owner = NodeConnection(node_id="st-owner", name="n", capacity=1, version="t")
+    other = NodeConnection(node_id="st-other", name="n", capacity=1, version="t")
+    REGISTRY.register(owner)
+    REGISTRY.register(other)
+    fut = asyncio.get_running_loop().create_future()
+    owner.pending_runs["req-secret"] = fut
+
+    await _handle_run_code_result(
+        judge_pb2.RunCodeResult(request_id="req-secret", status="ok"), other
+    )
+    assert not fut.done()
+
+    await _handle_run_code_result(
+        judge_pb2.RunCodeResult(request_id="req-secret", status="ok"), owner
+    )
+    assert fut.done()

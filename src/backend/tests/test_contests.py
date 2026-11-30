@@ -1023,7 +1023,8 @@ async def _seed_judging_contest_submission(problem_id: str, contest_id: str, *, 
         uid = (await db.execute(select(User).where(User.email == "user@pigeonoj.dev"))).scalar_one().id
         sub = Submission(user_id=uid, problem_id=uuid_mod.UUID(problem_id),
                          language="cpp17", code="int main(){}", submit_type="contest",
-                         contest_id=uuid_mod.UUID(contest_id), rule_type=rule, status="judging")
+                         contest_id=uuid_mod.UUID(contest_id), rule_type=rule, status="judging",
+                         dispatch_token="tok")
         db.add(sub)
         await db.commit()
         return str(sub.id)
@@ -1044,6 +1045,7 @@ async def test_acm_binary_scoring_with_short_circuit(fake_storage) -> None:
     outcome = JudgeOutcome(
         submission_id=sid, status="wrong_answer", time_used_ms=10, memory_used_kb=1024,
         error_message=None,
+        dispatch_token="tok",
         cases=(
             CaseOutcome(test_case_id=case_ids[0], status="accepted",
                         time_used_ms=10, memory_used_kb=1024, output=b"2\n"),
@@ -1067,6 +1069,7 @@ async def test_acm_binary_scoring_with_short_circuit(fake_storage) -> None:
     outcome = JudgeOutcome(
         submission_id=sid, status="accepted", time_used_ms=10, memory_used_kb=1024,
         error_message=None,
+        dispatch_token="tok",
         cases=tuple(
             CaseOutcome(test_case_id=cid_case, status="accepted",
                         time_used_ms=10, memory_used_kb=1024, output=b"2\n")
@@ -1090,6 +1093,7 @@ async def test_ioi_partial_scoring_unchanged(fake_storage) -> None:
     outcome = JudgeOutcome(
         submission_id=sid, status="wrong_answer", time_used_ms=10, memory_used_kb=1024,
         error_message=None,
+        dispatch_token="tok",
         cases=(
             CaseOutcome(test_case_id=case_ids[0], status="accepted",
                         time_used_ms=10, memory_used_kb=1024, output=b"2\n"),

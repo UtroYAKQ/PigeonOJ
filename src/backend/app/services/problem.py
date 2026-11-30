@@ -930,6 +930,30 @@ class ProblemService:
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         return await self._load_invite(problem_id)
 
+    async def authorize_verify_submission(
+        self, user: object, problem_id: uuid.UUID, invite_token: str | None
+    ) -> None:
+        """验题提交鉴权：持有效邀请链接（bearer）或具备题目管理权限，二者其一。
+
+        链接不绑定具体验题人——发给谁由出题人负责；无链接时只允许
+        出题人 / 组织管理员 / 系统管理员自行验题。
+        """
+        problem = await self.problems.get_by_id(problem_id)
+        if problem is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+        token = (invite_token or "").strip()
+        if token:
+            key = f"{VERIFY_INVITE_KEY_PREFIX}{token}"
+            payload = await redis_get_model(key, VerifyInvitePayload)
+            if payload is None or payload.problem_id != str(problem_id):
+                raise APIError(AUTH_FORBIDDEN, "邀请链接无效或已过期", 403)
+            remaining = await get_redis().ttl(key)
+            if remaining is not None and remaining < 0:
+                raise APIError(AUTH_FORBIDDEN, "邀请链接无效或已过期", 403)
+            return
+        if not await _can_manage(self.db, user, problem):
+            raise APIError(AUTH_FORBIDDEN, "无权限提交验题", 403)
+
     async def init_verification(self, user: object, problem_id: uuid.UUID, invite_expires_hours: int | None) -> VerificationInitOut:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:

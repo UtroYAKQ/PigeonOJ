@@ -17,11 +17,16 @@ from app.rpc import judge_jobs as jobs
 from app.rpc.judge_gateway import (
     REGISTRY,
     NodeConnection,
+    _MAX_REPORTED_MEMORY_KB,
+    _MAX_REPORTED_TIME_MS,
+    _NODE_ID_RE,
     _available_nodes,
     _attach_pump_watchdog,
+    _fetch_allowed,
     _iter_rpc_chunks,
     _pump_incoming,
     _reset_to_pending,
+    _to_outcome,
     _token_ok,
     dispatch_submission,
     maintenance_loop,
@@ -166,6 +171,7 @@ async def test_send_job_carries_case_metadata_only(client, admin_headers, fake_s
     assert msg.job.submission_id == sid
     assert len(msg.job.cases) == 1
     assert msg.job.cases[0].test_case_id and msg.job.cases[0].name
+    assert msg.job.dispatch_token  # 每次派发生成唯一令牌随作业下发
 
 
 @pytest.mark.asyncio
@@ -770,6 +776,8 @@ async def test_result_persist_failure_still_releases_capacity(monkeypatch, fake_
     conn = _add_node("persist-fail", capacity=1)
     sid = str(uuid_mod.uuid4())
     conn.inflight.add(sid)
+    conn.inflight_cases[sid] = frozenset()
+    conn.inflight_tokens[sid] = "tok"
     gw._MAINTENANCE_KICK.clear()
 
     async def boom(*_args, **_kwargs):
@@ -777,7 +785,167 @@ async def test_result_persist_failure_still_releases_capacity(monkeypatch, fake_
 
     monkeypatch.setattr(gw.jobs, "apply_job_result", boom)
     with pytest.raises(RuntimeError):
-        await gw._handle_result(judge_pb2.JudgeResult(submission_id=sid, status="accepted"))
+        await gw._handle_result(
+            judge_pb2.JudgeResult(
+                submission_id=sid, status="accepted", dispatch_token="tok"
+            ),
+            conn,
+        )
 
     assert sid not in conn.inflight
     assert gw._MAINTENANCE_KICK.is_set()
+
+
+def test_to_outcome_sanitizes_status_and_numbers():
+    """回归（数据污染）：非法状态/超范围数值不得原样落库。"""
+    result = judge_pb2.JudgeResult(
+        submission_id="sid", status="pwned", time_used_ms=2**31 - 1,
+        memory_used_kb=2**31 - 1,
+        cases=[judge_pb2.CaseResult(
+            test_case_id="case-1", status="accepted",
+            time_used_ms=-1, memory_used_kb=2**31 - 1,
+        )],
+    )
+    outcome = _to_outcome(result, allowed_case_ids=frozenset({"case-1"}))
+    assert outcome.status == "system_error"
+    assert outcome.time_used_ms == _MAX_REPORTED_TIME_MS
+    assert outcome.memory_used_kb == _MAX_REPORTED_MEMORY_KB
+    assert outcome.cases[0].time_used_ms == 0
+    assert outcome.cases[0].memory_used_kb == _MAX_REPORTED_MEMORY_KB
+
+
+def test_to_outcome_drops_case_outside_job():
+    """回归（测试点绑定）：回传不属于本次作业的 test_case_id 一律丢弃并判 system_error。"""
+    result = judge_pb2.JudgeResult(
+        submission_id="sid", status="accepted",
+        cases=[
+            judge_pb2.CaseResult(test_case_id="case-1", status="accepted"),
+            judge_pb2.CaseResult(test_case_id="other-case", status="accepted"),
+        ],
+    )
+    outcome = _to_outcome(result, allowed_case_ids=frozenset({"case-1"}))
+    assert [c.test_case_id for c in outcome.cases] == ["case-1"]
+    assert outcome.status == "system_error"
+
+
+def test_to_outcome_rejects_invalid_case_status():
+    result = judge_pb2.JudgeResult(
+        submission_id="sid", status="accepted",
+        cases=[judge_pb2.CaseResult(test_case_id="case-1", status="nonsense")],
+    )
+    outcome = _to_outcome(result, allowed_case_ids=frozenset({"case-1"}))
+    assert outcome.status == "system_error"
+    assert outcome.cases[0].status == "system_error"
+
+
+def test_to_outcome_accepts_valid_result():
+    result = judge_pb2.JudgeResult(
+        submission_id="sid", status="accepted", time_used_ms=12, memory_used_kb=1024,
+        cases=[judge_pb2.CaseResult(
+            test_case_id="case-1", status="accepted",
+            time_used_ms=12, memory_used_kb=1024,
+        )],
+    )
+    outcome = _to_outcome(result, allowed_case_ids=frozenset({"case-1"}))
+    assert outcome.status == "accepted"
+    assert outcome.cases[0].status == "accepted"
+    assert outcome.cases[0].time_used_ms == 12
+
+
+@pytest.mark.asyncio
+async def test_result_without_case_registry_is_ignored(monkeypatch):
+    """回归（状态不一致）：缺少本次下发测试点登记的结果不落库，但释放容量。"""
+    from app.rpc import judge_gateway as gw
+
+    conn = _add_node("no-case-registry")
+    sid = str(uuid_mod.uuid4())
+    conn.inflight.add(sid)
+    conn.inflight_meta[sid] = ("problem-x", "version-x")
+    called = {"n": 0}
+
+    async def fake_apply(*_args, **_kwargs):
+        called["n"] += 1
+        return True
+
+    monkeypatch.setattr(gw.jobs, "apply_job_result", fake_apply)
+    await gw._handle_result(
+        judge_pb2.JudgeResult(submission_id=sid, status="accepted"), conn
+    )
+
+    assert called["n"] == 0
+    assert sid not in conn.inflight
+
+
+@pytest.mark.asyncio
+async def test_result_with_mismatched_dispatch_token_is_ignored(monkeypatch):
+    """回归（X/Y 竞态）：旧派发令牌的结果在连接预检阶段被丢弃。"""
+    from app.rpc import judge_gateway as gw
+
+    conn = _add_node("stale-token")
+    sid = str(uuid_mod.uuid4())
+    conn.inflight.add(sid)
+    conn.inflight_meta[sid] = ("problem-x", "version-x")
+    conn.inflight_cases[sid] = frozenset({"case-1"})
+    conn.inflight_tokens[sid] = "current-token"
+    called = {"n": 0}
+
+    async def fake_apply(*_args, **_kwargs):
+        called["n"] += 1
+        return True
+
+    monkeypatch.setattr(gw.jobs, "apply_job_result", fake_apply)
+    await gw._handle_result(
+        judge_pb2.JudgeResult(
+            submission_id=sid, status="accepted", dispatch_token="old-token",
+            cases=[judge_pb2.CaseResult(test_case_id="case-1", status="accepted")],
+        ),
+        conn,
+    )
+
+    assert called["n"] == 0
+    assert sid not in conn.inflight
+    assert sid not in conn.inflight_tokens
+
+
+@pytest.mark.asyncio
+async def test_result_from_other_node_is_ignored(monkeypatch):
+    """回归（结果伪造）：节点不得回传其他节点在途提交的判定结果。"""
+
+    from app.rpc import judge_gateway as gw
+
+    wrong = _add_node("wrong-node")
+    owner = _add_node("owner-node")
+    sid = str(uuid_mod.uuid4())
+    owner.inflight.add(sid)
+    owner.inflight_meta[sid] = ("problem-x", "version-x")
+    called = {"n": 0}
+
+    async def fake_apply(*_args, **_kwargs):
+        called["n"] += 1
+        return True
+
+    monkeypatch.setattr(gw.jobs, "apply_job_result", fake_apply)
+    await gw._handle_result(
+        judge_pb2.JudgeResult(submission_id=sid, status="accepted"), wrong
+    )
+
+    assert called["n"] == 0
+    assert sid in owner.inflight  # 不能误释放真正在途节点的容量
+    assert sid in owner.inflight_meta
+
+
+def test_fetch_allowed_only_for_inflight_problem():
+    """回归（数据越权）：节点只能拉本节点在途作业对应题目/版本的数据。"""
+    conn = NodeConnection(node_id="fetch-node", name="n", capacity=1, version="t")
+    conn.inflight_meta["s1"] = ("problem-1", "v1")
+    assert _fetch_allowed(conn, "problem-1", "v1")
+    assert _fetch_allowed(conn, "problem-1", "")  # 未指定版本时允许
+    assert not _fetch_allowed(conn, "problem-1", "v2")
+    assert not _fetch_allowed(conn, "problem-2", "v1")
+
+
+def test_node_id_rejects_separators_and_overlong():
+    assert _NODE_ID_RE.match("host-123_ok.example")
+    assert not _NODE_ID_RE.match("bad id")
+    assert not _NODE_ID_RE.match("../x")
+    assert not _NODE_ID_RE.match("a" * 65)

@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ipaddress
 import logging
 import os
+import re
 import socket
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import grpc
@@ -28,6 +31,7 @@ from executor import (  # noqa: E402
     IsolateExecutor,
     JudgeCase,
     JudgeWorker,
+    JudgeWorkerError,
     ResourceLimits,
     SPJ_CACHE_NAME,
     SPJ_SOURCE_NAME,
@@ -48,6 +52,74 @@ _GRPC_CHANNEL_OPTIONS = (
 # 编译阶段内存下限：低内存题目（如 64MB）直接复用会因 cc1plus / javac 自身
 # 开销把编译 OOM 误判成 compile_error，与运行阶段限额解耦
 _COMPILE_MEMORY_MIN_MB = 512
+
+# data_version = sha256(测试点数量 | 最大 updated_at | SPJ key)[:32]
+_DATA_VERSION_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _validate_job_identity(problem_id: str, data_version: str) -> None:
+    """上游下发的题目标识只接受 UUID / 定长指纹，防止拼路径时穿越缓存目录。"""
+    try:
+        uuid.UUID(str(problem_id))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise JudgeWorkerError("invalid problem id") from exc
+    if data_version and not _DATA_VERSION_RE.match(str(data_version)):
+        raise JudgeWorkerError("invalid data version")
+
+
+def _normalize_case_id(raw: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(str(raw))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise JudgeWorkerError("invalid test case id") from exc
+
+
+def _gateway_host(address: str) -> str:
+    """从 host:port / 协议 URL / [IPv6]:port 中取出主机名。"""
+    raw = (address or "").strip()
+    if "://" in raw:
+        raw = raw.split("://", 1)[1]
+    if raw.startswith("["):
+        return raw[1:].split("]", 1)[0]
+    if raw.count(":") == 1:
+        return raw.split(":", 1)[0]
+    return raw
+
+
+def _is_public_host(host: str) -> bool:
+    """判断主机是否为公网地址；解析失败按非公网处理（避免误伤 docker 内部主机名）。"""
+    if not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    addrs = {info[4][0] for info in infos if info[4]}
+    if not addrs:
+        return False
+    try:
+        return all(ipaddress.ip_address(addr).is_global for addr in addrs)
+    except ValueError:
+        return False
+
+
+def _validate_plaintext_transport(cfg: JudgeNodeConfig) -> None:
+    """公网网关必须走 TLS：明文会把节点令牌、用户代码与测试点暴露在链路上。"""
+    if cfg.server.tls:
+        return
+    host = _gateway_host(cfg.server.address)
+    if _is_public_host(host):
+        print(
+            f"[错误] 网关 {cfg.server.address} 为公网地址但未启用 TLS；"
+            "请设置 server.tls=true 或改用内网地址（JUDGE_NODE_TLS=1）",
+            file=sys.stderr,
+        )
+        raise SystemExit(64)
+
 
 def classify_gateway_error(*, code: str = "", details: str = "", text: str = "") -> tuple[str, str]:
     """把 gRPC / 传输失败收成管理页可读原因：(code, message)。"""
@@ -144,7 +216,10 @@ class NodeDaemon:
         self.cfg = cfg
         self.node_id = cfg.node.id or f"{socket.gethostname()}-{os.getpid()}"
         self.outbox: asyncio.Queue[judge_pb2.NodeMessage] = asyncio.Queue()
-        self.cache = ProblemDataCache(Path(cfg.paths.data_cache))
+        self.cache = ProblemDataCache(
+            Path(cfg.paths.data_cache),
+            max_bytes=max(0, int(cfg.cache.max_mb)) * 1024 * 1024,
+        )
         # 节点固定运行在 Linux 容器内：isolate 以 box 池原生执行，无 Docker 包装分支
         self.executor = JudgeWorker(
             IsolateExecutor(
@@ -361,12 +436,16 @@ class NodeDaemon:
                 log.warning("缓存回收失败", exc_info=True)
 
     async def _ensure_data(self, stub, job: judge_pb2.SubmitJob) -> Path:
+        _validate_job_identity(job.problem_id, job.data_version)
         # 同题同版本并发只拉一次：等锁的任务在锁内二次检查命中后直接复用
         key = (job.problem_id, job.data_version)
         lock = self._data_locks.setdefault(key, asyncio.Lock())
         async with lock:
             if not await self.cache.has_async(job.problem_id, job.data_version):
-                metadata = (("x-node-token", self.cfg.server.token),)
+                metadata = (
+                    ("x-node-token", self.cfg.server.token),
+                    ("x-node-id", self.node_id),
+                )
                 call = stub.FetchProblemData(
                     judge_pb2.ProblemDataRequest(problem_id=job.problem_id, data_version=job.data_version),
                     metadata=metadata,
@@ -398,6 +477,8 @@ class NodeDaemon:
             finally:
                 self.running_tasks -= 1
                 self._cancels.pop(job.submission_id, None)
+            # 派发令牌原样回传：网关据此拒绝旧执行者的迟到结果
+            result["dispatch_token"] = job.dispatch_token
             await self.outbox.put(_to_result_message(result))
             log.info("判题完成 %s → %s (score=%s)", job.submission_id, result["status"], result.get("score"))
 
@@ -418,6 +499,7 @@ class NodeDaemon:
             output_limit_kb=job.limits.output_limit_kb or 1024,
             process_limit=job.limits.process_limit or 32,
             cpu_cores=job.limits.cpu_cores or 1,
+            disk_quota_mb=job.limits.disk_quota_mb or 0,
         )
         compile_limits = ResourceLimits(
             time_limit_ms=max(10_000, limits.time_limit_ms * 10),
@@ -425,6 +507,7 @@ class NodeDaemon:
             output_limit_kb=limits.output_limit_kb,
             cpu_cores=limits.cpu_cores,
             process_limit=limits.process_limit,
+            disk_quota_mb=limits.disk_quota_mb,
         )
         # SPJ 特判（docs/contracts.md §10.6）：编译预算与提交一致；
         # 运行时限 max(2×单点时限, 5s)、内存与提交一致、输出上限 16KB（超出即 checker 故障）
@@ -443,6 +526,7 @@ class NodeDaemon:
             output_limit_kb=16,
             process_limit=limits.process_limit,
             cpu_cores=limits.cpu_cores,
+            disk_quota_mb=limits.disk_quota_mb,
         )
         cases = await asyncio.to_thread(
             self._load_cases_sync, job, data_dir, limits
@@ -485,10 +569,12 @@ class NodeDaemon:
         """只登记测试点路径，真正读文件推迟到执行该点（ACM 短路不读后续）。"""
         cases = []
         for tc in job.cases:
+            # test_case_id 来自上游，必须规范化为 UUID 后才能拼文件名（防路径穿越）
+            case_id = _normalize_case_id(tc.test_case_id)
             cases.append(JudgeCase(
                 job.language, job.code, limits=limits,
-                stdin_path=data_dir / "cases" / f"{tc.test_case_id}.in",
-                expected_path=data_dir / "cases" / f"{tc.test_case_id}.out",
+                stdin_path=data_dir / "cases" / f"{case_id}.in",
+                expected_path=data_dir / "cases" / f"{case_id}.out",
             ))
         return cases
 
@@ -511,7 +597,8 @@ class NodeDaemon:
             request_id=result["request_id"],
             status=result["status"],
             output=result["output"],
-            error_message=result.get("error_message") or "",
+error_message=result.get("error_message") or "",
+
             time_used_ms=result.get("time_used_ms", 0),
             memory_used_kb=result.get("memory_used_kb") or 0,
         )))
@@ -524,6 +611,7 @@ class NodeDaemon:
             output_limit_kb=job.limits.output_limit_kb or 1024,
             process_limit=job.limits.process_limit or 32,
             cpu_cores=job.limits.cpu_cores or 1,
+            disk_quota_mb=job.limits.disk_quota_mb or 0,
         )
         # 与正式判题一致：编译预算独立于单点运行限制（PreparedSubmission 编译一次）
         compile_limits = ResourceLimits(
@@ -532,6 +620,7 @@ class NodeDaemon:
             output_limit_kb=limits.output_limit_kb,
             cpu_cores=limits.cpu_cores,
             process_limit=limits.process_limit,
+            disk_quota_mb=limits.disk_quota_mb,
         )
         def _run_case_sync():
             with self.executor.prepare_submission(job.language, job.code, compile_limits) as submission:
@@ -558,6 +647,7 @@ def _to_result_message(result: dict) -> judge_pb2.NodeMessage:
         time_used_ms=result.get("time_used_ms", 0),
         memory_used_kb=result.get("memory_used_kb") or 0,
         error_message=result.get("error_message") or "",
+        dispatch_token=result.get("dispatch_token", ""),
         cases=[
             judge_pb2.CaseResult(
                 test_case_id=c["test_case_id"], status=c["status"],
@@ -580,6 +670,7 @@ def main() -> None:
     if not cfg.server.token:
         print("[错误] 配置缺少 server.token（需与后端 JUDGE_GATEWAY_TOKENS 之一匹配）", file=sys.stderr)
         raise SystemExit(64)
+    _validate_plaintext_transport(cfg)
     Path(cfg.paths.workspace).mkdir(parents=True, exist_ok=True)
 
     from admin_server import NodeAdmin

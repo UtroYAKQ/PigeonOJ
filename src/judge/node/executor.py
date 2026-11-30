@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import zip_longest
 from pathlib import Path
 from typing import Iterator, Literal, Sequence
@@ -33,6 +33,7 @@ class ResourceLimits:
     output_limit_kb: int = 1024
     process_limit: int = 32
     cpu_cores: int = 1
+    disk_quota_mb: int = 0  # 沙箱可写区配额；0 = 不限制
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,9 @@ _MEMORY_ERROR_MARKERS = (
 # 它在独立 PID namespace 内以 hidepid=2 提供，glibc 展开 RPATH 的 $ORIGIN、
 # JVM launcher 定位 libjli 都依赖 /proc/self/exe，自行替换会破坏这两者。
 _EXTRA_RUNTIME_DIRS = ("/sbin", "/etc")
+# isolate 的 cgroup 根（与 Dockerfile 的 default.cf cg_root 一致）；每核 = 100000/100000
+_CG_ROOT = Path("/sys/fs/cgroup/isolate")
+_CG_CPU_PERIOD_US = 100_000
 
 
 class IsolateMeta:
@@ -625,11 +629,12 @@ class IsolateExecutor:
             mount_list.append((Path(cwd), _PROG))
         mount_list.extend(extra_mounts)
         stdin_box: str | None = None
+        staging_dir: Path | None = None
         if stdin_path is not None:
-            # 测试点零拷贝：只读挂载其所在目录，沙箱直接读宿主同一 inode
-            readonly, args_in = _readonly_mounts([Path(stdin_path)])
-            mount_list.extend(readonly)
-            stdin_box = args_in[0]
+            # 只暴露当前测试点的单个 stdin：硬链接/复制到独立目录再挂载。
+            # 不能挂 cases/ 整个父目录——那会把同题全部 .out 期望输出暴露给用户程序。
+            staging_dir, stdin_box = _stage_stdin(box, Path(stdin_path))
+            mount_list.append((staging_dir, _DATA))
         else:
             (box.root / _STDIN_NAME).write_bytes(stdin)
             stdin_box = f"{BOX_ROOT}/{_STDIN_NAME}"
@@ -652,6 +657,8 @@ class IsolateExecutor:
             meta_host=meta_host,
         )
         started = time.monotonic()
+        # cpu_cores → box cgroup 的 CPU 带宽（1 核 = 100000/100000）；cgroup v2 不可用时跳过
+        _apply_cpu_quota(box, limits.cpu_cores)
         try:
             proc = subprocess.run(
                 args,
@@ -684,11 +691,17 @@ class IsolateExecutor:
             meta, limits, output_limit, stdout, stderr, elapsed_ms,
             compile=mode == "compile", verdict_exit=mode == "spj",
         )
+        # 可写区总量配额（仅运行阶段）：--fsize 只封顶单文件，多文件仍可耗尽节点磁盘
+        if mode == "run" and limits.disk_quota_mb > 0:
+            if _dir_size(box.root) > limits.disk_quota_mb * 1024 * 1024:
+                result = replace(result, status="output_limit_exceeded")
         if capture_stdout is not None and (box.root / _STDOUT_NAME).is_file():
             # 供 SPJ 判定复用：把用户输出搬进作业目录（下一次运行会重置 box 可写区）
             target = Path(capture_stdout)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(box.root / _STDOUT_NAME, target)
+        if staging_dir is not None:
+            shutil.rmtree(staging_dir, ignore_errors=True)
         return result
 
 
@@ -698,6 +711,14 @@ class _BoxBroken(Exception):
 
 def _reset_box(box: _Box) -> None:
     """清空 box 可写区并重建编译产物目录。"""
+    # 清理上次运行可能残留的 stdin 暂存目录（异常路径未走到正常清理时兜底）
+    try:
+        with os.scandir(box.host_dir) as entries:
+            for entry in entries:
+                if entry.name.startswith(".pigeonoj-stdin-") and entry.is_dir(follow_symlinks=False):
+                    shutil.rmtree(entry.path, ignore_errors=True)
+    except OSError:
+        pass
     root = box.root
     if not root.is_dir():
         raise JudgeWorkerError("sandbox box missing")
@@ -711,6 +732,63 @@ def _reset_box(box: _Box) -> None:
             except OSError:
                 pass
     (root / _OUT_NAME).mkdir(exist_ok=True)
+
+
+def _stage_stdin(box: _Box, src: Path) -> tuple[Path, str]:
+    """把当前测试点 stdin 放进独立目录，只将该目录挂到沙箱 /box/data。
+
+    硬链接优先（同文件系统零拷贝，读取同一 inode），失败回退复制。
+    这样用户程序只能看到本次的 stdin，无法枚举 cases/ 下其他测试点的 .out。
+    """
+    staging = Path(tempfile.mkdtemp(prefix=".pigeonoj-stdin-", dir=box.host_dir))
+    _link_or_copy(src, staging / _STDIN_NAME)
+    return staging, f"{_DATA}/{_STDIN_NAME}"
+
+
+def _link_or_copy(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        dst.unlink(missing_ok=True)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def _dir_size(path: Path) -> int:
+    """统计目录树内常规文件字节数（不跟随符号链接）。"""
+    total = 0
+    try:
+        with os.scandir(path) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        total += _dir_size(Path(entry.path))
+                    elif entry.is_file(follow_symlinks=False):
+                        total += entry.stat(follow_symlinks=False).st_size
+                except OSError:
+                    continue
+    except OSError:
+        return total
+    return total
+
+
+def _apply_cpu_quota(box: _Box, cpu_cores: int) -> None:
+    """把 cpu_cores 写入 box cgroup 的 cpu.max（1 核 = 100000/100000）。
+
+    isolate 无核数参数；cgroup v2 不可用 / 控制器未委派时 cpu.max 不存在，静默跳过。
+    """
+    if cpu_cores <= 0:
+        return
+    path = _CG_ROOT / f"box-{box.box_id}" / "cpu.max"
+    try:
+        if not path.is_file():
+            return
+        path.write_text(
+            f"{cpu_cores * _CG_CPU_PERIOD_US} {_CG_CPU_PERIOD_US}", encoding="ascii"
+        )
+    except OSError:
+        return
 
 
 def _ensure_box_dir(box: _Box, box_path: str) -> None:
@@ -748,17 +826,29 @@ def _collect_artifacts(box: _Box, dest: Path) -> None:
     if not out_dir.is_dir():
         return
     dest.mkdir(parents=True, exist_ok=True)
-    for item in out_dir.iterdir():
-        target = dest / item.name
-        if item.is_dir():
-            shutil.copytree(item, target, dirs_exist_ok=True)
-        else:
-            shutil.copy2(item, target)
-            # 编译产物需要沙箱内编译用户可执行
+    _copy_regular_tree(out_dir, dest)
+
+
+def _copy_regular_tree(src: Path, dest: Path) -> None:
+    """只复制常规文件/目录；跳过符号链接与特殊文件（防借编译产物读取宿主任意路径）。"""
+    with os.scandir(src) as entries:
+        for entry in entries:
             try:
-                os.chmod(target, 0o755)
+                if entry.is_symlink():
+                    continue
+                target = dest / entry.name
+                if entry.is_dir(follow_symlinks=False):
+                    target.mkdir(exist_ok=True)
+                    _copy_regular_tree(Path(entry.path), target)
+                elif entry.is_file(follow_symlinks=False):
+                    shutil.copy2(entry.path, target, follow_symlinks=False)
+                    # 编译产物需要沙箱内编译用户可执行
+                    try:
+                        os.chmod(target, 0o755)
+                    except OSError:
+                        pass
             except OSError:
-                pass
+                continue
 
 
 def _classify(
@@ -847,6 +937,9 @@ class PreparedSubmission:
         (self.workdir / source_name).write_bytes(source)
         self.compile_result: ExecutionResult | None = None
         self._closed = False
+        # 特判源码/二进制放在用户作业目录之外：workdir 会挂成 /box/prog 给用户程序，
+        # 若把 spj.cpp 写进 workdir 会直接泄露特判逻辑
+        self._spj_tempdir: tempfile.TemporaryDirectory | None = None
         _make_readable(self.workdir)
         if self.compile_command:
             self.compile_result = worker.executor.run(
@@ -868,6 +961,18 @@ class PreparedSubmission:
     def compile_failed(self) -> bool:
         return self.compile_result is not None and self.compile_result.status != "ok"
 
+    @property
+    def spj_workdir(self) -> Path:
+        """特判程序独立工作目录（与用户 workdir 隔离，不挂给用户程序）。"""
+        if self._closed:
+            raise JudgeWorkerError("submission workspace is closed")
+        if self._spj_tempdir is None:
+            self._spj_tempdir = tempfile.TemporaryDirectory(
+                prefix="pigeonoj-spj-", dir=self.worker.workspace_root
+            )
+            _make_readable(Path(self._spj_tempdir.name))
+        return Path(self._spj_tempdir.name)
+
     def prepare_spj(
         self, source: bytes, compile_limits: ResourceLimits, *, cache_path: Path | None = None
     ) -> SpjProgram:
@@ -880,17 +985,18 @@ class PreparedSubmission:
             raise JudgeWorkerError("submission workspace is closed")
         if self.compile_failed:
             raise JudgeWorkerError("submission compile failed")
-        binary = self.workdir / _SPJ_BINARY_NAME
+        spj_dir = self.spj_workdir
+        binary = spj_dir / _SPJ_BINARY_NAME
         if cache_path is not None and cache_path.is_file():
             try:
                 shutil.copy2(cache_path, binary)
                 os.chmod(binary, 0o755)
-                _make_readable_paths(self.workdir, binary)
+                _make_readable_paths(spj_dir, binary)
                 return SpjProgram(binary=f"{_PROG}/{_SPJ_BINARY_NAME}")
             except OSError:
                 pass  # 缓存不可读：回退重新编译
-        (self.workdir / _SPJ_SOURCE_NAME).write_bytes(source)
-        _make_readable(self.workdir)
+        (spj_dir / _SPJ_SOURCE_NAME).write_bytes(source)
+        _make_readable(spj_dir)
         # 与 cpp17 提交编译同款工具链参数（绝对路径，见 _commands 注释）
         command = [
             "/usr/bin/g++", "-B/usr/bin/", "-std=c++17", "-O2", "-pipe",
@@ -898,17 +1004,17 @@ class PreparedSubmission:
         ]
         result = self.worker.executor.run(
             command,
-            cwd=self.workdir,
+            cwd=spj_dir,
             stdin=b"",
             limits=compile_limits,
             output_limit=compile_limits.output_limit_kb * 1024,
             as_limit_mb=compile_limits.memory_limit_mb,
-            artifacts_out=self.workdir,
+            artifacts_out=spj_dir,
             mode="compile",
         )
         if result.status != "ok":
             raise SpjCompileError("special judge program compile failed")
-        _make_readable_paths(self.workdir, binary)  # 特判二进制同样需要可执行位
+        _make_readable_paths(spj_dir, binary)  # 特判二进制同样需要可执行位
         if cache_path is not None and binary.is_file():
             _store_spj_cache(binary, cache_path)
         return SpjProgram(binary=f"{_PROG}/{_SPJ_BINARY_NAME}")
@@ -999,48 +1105,66 @@ class PreparedSubmission:
     ) -> ExecutionResult:
         """SPJ 判定：三文件 argv（input / user_out / answer）运行特判程序，退出码定论。
 
-        input / answer 直接只读挂载题目数据目录（零拷贝）；user_out 是上一次用户
-        运行落地到作业目录的输出文件。特判程序自身故障（超时 / 崩溃 / 输出超限 /
-        testlib _died / _fail）→ 整个提交 system_error，stderr 不回传（防源码泄露）。
+        三个数据文件暂存到特判独立目录（spj_workdir），与用户程序可见的 workdir
+        隔离；用户运行时只能看到自己的 workdir 与单个 stdin，读不到 answer。
+        特判程序自身故障（超时 / 崩溃 / 输出超限 / testlib _died / _fail）→ 整个
+        提交 system_error，stderr 不回传（防源码泄露）。
         返回结果的 time / memory / stdout 保持用户程序口径（逐点落库依据）。
         """
-        files: list[Path] = []
-        if stdin_path is not None:
-            files.append(Path(stdin_path))
-        else:
-            name = f"spj_in.{file_tag or 0}"
-            (self.workdir / name).write_bytes(stdin)
-            files.append(self.workdir / name)
-        files.append(Path(user_out))
-        if expected_path is not None:
-            files.append(Path(expected_path))
-        else:
-            name = f"spj_ans.{file_tag or 0}"
-            (self.workdir / name).write_bytes(expected_stdout or b"")
-            files.append(self.workdir / name)
-        _make_readable_paths(self.workdir, *files)
-        # 作业目录内文件复用 /prog 挂载点；目录外文件（题目数据）补进 /data
-        extra, box_paths = _readonly_mounts(
-            files, already_mounted=self.workdir, mounted_at=_PROG
-        )
-        command = [spj.binary, *box_paths]
-        result = self.worker.executor.run(
-            command,
-            cwd=self.workdir,
-            stdin=b"",
-            limits=spj_limits,
-            output_limit=max(_SPJ_MESSAGE_LIMIT * 8, spj_limits.output_limit_kb * 1024),
-            as_limit_mb=spj_limits.memory_limit_mb,
-            extra_mounts=extra,
-            # checker 退出码即判定结果（0=AC / 1=WA / 3,4=故障），不走普通程序状态映射
-            mode="spj",
-        )
+        spj_dir = self.spj_workdir
+        tag = file_tag or "0"
+        staged: list[Path] = []
+        try:
+            input_path = spj_dir / f"spj_in.{tag}"
+            if stdin_path is not None:
+                _link_or_copy(Path(stdin_path), input_path)
+            else:
+                input_path.write_bytes(stdin)
+            staged.append(input_path)
+
+            user_out_path = spj_dir / f"user_out.{tag}"
+            _link_or_copy(Path(user_out), user_out_path)
+            staged.append(user_out_path)
+
+            answer_path = spj_dir / f"spj_ans.{tag}"
+            if expected_path is not None:
+                _link_or_copy(Path(expected_path), answer_path)
+            else:
+                answer_path.write_bytes(expected_stdout or b"")
+            staged.append(answer_path)
+
+            _make_readable_paths(spj_dir, *staged)
+            command = [
+                spj.binary,
+                f"{_PROG}/{input_path.name}",
+                f"{_PROG}/{user_out_path.name}",
+                f"{_PROG}/{answer_path.name}",
+            ]
+            result = self.worker.executor.run(
+                command,
+                cwd=spj_dir,
+                stdin=b"",
+                limits=spj_limits,
+                output_limit=max(_SPJ_MESSAGE_LIMIT * 8, spj_limits.output_limit_kb * 1024),
+                as_limit_mb=spj_limits.memory_limit_mb,
+                # checker 退出码即判定结果（0=AC / 1=WA / 3,4=故障），不走普通程序状态映射
+                mode="spj",
+            )
+        finally:
+            for path in staged:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         return _spj_verdict(result, user_result)
 
     def close(self) -> None:
         if not self._closed:
             self._closed = True
             self._tempdir.cleanup()
+            if self._spj_tempdir is not None:
+                self._spj_tempdir.cleanup()
+                self._spj_tempdir = None
 
     def __enter__(self) -> "PreparedSubmission":
         return self
@@ -1273,37 +1397,6 @@ def _commands(
         ]
     raise JudgeWorkerError("unsupported language")
 
-
-def _readonly_mounts(
-    files: Sequence[Path], *, already_mounted: Path | None = None, mounted_at: str | None = None
-) -> tuple[list[tuple[Path, str]], list[str]]:
-    """把一批宿主文件按只读方式映射进沙箱，返回 (挂载列表, 沙箱内路径)。
-
-    `already_mounted` 目录（作业目录）内的文件直接复用其沙箱挂载点
-    （`mounted_at`），不重复 bind；其余文件按父目录分组挂到 `/box/data/<n>`，
-    同目录只挂一次（测试点 input / answer 通常同目录）。
-    """
-    mounts: list[tuple[Path, str]] = []
-    by_parent: dict[Path, str] = {}
-    paths: list[str] = []
-    index = 0
-    parent_root = Path(already_mounted).resolve() if already_mounted is not None else None
-    base_root = mounted_at or _PROG
-    for item in files:
-        path = Path(item).resolve()
-        if parent_root is not None and path.parent == parent_root:
-            paths.append(f"{base_root}/{path.name}")
-            continue
-        parent = path.parent
-        if parent in by_parent:
-            base = by_parent[parent]
-        else:
-            base = _DATA if index == 0 else f"{_DATA}/{index}"
-            by_parent[parent] = base
-            mounts.append((parent, base))
-            index += 1
-        paths.append(f"{base}/{path.name}")
-    return mounts, paths
 
 
 def _chmod_readable(item: Path) -> None:

@@ -51,7 +51,8 @@ async def _seed_judging_submission(problem_id: str, *, submit_type: str = "pract
     async with SessionLocal() as db:
         sub = Submission(user_id=uuid_mod.UUID(await _any_user_id()),
                          problem_id=uuid_mod.UUID(problem_id), language="cpp17", code="int main(){}",
-                         submit_type=submit_type, verification_id=verification_id, status="judging")
+                         submit_type=submit_type, verification_id=verification_id, status="judging",
+                         dispatch_token="tok")
         db.add(sub)
         await db.commit()
         return str(sub.id)
@@ -68,6 +69,7 @@ def _outcome(sid: str, case_id, status: str) -> JudgeOutcome:
         error_message=None,
         cases=(CaseOutcome(test_case_id=str(case_id), status=status,
                            time_used_ms=10, memory_used_kb=1024, output=b"2\n"),),
+        dispatch_token="tok",
     )
 
 

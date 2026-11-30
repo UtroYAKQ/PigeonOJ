@@ -167,7 +167,7 @@ export function getVerifyInvite(
   return apiRequest('GET', `/problems/${id}/verify/invite`)
 }
 
-/** 提交验题代码：存在进行中验题时任意登录用户可提交（invite_token 可选） */
+/** 提交验题代码：必须携带有效 invite_token（登录即可，不绑定验题人）；无链接时仅题目管理角色可自行验题 */
 export function submitVerifyCode(
   id: string,
   body: { code: string; language: ProblemLanguage; invite_token?: string },

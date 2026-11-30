@@ -13,6 +13,7 @@ from app.models.problem import Problem, TestCase
 from app.models.team import Team
 from app.models.user import User, UserRole
 from app.core.database import SessionLocal
+from app.core.exceptions import AUTH_FORBIDDEN
 
 from .conftest import api_login, create_org, register_user
 
@@ -571,8 +572,10 @@ async def test_sample_explanation_roundtrip(client, admin_headers, fake_storage)
 
 
 @pytest.mark.asyncio
-async def test_any_user_can_submit_verification(client, admin_headers, user_headers, fake_storage):
-    """提交验题代码不限身份：普通用户无需邀请即可在 pending 记录存在时提交。"""
+async def test_verification_submission_requires_invite_or_manage_role(
+    client, admin_headers, user_headers, fake_storage
+):
+    """验题提交鉴权：无邀请链接仅题目管理角色可提交，普通用户被拒。"""
     data = await _create_problem(client, admin_headers)
     problem_id = data["id"]
 
@@ -581,11 +584,20 @@ async def test_any_user_can_submit_verification(client, admin_headers, user_head
     assert resp.json()["code"] == 0, resp.text
     assert "invite" not in resp.json()["data"]
 
-    # 普通用户（非出题人 / 管理角色）直接提交验题代码
+    # 普通用户（非出题人 / 管理角色）无邀请链接 → 403
     resp = await client.post(
         f"/api/v1/problems/{problem_id}/verify",
         json={"code": "print(1)", "language": "python3.12"},
         headers=user_headers,
+    )
+    assert resp.status_code == 403
+    assert resp.json()["code"] == AUTH_FORBIDDEN
+
+    # 管理角色自行验题 → 成功
+    resp = await client.post(
+        f"/api/v1/problems/{problem_id}/verify",
+        json={"code": "print(1)", "language": "python3.12"},
+        headers=admin_headers,
     )
     assert resp.json()["code"] == 0, resp.text
     submission_id = resp.json()["data"]["submission_id"]
@@ -606,8 +618,39 @@ async def test_any_user_can_submit_verification(client, admin_headers, user_head
 
         problem = await db.get(Problem, uuid.UUID(problem_id))
         assert problem.is_verified is True
-        # verifier_id 回写实际提交人（普通用户）
         assert str(problem.verified_by) == str(submission.user_id)
+
+
+@pytest.mark.asyncio
+async def test_verification_submission_rejects_bad_or_cross_problem_invite(
+    client, admin_headers, user_headers, fake_storage
+):
+    """邀请链接必须存在、未过期且与题目匹配；链接不绑定具体验题人。"""
+    data = await _create_problem(client, admin_headers)
+    problem_id = data["id"]
+    resp = await client.post(
+        f"/api/v1/problems/{problem_id}/verify",
+        json={"invite_expires_hours": 24},
+        headers=admin_headers,
+    )
+    assert resp.json()["code"] == 0, resp.text
+
+    other = await _create_problem(client, admin_headers, title="A+B Problem 2")
+    resp = await client.post(
+        f"/api/v1/problems/{other['id']}/verify",
+        json={"invite_expires_hours": 24},
+        headers=admin_headers,
+    )
+    other_token = resp.json()["data"]["invite"]["token"]
+
+    for token in ("not-a-real-token", "", other_token):
+        resp = await client.post(
+            f"/api/v1/problems/{problem_id}/verify",
+            json={"invite_token": token, "code": "print(1)", "language": "python3.12"},
+            headers=user_headers,
+        )
+        assert resp.status_code == 403, (token, resp.text)
+        assert resp.json()["code"] == AUTH_FORBIDDEN
 
 
 @pytest.mark.asyncio

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import uuid as uuid_mod
 from pathlib import Path
 
 import pytest
@@ -85,7 +86,7 @@ async def test_ensure_data_concurrent_fetches_once(tmp_path):
 
             return chunks()
 
-    job = judge_pb2.SubmitJob(problem_id="p", data_version="v4")
+    job = judge_pb2.SubmitJob(problem_id=str(uuid_mod.uuid4()), data_version="a" * 32)
 
     async def fetch() -> Path:
         return await node._ensure_data(StubGateway(), job)
@@ -95,8 +96,33 @@ async def test_ensure_data_concurrent_fetches_once(tmp_path):
     await asyncio.sleep(0.01)
     release.set()
     paths = await asyncio.wait_for(asyncio.gather(*tasks), 5)
-    assert all(path == tmp_path / "cache" / "p-v4" for path in paths)
+    expected = tmp_path / "cache" / f"{job.problem_id}-{job.data_version}"
+    assert all(path == expected for path in paths)
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_sync_rejects_oversized_package(tmp_path):
+    """regression（磁盘打满）：单包写入超过 max_bytes 立即中止并清掉半成品。"""
+    cache = ProblemDataCache(tmp_path, max_bytes=4)
+
+    async def stream():
+        yield _Chunk("manifest.json", b"{}")
+        yield _Chunk("cases/1.in", b"abc")
+
+    with pytest.raises(RuntimeError, match="cache size limit"):
+        await cache.sync("p", "v9", stream())
+    assert not (tmp_path / "p-v9").exists()
+
+
+def test_dir_for_rejects_path_traversal(tmp_path):
+    cache = ProblemDataCache(tmp_path)
+    with pytest.raises(ValueError):
+        cache.dir_for("../p", "x")
+    with pytest.raises(ValueError):
+        cache.dir_for("p", "../x")
+    with pytest.raises(ValueError):
+        cache.dir_for("a/b", "x")
 
 
 @pytest.mark.asyncio

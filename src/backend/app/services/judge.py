@@ -443,7 +443,10 @@ class SubmissionService:
         verification = await get_pending_verification(self.db, problem_id)
         if verification is None:
             raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)
-        # invite_token 仅作来源记录（schemas/judge.py），无鉴权语义；真实邀请校验在链接兑换时完成
+        # 邀请链接是 bearer 凭证（不绑定具体验题人）；无链接时仅题目管理角色可自行验题
+        await self._require_verification().authorize_verify_submission(
+            user, problem_id, getattr(body, "invite_token", None)
+        )
         return await attach_verification_code(
             self.db,
             verification.id,

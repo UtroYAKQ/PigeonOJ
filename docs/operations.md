@@ -83,7 +83,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 - **后端进程不执行任何用户代码**；执行只发生在 `pigeonoj/judge-node` 容器内，后端仅提供 gRPC 网关（`:50051`）
 - 容器内存上限 `JUDGE_NODE_MEM_LIMIT`（默认 4g）须 ≥ `CAPACITY × CASE_PARALLEL × 单题内存` 并留编译余量，否则 cgroup v2 嵌套下并发 box 会触发容器级 OOM（可能连 daemon 一起杀）
 - 组网三选一：同机（`SERVER_HOST=backend` + `SERVER_GRPC_PORT=50051`）、单域名路径复用 443（边缘 nginx 按 `/pigeonoj.judge.v1.JudgeGateway/` `grpc_pass`）、直连（改绑 `"50051:50051"`）；节点侧 `SERVER_GRPC_PORT` 须与后端 `JUDGE_GRPC_PORT` 一致（也可整体用 `SERVER_ADDRESS` 覆盖）
-- **需要 `privileged: true` 且 `cgroup: host`**（= `--cgroupns=host`）：isolate 要在 `/sys/fs/cgroup/isolate` 下建 box 子组并写 `memory.max`。私有 cgroup namespace 下容器根 cgroup 被 init 进程占用，写 `subtree_control` 报 EBUSY，isolate 随即报 `Cannot set .../cgroup.procs: Operation not supported`。宿主机需 cgroup v2（`/sys/fs/cgroup/cgroup.controllers` 存在），否则节点启动即失败而非降级。入口 `docker-entrypoint.sh` 建 `cg_root` 并在父层级与 isolate 根上委派 `memory` / `pids`。判题 gRPC 仍只出站
+- **需要 `privileged: true` 且 `cgroup: host`**（= `--cgroupns=host`）：isolate 要在 `/sys/fs/cgroup/isolate` 下建 box 子组并写 `memory.max`。私有 cgroup namespace 下容器根 cgroup 被 init 进程占用，写 `subtree_control` 报 EBUSY，isolate 随即报 `Cannot set .../cgroup.procs: Operation not supported`。宿主机需 cgroup v2（`/sys/fs/cgroup/cgroup.controllers` 存在），否则节点启动即失败而非降级。入口 `docker-entrypoint.sh` 建 `cg_root` 并在父层级与 isolate 根上委派 `memory` / `pids` / `cpu`。判题 gRPC 仍只出站
 - 可选本机管理页（默认 `127.0.0.1:18080`，容器内 `0.0.0.0` 但 compose 只映射宿主机回环）：改网关地址 / 令牌、TCP 探测、容量与并行度；`JUDGE_ADMIN_PORT=0` 关闭；token 掩码返回；写入 `/cache/node.runtime.toml`（挂载卷），**优先于** compose 环境变量，容器重建后保留
 - 镜像多阶段构建：`ISOLATE_VERSION` 编译 isolate 后丢弃 build-essential / git / libcap-dev；运行时仅保留 g++ / JDK / Python / libcap2
 - 镜像内置 C++ 预编译头 `/usr/local/lib/cxx-pch`（约 97MB）：isolate 默认只读挂载 `/usr`，沙箱内同路径可见，编译命令以 `-I` 命中；`bits/stdc++.h` 编译实测 1.27s → 0.27s。PCH 与 `-std=c++17 -O2` 绑定，改 C++ 编译参数须同步重建该层，否则 GCC 静默回退（只丢收益，不影响正确性）
@@ -103,6 +103,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 - 并发度与 CPU：`CAPACITY × CASE_PARALLEL` 不应超过容器可用 CPU 核数；超卖会让程序争抢 CPU、推高 wall 时间，可能把 AC 误判为 TLE（启动校验并告警，不阻断）
 - gRPC 收发上限 128MB（网关与节点 channel 对齐）；测试点 ≤8MB，FetchProblemData 按 1MB 分块、服务端并发 ≤4；JudgeResult 不再携带逐点 stdout（自测 RunCodeResult 除外），避免 5MB×N 逼近上限
+- **派发令牌升级顺序**：`SubmitJob.dispatch_token` / `JudgeResult.dispatch_token` 为新增协议字段。先升级判题节点（新节点对旧后端下发的空令牌照常回传，旧后端忽略），再升级后端并执行 `0050_submission_dispatch_token` 迁移；旧节点不带令牌，新后端会按“过期结果”拒绝，必须两端同时具备新代码
 
 ## 4. 后端配置
 

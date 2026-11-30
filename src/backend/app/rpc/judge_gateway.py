@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -49,6 +51,10 @@ _METRIC_PERCENT_MAX = 100
 
 # FetchProblemData 的认证 metadata 键（与判题节点 daemon 约定一致）
 _NODE_TOKEN_METADATA_KEY = "x-node-token"
+_NODE_ID_METADATA_KEY = "x-node-id"
+# node_id 参与 Redis key / 注册表 key / 日志，只允许单段短标识
+_NODE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_NODE_NAME_MAX = 128
 # 心跳状态值（写 Redis 供管理后台沙箱页展示）
 _NODE_STATUS_ONLINE = "online"
 _CHANNEL_GATEWAY = "gateway"
@@ -139,6 +145,12 @@ class NodeConnection:
         self.outbox: asyncio.Queue[judge_pb2.ServerMessage | None] = asyncio.Queue()
         # 正式判题 in-flight（submission_id 字符串）；自测任务另有 pending_runs，不与提交混用命名空间
         self.inflight: set[str] = set()
+        # in-flight 作业的题目归属：submission_id → (problem_id, data_version)，供数据拉取白名单校验
+        self.inflight_meta: dict[str, tuple[str, str]] = {}
+        # 本次作业下发的测试点集合：submission_id → {test_case_id}，回传结果不得超出
+        self.inflight_cases: dict[str, frozenset[str]] = {}
+        # 本次派发令牌：submission_id → dispatch_token，结果回传必须匹配
+        self.inflight_tokens: dict[str, str] = {}
         # 自测 pending：request_id → Future；节点断线时统一置错
         self.pending_runs: dict[str, asyncio.Future] = {}
         # 节点宿主指标（心跳上报；未上报前为 0）
@@ -199,7 +211,13 @@ class GatewayRegistry:
             # 旧连接的生成器可能长时间悬挂在半开 TCP 的 yield 上，若不清空，
             # 其迟到 finally 会经 unregister 拿到这批 ID，把新连接正在判的提交重置回 pending
             conn.inflight |= old.inflight
+            conn.inflight_meta.update(old.inflight_meta)
+            conn.inflight_cases.update(old.inflight_cases)
+            conn.inflight_tokens.update(old.inflight_tokens)
             old.inflight.clear()
+            old.inflight_meta.clear()
+            old.inflight_cases.clear()
+            old.inflight_tokens.clear()
             try:
                 old.outbox.put_nowait(None)
             except Exception:  # noqa: BLE001
@@ -219,6 +237,21 @@ class GatewayRegistry:
 
     def get(self, node_id: str) -> NodeConnection | None:
         return self._connections.get(node_id)
+
+    def drop_inflight(self, submission_ids: set[str]) -> None:
+        """从所有连接移除已重置 / 判死的提交。
+
+        半开连接重连时 register 会移交旧 in-flight；若提交已被 maintenance 超时重派，
+        必须先从旧连接摘除，否则旧执行者的迟到结果会被当成当前派发接受。
+        """
+        if not submission_ids:
+            return
+        for conn in self._connections.values():
+            conn.inflight -= submission_ids
+            for sid in submission_ids:
+                conn.inflight_meta.pop(sid, None)
+                conn.inflight_cases.pop(sid, None)
+                conn.inflight_tokens.pop(sid, None)
 
     def list_nodes(self) -> list[NodeConnection]:
         return list(self._connections.values())
@@ -241,6 +274,32 @@ def _token_ok(token: str) -> bool:
     return bool(get_settings().gateway_tokens) and token in get_settings().gateway_tokens
 
 
+def _fetch_allowed(conn: NodeConnection, problem_id: str, data_version: str) -> bool:
+    """数据拉取白名单：只能拉本节点在途作业对应的题目/版本。"""
+    for pid, version in conn.inflight_meta.values():
+        if pid != problem_id:
+            continue
+        if not data_version or version == data_version:
+            return True
+    return False
+
+
+def _warn_plaintext_bind(host: str) -> None:
+    """公网/全接口绑定 + 明文 gRPC 时告警（TLS 通常由前置代理终结）。"""
+    if host in ("", "0.0.0.0", "::", "[::]"):
+        logger.warning(
+            "判题网关监听 %s 且未启用 TLS；公网部署请由前置代理终结 TLS 或限制内网访问", host or "*"
+        )
+        return
+    try:
+        if ipaddress.ip_address(host).is_global:
+            logger.warning(
+                "判题网关绑定公网地址 %s 且未启用 TLS：令牌/用户代码/测试点将明文传输", host
+            )
+    except ValueError:
+        pass
+
+
 def _to_pb_limits(limits: jobs.ResourceLimits) -> judge_pb2.ResourceLimits:
     """ResourceLimits（进程内 dataclass）→ judge_pb2.ResourceLimits（字段一一对应）。"""
     return judge_pb2.ResourceLimits(
@@ -249,51 +308,125 @@ def _to_pb_limits(limits: jobs.ResourceLimits) -> judge_pb2.ResourceLimits:
         output_limit_kb=limits.output_limit_kb,
         process_limit=limits.process_limit,
         cpu_cores=limits.cpu_cores,
+        disk_quota_mb=limits.disk_quota_mb,
     )
 
 
-def _to_outcome(result: judge_pb2.JudgeResult) -> jobs.JudgeOutcome:
-    """proto 回传消息 → 落库入参（字段一一对应，空串回退由 apply_job_result 兜底）。"""
+# 节点回传状态必须是契约枚举；数值做非负 + 硬上限，防止非法值写坏 DB（String(24) / int4）
+_VALID_SUBMISSION_STATUSES = frozenset(item.value for item in SubmissionStatus)
+_MAX_REPORTED_TIME_MS = 24 * 60 * 60 * 1000
+_MAX_REPORTED_MEMORY_KB = 16 * 1024 * 1024
+
+
+def _clamp_reported(value: int, maximum: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(number, maximum))
+
+
+def _to_outcome(
+    result: judge_pb2.JudgeResult,
+    *,
+    allowed_case_ids: frozenset[str] | None = None,
+) -> jobs.JudgeOutcome:
+    """proto 回传消息 → 落库入参。
+
+    节点回传字段不可全信：status 必须命中契约枚举；耗时/内存做非负与硬上限；
+    test_case_id 必须属于本次下发的作业（allowed_case_ids）。任何越界/非法输入
+    都把整体判成 system_error，避免污染提交详情、统计与榜单。
+    """
+    status = result.status
+    invalid = status not in _VALID_SUBMISSION_STATUSES
+    if invalid:
+        status = SubmissionStatus.SYSTEM_ERROR.value
+    cases: list[jobs.CaseOutcome] = []
+    seen: set[str] = set()
+    for case in result.cases:
+        cid = case.test_case_id
+        if allowed_case_ids is not None and cid not in allowed_case_ids:
+            invalid = True
+            continue
+        if cid in seen:
+            invalid = True
+            continue
+        seen.add(cid)
+        case_status = case.status
+        if case_status not in _VALID_SUBMISSION_STATUSES:
+            case_status = SubmissionStatus.SYSTEM_ERROR.value
+            invalid = True
+        cases.append(jobs.CaseOutcome(
+            test_case_id=cid,
+            status=case_status,
+            time_used_ms=_clamp_reported(case.time_used_ms, _MAX_REPORTED_TIME_MS),
+            memory_used_kb=(
+                _clamp_reported(case.memory_used_kb, _MAX_REPORTED_MEMORY_KB) or None
+            ),
+            output=b"",  # 运行输出不落库/不回传（节点侧亦不再随 JudgeResult 携带）
+            message=case.message or None,
+        ))
+    if result.cases and not cases:
+        invalid = True
     return jobs.JudgeOutcome(
         submission_id=result.submission_id,
-        status=result.status,
-        time_used_ms=result.time_used_ms,
-        memory_used_kb=result.memory_used_kb or None,
-        error_message=result.error_message or None,
-        cases=tuple(
-            jobs.CaseOutcome(
-                test_case_id=c.test_case_id,
-                status=c.status,
-                time_used_ms=c.time_used_ms,
-                memory_used_kb=c.memory_used_kb or None,
-                output=b"",  # 运行输出不落库/不回传（节点侧亦不再随 JudgeResult 携带）
-                message=c.message or None,
-            )
-            for c in result.cases
+        status=(
+            SubmissionStatus.SYSTEM_ERROR.value if invalid else status
         ),
+        time_used_ms=_clamp_reported(result.time_used_ms, _MAX_REPORTED_TIME_MS),
+        memory_used_kb=(
+            _clamp_reported(result.memory_used_kb, _MAX_REPORTED_MEMORY_KB) or None
+        ),
+        error_message=result.error_message or None,
+        cases=tuple(cases),
+        dispatch_token=result.dispatch_token,
     )
 
 
-async def _handle_result(result: judge_pb2.JudgeResult) -> None:
+async def _handle_result(result: judge_pb2.JudgeResult, conn: NodeConnection) -> None:
+    """只接受本连接在途作业的结果：防止任一持令牌节点伪造其他提交的判定。"""
+    sid = result.submission_id
+    if sid not in conn.inflight:
+        logger.warning(
+            "忽略非本节点在途的判题结果 submission=%s node=%s", sid, conn.node_id
+        )
+        return
+    allowed = conn.inflight_cases.get(sid)
+    if allowed is None:
+        # 正常路径必然由 send_job 登记；缺失说明状态不一致，丢弃且释放容量避免卡死
+        logger.warning(
+            "忽略缺少在途测试点登记的判题结果 submission=%s node=%s", sid, conn.node_id
+        )
+        conn.inflight.discard(sid)
+        conn.inflight_meta.pop(sid, None)
+        conn.inflight_tokens.pop(sid, None)
+        notify_capacity_released()
+        return
+    expected = conn.inflight_tokens.get(sid)
+    if expected is None or expected != result.dispatch_token:
+        # 旧执行者迟到结果：令牌已被重新派发覆盖，丢弃并释放本连接占用
+        logger.warning(
+            "忽略派发令牌不匹配的判题结果 submission=%s node=%s", sid, conn.node_id
+        )
+        conn.inflight.discard(sid)
+        conn.inflight_meta.pop(sid, None)
+        conn.inflight_cases.pop(sid, None)
+        conn.inflight_tokens.pop(sid, None)
+        notify_capacity_released()
+        return
+    outcome = _to_outcome(result, allowed_case_ids=allowed)
     storage = get_storage()
     try:
         async with SessionLocal() as db:
-            applied = await jobs.apply_job_result(db, _to_outcome(result), storage=storage)
+            applied = await jobs.apply_job_result(db, outcome, storage=storage)
             if not applied:
-                logger.warning("忽略过期判题结果 submission=%s", result.submission_id)
+                logger.warning("忽略过期判题结果 submission=%s", sid)
     finally:
-        # 落库失败也必须释放 in-flight：否则节点被网关认为满载，直到 5 分钟判死才恢复
-        conn = _find_conn_by_submission(result.submission_id)
-        if conn is not None:
-            conn.inflight.discard(result.submission_id)
+        conn.inflight.discard(sid)
+        conn.inflight_meta.pop(sid, None)
+        conn.inflight_cases.pop(sid, None)
+        conn.inflight_tokens.pop(sid, None)
         notify_capacity_released()
-
-
-def _find_conn_by_submission(submission_id: str) -> NodeConnection | None:
-    for conn in REGISTRY.list_nodes():
-        if submission_id in conn.inflight:
-            return conn
-    return None
 
 
 def _to_run_outcome(result: judge_pb2.RunCodeResult) -> jobs.RunCodeOutcome:
@@ -307,14 +440,12 @@ def _to_run_outcome(result: judge_pb2.RunCodeResult) -> jobs.RunCodeOutcome:
     )
 
 
-async def _handle_run_code_result(result: judge_pb2.RunCodeResult) -> None:
-    """按 request_id 关联唤醒等待方；无人认领（等待已超时/断开）则静默丢弃。"""
+async def _handle_run_code_result(result: judge_pb2.RunCodeResult, conn: NodeConnection) -> None:
+    """只按本连接 pending_runs 关联唤醒；其他节点不能注入/伪造自测结果。"""
     try:
-        for conn in REGISTRY.list_nodes():
-            fut = conn.pending_runs.get(result.request_id)
-            if fut is not None and not fut.done():
-                fut.set_result(_to_run_outcome(result))
-                return
+        fut = conn.pending_runs.get(result.request_id)
+        if fut is not None and not fut.done():
+            fut.set_result(_to_run_outcome(result))
     finally:
         notify_capacity_released()
 
@@ -332,10 +463,20 @@ class JudgeGatewayService(judge_pb2_grpc.JudgeGatewayServicer):
         if not first.HasField("register") or not _token_ok(first.register.token):
             await context.abort(grpc.StatusCode.UNAUTHENTICATED, "invalid node token")
 
-        node_id = first.register.node_id or f"{first.register.name or 'node'}-{context.peer()}"
+        node_id = (first.register.node_id or "").strip()
+        if not node_id:
+            # 不依赖 peer（含 IP:port / 方括号），生成不会污染 Redis key 的默认 ID
+            node_id = f"node-{uuid.uuid4().hex[:12]}"
+        if not _NODE_ID_RE.match(node_id):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid node id")
+        # 同 ID 且仍活跃：拒绝抢占，防止令牌泄露者顶掉在线节点并接管其 in-flight
+        existing = REGISTRY.get(node_id)
+        if existing is not None and not existing.is_stale():
+            await context.abort(grpc.StatusCode.ALREADY_EXISTS, "node id already online")
+        name = "".join(ch for ch in (first.register.name or "") if ch.isprintable())[: _NODE_NAME_MAX]
         conn = NodeConnection(
             node_id=node_id,
-            name=first.register.name,
+            name=name,
             capacity=first.register.capacity or 1,
             version=first.register.version or "",
             supports_spj=first.register.supports_spj,
@@ -376,10 +517,21 @@ class JudgeGatewayService(judge_pb2_grpc.JudgeGatewayServicer):
         request: judge_pb2.ProblemDataRequest,
         context: grpc.aio.ServicerContext,
     ):
-        token = dict(context.invocation_metadata()).get(_NODE_TOKEN_METADATA_KEY, "")
+        metadata = dict(context.invocation_metadata())
+        token = metadata.get(_NODE_TOKEN_METADATA_KEY, "")
         if not _token_ok(token):
             await context.abort(grpc.StatusCode.UNAUTHENTICATED, "invalid node token")
-        problem_id = uuid.UUID(request.problem_id)
+        conn = REGISTRY.get(metadata.get(_NODE_ID_METADATA_KEY, ""))
+        if conn is None:
+            await context.abort(grpc.StatusCode.UNAUTHENTICATED, "unknown node")
+        try:
+            problem_id = uuid.UUID(request.problem_id)
+        except (ValueError, AttributeError, TypeError):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid problem id")
+        if not _fetch_allowed(conn, str(problem_id), request.data_version or ""):
+            await context.abort(
+                grpc.StatusCode.PERMISSION_DENIED, "problem not assigned to this node"
+            )
         async with SessionLocal() as db:
             plan = await jobs.build_problem_data_plan(
                 db, problem_id, requested_version=request.data_version or None
@@ -427,9 +579,9 @@ async def _pump_incoming(request_iterator, context: grpc.aio.ServicerContext, co
                     conn.memory_usage = max(_METRIC_PERCENT_MIN, min(_METRIC_PERCENT_MAX, msg.heartbeat.memory_usage))
                     await REGISTRY.redis_heartbeat(conn)
                 elif kind == "result":
-                    await _handle_result(msg.result)
+                    await _handle_result(msg.result, conn)
                 elif kind == "run_code_result":
-                    await _handle_run_code_result(msg.run_code_result)
+                    await _handle_run_code_result(msg.run_code_result, conn)
             except Exception:  # noqa: BLE001 - 单条消息失败不终止流，保住连接活性
                 logger.exception("节点 %s 上行消息处理失败（kind=%s），跳过该消息", conn.node_id, kind)
     except asyncio.CancelledError:
@@ -453,6 +605,7 @@ def _job_message(bundle: jobs.JobBundle) -> judge_pb2.ServerMessage:
             judge_pb2.TestCaseFile(test_case_id=c.test_case_id, name=c.name)
             for c in bundle.cases
         ],
+        dispatch_token=bundle.dispatch_token,
     ))
 
 
@@ -468,6 +621,8 @@ async def send_job(node_id: str, job: jobs.JobBundle | uuid.UUID) -> bool:
     sid_str = job.submission_id if isinstance(job, jobs.JobBundle) else str(job)
     # 残留簿记清理：重复派发的正确性由 build_job_bundle 的原子认领保证
     conn.inflight.discard(sid_str)
+    conn.inflight_meta.pop(sid_str, None)
+    conn.inflight_tokens.pop(sid_str, None)
     if isinstance(job, jobs.JobBundle):
         bundle = job
     else:
@@ -475,8 +630,12 @@ async def send_job(node_id: str, job: jobs.JobBundle | uuid.UUID) -> bool:
             bundle = await jobs.build_job_bundle(db, job)
             if bundle is None:
                 return False
-    conn.outbox.put_nowait(_job_message(bundle))
+    # 先登记再投递：节点收到作业后可能立即 FetchProblemData，白名单必须已可见
     conn.inflight.add(sid_str)
+    conn.inflight_meta[sid_str] = (bundle.problem_id, bundle.data_version)
+    conn.inflight_cases[sid_str] = frozenset(c.test_case_id for c in bundle.cases)
+    conn.inflight_tokens[sid_str] = bundle.dispatch_token
+    conn.outbox.put_nowait(_job_message(bundle))
     return True
 
 
@@ -490,6 +649,9 @@ async def _reset_to_pending(
     """
     if not submission_ids:
         return
+    # 先摘除所有连接上的在途簿记：半开重连的 register 移交不得继承已重置的作业，
+    # 否则旧执行者的迟到结果会被当成当前派发接受（派发令牌是第二道防线）
+    REGISTRY.drop_inflight(submission_ids)
     r = get_redis()
     # 尝试计数 incr/expire 批量化，避免逐条往返
     async with r.pipeline(transaction=False) as pipe:
@@ -524,6 +686,14 @@ async def _reset_to_pending(
             await pipe.execute()
         notify_capacity_released()
     logger.info("回收 %s 个 in-flight 提交（%s）", len(submission_ids), reason)
+
+
+def _find_conn_by_submission(submission_id: str) -> NodeConnection | None:
+    """仅用于取消信号定位在途节点；结果落库必须按消息来源连接校验。"""
+    for conn in REGISTRY.list_nodes():
+        if submission_id in conn.inflight:
+            return conn
+    return None
 
 
 def _send_cancel(submission_id: str) -> None:
@@ -720,6 +890,7 @@ async def start_grpc_server() -> grpc.aio.Server | None:
     server = grpc.aio.server(options=list(_GRPC_SERVER_OPTIONS))
     judge_pb2_grpc.add_JudgeGatewayServicer_to_server(JudgeGatewayService(), server)
     bind = f"{settings.judge_grpc_host}:{settings.judge_grpc_port}"
+    _warn_plaintext_bind(settings.judge_grpc_host)
     server.add_insecure_port(bind)
     await server.start()
     logger.info("判题网关已启动 %s", bind)

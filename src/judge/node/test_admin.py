@@ -75,6 +75,18 @@ def test_save_and_load_config_roundtrip(tmp_path):
     assert loaded.admin.port == 18080
 
 
+def test_save_config_escapes_multiline_strings(tmp_path):
+    """回归（配置写坏）：name/token 含换行与引号时仍能往返解析。"""
+    cfg = JudgeNodeConfig()
+    cfg.server.token = 'tok\n[server]\naddress = "evil:1"'
+    cfg.node.name = 'name\r\nwith"quote'
+    path = tmp_path / "node.toml"
+    save_config(path, cfg)
+    loaded = load_config(path)
+    assert loaded.server.token == cfg.server.token
+    assert loaded.node.name == cfg.node.name
+
+
 def test_runtime_overlay_wins_over_env(tmp_path, monkeypatch):
     cache = tmp_path / "cache"
     cache.mkdir()

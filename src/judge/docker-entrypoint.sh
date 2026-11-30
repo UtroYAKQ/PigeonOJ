@@ -36,7 +36,7 @@ enable_controller() {
 }
 
 # 父层级委派给 isolate 根，isolate 根再往下委派给各 box 子组
-for ctl in memory pids; do
+for ctl in memory pids cpu; do
     enable_controller "$CG_PARENT" "$ctl"
     enable_controller "$CG_ROOT" "$ctl"
 done

@@ -27,18 +27,20 @@ class RegisterAck(_message.Message):
     def __init__(self, node_id: _Optional[str] = ..., heartbeat_interval_seconds: _Optional[int] = ...) -> None: ...
 
 class ResourceLimits(_message.Message):
-    __slots__ = ("time_limit_ms", "memory_limit_mb", "output_limit_kb", "process_limit", "cpu_cores")
+    __slots__ = ("time_limit_ms", "memory_limit_mb", "output_limit_kb", "process_limit", "cpu_cores", "disk_quota_mb")
     TIME_LIMIT_MS_FIELD_NUMBER: _ClassVar[int]
     MEMORY_LIMIT_MB_FIELD_NUMBER: _ClassVar[int]
     OUTPUT_LIMIT_KB_FIELD_NUMBER: _ClassVar[int]
     PROCESS_LIMIT_FIELD_NUMBER: _ClassVar[int]
     CPU_CORES_FIELD_NUMBER: _ClassVar[int]
+    DISK_QUOTA_MB_FIELD_NUMBER: _ClassVar[int]
     time_limit_ms: int
     memory_limit_mb: int
     output_limit_kb: int
     process_limit: int
     cpu_cores: int
-    def __init__(self, time_limit_ms: _Optional[int] = ..., memory_limit_mb: _Optional[int] = ..., output_limit_kb: _Optional[int] = ..., process_limit: _Optional[int] = ..., cpu_cores: _Optional[int] = ...) -> None: ...
+    disk_quota_mb: int
+    def __init__(self, time_limit_ms: _Optional[int] = ..., memory_limit_mb: _Optional[int] = ..., output_limit_kb: _Optional[int] = ..., process_limit: _Optional[int] = ..., cpu_cores: _Optional[int] = ..., disk_quota_mb: _Optional[int] = ...) -> None: ...
 
 class TestCaseFile(_message.Message):
     __slots__ = ("test_case_id", "name", "score")
@@ -51,7 +53,7 @@ class TestCaseFile(_message.Message):
     def __init__(self, test_case_id: _Optional[str] = ..., name: _Optional[str] = ..., score: _Optional[int] = ...) -> None: ...
 
 class SubmitJob(_message.Message):
-    __slots__ = ("submission_id", "language", "code", "limits", "problem_id", "data_version", "spj", "cases", "stop_on_failure")
+    __slots__ = ("submission_id", "language", "code", "limits", "problem_id", "data_version", "spj", "cases", "stop_on_failure", "dispatch_token")
     SUBMISSION_ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_FIELD_NUMBER: _ClassVar[int]
     CODE_FIELD_NUMBER: _ClassVar[int]
@@ -61,6 +63,7 @@ class SubmitJob(_message.Message):
     SPJ_FIELD_NUMBER: _ClassVar[int]
     CASES_FIELD_NUMBER: _ClassVar[int]
     STOP_ON_FAILURE_FIELD_NUMBER: _ClassVar[int]
+    DISPATCH_TOKEN_FIELD_NUMBER: _ClassVar[int]
     submission_id: str
     language: str
     code: bytes
@@ -70,7 +73,8 @@ class SubmitJob(_message.Message):
     spj: bool
     cases: _containers.RepeatedCompositeFieldContainer[TestCaseFile]
     stop_on_failure: bool
-    def __init__(self, submission_id: _Optional[str] = ..., language: _Optional[str] = ..., code: _Optional[bytes] = ..., limits: _Optional[_Union[ResourceLimits, _Mapping]] = ..., problem_id: _Optional[str] = ..., data_version: _Optional[str] = ..., spj: _Optional[bool] = ..., cases: _Optional[_Iterable[_Union[TestCaseFile, _Mapping]]] = ..., stop_on_failure: _Optional[bool] = ...) -> None: ...
+    dispatch_token: str
+    def __init__(self, submission_id: _Optional[str] = ..., language: _Optional[str] = ..., code: _Optional[bytes] = ..., limits: _Optional[_Union[ResourceLimits, _Mapping]] = ..., problem_id: _Optional[str] = ..., data_version: _Optional[str] = ..., spj: _Optional[bool] = ..., cases: _Optional[_Iterable[_Union[TestCaseFile, _Mapping]]] = ..., stop_on_failure: _Optional[bool] = ..., dispatch_token: _Optional[str] = ...) -> None: ...
 
 class CancelJob(_message.Message):
     __slots__ = ("submission_id",)
@@ -161,7 +165,7 @@ class CaseResult(_message.Message):
     def __init__(self, test_case_id: _Optional[str] = ..., status: _Optional[str] = ..., time_used_ms: _Optional[int] = ..., memory_used_kb: _Optional[int] = ..., score: _Optional[int] = ..., output: _Optional[bytes] = ...) -> None: ...
 
 class JudgeResult(_message.Message):
-    __slots__ = ("submission_id", "status", "score", "time_used_ms", "memory_used_kb", "error_message", "cases")
+    __slots__ = ("submission_id", "status", "score", "time_used_ms", "memory_used_kb", "error_message", "cases", "dispatch_token")
     SUBMISSION_ID_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]
     SCORE_FIELD_NUMBER: _ClassVar[int]
@@ -169,6 +173,7 @@ class JudgeResult(_message.Message):
     MEMORY_USED_KB_FIELD_NUMBER: _ClassVar[int]
     ERROR_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     CASES_FIELD_NUMBER: _ClassVar[int]
+    DISPATCH_TOKEN_FIELD_NUMBER: _ClassVar[int]
     submission_id: str
     status: str
     score: int
@@ -176,7 +181,8 @@ class JudgeResult(_message.Message):
     memory_used_kb: int
     error_message: str
     cases: _containers.RepeatedCompositeFieldContainer[CaseResult]
-    def __init__(self, submission_id: _Optional[str] = ..., status: _Optional[str] = ..., score: _Optional[int] = ..., time_used_ms: _Optional[int] = ..., memory_used_kb: _Optional[int] = ..., error_message: _Optional[str] = ..., cases: _Optional[_Iterable[_Union[CaseResult, _Mapping]]] = ...) -> None: ...
+    dispatch_token: str
+    def __init__(self, submission_id: _Optional[str] = ..., status: _Optional[str] = ..., score: _Optional[int] = ..., time_used_ms: _Optional[int] = ..., memory_used_kb: _Optional[int] = ..., error_message: _Optional[str] = ..., cases: _Optional[_Iterable[_Union[CaseResult, _Mapping]]] = ..., dispatch_token: _Optional[str] = ...) -> None: ...
 
 class ProblemDataRequest(_message.Message):
     __slots__ = ("problem_id", "data_version")

@@ -68,6 +68,7 @@ class ResourceLimits:
     output_limit_kb: int = 1024
     process_limit: int = 32
     cpu_cores: int = 1
+    disk_quota_mb: int = 0  # 沙箱可写区配额；0 = 不限制
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,8 @@ class JobBundle:
     stop_on_failure: bool = False
     # SPJ 特判：数据包内含 spj.cpp，节点编译一次后逐测试点运行特判程序判定
     spj: bool = False
+    # 本次派发的唯一令牌；节点须在 JudgeResult 原样回传（旧节点为空 → 结果被拒）
+    dispatch_token: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,6 +119,8 @@ class JudgeOutcome:
     memory_used_kb: int | None
     error_message: str | None
     cases: tuple[CaseOutcome, ...]
+    # 派发令牌原样回传；空令牌（旧节点）由 apply_job_result 拒绝
+    dispatch_token: str = ""
 
 
 @dataclass(frozen=True)
@@ -187,6 +192,7 @@ def resolve_limits(problem, config: SandboxConfig | None) -> tuple[ResourceLimit
     output_kb = (config.output_limit_kb if config else None) or 1024
     cores = (config.cpu_cores if config else None) or 1
     procs = (config.process_limit if config else None) or 32
+    disk_mb = (config.disk_quota_mb if config else None) or 0
     eff_time = max(1, int(problem.time_limit_ms * time_ratio))
     eff_mem = max(int(problem.memory_limit_mb * memory_ratio), memory_min)
     limits = ResourceLimits(
@@ -195,6 +201,7 @@ def resolve_limits(problem, config: SandboxConfig | None) -> tuple[ResourceLimit
         output_limit_kb=output_kb,
         cpu_cores=cores,
         process_limit=procs,
+        disk_quota_mb=disk_mb,
     )
     compile_limits = ResourceLimits(
         time_limit_ms=max(10_000, eff_time * 10),
@@ -202,6 +209,7 @@ def resolve_limits(problem, config: SandboxConfig | None) -> tuple[ResourceLimit
         output_limit_kb=output_kb,
         cpu_cores=cores,
         process_limit=procs,
+        disk_quota_mb=disk_mb,
     )
     return limits, compile_limits
 
@@ -328,9 +336,13 @@ async def build_job_bundle(
     if context is None:
         return None
     submission = context.submission
+    # 每次派发生成新令牌：重新派发即作废旧执行者，迟到结果因令牌不匹配被拒
+    dispatch_token = uuid.uuid4().hex
     # 原子认领：仅当仍为 pending 时置 judging，杜绝双执行方并发判同一题；
     # 认领失败说明已被其他执行方处理，静默放弃
-    if not await _claim_submission(db, submission_id, [SubmissionStatus.PENDING], clear_error=True):
+    if not await _claim_submission(
+        db, submission_id, [SubmissionStatus.PENDING], clear_error=True, dispatch_token=dispatch_token
+    ):
         return None
     if context.config is not None and not context.config.is_enabled:
         await _finish_with_error(db, repository, submission, "language is disabled")
@@ -368,6 +380,7 @@ async def build_job_bundle(
         cases=case_files,
         stop_on_failure=stop_on_failure,
         spj=context.spj,
+        dispatch_token=dispatch_token,
     )
 
 
@@ -377,15 +390,19 @@ async def _claim_submission(
     from_statuses: list[SubmissionStatus],
     *,
     clear_error: bool = False,
+    dispatch_token: str | None = None,
 ) -> bool:
     """原子认领：仅当提交仍处于 from_statuses 时置 judging（防双执行方并发判同一题）。
 
     updated_at 刷新为认领时刻：judging 滞留判定（5 分钟判死）以此为基准；
     clear_error=True 供正常认领入口顺带清空旧 error_message（收口路径不清）。
+    dispatch_token 仅在正常派发认领时写入；收口路径（重派耗尽 / 无 SPJ 节点）保留原值。
     返回是否认领成功。"""
     values: dict = {"status": SubmissionStatus.JUDGING, "updated_at": datetime.now(timezone.utc)}
     if clear_error:
         values["error_message"] = None
+    if dispatch_token is not None:
+        values["dispatch_token"] = dispatch_token
     claimed = (
         await db.execute(
             update(Submission)
@@ -512,8 +529,26 @@ async def apply_job_result(db, outcome: JudgeOutcome, *, storage) -> bool:
     """
     repository = JudgeRepository()
     sid = uuid.UUID(outcome.submission_id)
+    token = outcome.dispatch_token
+    if not token:
+        return False
+    # 原子消费当前派发令牌：只有“judging + 令牌匹配”的结果能抢先消费，
+    # 其他结果（旧执行者迟到 / 重复送达）条件不满足直接拒绝，杜绝双写。
+    consumed = (
+        await db.execute(
+            update(Submission)
+            .where(
+                Submission.id == sid,
+                Submission.status == SubmissionStatus.JUDGING,
+                Submission.dispatch_token == token,
+            )
+            .values(dispatch_token=None)
+        )
+    ).rowcount
+    if not consumed:
+        return False
     submission = await db.get(Submission, sid)
-    if submission is None or submission.status != SubmissionStatus.JUDGING:
+    if submission is None:
         return False
 
     # 分数在服务端按赛制派生（docs/contracts.md §10.5）：

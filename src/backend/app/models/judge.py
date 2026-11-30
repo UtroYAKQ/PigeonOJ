@@ -66,6 +66,9 @@ class Submission(Base):
     # 赛制快照：比赛提交创建时从所属比赛快照；练习 / 验题为 NULL（按 IOI 部分计分）
     rule_type: Mapped[str | None] = mapped_column(String(8))
     status: Mapped[str] = mapped_column(String(24), nullable=False, server_default=SubmissionStatus.PENDING)
+    # 当前派发令牌（uuid4 hex）：send_job 生成并随 SubmitJob 下发；结果落库按此做条件更新，
+    # 重新派发会覆盖，旧执行者的迟到结果因令牌不匹配被拒（docs/contracts.md §10.11）
+    dispatch_token: Mapped[str | None] = mapped_column(String(64))
     score: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     time_used_ms: Mapped[int | None] = mapped_column(Integer)
     memory_used_kb: Mapped[int | None] = mapped_column(Integer)

@@ -55,7 +55,8 @@ async def _seed_judging_submission(problem_id: str, **kwargs) -> str:
     async with SessionLocal() as db:
         sub = Submission(user_id=uuid_mod.UUID(await _any_user_id()),
                          problem_id=uuid_mod.UUID(problem_id), language="cpp17", code="int main(){}",
-                         submit_type="practice", status="judging", **kwargs)
+                         submit_type="practice", status="judging",
+                         dispatch_token=kwargs.pop("dispatch_token", "tok"), **kwargs)
         db.add(sub)
         await db.commit()
         return str(sub.id)
@@ -67,6 +68,7 @@ def _outcome(sid: str, case_id, status: str) -> JudgeOutcome:
         error_message=None,
         cases=(CaseOutcome(test_case_id=str(case_id), status=status,
                            time_used_ms=10, memory_used_kb=1024, output=b"2\n"),),
+        dispatch_token="tok",
     )
 
 
@@ -125,6 +127,33 @@ async def test_replay_practice_result_is_noop(fake_storage):
 
 
 @pytest.mark.asyncio
+async def test_stale_dispatch_token_is_rejected(fake_storage):
+    """回归（X/Y 竞态）：旧执行者的迟到结果因派发令牌不匹配被拒。"""
+    case_id = uuid_mod.uuid4()
+    pid = await _seed_judged_problem(fake_storage, case_id=case_id)
+    sid = await _seed_judging_submission(pid)
+
+    stale = JudgeOutcome(
+        submission_id=sid, status="accepted", time_used_ms=10, memory_used_kb=1024,
+        error_message=None,
+        cases=(CaseOutcome(test_case_id=str(case_id), status="accepted",
+                           time_used_ms=10, memory_used_kb=1024, output=b"2\n"),),
+        dispatch_token="old-token",
+    )
+    async with SessionLocal() as db:
+        assert await apply_job_result(db, stale, storage=fake_storage) is False
+
+    async with SessionLocal() as db:
+        row = await db.get(Submission, uuid_mod.UUID(sid))
+        assert row.status == "judging" and row.dispatch_token == "tok"
+
+    async with SessionLocal() as db:
+        assert await apply_job_result(
+            db, _outcome(sid, case_id, "accepted"), storage=fake_storage
+        ) is True
+
+
+@pytest.mark.asyncio
 async def test_replay_contest_result_is_noop(client, admin_headers, fake_storage, monkeypatch):
     """比赛提交：结果重放不重复累加榜单（IOI score / attempts）且缓存失效只触发一次。"""
     p1 = await _seed_judged_problem(fake_storage)
@@ -143,7 +172,7 @@ async def test_replay_contest_result_is_noop(client, admin_headers, fake_storage
         await db.commit()
         sub = Submission(user_id=uid, problem_id=uuid_mod.UUID(p1), language="cpp17", code="x",
                          submit_type=SubmitType.CONTEST, contest_id=cid, rule_type="IOI",
-                         status="judging")
+                         status="judging", dispatch_token="tok")
         db.add(sub)
         await db.commit()
         sid = str(sub.id)
