@@ -54,7 +54,7 @@ PigeonOJ 是一个面向编程学习、训练和竞赛的平台：
 | 后端 | FastAPI · SQLAlchemy · Alembic · gRPC（判题节点网关） |
 | 存储 | PostgreSQL · Redis · MinIO |
 | 沙箱 | isolate（IOI 官方沙箱，cgroup v2 记账 + namespace 隔离） |
-| 前端 | Vue 3 · Pinia · shadcn-vue · Tailwind CSS v4 · vue-i18n · Monaco Editor |
+| 前端 | Vue 3 · Pinia · shadcn-vue · Tailwind CSS v4 · vue-i18n · CodeMirror 6（highlight.js 展示侧高亮） |
 | 部署 | Docker Compose |
 
 完整选型与「明确不使用的技术」见 [docs/architecture.md](docs/architecture.md)。

@@ -6,7 +6,7 @@
 
 ## 1. 技术栈
 
-Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tailwind CSS v4 · vue-i18n · Monaco Editor · vue-sonner（Toast）· lucide 图标（`@lucide/vue`）。
+Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tailwind CSS v4 · vue-i18n · CodeMirror 6 · highlight.js（展示侧同步高亮）· vue-sonner（Toast）· lucide 图标（`@lucide/vue`）。
 
 未经决策记录不得替换或新增同类框架。shadcn-vue 通过 `components.json`（style `new-york`）管理，`components/ui/` 原子组件统一从 `@/lib/utils` 引入 `cn`；新增组件用 `npx shadcn-vue add <name>` 增量添加。
 
@@ -27,7 +27,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 令牌唯一来源：`src/assets/main.css` 的 `:root` 与 `.dark`。组件只允许引用 token，禁止硬编码色值
 - 字体：Geist + Noto Sans SC（正文 / 标题）、Geist Mono + JetBrains Mono（代码）；字号 13–15px 为主，表格与工具条 12–13.5px
 - 圆角取 `main.css` 的 `--radius-*`：sm 4 / md 6 / lg 8 / xl 10 / 2xl 12 / 3xl 16 / 4xl 20px。卡片与按钮 / 输入框用 `rounded-md`；除头像 / 徽标等 pill 外不要写死 `rounded-full` 或任意圆角值
-- 暗色模式：`html.dark` class 驱动（Tailwind `dark:` 变体 + Monaco 主题同步）；首屏由 `index.html` 内联脚本读 localStorage 提前置 class 避免闪烁；登录后跟随用户偏好
+- 暗色模式：`html.dark` class 驱动（Tailwind `dark:` 变体 + CodeMirror `--code-*` 主题变量同步）；首屏由 `index.html` 内联脚本读 localStorage 提前置 class 避免闪烁；登录后跟随用户偏好
 - 深色控件可见性：`--border` 0.16 / `--input` 0.24 / `--accent` #3a3a3a，保证分页下拉边框与 hover 底色可辨（不改组件变体）
 
 ### 2.3 应用壳
@@ -97,23 +97,23 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 3.4 代码展示与编辑器
 
-- 只读代码统一 `ui/code-block`（`CodeBlockView.vue` 封装：语言标签 + Shiki 高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后补高亮。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`，新增语言须在 `ui/code-block/highlighter.ts` 注册
-- 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效；6 种等宽字体全部随应用打包（`@fontsource`），不依赖用户系统是否安装，`fontLigatures` 按字体选项配置（不要硬编码 `false`）
+- 只读代码统一 `common/CodeBlockView.vue`（封装 `ui/code-block`：语言标签 + highlight.js 同步高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后同步上色。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`，新增语言须在 `ui/code-block/highlighter.ts` 注册
+- 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效；6 种等宽字体全部随应用打包（`@fontsource`），不依赖用户系统是否安装，连字经 `--cm-ligatures` 按字体选项配置（不要硬编码为关闭）
 - 语言选择偏好写浏览器 `localStorage`（`pigeonoj.preferredLanguage`）：题目草稿 meta 优先，其次全局偏好；用户切换语言即更新，新开题目不再固定回 C++17
 - `CodeEditor` 自身不设最小高度（`min-h-0`），由父容器给定；需要时在父级 `min-h-*` 声明，避免嵌套最小高度叠加导致相邻面板溢出
-- CodeMirror 字体偏好经宿主 CSS 变量（`--cm-font-family` / `--cm-font-size` / `--cm-ligatures`）注入，变更后 `requestMeasure()` 重新测量；容器不设 `padding`、隐藏横向滚动条；keep-alive 返回与容器尺寸变化都要 `requestMeasure()`；关闭 minimap 类装饰，编辑区只保留代码本体
-- **首屏性能**：CodeMirror 只能经 `CodeEditor.vue` 异步壳加载，页面一律不要静态引入 `@/editor/*` 或 `CodeEditorImpl.vue`。策略：进入页面即异步加载（加载期间显示占位），不再区分桌面 / 窄屏，也无需点击触发。Shiki 走内置 JavaScript 正则引擎（纯 JS、无 WASM，避免 wasm 加载/部署导致的静默降级），高亮器由 `MarkdownView` / `CodeBlockView` / 提交详情按需动态加载（`highlighter.ts` 不得被页面静态引入），进入代码路由时与接口并行 `preloadCodeHighlighting`
+- CodeMirror 字体偏好经宿主 CSS 变量（`--cm-font-family` / `--cm-font-size` / `--cm-ligatures`）注入，变更后 `requestMeasure()` 重新测量；容器不设 `padding`、隐藏横向滚动条；keep-alive 返回与容器尺寸变化都要 `requestMeasure()`；不引入 minimap 等装饰，编辑区只保留代码本体
+- **首屏性能**：CodeMirror 只能经 `CodeEditor.vue` 异步壳加载，页面一律不要静态引入 `@/editor/*` 或 `CodeEditorImpl.vue`。策略：进入页面即异步加载（加载期间显示占位），不再区分桌面 / 窄屏，也无需点击触发。展示侧高亮用 highlight.js 同步渲染（纯 JS、无 WASM，避免异步后补导致的「先白后彩」闪烁）；`MarkdownView` / `CodeBlockView` 直接静态依赖 `ui/code-block/highlighter.ts`，提交详情 / 代码路由中的 `preloadCodeHighlighting` 为兼容旧调用保留的空实现，可继续并行调用但无加载开销
 
 ### 3.5 「题面 + 编辑器」双栏工作台
 
 - `SplitPane`：桌面左右独立滚动、分隔条可拖拽且比例持久化（双击复位）；<900px 自动上下堆叠
 - `ProblemWorkbench`：左题面（`ProblemMetaBar` + `ProblemStatement`），右编辑器 + 自测控制台
   - **右栏高度固定**：窄屏 `h-[min(70lvh,640px)]`（`lvh` 取大视口，软键盘弹出不改变高度）、≥900px `h-full`；编辑器宿主 `min-h-0 flex-1`，CodeMirror 高度链在固定区域内闭合。窄屏**不要**用自然高度，否则拖控制台会让页面越拉越长
-  - 编辑器宿主窄屏用 `h-[clamp(220px,42vh,300px)]` 给 Monaco 确定高度；只写 `h-full` 时上层为 auto，Monaco 的 `height:100%` 会塌成 0（只剩边框）
+  - 编辑器宿主窄屏用 `h-[clamp(220px,42vh,300px)]` 给 CodeMirror 确定高度；只写 `h-full` 时上层为 auto，CodeMirror 的 `height:100%` 会塌成 0（只剩边框）
   - 工具行：「语言」靠左、「我的提交 / 题解」靠右；「自测运行 / 提交」放进下方控制台标题行
   - 样例区「标准输入」旁提供「导入到自测输入」按钮（仅 `ProblemWorkbench` 开启，`ProblemSamples.allowImport`）：点击把该样例输入写入自测输入框并展开到「自测输入」分区
   - 自测控制台常驻编辑器下方：顶部中央 64×14 凹口把手（单击开合、按住拖拽调高，位移 <3px 视为单击；方向键 / Home 微调与复位），默认展开 520px、拖拽下限 140px（展开时沿用上次高度，含手动压缩后的较小值，不强制抬到固定下限）；上限统一为「右栏可用高度 − 工具栏 − 64px 编辑器残留」（拖拽与展开必须同一口径，否则窄屏展开会把拖拽保存的高度压小并写回 localStorage，看起来像「高度没记忆」）；收起态只留约 47px 控制条；点当前已展开的 tab 会收起面板；控制条内 tab 后紧接「自测运行」，右侧「提交代码」**必须始终可见**（控制条允许换行）；高度按 px 持久化到 `pigeonoj.problems.consoleHeight.v2`，拖拽 / 键盘 / 展开 / 切 tab / 自测 / 窗口自适应引起的变化都要写入，保证再次打开沿用同一高度；容器首帧测量只记录基准、不压缩；控制台输入区聚焦（移动端软键盘）期间冻结高度
-  - Monaco 在 ≤640px 自动 `wordWrap: 'on'`
+  - CodeMirror 在 ≤640px 自动开启换行（`EditorView.lineWrapping`）
 - 提交历史经 `MySubmissionsDialog` 懒加载分页（`sm:max-w-[760px]`、高 `min(72vh,520px)`），行点击进入上下文内评测结果页
 - 题目预览与评测结果同为 `PageShell` 无框分区：标题 + 灰色说明 + 细分隔线，刷新 / 返回放页头，统计用纯文本，代码与测试点各自成段
 
@@ -199,7 +199,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 | `WorkbenchShell` / `PageShell` | 视口锁定列表壳 / 自然滚动内容壳 |
 | `StatusTag` / `ToneBadge` | 提交状态 / 通用语义徽标（取自 `tone.ts`） |
 | `MarkdownView` / `MarkdownEditor` | Markdown 渲染 / 编辑 |
-| `CodeEditor` / `SplitPane` | Monaco 编辑器 / 可拖拽双栏 |
+| `CodeEditor` / `SplitPane` | CodeMirror 6 编辑器（异步壳）/ 可拖拽双栏 |
 | `EmailCodeInput` / `UserEmailPicker` | 邮箱验证码输入 / 邮箱精确查询选人 |
 | `components/problem/*` | 题目元信息、题面、样例、工作台、提交历史、标签选择、测试点导入、SPJ 编辑 |
 | `components/submission/SubmissionResult.vue` | 评测结果页统一展示（统计 / 代码 / 测试点） |
@@ -218,12 +218,12 @@ src/frontend-next/
   vite.config.ts         # Vite + Vitest
   src/
     api/                 # 统一 HTTP 与领域 API
-    assets/              # 设计令牌、Monaco 覆盖样式、默认头像
+    assets/              # 设计令牌、默认头像
     components/
       common/ ui/        # 通用展示 / 工作台组件；shadcn-vue 原子组件
       problem/ submission/ problemsets/ contests/ teams/  # 领域组件
     composables/         # 分页 / 防抖草稿 / 自测 / 轮询
-    constants/ i18n/ layout/ monaco/ router/ stores/ types/ utils/
+    constants/ editor/ i18n/ layout/ router/ stores/ types/ utils/
     views/               # 路由页面（按领域分目录；大页拆 components/ 子组件）
 ```
 

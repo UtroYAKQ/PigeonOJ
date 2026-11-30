@@ -26,7 +26,7 @@
 | 对象存储 | MinIO | - | 测试点、头像、图片 |
 | 代码沙箱 | isolate（IOI 官方） | 2.1 | cgroup v2 记账 + namespace 隔离 |
 | 前端 | Vue 3 + Pinia + **shadcn-vue** + Tailwind CSS v4 | - | reka-ui 无头组件（**非 Naive UI**） |
-| 代码编辑器 | Monaco Editor | - | |
+| 代码编辑器 | CodeMirror 6 | - | Lezer 增量高亮 / 语法诊断；展示侧只读代码用 highlight.js 同步高亮 |
 | 部署 | Docker Compose | - | |
 
 ### 明确不使用的技术

@@ -40,6 +40,8 @@
 
 每条响应回传 `X-Request-Id`，与 `request_logs.request_id` 一一对应。
 
+> 另有根级 `GET /health` 健康检查（无 `/api/v1` 前缀），同样返回统一信封。
+
 ### 1.2 错误码
 
 **通用码**（已有对应场景时优先复用，不新增）：
@@ -561,6 +563,7 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 | PUT/DELETE/GET | /problems/{id}/spj | 题目管理者 | 设 / 移除 / 回读暂存 SPJ |
 | PUT | /problems/{id}/samples | 题目管理者 | 全量替换展示样例（同时更新 `samples_updated_at`） |
 | POST | /problems/{id}/verify | 题目管理者（发起）/ auth（提交） | 双模式：`code+language` 为提交，否则为发起 |
+| GET | /problems/{id}/verify/invite | 题目管理者 | 查询当前有效的验题邀请链接（无 / 已失效返回 null） |
 | GET | /verify-invites/{token} | public | 解析验题邀请（返回题面与样例，不含测试点与题解） |
 | POST | /problems/{id}/publish | 题目管理者 | 发布（须已验 + active 非空 + 无暂存改动 + 样例未晚于 verified_at） |
 | POST | /problems/{id}/archive | 题目管理者 | 归档 |
@@ -932,7 +935,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **举报**：`POST /reports`（同用户同目标 pending 中重复 3003，60s 频控）。
 
-**管理**：`GET /admin/reports`、`POST /reports/{report_id}/handle`、`GET/PUT /admin/solutions*`、`GET/PUT /admin/comments*`、`GET/PUT /admin/codes*`（见 §12.3）。
+**管理**：`GET /admin/reports`、`GET /admin/reports/{report_id}`、`POST /admin/reports/{report_id}/handle`、`GET /admin/solutions*` + `PUT /admin/solutions/{id}/status`、`GET /admin/comments/{id}` + `PUT /admin/comments/{id}/status`（无独立评论列表页）、`GET /admin/codes*` + `PUT /admin/codes/{id}/status`（见 §12.3）。
 
 ### 11.6 数据所有权
 
@@ -983,7 +986,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | --- | --- | --- |
 | GET | /admin/users | 用户列表 |
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
-| GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备） |
+| GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备；`keyword` 模糊匹配昵称 / 邮箱） |
 | GET | /admin/submissions | 全站提交面板（行内含题目归属 `problem_scope`：`global`=全站题 / `team`=团队题 / `org`=组织题，附 `team_name` / `org_name`；支持 `problem_scope` 按题目来源筛选） |
 | PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色） |
 | POST | /admin/users/{id}/ban、/unban | 封禁 / 解封 |
@@ -996,8 +999,8 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /files/{object_key} | 公开文件读取（仅 `users/` 与 `site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
-| GET | /admin/reports、POST /reports/{id}/handle | 举报列表 / 处理（`handled` / `ignored`） |
-| GET/PUT | /admin/solutions*、/admin/comments*、/admin/codes* | 社区内容治理（下架 / 恢复、软删 / 恢复） |
+| GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
+| GET / PUT | /admin/solutions*、/admin/codes*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | FPS 导入 / 导出 |
 | 见 §7.7 | /admin/tags* | 标签管理 |
 | 见 §5.5、§6.5、§9.3、§8.2 | /admin/orgs*、/admin/teams*、/admin/contests、/admin/problem-sets | 各模块管理视图 |
