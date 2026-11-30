@@ -123,7 +123,7 @@ const columns = computed<AppTableColumn<any>[]>(() => {
       key: 'stats',
       title: t('contests.detail.stats'),
       width: '120px',
-      align: 'right',
+      align: 'center',
       cell: (row) => {
         const submissions = row.submission_count ?? 0
         if (!submissions) return '--'
