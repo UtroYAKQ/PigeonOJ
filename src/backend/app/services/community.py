@@ -42,7 +42,7 @@ from app.repositories.community import (
     SolutionRepository,
 )
 from app.repositories.problem import ProblemRepository
-from app.repositories.user import UserRepository
+from app.repositories.user import RoleRepository, UserRepository
 from app.schemas.community import (
     AdminCodeShareDetailOut,
     AdminCodeShareOut,
@@ -160,6 +160,7 @@ class CommunityService:
         self.reports = ReportRepository(db)
         # 作者摘要 / 题目标题装配所需的邻域仓储（构造期装配，方法体不自构）
         self.users = UserRepository(db)
+        self.roles = RoleRepository(db)
         self.problem_repo = ProblemRepository(db)
 
     # ---- 门控 ----
@@ -175,7 +176,7 @@ class CommunityService:
 
     async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
         """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""
-        codes = set(await self.users.get_team_role_codes(user.id, team_id))
+        codes = set(await self.roles.get_team_role_codes(user.id, team_id))
         if not ({RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN, RoleCode.TEAM_MEMBER} & codes):
             raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
 
@@ -191,7 +192,7 @@ class CommunityService:
         团队薄引用题（team_id 非空）：只读场景（allow_team_source）经团队成员门控后
         回源到 source_problem_id 读取源题题解；写场景维持契约禁止（2003）。
         """
-        problem = await self.problems.get_by_id(problem_id)
+        problem = await self.problem_repo.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         if problem.team_id is not None:

@@ -124,12 +124,13 @@ const columns = computed<AppTableColumn<any>[]>(() => {
       title: t('contests.detail.stats'),
       width: '120px',
       align: 'center',
+      headerClass: 'text-center',
       cell: (row) => {
+        const accepted = row.accepted_count ?? 0
         const submissions = row.submission_count ?? 0
-        if (!submissions) return '--'
-        return `${row.accepted_count ?? 0} / ${submissions}`
+        return `${accepted}/${submissions}`
       },
-      cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
+      cellClass: 'text-center text-[12.5px] tabular-nums text-muted-foreground',
     },
   ]
   if (isIoi.value) {
