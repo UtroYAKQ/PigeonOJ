@@ -1,6 +1,6 @@
 import type { GrammarState, HighlighterCore } from "shiki/core"
 import { createHighlighterCore } from "shiki/core"
-import { createOnigurumaEngine } from "shiki/engine/oniguruma"
+import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
 
 export interface HighlightedToken {
   content: string
@@ -63,7 +63,7 @@ function getHighlighter() {
       import("shiki/themes/github-dark.mjs"),
     ],
     langs: [],
-    engine: createOnigurumaEngine(import("shiki/wasm")),
+    engine: createJavaScriptRegexEngine({ forgiving: true }),
   }).catch((error) => {
     highlighter = undefined
     throw error
