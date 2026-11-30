@@ -52,7 +52,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           // 面包屑：题库 / 题目详情 / 评测结果（父级动态解析到当前题目详情页）
           breadcrumbParent: {
             titleKey: 'problems.detail.title',
@@ -124,7 +123,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'problemSets.detail.title',
@@ -207,7 +205,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'contests.detail.title',
@@ -233,7 +230,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: {
             titleKey: 'contests.detail.title',
             path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
@@ -459,7 +455,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'teams.detail.title',
@@ -506,7 +501,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'teams.detail.title',
@@ -590,7 +584,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'teams.detail.title',
@@ -653,7 +646,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'teams.detail.title',
@@ -862,7 +854,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           breadcrumbParent: [
             {
               titleKey: 'orgs.detail.title',

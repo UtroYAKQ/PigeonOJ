@@ -28,7 +28,7 @@ describe('validateContestTimes', () => {
   })
 
   it('rejects start not before end', () => {
-    expect(validateContestTimes(makeForm({ start: hoursFromNow(3) }))).toBe(
+    expect(validateContestTimes(makeForm({ start: hoursFromNow(3), end: hoursFromNow(2) }))).toBe(
       'contests.wizard.timeRangeInvalid',
     )
   })

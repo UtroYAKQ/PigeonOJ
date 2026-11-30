@@ -139,7 +139,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               requiresAuth: true,
               hidden: true,
               contextPage: true,
-              keepAlive: true,
               breadcrumbParent: {
                 titleKey: 'problems.submissionsManage.title',
                 path: (route) => `/admin/problems/${String(route.params.id)}/submissions`,
