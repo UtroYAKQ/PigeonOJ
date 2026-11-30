@@ -1,10 +1,10 @@
 import { createApp, h, nextTick } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import MarkdownView from './MarkdownView.vue'
 
 describe('MarkdownView', () => {
-  it('highlights fenced code blocks with shiki tokens', async () => {
+  it('highlights fenced code blocks with highlight.js classes', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const app = createApp({
@@ -15,14 +15,10 @@ describe('MarkdownView', () => {
     })
     app.mount(host)
     await nextTick()
+    await nextTick()
 
-    await vi.waitFor(
-      () => {
-        expect(host.querySelectorAll('.shiki-token').length).toBeGreaterThan(0)
-      },
-      { timeout: 15000, interval: 50 },
-    )
-    expect(host.querySelector('.shiki-token')?.getAttribute('style')).toContain('--shiki-light')
+    expect(host.querySelector('.hljs-keyword')).toBeTruthy()
+    expect(host.querySelectorAll('[class*="hljs-"]').length).toBeGreaterThan(0)
 
     app.unmount()
     host.remove()

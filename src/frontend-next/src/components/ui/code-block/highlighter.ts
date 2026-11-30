@@ -1,164 +1,114 @@
-import type { GrammarState, HighlighterCore } from "shiki/core"
-import { createHighlighterCore } from "shiki/core"
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
+// 展示侧语法高亮：highlight.js（同步、轻量，无异步后补闪烁）。
+// 输出仍按「行 → token 数组」组织，供 CodeBlockView / MarkdownView 复用。
+import hljs from 'highlight.js/lib/core'
+import bash from 'highlight.js/lib/languages/bash'
+import cpp from 'highlight.js/lib/languages/cpp'
+import css from 'highlight.js/lib/languages/css'
+import diff from 'highlight.js/lib/languages/diff'
+import java from 'highlight.js/lib/languages/java'
+import javascript from 'highlight.js/lib/languages/javascript'
+import json from 'highlight.js/lib/languages/json'
+import markdown from 'highlight.js/lib/languages/markdown'
+import python from 'highlight.js/lib/languages/python'
+import sql from 'highlight.js/lib/languages/sql'
+import typescript from 'highlight.js/lib/languages/typescript'
+import xml from 'highlight.js/lib/languages/xml'
+import yaml from 'highlight.js/lib/languages/yaml'
+
+hljs.registerLanguage('bash', bash)
+hljs.registerLanguage('cpp', cpp)
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('diff', diff)
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('markdown', markdown)
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('sql', sql)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('yaml', yaml)
 
 export interface HighlightedToken {
   content: string
-  htmlStyle?: Record<string, string>
+  /** highlight.js 的 token 类名，如 hljs-keyword；普通文本为空 */
+  className?: string
 }
 
-export interface Highlighter {
-  /** Tokenizes code, optionally continuing from a previous grammar state. */
-  highlight: (
-    code: string,
-    state?: GrammarState,
-  ) => { lines: HighlightedToken[][], state: GrammarState | undefined }
+const aliases: Record<string, string> = {
+  'c++': 'cpp',
+  cpp17: 'cpp',
+  cxx: 'cpp',
+  java21: 'java',
+  js: 'javascript',
+  md: 'markdown',
+  py: 'python',
+  'python3.12': 'python',
+  python3: 'python',
+  py3: 'python',
+  sh: 'bash',
+  shell: 'bash',
+  shellscript: 'bash',
+  ts: 'typescript',
+  yml: 'yaml',
+  zsh: 'bash',
+  html: 'xml',
+  vue: 'xml',
 }
 
-// Add the languages you need. Each one loads the first time it is used.
-const languages = {
-  bash: () => import("shiki/langs/shellscript.mjs"),
-  cpp: () => import("shiki/langs/cpp.mjs"),
-  css: () => import("shiki/langs/css.mjs"),
-  diff: () => import("shiki/langs/diff.mjs"),
-  html: () => import("shiki/langs/html.mjs"),
-  java: () => import("shiki/langs/java.mjs"),
-  javascript: () => import("shiki/langs/javascript.mjs"),
-  json: () => import("shiki/langs/json.mjs"),
-  jsx: () => import("shiki/langs/jsx.mjs"),
-  markdown: () => import("shiki/langs/markdown.mjs"),
-  python: () => import("shiki/langs/python.mjs"),
-  sql: () => import("shiki/langs/sql.mjs"),
-  tsx: () => import("shiki/langs/tsx.mjs"),
-  typescript: () => import("shiki/langs/typescript.mjs"),
-  vue: () => import("shiki/langs/vue.mjs"),
-  yaml: () => import("shiki/langs/yaml.mjs"),
-}
-
-const aliases: Record<string, keyof typeof languages> = {
-  "c++": "cpp",
-  cpp17: "cpp",
-  cxx: "cpp",
-  java21: "java",
-  js: "javascript",
-  md: "markdown",
-  py: "python",
-  "python3.12": "python",
-  python3: "python",
-  py3: "python",
-  sh: "bash",
-  shell: "bash",
-  shellscript: "bash",
-  ts: "typescript",
-  yml: "yaml",
-  zsh: "bash",
-}
-
-let highlighter: Promise<HighlighterCore> | undefined
-
-function getHighlighter() {
-  highlighter ??= createHighlighterCore({
-    themes: [
-      import("shiki/themes/github-light.mjs"),
-      import("shiki/themes/github-dark.mjs"),
-    ],
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  }).catch((error) => {
-    highlighter = undefined
-    throw error
-  })
-
-  return highlighter
-}
-
-function getLanguage(language: string) {
+function resolveLanguage(language: string): string | null {
   const name = language.toLowerCase()
-
-  if (name === "ansi")
+  if (name === 'ansi' || name === 'text' || name === 'plaintext')
+    return 'plaintext'
+  if (hljs.getLanguage(name))
     return name
-
-  if (name in languages)
-    return name as keyof typeof languages
-
-  return aliases[name] ?? null
+  const alias = aliases[name]
+  if (alias && hljs.getLanguage(alias))
+    return alias
+  return null
 }
 
-// Loads a language and returns a highlighter for it, or null for a language
-// that is not listed.
-const languageLoads = new Map<string, Promise<Highlighter | null>>()
+/** 把 hljs 返回的 HTML 按换行拆成「行 → token」，保留每个 token 的类名 */
+function htmlToLines(html: string): HighlightedToken[][] {
+  if (typeof document === 'undefined')
+    return html.split('\n').map(line => (line ? [{ content: line }] : []))
 
-function createHighlighter(lang: keyof typeof languages | "ansi"): Promise<Highlighter> {
-  return getHighlighter().then(async (shiki) => {
-    if (lang !== "ansi" && !shiki.getLoadedLanguages().includes(lang))
-      await shiki.loadLanguage(languages[lang])
-
-    return {
-      // Returns the tokens of each line, and the grammar state after the last
-      // line. Pass that state back to continue where the code left off.
-      highlight(code: string, state?: GrammarState) {
-        const tokenize = (text: string) =>
-          shiki.codeToTokens(text, {
-            lang,
-            themes: { light: "github-light", dark: "github-dark" },
-            defaultColor: false,
-            grammarState: state,
-          }).tokens
-
-        // ANSI has no grammar state, so each line is tokenized on its own and
-        // gets the same colors whether it arrives in one piece or streams.
-        const tokens = lang === "ansi"
-          ? code.split("\n").flatMap(line => tokenize(line))
-          : tokenize(code)
-
-        return {
-          lines: tokens.map(line =>
-            line.map((token): HighlightedToken => ({
-              content: token.content,
-              htmlStyle: token.htmlStyle as Record<string, string> | undefined,
-            })),
-          ),
-          state: shiki.getLastGrammarState(tokens),
-        }
-      },
+  const lines: HighlightedToken[][] = [[]]
+  const push = (text: string, className?: string): void => {
+    const parts = text.split('\n')
+    for (let i = 0; i < parts.length; i++) {
+      if (i > 0) lines.push([])
+      const piece = parts[i] ?? ''
+      if (piece) lines[lines.length - 1]!.push({ content: piece, className })
     }
-  })
+  }
+
+  const container = document.createElement('div')
+  container.innerHTML = html
+  const walk = (node: Node, className?: string): void => {
+    if (node.nodeType === 3) {
+      push(node.textContent ?? '', className)
+      return
+    }
+    if (node.nodeType !== 1) return
+    const el = node as HTMLElement
+    const next = el.className && el.className.trim() ? el.className : className
+    el.childNodes.forEach(child => walk(child, next))
+  }
+  container.childNodes.forEach(node => walk(node))
+  return lines
 }
 
-export function loadHighlighter(language: string): Promise<Highlighter | null> {
-  const lang = getLanguage(language)
-
+/** 同步高亮，返回按行组织的 token；未知语言返回 null。 */
+export function highlightCode(code: string, language: string): HighlightedToken[][] | null {
+  const lang = resolveLanguage(language)
   if (!lang)
-    return Promise.resolve(null)
-
-  const cached = languageLoads.get(lang)
-  if (cached)
-    return cached
-
-  const load = createHighlighter(lang).catch((error) => {
-    languageLoads.delete(lang)
-    throw error
-  })
-  languageLoads.set(lang, load)
-
-  return load
+    return null
+  if (lang === 'plaintext')
+    return code.split('\n').map(line => (line ? [{ content: line }] : []))
+  const html = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value
+  return htmlToLines(html)
 }
 
-/**
- * Warms up the highlighter ahead of the first code block so syntax colors are
- * already available when the page renders.
- */
-export function preloadCodeHighlighting(
-  languages: readonly string[] = ["cpp", "python", "java"],
-): void {
-  for (const language of languages)
-    void loadHighlighter(language).catch(() => {})
-}
-
-
-// Returns the tokens of each line, or null for a language that is not listed.
-export async function highlightCode(code: string, language: string) {
-  const highlighter = await loadHighlighter(language)
-
-  return highlighter ? highlighter.highlight(code).lines : null
-}
+/** 兼容旧调用方：highlight.js 同步注册，无需预热。 */
+export function preloadCodeHighlighting(_languages: readonly string[] = []): void {}

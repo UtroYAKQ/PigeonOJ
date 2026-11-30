@@ -7,5 +7,5 @@ defineProps<{
 </script>
 
 <template>
-  <span :style="token.htmlStyle" class="text-(--shiki-light) dark:text-(--shiki-dark)">{{ token.content }}</span>
+  <span :class="token.className">{{ token.content }}</span>
 </template>

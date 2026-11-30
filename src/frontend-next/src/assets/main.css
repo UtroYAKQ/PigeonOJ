@@ -202,6 +202,18 @@
   --warning: #e0a75d;
 }
 
+/* highlight.js 展示侧语法着色：映射到 --code-* 变量，随明暗自动切换 */
+.hljs { color: var(--code-fg); background: transparent; }
+.hljs-comment, .hljs-quote { color: var(--code-comment); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section, .hljs-doctag { color: var(--code-keyword); }
+.hljs-string, .hljs-attr, .hljs-template-tag, .hljs-template-variable { color: var(--code-string); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-meta .hljs-keyword { color: var(--code-number); }
+.hljs-title, .hljs-title.function_, .hljs-title.class_ { color: var(--code-function); }
+.hljs-type, .hljs-class .hljs-title, .hljs-built_in { color: var(--code-type); }
+.hljs-meta, .hljs-meta .hljs-string, .hljs-preprocessor, .hljs-tag { color: var(--code-meta); }
+.hljs-variable, .hljs-params, .hljs-property, .hljs-attribute, .hljs-regexp, .hljs-link { color: var(--code-fg); }
+[data-slot='code-block-code'], .markdown pre > code { color: var(--code-fg); }
+
 @layer base {
   * {
     border-color: var(--border);
