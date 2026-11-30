@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.enums import ReportStatus, ReportTargetType
+from app.enums import ReportStatus
 
 
 class Report(Base):

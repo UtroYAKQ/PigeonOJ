@@ -1,0 +1,16 @@
+# 后端 / 工具脚本静态检查（仓库根目录 .venv 安装 requirements-dev.txt 后）。
+# 只启用稳定且零误报的核心规则；风格与格式化沿用现有约定，不在此强行改写历史代码。
+line-length = 120
+target-version = "py312"
+extend-exclude = [
+    "src/backend/app/rpc/gen",      # protobuf 生成代码，随 gen_proto.py 重新生成
+    "src/backend/alembic/versions", # Alembic 历史迁移，保持原样以便核对
+    "src/judge/node/gen",           # protobuf 生成代码，随 gen_proto.py 重新生成
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# Alembic 环境脚本必须在加载配置后补挂模型导入
+"src/backend/alembic/env.py" = ["E402"]

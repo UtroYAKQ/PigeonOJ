@@ -177,7 +177,7 @@ async def main() -> None:
         for code, letter, minute, status in pre_freeze:
             uid, pid = teams[code].id, problems[letter].id
             created = t(minute)
-            sub = await add_sub(uid, pid, created, status)
+            await add_sub(uid, pid, created, status)
             key = (uid, pid)
             row = next((r for r in pre_rows if r[0] == uid and r[1] == pid), None)
             if status == "accepted" and row is None:

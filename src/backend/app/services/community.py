@@ -8,8 +8,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,6 +67,7 @@ from app.schemas.community import (
 from app.services.contest import is_problem_locked_by_running_contest
 from app.services.problem import ProblemDetailData, ProblemService
 from app.services.system_config import ConfigService
+from app.utils.datetime import utcnow
 from app.utils.pagination import PaginatedResponse
 
 # 冷却窗口（秒）与内容上限（community.md「端点」节）
@@ -348,7 +347,7 @@ class CommunityService:
             row.title = body.title
         if body.content is not None:
             row.content = body.content
-        row.updated_at = datetime.now()
+        row.updated_at = utcnow()
         await self.db.flush()
         counts = await self.solutions.count_comments([row.id])
         return self._solution_detail_out(row, counts.get(row.id, 0), AuthorBrief.model_validate(user))
@@ -362,7 +361,7 @@ class CommunityService:
             raise APIError(AUTH_FORBIDDEN, "无权限操作他人题解", 403)
         if row.status != SolutionStatus.REMOVED:
             row.status = SolutionStatus.REMOVED
-            row.updated_at = datetime.now()
+            row.updated_at = utcnow()
             await self.db.flush()
 
     # ---- 评论 ----
@@ -483,7 +482,7 @@ class CommunityService:
             raise APIError(AUTH_FORBIDDEN, "无权限操作他人评论", 403)
         if not row.is_deleted:
             row.is_deleted = True
-            row.updated_at = datetime.now()
+            row.updated_at = utcnow()
             await self.db.flush()
 
     # ---- 举报 ----
@@ -625,7 +624,7 @@ class CommunityService:
             row.code = body.code
         if body.description is not None:
             row.description = body.description or None
-        row.updated_at = datetime.now()
+        row.updated_at = utcnow()
         await self.db.flush()
         return await self._code_share_detail_out(row, AuthorBrief.model_validate(user))
 
@@ -638,7 +637,7 @@ class CommunityService:
             raise APIError(AUTH_FORBIDDEN, "无权限操作他人分享", 403)
         if row.status != CodeShareStatus.REMOVED:
             row.status = CodeShareStatus.REMOVED
-            row.updated_at = datetime.now()
+            row.updated_at = utcnow()
             await self.db.flush()
 
     # ---- 管理端（admin）----
@@ -705,7 +704,7 @@ class CommunityService:
             raise APIError(RESOURCE_STATE_CONFLICT, "草稿题解仅作者可见，请由作者自行发布", 409)
         if row.status != status:
             row.status = status
-            row.updated_at = datetime.now()
+            row.updated_at = utcnow()
             await self.db.flush()
 
     async def admin_set_comment_status(self, comment_id: uuid.UUID, is_deleted: bool) -> None:
@@ -714,7 +713,7 @@ class CommunityService:
             raise APIError(RESOURCE_NOT_FOUND, "评论不存在", 404)
         if row.is_deleted != is_deleted:
             row.is_deleted = is_deleted
-            row.updated_at = datetime.now()
+            row.updated_at = utcnow()
             await self.db.flush()
 
     async def admin_get_comment(self, comment_id: uuid.UUID) -> CommentAdminOut:
@@ -784,5 +783,5 @@ class CommunityService:
         row = await self._require_code_share(share_id)
         if row.status != status:
             row.status = status
-            row.updated_at = datetime.now()
+            row.updated_at = utcnow()
             await self.db.flush()

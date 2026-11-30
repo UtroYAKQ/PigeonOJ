@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 from app.models.judge import Submission, SubmissionTestCaseResult
 from app.models.problem import Problem, TestCase
 from app.models.team import Team
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.core.database import SessionLocal
 from app.core.exceptions import AUTH_FORBIDDEN
 
@@ -96,9 +96,6 @@ async def test_org_member_manage_and_outsider_gate(client, admin_headers):
     """
     mentor, org_id = await _org_member_headers(client)
     # 第二名组织成员
-    from .conftest import admin_api_headers
-
-    admin = await admin_api_headers(client)
     await register_user(client, "orgpeer@pigeonoj.dev")
     token2 = await api_login(client, "orgpeer@pigeonoj.dev", "Pass@123")
     member2 = {"Authorization": f"Bearer {token2}"}
@@ -1418,7 +1415,7 @@ async def test_spj_fields_rejected_on_update(client, admin_headers):
 @pytest.mark.asyncio
 async def test_list_scope_mine_shows_own_private_problems(client, admin_headers, user_headers):
     """scope=mine：创建者可见自己的私有/草稿题；匿名 401；他人看不到。"""
-    mine = await _create_problem(client, admin_headers, title="My Private", visibility="private")
+    await _create_problem(client, admin_headers, title="My Private", visibility="private")
     await _create_problem(client, admin_headers, title="My Draft2")
 
     # 未登录 → 2001

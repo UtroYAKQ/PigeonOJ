@@ -17,8 +17,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import logging
 import re
-import sys
 import uuid as uuid_mod
 import zipfile
 from dataclasses import dataclass, field
@@ -35,6 +35,8 @@ from app.core.storage import S3Error, get_storage
 from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility
 from app.models.problem import Problem, ProblemCounter, TestCase
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
 
 MAX_CASE_BYTES = 8 * 1024 * 1024
 MAX_SAMPLE_BYTES = 64 * 1024
@@ -183,22 +185,26 @@ def pair_nodes(inputs: list[ET.Element], outputs: list[ET.Element],
                read, label: str) -> list[FpsCase]:
     """按文档顺序左右配对；双方均带 name 且不一致时警告（仍按顺序配对）。"""
     if len(inputs) != len(outputs):
-        print(f"    ! {label}输入/输出数量不一致（{len(inputs)} vs {len(outputs)}），按较少一侧截断",
-              file=sys.stderr)
+        logger.warning(
+            "%s输入/输出数量不一致（%s vs %s），按较少一侧截断",
+            label, len(inputs), len(outputs),
+        )
     pairs = []
     for i, (tin, tout) in enumerate(zip(inputs, outputs)):
         in_val, out_val = read(tin)[0], read(tout)[0]
         if not in_val and not out_val:
-            print(f"    ! 跳过第 {i + 1} 组{label}：两侧均为空", file=sys.stderr)
+            logger.warning("跳过第 %s 组%s：两侧均为空", i + 1, label)
             continue
         if len(in_val.encode("utf-8")) > MAX_CASE_BYTES or \
                 len(out_val.encode("utf-8")) > MAX_CASE_BYTES:
-            print(f"    ! 跳过第 {i + 1} 组{label}：单侧超过 8MB 上限", file=sys.stderr)
+            logger.warning("跳过第 %s 组%s：单侧超过 8MB 上限", i + 1, label)
             continue
         name = tin.get("name") or tout.get("name") or ""
         if tin.get("name") and tout.get("name") and tin.get("name") != tout.get("name"):
-            print(f"    ! 第 {i + 1} 组{label} name 不一致（{tin.get('name')} / {tout.get('name')}）",
-                  file=sys.stderr)
+            logger.warning(
+                "第 %s 组%s name 不一致（%s / %s）",
+                i + 1, label, tin.get('name'), tout.get('name'),
+            )
         pairs.append(FpsCase(name=name, input=in_val, expected_output=out_val))
     return pairs
 

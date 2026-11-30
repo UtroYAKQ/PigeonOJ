@@ -369,7 +369,6 @@ async def test_org_problem_library(client: httpx.AsyncClient) -> None:
         headers=member,
     )
     assert resp.json()["code"] == 0, resp.text
-    pid = resp.json()["data"]["id"]
     assert resp.json()["data"]["visibility"] == "org_visible"
 
     # DB 种子：另一道已发布组织题（member 创建人署名）+ 一道草稿

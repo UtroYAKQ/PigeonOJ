@@ -13,7 +13,6 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import event, select
 
-from app.rpc import judge_jobs as jobs
 from app.rpc.judge_gateway import (
     REGISTRY,
     NodeConnection,
@@ -370,7 +369,7 @@ async def test_pump_exit_pushes_offline_sentinel():
 
     async def broken_stream():
         raise RuntimeError("stream broken")
-        yield  # noqa: unreachable - 使其成为异步生成器
+        yield  # pragma: no cover - 使其成为异步生成器
 
     task = asyncio.create_task(_pump_incoming(broken_stream(), None, conn))
     _attach_pump_watchdog(task, conn)
@@ -525,7 +524,7 @@ async def test_non_spj_job_dispatches_with_spj_flag_false(client, admin_headers,
     """普通题派发：SubmitJob.spj=False，旧节点（supports_spj=False）照常接单。"""
     pid = await _seed_problem_with_case(fake_storage)
     conn = _add_node("legacy-node", supports_spj=False)
-    sid = await _submit(client, admin_headers, pid)
+    await _submit(client, admin_headers, pid)
     msg = await asyncio.wait_for(conn.outbox.get(), timeout=5)
     assert msg.WhichOneof("payload") == "job"
     assert msg.job.spj is False

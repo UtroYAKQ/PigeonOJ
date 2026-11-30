@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import uuid as uuid_mod
-from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
 from app.core.redis import get_redis
-from app.models.contest import ContestRanking, ContestRegistration
+from app.models.contest import ContestRegistration
 from app.models.judge import Submission
 from app.models.user import User
 from app.services import contest as contest_mod

@@ -6,7 +6,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enums import TeamMemberStatus, TeamStatus, TeamVisibility
+from app.enums import TeamApplicationStatus, TeamMemberStatus, TeamStatus, TeamVisibility
 from app.models.team import Team, TeamMember, TeamMemberApplication
 from app.models.user import User
 
@@ -57,8 +57,6 @@ class TeamRepository:
     async def get_pending_application(
         self, team_id: uuid.UUID, user_id: uuid.UUID
     ) -> TeamMemberApplication | None:
-        from app.enums import TeamApplicationStatus
-
         stmt = select(TeamMemberApplication).where(
             TeamMemberApplication.team_id == team_id,
             TeamMemberApplication.user_id == user_id,
@@ -107,8 +105,6 @@ class TeamRepository:
         self, team_id: uuid.UUID, status: str | None, page: int, page_size: int
     ) -> tuple[list[tuple[TeamMemberApplication, User]], int]:
         """申请列表（join 申请人，申请时间倒序分页；status 缺省 = pending）。"""
-        from app.enums import TeamApplicationStatus
-
         conditions = [TeamMemberApplication.team_id == team_id]
         if status:
             conditions.append(TeamMemberApplication.status == status)

@@ -14,7 +14,7 @@ import {
   useHighlightedCode,
 } from '@/components/ui/code-block'
 
-/** 只读代码展示：标题/语言 + Shiki 语法高亮 + 行号 + 复制。 */
+/** 只读代码展示：标题/语言 + highlight.js 语法高亮 + 行号 + 复制。 */
 const props = withDefaults(
   defineProps<{
     code: string

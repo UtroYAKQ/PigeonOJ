@@ -1,6 +1,6 @@
 /**
  * 代码编辑器字体偏好（docs/contracts.md §4）：
- * value 与后端白名单一致；stack 为 CSS 字体栈；ligatures 控制 Monaco 连字。
+ * value 与后端白名单一致；stack 为 CSS 字体栈；ligatures 控制 CodeMirror 连字。
  * 全部字体随应用打包（@fontsource），不依赖用户系统是否安装。
  */
 export type EditorFontValue =

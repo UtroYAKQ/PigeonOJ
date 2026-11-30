@@ -11,8 +11,6 @@ from __future__ import annotations
 import ipaddress
 import logging
 import uuid
-from datetime import datetime, timezone
-
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,15 +25,13 @@ from app.core.exceptions import (
 )
 from app.core.redis import SESSION_ACTIVE_KEY_PREFIX, SESSION_KEY_PREFIX, redis_get, redis_set
 from app.enums import RoleCode, UserStatus
+from app.utils.datetime import ensure_utc, utcnow
 from app.utils.security import hash_token
 
 logger = logging.getLogger(__name__)
 
 _SESSION_CACHE_TTL_BUFFER = 60  # 秒；缓存 TTL 略长于数据库过期时间，避免边界竞态
 SESSION_ACTIVE_THROTTLE_SECONDS = 300  # 会话活跃回写节流窗口（秒），与用户域常量保持一致
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 # 认证成功后 user_id 在 request.state 上的键名（写：_load_user；读：请求日志中间件落库）
@@ -78,13 +74,13 @@ async def _touch_session_activity(token_hash: str, db: AsyncSession) -> None:
         if await redis_get(throttle_key) is not None:
             return
     except Exception:
-        pass
+        logger.debug("会话活跃节流 Redis 读取失败", exc_info=True)
     try:
         await redis_set(throttle_key, "1", SESSION_ACTIVE_THROTTLE_SECONDS)
     except Exception:
-        pass
+        logger.debug("会话活跃节流 Redis 写入失败", exc_info=True)
     try:
-        await SessionRepository(db).touch_activity(token_hash, _utcnow())
+        await SessionRepository(db).touch_activity(token_hash, utcnow())
     except Exception:
         logger.warning("会话活跃回写失败（不影响本次请求）", exc_info=True)
 
@@ -104,16 +100,14 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
         user_id = uuid.UUID(cached_user_id)
     else:
         # 2) 回源数据库校验会话
-        session = await SessionRepository(db).get_valid_by_token(token_hash, datetime.now())
+        session = await SessionRepository(db).get_valid_by_token(token_hash, utcnow())
         if session is None:
             raise APIError(AUTH_SESSION_EXPIRED, "会话已过期或失效，请重新登录", 401)
         user_id = session.user_id
         # 写入热点缓存（TTL 与会话剩余有效期对齐）；expires_at 读回为 aware（TIMESTAMPTZ），
         # 历史行 / 驱动差异可能出现 naive，统一按 UTC 归一后再作差（naive - aware 直接 TypeError）
-        expires_at = session.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
-        ttl = int((expires_at - _utcnow()).total_seconds()) + _SESSION_CACHE_TTL_BUFFER
+        expires_at = ensure_utc(session.expires_at)
+        ttl = int((expires_at - utcnow()).total_seconds()) + _SESSION_CACHE_TTL_BUFFER
         await redis_set(cache_key, str(user_id), max(ttl, 1))
 
     # 会话活跃节流回写（失败不影响认证；get_db 统一 commit）
@@ -126,7 +120,7 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
     # 账号状态拦截（frozen / banned / deleted 语义见 docs/contracts.md §4.3）
     # frozen 为短时封禁：frozen_until 已到期视为恢复 active（只读判定不回写，状态在下次登录时治愈）
     if user.status == UserStatus.FROZEN:
-        frozen_active = user.frozen_until is None or user.frozen_until > _utcnow()
+        frozen_active = user.frozen_until is None or user.frozen_until > utcnow()
         if frozen_active:
             raise APIError(AUTH_FORBIDDEN, "账号状态异常，请联系管理员", 403)
     elif user.status != UserStatus.ACTIVE:

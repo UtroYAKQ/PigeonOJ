@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +9,7 @@ from app.enums import TagStatus
 from app.models.problem import ProblemTag
 from app.repositories.problem import TagRepository
 from app.schemas.problem import TagCreate, TagUpdate
+from app.utils.datetime import utcnow
 from app.core.exceptions import APIError, RESOURCE_DUPLICATE, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 
 
@@ -56,7 +56,7 @@ class TagService:
             tag.name = body.name
         if body.color is not None:
             tag.color = body.color
-        tag.updated_at = datetime.now()
+        tag.updated_at = utcnow()
         await self.db.flush()
         return tag
 
@@ -65,6 +65,6 @@ class TagService:
         if tag.status == TagStatus.ARCHIVED:
             raise APIError(RESOURCE_STATE_CONFLICT, "标签已归档", 409)
         tag.status = TagStatus.ARCHIVED
-        tag.updated_at = datetime.now()
+        tag.updated_at = utcnow()
         await self.db.flush()
         return tag

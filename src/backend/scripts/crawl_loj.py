@@ -136,7 +136,7 @@ def build_problem(display_id: int, problem: dict) -> tuple[dict | None, str | No
     """整理一题数据；返回 (题目 dict, None) 或 (None, 跳过原因)。"""
     judge = problem.get("judgeInfo") or {}
     if judge.get("fileIo"):
-        return None, f"fileIo 文件输入输出，平台仅支持 stdin/stdout"
+        return None, "fileIo 文件输入输出，平台仅支持 stdin/stdout"
     if not problem.get("testData"):
         return None, "无测试点数据"
 

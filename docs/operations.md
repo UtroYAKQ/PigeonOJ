@@ -199,19 +199,31 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 ## 9. 测试
 
 ```bash
-# 后端
+# 后端（仓库根目录执行）
 .venv/Scripts/python -m pip install -r src/backend/requirements-dev.txt   # 首次或依赖变更后
-cd src/backend && ../../.venv/Scripts/python -m pytest
-../../.venv/Scripts/python scripts/check_import_rules.py                  # 分层导入规则
+.venv/Scripts/ruff.exe check src/backend src/judge/node scripts          # 静态检查（ruff.toml）
+.venv/Scripts/python src/backend/scripts/check_import_rules.py           # 分层导入规则
+.venv/Scripts/python src/backend/scripts/check_i18n_messages.py          # 中文错误消息的英文登记
+(cd src/backend && ../../.venv/Scripts/python -m pytest)
 
 # 前端
-cd src/frontend-next && npm run lint:check && npm test && npm run build
+(cd src/frontend-next && npm run lint:check && npm test && npm run build)
 
 # 判题节点（无需 isolate）
-cd src/judge/node && pytest
+(cd src/judge/node && pytest)
 
 # 判题节点集成（需真机 isolate，节点容器内装 requirements-dev.txt 后）
-ISOLATE_INTEGRATION=1 pytest test_isolate_integration.py test_daemon_e2e.py
+(cd src/judge/node && ISOLATE_INTEGRATION=1 pytest test_isolate_integration.py test_daemon_e2e.py)
+```
+
+### 沙箱隔离回归（无需 isolate）
+
+`scripts/verify_sandbox_leak.py` 调用执行器的 staging 计算，确认用户程序经 `/box/data`
+只能看到当前测试点的 `stdin`；`scripts/cheat_demo_submit.py` 是它使用的作弊程序样例
+（尝试枚举 `.in/.out`），不要手动提交到线上。预期输出末行为 `是否泄露答案: False`：
+
+```bash
+.venv/Scripts/python scripts/verify_sandbox_leak.py
 ```
 
 ### 后端测试约定
@@ -247,6 +259,7 @@ python -m scripts.bootstrap_demo_users    # 演示账号引导
 python -m scripts.smoke_test              # 端到端冒烟
 python scripts/verify_db.py               # 校验迁移与种子数据
 python scripts/check_import_rules.py      # 分层导入规则机械检查
+python scripts/check_i18n_messages.py     # 中文错误消息的英文登记检查
 python -m scripts.import_fps_problems <xml|zip|URL> ...   # FPS 题库导入
 python -m scripts.crawl_loj --begin 100 --end 199         # LibreOJ 题目爬取
 ```

@@ -494,14 +494,6 @@ body.is-console-resizing {
   white-space: pre;
 }
 
-.markdown pre code .shiki-token {
-  color: var(--shiki-light, inherit);
-}
-
-.dark .markdown pre code .shiki-token {
-  color: var(--shiki-dark, inherit);
-}
-
 .markdown table {
   width: 100%;
   margin: 1.1em 0;

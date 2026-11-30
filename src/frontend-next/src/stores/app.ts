@@ -39,7 +39,7 @@ function readStoredTheme(): string | null {
 
 /**
  * 应用壳 store：侧栏折叠态、主题模式与公开站点配置。
- * 折叠态与显式选择的主题持久化到 localStorage；主题同时驱动 html.dark（Tailwind / Monaco / CSS 变量）。
+ * 折叠态与显式选择的主题持久化到 localStorage；主题同时驱动 html.dark（Tailwind / CodeMirror / CSS 变量）。
  * 站点配置来自 GET /site-config：未显式选择主题时应用站点默认主题，名称/Logo/ICP/注册开关驱动壳层展示。
  */
 export const useAppStore = defineStore('app', {

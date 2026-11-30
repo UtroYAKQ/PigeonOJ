@@ -18,7 +18,6 @@ from app.models.user import User
 from app.rpc.judge_jobs import CaseOutcome, JudgeOutcome, apply_job_result
 from app.enums import SubmitType, VerificationStatus
 
-from .conftest import FakeStorage
 
 
 async def _any_user_id() -> str:

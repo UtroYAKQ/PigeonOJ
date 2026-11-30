@@ -6,7 +6,7 @@ import logging
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from types import SimpleNamespace
 
 from pydantic import BaseModel
@@ -28,7 +28,6 @@ from app.core.exceptions import (
     APIError,
     AUTH_FORBIDDEN,
     PARAM_FORMAT_INVALID,
-    RESOURCE_DUPLICATE,
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
     SYSTEM_UPSTREAM_FAILURE,
@@ -49,8 +48,6 @@ from app.repositories.user import RoleRepository
 from app.models.problem import (
     Problem,
     ProblemCounter,
-    ProblemTag,
-    ProblemTagRelation,
     ProblemVerification,
     TestCase,
 )
@@ -79,6 +76,7 @@ from app.schemas.problem import (
     VerificationInviteLink,
     VerificationInviteOut,
 )
+from app.utils.datetime import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -524,7 +522,7 @@ class ProblemService:
         stale = [k for k in (problem.pending_spj_oss_id,) if k and k != key]
         problem.pending_spj_oss_id = key
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
-        problem.updated_at = datetime.now()
+        problem.updated_at = utcnow()
         await self.db.flush()
         schedule_object_cleanup(stale)
 
@@ -538,7 +536,7 @@ class ProblemService:
         stale = [k for k in (problem.pending_spj_oss_id,) if k]
         problem.pending_spj_oss_id = ""
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
-        problem.updated_at = datetime.now()
+        problem.updated_at = utcnow()
         await self.db.flush()
         schedule_object_cleanup(stale)
 
@@ -624,7 +622,7 @@ class ProblemService:
             problem.difficulty = body.difficulty
         if body.tags is not None:
             await self._sync_tags(problem.id, body.tags)
-        problem.updated_at = datetime.now()
+        problem.updated_at = utcnow()
         await self.db.flush()
         return problem
 
@@ -875,8 +873,8 @@ class ProblemService:
             }
             for s in body.samples
         ]
-        problem.samples_updated_at = datetime.now()
-        problem.updated_at = datetime.now()
+        problem.samples_updated_at = utcnow()
+        problem.updated_at = utcnow()
         await self.db.flush()
 
     async def publish(self, user: object, problem_id: uuid.UUID) -> Problem:
@@ -894,8 +892,8 @@ class ProblemService:
         if problem.verified_at and problem.samples_updated_at and problem.samples_updated_at > problem.verified_at:
             raise APIError(RESOURCE_STATE_CONFLICT, "样例在验题通过后被修改，请重新验题", 409)
         problem.status = ProblemStatus.PUBLISHED
-        problem.published_at = datetime.now()
-        problem.updated_at = datetime.now()
+        problem.published_at = utcnow()
+        problem.updated_at = utcnow()
         await self.db.flush()
         return problem
 
@@ -904,7 +902,7 @@ class ProblemService:
         if problem.status == ProblemStatus.ARCHIVED:
             raise APIError(RESOURCE_STATE_CONFLICT, "题目已归档", 409)
         problem.status = ProblemStatus.ARCHIVED
-        problem.updated_at = datetime.now()
+        problem.updated_at = utcnow()
         await self.db.flush()
         return problem
 
@@ -919,7 +917,7 @@ class ProblemService:
         remaining = await get_redis().ttl(f"{VERIFY_INVITE_KEY_PREFIX}{token}")
         if not isinstance(remaining, int) or remaining <= 0:
             return None
-        return VerificationInviteLink(token=token, expires_at=datetime.now() + timedelta(seconds=remaining))
+        return VerificationInviteLink(token=token, expires_at=utcnow() + timedelta(seconds=remaining))
 
     async def get_verification_invite(self, user: object, problem_id: uuid.UUID) -> VerificationInviteLink | None:
         """查询题目当前有效的验题邀请链接（含权限校验）；无或已失效返回 None。"""
@@ -989,7 +987,7 @@ class ProblemService:
         )
         if pending is None:
             pending = await self.verifications.create(ProblemVerification(problem_id=problem_id))
-        invite = VerificationInviteLink(token=token, expires_at=datetime.now() + timedelta(seconds=ttl_seconds))
+        invite = VerificationInviteLink(token=token, expires_at=utcnow() + timedelta(seconds=ttl_seconds))
         return VerificationInitOut(verification_id=str(pending.id), invite=invite)
 
     async def resolve_invite(self, token: str) -> VerificationInviteOut:
@@ -1011,7 +1009,7 @@ class ProblemService:
         return VerificationInviteOut(
             problem_id=str(problem.id),
             problem_title=problem.title,
-            expires_at=datetime.now() + timedelta(seconds=remaining)
+            expires_at=utcnow() + timedelta(seconds=remaining)
             if isinstance(remaining, int) and remaining > 0
             else None,
             background=problem.background,
@@ -1170,7 +1168,7 @@ async def complete_verification(
         raise APIError(RESOURCE_NOT_FOUND, "验题记录不存在", 404)
     verification.status = VerificationStatus.PASSED if passed else VerificationStatus.FAILED
     verification.verifier_id = verifier_id
-    verification.updated_at = datetime.now()
+    verification.updated_at = utcnow()
     if passed:
         problem = await ProblemRepository(db).get_by_id(verification.problem_id)
         if problem is not None:
@@ -1179,8 +1177,8 @@ async def complete_verification(
             problem.pending_verified = True
             problem.case_status = derive_case_status(problem)
             problem.verified_by = verifier_id
-            problem.verified_at = datetime.now()
-            problem.updated_at = datetime.now()
+            problem.verified_at = utcnow()
+            problem.updated_at = utcnow()
     # 验题结束（通过 / 失败）后回收邀请链接，避免悬挂失效链接
     token = await redis_get(f"{VERIFY_INVITE_PROBLEM_PREFIX}{verification.problem_id}")
     if token:

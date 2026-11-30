@@ -44,7 +44,7 @@ export function closeConfirm(value: boolean): void {
   settle(value)
 }
 
-/** 与旧 naive-ui message 对齐的命令式提示（sonner）。 */
+/** 命令式提示（sonner），沿用旧版 message 的调用手感。 */
 export const message = {
   success(text: string): void {
     toast.success(text)
@@ -64,7 +64,7 @@ export const message = {
   },
 }
 
-/** 与旧 naive-ui dialog 对齐的兼容层：确认动作异步执行，结果经 onPositiveClick 自行处理。 */
+/** 确认对话框兼容层：确认动作异步执行，结果经 onPositiveClick 自行处理。 */
 export const dialog = {
   warning(options: ConfirmOptions): void {
     void confirmDialog(options).then((ok) => {

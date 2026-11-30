@@ -6,7 +6,7 @@ import Pager from '@/components/common/Pager.vue'
 import { Skeleton } from '@/components/ui/skeleton'
 
 /**
- * 无框横线列表壳（Naive UI n-list 风格）：表头 + 逐行分隔线，无卡片外框。
+ * 无框横线列表壳：表头 + 逐行分隔线，无卡片外框。
  * 只管布局、骨架 / 空态和分页；行内容由调用方经 #item 插槽填充。
  * #raw 供仍需要表格语义的列表（如多列数值表）整块接管内容区。
  */

@@ -22,7 +22,6 @@ from app.models.user import User
 from app.rpc.judge_jobs import CaseOutcome, JudgeOutcome, apply_job_result
 from app.services.contest import ContestService
 
-from .conftest import FakeStorage
 from .test_contests import _contest_payload, _manager_headers
 
 

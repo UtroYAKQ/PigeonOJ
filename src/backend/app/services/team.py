@@ -46,7 +46,6 @@ from app.schemas.team import (
     TeamApplicationOut,
     TeamApplicationReview,
     TeamApplicationSubmit,
-    TeamCreate,
     TeamDetail,
     TeamInviteCreated,
     TeamInviteResolved,

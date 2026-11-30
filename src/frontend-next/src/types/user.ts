@@ -21,7 +21,7 @@ export interface User {
   avatar_url: string | null
   signature: string | null
   theme: string // 'light' | 'dark'
-  /** 编辑器偏好（Monaco 字号 / 字体） */
+  /** 编辑器偏好（CodeMirror 字号 / 字体） */
   editor_font_size: number
   editor_font_family: string
   status: UserStatus

@@ -7,7 +7,7 @@ import pytest
 
 from admin_server import apply_updates, mask_token, parse_gateway, tcp_probe
 from daemon import classify_gateway_error
-from config import JudgeNodeConfig, apply_runtime_overlay, load_config, save_config, save_runtime_overlay
+from config import JudgeNodeConfig, load_config, save_config, save_runtime_overlay
 
 
 def test_classify_gateway_error():

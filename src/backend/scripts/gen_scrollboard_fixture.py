@@ -126,7 +126,6 @@ def generate(*, teams: int, problems_n: int, seed: int, empty: bool = False) -> 
         )
         for j in range(problems_n)
     ]
-    problems_by_id = {p.problem_id: p for p in problems}
 
     team_ids = [_uuid(rnd) for _ in range(teams)]
     nick_of = {

@@ -55,7 +55,7 @@ const LEGACY_CONSOLE_HEIGHT_KEY = 'pigeonoj.problems.consoleHeight'
 const CONSOLE_HEIGHT_DEFAULT = 520
 const CONSOLE_HEIGHT_MIN = 140
 const EDITOR_MIN_HEIGHT = 220
-/** 允许覆盖编辑器时仍保留少量高度，避免 Monaco 归零卡死 */
+/** 允许覆盖编辑器时仍保留少量高度，避免编辑器归零卡死 */
 const EDITOR_MIN_HEIGHT_COVER = 64
 
 function loadConsoleHeight(): number {
@@ -112,7 +112,7 @@ function clampConsoleHeight(value: number, allowCover = false): number {
   const available = rightRef.value?.clientHeight ?? 0
   // 布局尚未就绪时不做压缩，避免把记忆高度压到最小值
   if (available <= 0) return Math.max(CONSOLE_HEIGHT_MIN, value)
-  // 拖拽 / 展开共用同一套上限：允许覆盖编辑器时也保留少量高度，避免 Monaco 归零卡死。
+  // 拖拽 / 展开共用同一套上限：允许覆盖编辑器时也保留少量高度，避免编辑器归零卡死。
   // 两者口径必须一致，否则展开时会把拖拽保存的高度压小并覆盖 localStorage
   const editorMin = allowCover ? EDITOR_MIN_HEIGHT_COVER : EDITOR_MIN_HEIGHT
   const reserved = (toolbarRef.value?.offsetHeight ?? 0) + editorMin

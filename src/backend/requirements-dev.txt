@@ -3,3 +3,4 @@
 pytest==8.4.1
 pytest-asyncio==1.4.0
 httpx==0.28.1          # ASGI 集成测试客户端（tests/conftest.py）
+ruff==0.17.6           # 后端 / 工具脚本静态检查（仓库根目录 ruff.toml）

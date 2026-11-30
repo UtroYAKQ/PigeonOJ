@@ -62,7 +62,7 @@ def test_build_args_runs_isolate_without_shell(tmp_path):
     assert args[args.index("--mem") + 1] == str(256 * 1024)
     assert args[args.index("--fsize") + 1] == "1024"
     # --processes 是 getopt 可选参数，必须用 = 绑定
-    assert f"--processes=16" in args
+    assert "--processes=16" in args
     # 文件参数：stdin/stdout/stderr 走沙箱路径，meta 走宿主路径
     assert args[args.index("--chdir") + 1] == "/box"
     assert args[args.index("--stdout") + 1] == "/box/stdout"

@@ -6,9 +6,9 @@ user_roles（scope='org'、object_id=org_id）授权，本模块不含独立角�
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func, text
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,7 +38,7 @@ class Organization(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(),
-        onupdate=lambda: datetime.now(),
+        onupdate=lambda: datetime.now(timezone.utc),
     )
 
     __table_args__ = (Index("ix_organizations_status", "status"),)

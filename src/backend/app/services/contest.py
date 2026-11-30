@@ -10,7 +10,7 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from pydantic import ValidationError
@@ -22,7 +22,6 @@ from app.core.redis import RANK_CONTEST_KEY_PREFIX, get_redis
 from app.enums import (
     ContestStatus,
     ContestType,
-    ProblemStatus,
     ProblemVisibility,
     RegistrationStatus,
     RoleCode,
@@ -41,7 +40,6 @@ from app.repositories.contest import (
     ContestSubmissionQueryRepository,
     ContestSubmissionRow,
 )
-from app.repositories.user import RoleRepository
 from app.schemas.contest import (
     AnnouncementUpdate,
     BoardCell,
@@ -70,6 +68,7 @@ from app.services.ports import (
 )
 from app.services.problem import to_problem_detail
 from app.services.system_config import ConfigService
+from app.utils.datetime import ensure_utc as _aware, utcnow as _now
 
 # 全站比赛管理角色（docs/contracts.md §9：公开比赛由 admin 创建管理；tutor 已下线）
 CONTEST_MANAGER_ROLES: set[str] = {RoleCode.ADMIN}
@@ -96,15 +95,6 @@ logger = logging.getLogger(__name__)
 def _board_cache_key(contest_id: uuid.UUID, mode: str = "live") -> str:
     """榜单缓存 key：live=实时榜 / frozen=封榜快照，两者互不影响。"""
     return f"{RANK_CONTEST_KEY_PREFIX}{contest_id}:{mode}"
-
-
-def _aware(value: datetime) -> datetime:
-    """naive datetime 按 UTC 归一（前端 ISO 串通常自带时区）。"""
-    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _freeze_moment(contest: Contest) -> datetime:

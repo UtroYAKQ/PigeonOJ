@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +34,7 @@ from app.schemas.admin import (
     SandboxNodeOut,
 )
 from app.schemas.team import TeamAdminDetail, TeamAdminSummary
+from app.utils.datetime import utcnow
 from app.utils.pagination import PaginatedResponse
 from app.utils.request_meta import coerce_ua_info
 from app.core.exceptions import (
@@ -264,8 +264,6 @@ class ReportService:
 
     async def _target_summaries(self, rows: list) -> dict[uuid.UUID, str]:
         """回填被举报内容摘要（题解标题 / 代码分享标题 / 评论正文截断 / 题目标题；community.md）。"""
-        from app.models.community import CodeShare
-
         solution_ids = [r.target_id for r in rows if r.target_type == "solution"]
         code_share_ids = [r.target_id for r in rows if r.target_type == "code_share"]
         comment_ids = [r.target_id for r in rows if r.target_type == "comment"]
@@ -292,7 +290,7 @@ class ReportService:
             raise APIError(RESOURCE_STATE_CONFLICT, "该举报已处理", 409)
         report.status = action
         report.handled_by = admin.id
-        report.handled_at = datetime.now()
+        report.handled_at = utcnow()
         await self.db.flush()
 
 class TeamAdminService:

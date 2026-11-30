@@ -13,9 +13,9 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.models.judge import Submission
 from app.models.problem import Problem
-from app.models.user import User, UserRole
+from app.models.user import User
 
-from .conftest import api_login, register_user
+from .conftest import api_login
 
 
 async def _seed_problem(

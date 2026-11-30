@@ -11,6 +11,7 @@ from sqlalchemy.orm import aliased
 
 from app.enums import RoleCode, UserRoleScope
 from app.models.user import Role, User, UserRole, UserSession
+from app.utils.datetime import utcnow
 
 
 class UserRepository:
@@ -95,7 +96,7 @@ class SessionRepository:
             ip_address=ip_address,
             user_agent=user_agent,
             location=location,
-            last_active_at=datetime.now(),
+            last_active_at=utcnow(),
         )
         self.db.add(session)
         await self.db.flush()
@@ -127,7 +128,7 @@ class SessionRepository:
             .where(
                 UserSession.user_id == user_id,
                 UserSession.revoked_at.is_(None),
-                UserSession.expires_at > datetime.now(),
+                UserSession.expires_at > utcnow(),
             )
             .order_by(UserSession.created_at.desc())
         )
@@ -145,10 +146,10 @@ class SessionRepository:
         返回 (会话, 用户) 行按活跃时间倒序分页；total 为去重后的在线设备数。
         keyword 非空时按昵称 / 邮箱模糊过滤。
         """
-        deadline = datetime.now() - timedelta(seconds=window_seconds)
+        deadline = utcnow() - timedelta(seconds=window_seconds)
         conditions = [
             UserSession.revoked_at.is_(None),
-            UserSession.expires_at > datetime.now(),
+            UserSession.expires_at > utcnow(),
             UserSession.last_active_at > deadline,
         ]
         if keyword:
@@ -193,7 +194,7 @@ class SessionRepository:
             UserSession.user_id == user_id,
             UserSession.device_info == device_info,
             UserSession.revoked_at.is_(None),
-            UserSession.expires_at > datetime.now(),
+            UserSession.expires_at > utcnow(),
         )
         if exclude_token:
             stmt = stmt.where(UserSession.token != exclude_token)

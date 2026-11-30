@@ -5,12 +5,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import httpx
 import pytest
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
-from app.core.redis import close_redis, get_redis
+from app.core.redis import get_redis
 from app.models.contest import Contest, ContestProblem
 from app.models.problem import Problem
 from app.models.user import User

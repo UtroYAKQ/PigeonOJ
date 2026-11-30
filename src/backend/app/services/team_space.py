@@ -22,7 +22,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -82,10 +81,7 @@ from app.services.ports import SelfTestPort, SubmissionDispatcher
 from app.services.problem import ProblemService, can_manage_problem, to_problem_detail
 from app.services.problem_set import ProblemSetService
 from app.services.team import TeamService
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
+from app.utils.datetime import utcnow as _now
 
 
 class TeamSpaceService:

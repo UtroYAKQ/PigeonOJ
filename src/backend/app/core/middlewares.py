@@ -224,10 +224,10 @@ class AuditLogWriter:
                     task.cancel()
                     try:
                         await task
-                    except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                        pass
+                    except asyncio.CancelledError:
+                        pass  # 主动 cancel 的任务按预期退出
                 except asyncio.CancelledError:
-                    pass
+                    raise  # 外部取消 close 不应被静默吞掉
                 except Exception:  # noqa: BLE001
                     logger.exception("审计日志写协程退出异常")
             elif loop is not None and loop.is_running():
@@ -248,9 +248,7 @@ async def flush_audit_logs() -> None:
 
 async def _should_record_get() -> bool:
     """读取 log.record_get_logs 开关（10 秒进程内缓存，读多写少的配置项）。"""
-    import time as _time
-
-    now = _time.perf_counter()
+    now = time.perf_counter()
     if now < _record_get_cache[1]:
         return bool(_record_get_cache[0])
     try:

@@ -210,7 +210,7 @@ async def test_same_device_login_replaces_session(client: httpx.AsyncClient) -> 
     assert {s["device_info"] for s in sessions} == {"Chrome · Windows", "Safari · iOS · 移动端"}
 
     # UA 无法识别（device_info=None）→ 不参与去重，可并存多个
-    token4 = await _login_with_ua(client, "dup@pigeonoj.dev", "unknown-agent/0.9")
+    await _login_with_ua(client, "dup@pigeonoj.dev", "unknown-agent/0.9")
     token5 = await _login_with_ua(client, "dup@pigeonoj.dev", "unknown-agent/0.9")
     resp = await client.get(
         "/api/v1/users/me/sessions", headers={"Authorization": f"Bearer {token5}"}

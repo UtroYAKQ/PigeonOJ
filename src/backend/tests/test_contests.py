@@ -313,7 +313,6 @@ async def test_register_window(client: httpx.AsyncClient, user_headers, admin_he
     """报名窗口：未开始/已截止 → 3002；窗口内 → 0；重复 → 3003。"""
     p1 = await _seed_problem("报名题")
     manager = await _manager_headers(client)
-    now = datetime.now(timezone.utc)
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=3600, end_offset=7200,
@@ -361,7 +360,6 @@ async def test_contest_access_and_submission_flow(client: httpx.AsyncClient, use
     """赛内访问：未报名 2003 / 已报名可看题、交题；赛后自动补题标记。"""
     p1 = await _seed_problem("赛内题")
     manager = await _manager_headers(client)
-    now = datetime.now(timezone.utc)
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-600, end_offset=3600, reg_start_offset=-1200, reg_end_offset=-300,
@@ -672,7 +670,6 @@ async def test_acm_ranking_and_manual_unfreeze(client: httpx.AsyncClient, user_h
     """ACM：错误提交计 attempts、首次 AC 计罚时、封榜冻结更新、手动解冻重算。"""
     p1 = await _seed_problem("ACM 榜单题")
     manager = await _manager_headers(client)
-    now = datetime.now(timezone.utc)
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -803,7 +800,6 @@ async def test_ioi_ranking_takes_max_score(client: httpx.AsyncClient, user_heade
     """IOI：每题取历史最高分，多次提交不互相覆盖。"""
     p1 = await _seed_problem("IOI 榜单题")
     manager = await _manager_headers(client)
-    now = datetime.now(timezone.utc)
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -1394,7 +1390,6 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
     p1 = await _seed_problem("滚榜题 A")
     p2 = await _seed_problem("滚榜题 B")
     manager = await _manager_headers(client)
-    now = datetime.now(timezone.utc)
     payload = _contest_payload(
         problems=[{"problem_id": p1}, {"problem_id": p2}],
         start_offset=-7200, end_offset=600, reg_start_offset=-10800, reg_end_offset=-5400,

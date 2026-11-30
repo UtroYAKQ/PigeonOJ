@@ -5,9 +5,9 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from app.enums import ConfigCategory, LogLevel, LoginAction, ReportAction, ReportStatus, ReportTargetType
+from app.enums import LogLevel, LoginAction, ReportAction, ReportStatus, ReportTargetType
 from app.utils.request_meta import UAInfo
 
 
