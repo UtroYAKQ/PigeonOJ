@@ -110,6 +110,8 @@
   --code-selection: rgba(217, 72, 15, 0.18);
   --code-selection-match: rgba(217, 72, 15, 0.12);
   --code-active-line: rgba(0, 0, 0, 0.045);
+  --code-scrollbar-thumb: rgba(0, 0, 0, 0.18);
+  --code-scrollbar-thumb-hover: rgba(0, 0, 0, 0.32);
   --code-tooltip-bg: #ffffff;
   --code-tooltip-border: #e5e5e5;
   --code-tooltip-fg: #1a1a1a;
@@ -119,6 +121,8 @@
   --code-panel-bg: #fafafa;
   --code-panel-border: #e5e5e5;
   --code-shadow: 0 10px 30px rgba(16, 16, 20, 0.14);
+  --code-scrollbar-thumb: rgba(0, 0, 0, 0.24);
+  --code-scrollbar-thumb-hover: rgba(0, 0, 0, 0.42);
 
   --sidebar: #f7f7f8;
   --sidebar-foreground: #0d0d0d;
