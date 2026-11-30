@@ -357,7 +357,7 @@ function importSampleInput(input: string): void {
           <button
             type="button"
             data-slot="console-handle"
-            class="absolute -top-3.5 left-1/2 z-20 flex h-3.5 w-16 -translate-x-1/2 cursor-pointer touch-none items-center justify-center rounded-full border border-b-0 border-border bg-card text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            class="absolute -top-3.5 left-1/2 z-20 flex h-3.5 w-16 -translate-x-1/2 cursor-pointer touch-none items-center justify-center rounded-t-[6px] border border-b-0 border-border bg-card text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             :aria-label="
               consoleCollapsed
                 ? t('problems.detail.selfTestExpand')
