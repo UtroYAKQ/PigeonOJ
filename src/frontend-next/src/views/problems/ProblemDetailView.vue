@@ -8,11 +8,12 @@ import { createSubmission } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
 import { getProblem } from '@/api/problems'
 import { createProblemSetSubmission, getProblemSetProblem } from '@/api/problemSets'
-import { createContestSubmission, getContestProblem } from '@/api/contests'
+import { createContestSubmission, getContest, getContestProblem } from '@/api/contests'
 import {
   createTeamContestSubmission,
   createTeamProblemSubmission,
   createTeamSetProblemSubmission,
+  getTeamContest,
   getTeamContestProblem,
   getTeamProblem,
   getTeamSetProblem,
@@ -89,11 +90,14 @@ const submissionsBase = computed(() => {
   return `/problems/${problemId.value}`
 })
 
-const solutionsHref = computed(() =>
-  context.value === 'teams' || context.value === 'team-sets' || context.value === 'team-contests'
-    ? undefined
-    : `${submissionsBase.value}/solutions`,
-)
+const contestEnded = ref(false)
+
+const solutionsHref = computed(() => {
+  if (context.value === 'contests' || context.value === 'team-contests') {
+    return contestEnded.value ? `${submissionsBase.value}/solutions` : undefined
+  }
+  return `${submissionsBase.value}/solutions`
+})
 
 const code = ref('')
 const { restore: restoreDraft } = useCodeDraft({
@@ -147,6 +151,19 @@ async function load(): Promise<void> {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
   } finally {
     problemLoading.value = false
+  }
+}
+
+async function loadContestWindow(): Promise<void> {
+  if (context.value !== 'contests' && context.value !== 'team-contests') return
+  try {
+    const contest =
+      context.value === 'contests'
+        ? await getContest(contextId.value)
+        : await getTeamContest(String(route.params.teamId), contextId.value)
+    contestEnded.value = Date.parse(contest.end_time) <= Date.now()
+  } catch {
+    contestEnded.value = false
   }
 }
 
@@ -224,6 +241,7 @@ async function runSelfTest(): Promise<void> {
 
 onMounted(() => {
   restoreDraft()
+  void loadContestWindow()
   void load()
 })
 </script>

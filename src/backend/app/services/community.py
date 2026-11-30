@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependency import is_admin
@@ -29,10 +30,12 @@ from app.enums import (
     CodeShareStatus,
     CommentTargetType,
     ReportTargetType,
+    RoleCode,
     SolutionStatus,
 )
 from app.models.admin import Report
 from app.models.community import CodeShare, Comment, Solution
+
 from app.models.user import User
 from app.repositories.admin import ReportRepository
 from app.repositories.community import (
@@ -171,12 +174,43 @@ class CommunityService:
     async def _is_admin(self, user: User | None) -> bool:
         return user is not None and await is_admin(self.db, user)
 
+    async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
+        """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""
+        codes = set(await self.users.get_team_role_codes(user.id, team_id))
+        if not ({RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN, RoleCode.TEAM_MEMBER} & codes):
+            raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
+
     async def _require_problem_readable(
-        self, problem_id: uuid.UUID, user: User | None
+        self,
+        problem_id: uuid.UUID,
+        user: User | None,
+        *,
+        allow_team_source: bool = False,
     ) -> ProblemDetailData:
-        """题解 / 评论的一切读写先过题目访问检查 + 比赛进行中门禁。"""
-        detail = await self.problems.get_detail(problem_id, user)
-        if await is_problem_locked_by_running_contest(self.db, problem_id):
+        """题解 / 评论的一切读写先过题目访问检查 + 比赛进行中门禁。
+
+        团队薄引用题（team_id 非空）：只读场景（allow_team_source）经团队成员门控后
+        回源到 source_problem_id 读取源题题解；写场景维持契约禁止（2003）。
+        """
+        problem = await self.problems.get_by_id(problem_id)
+        if problem is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+        if problem.team_id is not None:
+            if not allow_team_source:
+                raise APIError(AUTH_FORBIDDEN, "团队题不提供题解写入", 403)
+            if user is None:
+                raise APIError(AUTH_NOT_LOGGED_IN, "查看团队题解需要登录", 401)
+            if not await self._is_admin(user):
+                await self._require_team_member(user, problem.team_id)
+            readable_id = problem.source_problem_id or problem_id
+            detail = await self.problems.get_detail(readable_id, user)
+        else:
+            readable_id = problem_id
+            detail = await self.problems.get_detail(problem_id, user)
+        locked = await is_problem_locked_by_running_contest(self.db, problem_id)
+        if not locked and readable_id != problem_id:
+            locked = await is_problem_locked_by_running_contest(self.db, readable_id)
+        if locked:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中，题解与评论暂不开放", 409)
         return detail
 
@@ -201,7 +235,9 @@ class CommunityService:
     async def get_editorial(
         self, problem_id: uuid.UUID, user: User | None
     ) -> EditorialOut:
-        detail = await self._require_problem_readable(problem_id, user)
+        detail = await self._require_problem_readable(
+            problem_id, user, allow_team_source=True
+        )
         content = detail.content or detail.problem
         return EditorialOut(solution=content.solution, can_manage=detail.can_manage)
 
@@ -216,14 +252,16 @@ class CommunityService:
         keyword: str | None,
         mine: bool,
     ) -> PaginatedResponse[SolutionSummary]:
-        await self._require_problem_readable(problem_id, user)
+        detail = await self._require_problem_readable(
+            problem_id, user, allow_team_source=True
+        )
         author_id = None
         if mine:
             if user is None:
                 raise APIError(AUTH_NOT_LOGGED_IN, "查看我的题解需要登录", 401)
             author_id = user.id
         rows, total = await self.solutions.list_for_problem(
-            problem_id, page, page_size, keyword, author_id
+            detail.problem.id, page, page_size, keyword, author_id
         )
         counts = await self.solutions.count_comments([r.id for r in rows])
         authors = await self._author_briefs([r.user_id for r in rows])

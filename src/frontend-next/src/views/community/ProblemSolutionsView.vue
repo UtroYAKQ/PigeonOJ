@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { BookOpen, MessageSquare, PenLine } from '@lucide/vue'
 
@@ -36,9 +36,11 @@ import { formatDate } from '@/utils/format'
 import type { EditorialView, SolutionSummary } from '@/types'
 import { useSolutionContext } from './useSolutionContext'
 
+const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
+const isTeamContext = computed(() => route.path.startsWith('/teams/'))
 const { problemId, solutionsBase } = useSolutionContext()
 const activeTab = ref<'official' | 'share'>('official')
 
@@ -187,7 +189,11 @@ onMounted(() => {
               :label="t('problems.solutions.mineOnly')"
               @update:model-value="onMineChange"
             />
-            <Button v-if="userStore.isLoggedIn" size="toolbar" @click="write">
+            <Button
+              v-if="userStore.isLoggedIn && !isTeamContext"
+              size="toolbar"
+              @click="write"
+            >
               <PenLine class="size-4" />
               {{ t('problems.solutions.write') }}
             </Button>

@@ -846,3 +846,56 @@ async def test_team_problem_bare_path_blocked_after_reference(client: httpx.Asyn
         headers=member,
     )
     assert resp.json()["code"] in (5001, 429), resp.text
+
+async def test_team_problem_solutions_read_through_source(client: httpx.AsyncClient) -> None:
+    """团队薄引用题：题解只读回源源题——团队成员可见源题已有题解，
+    非成员 403，团队壳行本身不新增题解写入（2003）。"""
+    mentor, org_id = await _org_admin_headers(client)
+    team_id = await _create_team(client, mentor, org_id, "题解队")
+
+    source_id = await _seed_problem("题解源题")
+    author = await _user_headers(client, "solution-author@pigeonoj.dev")
+    resp = await client.post(
+        f"/api/v1/problems/{source_id}/solutions",
+        json={"title": "源题题解", "content": "源题解法"},
+        headers=author,
+    )
+    assert resp.json()["code"] == 0, resp.text
+
+    resp = await client.post(
+        f"/api/v1/teams/{team_id}/problems/references",
+        json={"problem_id": source_id, "visibility": "team_visible"},
+        headers=mentor,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    team_problem_id = resp.json()["data"]["id"]
+    assert team_problem_id != source_id
+
+    # 非成员读团队壳行题解 → 2003
+    outsider = await _user_headers(client, "solution-outsider@pigeonoj.dev")
+    resp = await client.get(
+        f"/api/v1/problems/{team_problem_id}/solutions", headers=outsider
+    )
+    assert resp.json()["code"] == 2003, resp.text
+
+    # 团队成员读 → 回源返回源题已有题解
+    resp = await client.get(
+        f"/api/v1/problems/{team_problem_id}/solutions", headers=mentor
+    )
+    assert resp.json()["code"] == 0, resp.text
+    assert any(item["title"] == "源题题解" for item in resp.json()["data"]["items"])
+    assert resp.json()["data"]["items"][0]["problem_id"] == source_id
+
+    # 官方题解同口径回源（不报无权限）
+    resp = await client.get(
+        f"/api/v1/problems/{team_problem_id}/editorial", headers=mentor
+    )
+    assert resp.json()["code"] == 0, resp.text
+
+    # 团队壳行不新增题解写入 → 2003
+    resp = await client.post(
+        f"/api/v1/problems/{team_problem_id}/solutions",
+        json={"title": "团队题解", "content": "x"},
+        headers=mentor,
+    )
+    assert resp.json()["code"] == 2003, resp.text

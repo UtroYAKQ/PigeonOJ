@@ -34,6 +34,7 @@ const solutionId = String(route.params.solutionId)
 const isOwner = computed(() => solution.value?.author.id === userStore.user?.id)
 const canManage = computed(() => isOwner.value || userStore.isAdmin)
 const removed = computed(() => solution.value?.status === 'removed')
+const teamReadonly = computed(() => route.path.startsWith('/teams/'))
 
 async function load(): Promise<void> {
   loading.value = true
@@ -107,14 +108,14 @@ onMounted(load)
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <Button v-if="userStore.isLoggedIn && !isOwner && !removed" variant="outline" size="sm" @click="reportOpen = true">
+              <Button v-if="userStore.isLoggedIn && !isOwner && !removed && !teamReadonly" variant="outline" size="sm" @click="reportOpen = true">
                 {{ t('community.report.short') }}
               </Button>
-              <Button v-if="canManage && !removed" variant="outline" size="sm" @click="edit">
+              <Button v-if="canManage && !removed && !teamReadonly" variant="outline" size="sm" @click="edit">
                 <PenLine class="size-4" />
                 {{ t('action.edit') }}
               </Button>
-              <Button v-if="canManage" variant="destructive" size="sm" @click="remove">
+              <Button v-if="canManage && !teamReadonly" variant="destructive" size="sm" @click="remove">
                 <Trash2 class="size-4" />
                 {{ t('problems.solutions.deleteTitle') }}
               </Button>
@@ -134,7 +135,7 @@ onMounted(load)
         <CommentThread
           target-type="solution"
           :target-id="solution.id"
-          :disabled="removed"
+          :disabled="removed || teamReadonly"
           flat
         />
       </section>

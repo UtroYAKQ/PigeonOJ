@@ -478,6 +478,23 @@ export const frontRoutes: RouteRecordRaw[] = [
           ],
         },
       },
+      ...buildSolutionRoutes({
+        problemPath: ':teamId/contests/:cid/problems/:problemId',
+        namePrefix: 'team-contest',
+        problemRoutePath: (route) =>
+          `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
+        contextParents: [
+          {
+            titleKey: 'teams.detail.title',
+            path: (route) => `/teams/${String(route.params.teamId)}`,
+          },
+          {
+            titleKey: 'contests.detail.title',
+            path: (route) =>
+              `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}`,
+          },
+        ],
+      }),
       {
         // 团队比赛提交记录的评测结果
         path: ':teamId/contests/:cid/submissions/:sid',
@@ -592,6 +609,23 @@ export const frontRoutes: RouteRecordRaw[] = [
           ],
         },
       },
+      ...buildSolutionRoutes({
+        problemPath: ':teamId/sets/:setId/problems/:problemId',
+        namePrefix: 'team-set',
+        problemRoutePath: (route) =>
+          `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}/problems/${String(route.params.problemId)}`,
+        contextParents: [
+          {
+            titleKey: 'teams.detail.title',
+            path: (route) => `/teams/${String(route.params.teamId)}`,
+          },
+          {
+            titleKey: 'problemSets.detail.title',
+            path: (route) =>
+              `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}`,
+          },
+        ],
+      }),
       {
         // 团队题库上下文的写题页：复用题库详情组件，交题 / 评测结果均不跳出团队
         path: ':teamId/problems/:problemId',
@@ -633,6 +667,18 @@ export const frontRoutes: RouteRecordRaw[] = [
           ],
         },
       },
+      ...buildSolutionRoutes({
+        problemPath: ':teamId/problems/:problemId',
+        namePrefix: 'team',
+        problemRoutePath: (route) =>
+          `/teams/${String(route.params.teamId)}/problems/${String(route.params.problemId)}`,
+        contextParents: [
+          {
+            titleKey: 'teams.detail.title',
+            path: (route) => `/teams/${String(route.params.teamId)}`,
+          },
+        ],
+      }),
     ],
   },
   {
