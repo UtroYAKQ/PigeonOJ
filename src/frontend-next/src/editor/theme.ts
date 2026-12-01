@@ -50,8 +50,8 @@ const themeRules: Record<string, Record<string, string>> = {
     borderLeftWidth: '2px',
     marginLeft: '0',
   },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-    backgroundColor: 'var(--code-selection)',
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+    backgroundColor: 'var(--code-selection) !important',
   },
   '.cm-selectionMatch': { backgroundColor: 'var(--code-selection-match)' },
   '.cm-tooltip': {

@@ -193,8 +193,7 @@ onMounted(load)
         :total="total"
         :page="page"
         :page-size="pageSize"
-        :page-sizes="[20, 40, 80]"
-        show-size-picker
+
         :empty-text="t('userHome.contestsEmpty')"
         @update:page="onPageChange"
         @update:page-size="onPageSizeChange"

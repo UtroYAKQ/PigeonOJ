@@ -157,7 +157,7 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
               <TableCell v-if="selectable">
                 <Skeleton class="size-3.5" />
               </TableCell>
-              <TableCell v-for="column in columns" :key="column.key" class="px-3 py-4">
+              <TableCell v-for="column in columns" :key="column.key" class="px-3 py-3">
                 <Skeleton class="h-3.5 w-full max-w-[160px]" />
               </TableCell>
             </TableRow>
@@ -184,7 +184,7 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
                 v-for="column in columns"
                 :key="column.key"
                 :class="[
-                  'overflow-hidden text-[13.5px] text-ellipsis px-3',
+                  'overflow-hidden text-[13.5px] text-ellipsis px-3 py-3',
                   column.cellClass,
                   alignClass(column),
                 ]"

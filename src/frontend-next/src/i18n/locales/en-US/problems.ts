@@ -177,8 +177,7 @@ list: {
       noExcerpt: '(No preview)',
       commentCount: '{count} comments',
       officialEmpty: 'No official editorial yet',
-      officialManageHint:
-        'As the problem manager, you can edit the official editorial in the problem wizard',
+
       createTitle: 'Write a solution',
       editTitle: 'Edit solution',
       detailTitle: 'Solution detail',

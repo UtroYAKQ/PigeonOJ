@@ -164,12 +164,7 @@ onMounted(() => {
               :text="t('problems.solutions.officialEmpty')"
             />
           </div>
-          <p
-            v-if="editorial?.can_manage"
-            class="mt-4 border-t border-border pt-3 text-[12px] text-muted-foreground"
-          >
-            {{ t('problems.solutions.officialManageHint') }}
-          </p>
+
         </Card>
       </TabsContent>
 

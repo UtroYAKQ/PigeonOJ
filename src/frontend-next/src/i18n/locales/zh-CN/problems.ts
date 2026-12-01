@@ -170,7 +170,7 @@ export default {
       noExcerpt: '（暂无预览）',
       commentCount: '{count} 条评论',
       officialEmpty: '暂无官方题解',
-      officialManageHint: '作为题目管理者，可在写题向导中编辑官方题解',
+
       createTitle: '写题解',
       editTitle: '编辑题解',
       detailTitle: '题解详情',
