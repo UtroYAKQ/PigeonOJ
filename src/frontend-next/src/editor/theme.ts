@@ -93,6 +93,31 @@ export const autoHeightTheme = EditorView.theme({
   '.cm-scroller': { overflow: 'visible' },
 })
 
+/** 与配色无关的布局规则：默认主题和第三方主题共用，切换时只换颜色 */
+export const editorBaseTheme = EditorView.theme({
+  '&': { height: '100%' },
+  '&.cm-editor .cm-scroller': {
+    fontFamily: 'var(--cm-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
+    fontSize: 'var(--cm-font-size, 14px)',
+    lineHeight: '1.4',
+    fontVariantLigatures: 'var(--cm-ligatures, normal)',
+    scrollbarWidth: 'thin',
+  },
+  '.cm-content': { padding: '0 0 10px' },
+  '.cm-line': { padding: '0 2px 0 0' },
+  '.cm-gutters': { border: 'none' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px', minWidth: '30px' },
+  '.cm-cursor, .cm-dropCursor': {
+    borderLeftWidth: '2px',
+    marginLeft: '0',
+  },
+  '.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '260px' },
+  '.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px' },
+  '.cm-completionIcon': { marginRight: '6px' },
+  '.cm-completionDetail': { fontSize: '12px' },
+  '.cm-panels': { fontFamily: 'inherit' },
+})
+
 export function themeExtension(dark: boolean): Extension {
-  return [dark ? darkTheme : lightTheme, syntaxHighlighting(pigeonHighlight)]
+  return [dark ? darkTheme : lightTheme, editorBaseTheme, syntaxHighlighting(pigeonHighlight)]
 }

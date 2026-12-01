@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.enums import EditorFontFamily, Theme, UserStatus
+from app.enums import EditorFontFamily, EditorTheme, Theme, UserStatus
 
 
 class UserPublic(BaseModel):
@@ -29,6 +29,7 @@ class UserPublic(BaseModel):
     theme: Theme
     editor_font_size: int
     editor_font_family: EditorFontFamily
+    editor_theme: EditorTheme
     status: UserStatus
     frozen_until: datetime | None = None
     last_login_at: datetime | None
@@ -60,6 +61,7 @@ class ProfileUpdate(BaseModel):
     theme: Theme | None = None
     editor_font_size: int | None = None
     editor_font_family: EditorFontFamily | None = None
+    editor_theme: EditorTheme | None = None
 
     @field_validator("editor_font_size")
     @classmethod

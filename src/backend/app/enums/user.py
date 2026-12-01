@@ -27,6 +27,17 @@ class EditorFontFamily(StrEnum):
     SYSTEM = "system"
 
 
+class EditorTheme(StrEnum):
+    """代码编辑器主题白名单（与前端 @uiw 主题套件一致，docs/contracts.md §4）。"""
+
+    DEFAULT = "default"
+    GITHUB = "github"
+    VSCODE = "vscode"
+    MATERIAL = "material"
+    XCODE = "xcode"
+    DUOTONE = "duotone"
+
+
 class UserRoleScope(StrEnum):
     GLOBAL = "global"
     TEAM = "team"

@@ -6,10 +6,17 @@
 import DOMPurify from 'dompurify'
 import MarkdownIt from 'markdown-it'
 import katexPlugin from '@vscode/markdown-it-katex'
+import highlightjs from 'markdown-it-highlightjs/core'
+
+import { hljs } from '@/components/ui/code-block/highlighter'
 
 import { siteImageUrl } from './image'
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(katexPlugin)
+const highlightOptions = { hljs, ignoreIllegals: true }
+
+const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
+  .use(katexPlugin)
+  .use(highlightjs, highlightOptions)
 
 interface ImageToken {
   attrGet(name: string): unknown
@@ -46,7 +53,11 @@ export function renderMarkdown(source: string | null | undefined): string {
  */
 const SITE_IMAGE_RE = /^\/api\/v1\/files\/[A-Za-z0-9_./-]+$/
 
-const commentMd = new MarkdownIt({ html: false, linkify: true, breaks: true })
+const commentMd = new MarkdownIt({
+  html: false,
+  linkify: true,
+  breaks: true,
+}).use(highlightjs, highlightOptions)
 
 function escapeHtml(value: string): string {
   return value

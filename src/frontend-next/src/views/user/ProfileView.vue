@@ -22,8 +22,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { EDITOR_THEME_OPTIONS } from '@/editor/editorThemeOptions'
 import { EDITOR_FONT_OPTIONS, EDITOR_FONT_SIZES } from '@/constants/editorFonts'
 import { useAppStore, type ThemeMode } from '@/stores/app'
+import { setEditorTheme } from '@/composables/useEditorPreferences'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -40,7 +42,12 @@ const form = reactive({
   theme: 'light' as ThemeMode,
   editor_font_size: 14,
   editor_font_family: 'jetbrains-mono',
+  editor_theme: 'default',
 })
+
+function onEditorThemeChange(value: unknown): void {
+  form.editor_theme = String(value)
+}
 
 const saving = ref(false)
 const uploadingAvatar = ref(false)
@@ -56,6 +63,7 @@ watch(
     form.theme = value.theme === 'dark' ? 'dark' : 'light'
     form.editor_font_size = value.editor_font_size ?? 14
     form.editor_font_family = value.editor_font_family ?? 'jetbrains-mono'
+    form.editor_theme = value.editor_theme ?? 'default'
   },
   { immediate: true },
 )
@@ -69,7 +77,8 @@ const dirty = computed(() => {
     form.avatar_url !== (value.avatar_url ?? '') ||
     form.theme !== (value.theme === 'dark' ? 'dark' : 'light') ||
     form.editor_font_size !== (value.editor_font_size ?? 14) ||
-    form.editor_font_family !== (value.editor_font_family ?? 'jetbrains-mono')
+    form.editor_font_family !== (value.editor_font_family ?? 'jetbrains-mono') ||
+    form.editor_theme !== (value.editor_theme ?? 'default')
   )
 })
 
@@ -124,7 +133,9 @@ async function onSave(): Promise<void> {
       theme: form.theme,
       editor_font_size: form.editor_font_size,
       editor_font_family: form.editor_font_family,
+      editor_theme: form.editor_theme,
     })
+    setEditorTheme(form.editor_theme)
     message.success(t('profile.saved'))
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.saveFailed'))
@@ -278,6 +289,27 @@ async function onSave(): Promise<void> {
             </Select>
             <p class="text-[12px] leading-5 text-muted-foreground">
               {{ t('profile.editorFontHint') }}
+            </p>
+          </div>
+
+          <div class="grid gap-1.5">
+            <Label class="text-[12.5px]">{{ t('profile.editorTheme') }}</Label>
+            <Select :model-value="form.editor_theme" @update:model-value="onEditorThemeChange">
+              <SelectTrigger class="h-9 w-[220px] text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="option in EDITOR_THEME_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.value === 'default' ? t('profile.editorThemeDefault') : option.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <p class="text-[12px] leading-5 text-muted-foreground">
+              {{ t('profile.editorThemeHint') }}
             </p>
           </div>
         </form>

@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import INET, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.enums import EditorFontFamily, UserStatus, Theme, UserRoleScope
+from app.enums import EditorFontFamily, EditorTheme, UserStatus, Theme, UserRoleScope
 
 
 class User(Base):
@@ -45,6 +45,7 @@ class User(Base):
     editor_font_family: Mapped[str] = mapped_column(
         String(32), nullable=False, default=EditorFontFamily.JETBRAINS_MONO
     )
+    editor_theme: Mapped[str] = mapped_column(String(32), nullable=False, default=EditorTheme.DEFAULT)
     # active / frozen / banned / deleted（语义见 docs/contracts.md §4.3）
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=UserStatus.ACTIVE, server_default=UserStatus.ACTIVE)
     # 冻结到期时刻：非空 = 短时冻结（登录失败超次自动置入），到期自动恢复 active；

@@ -56,6 +56,11 @@ const aliases: Record<string, string> = {
   vue: 'xml',
 }
 
+for (const [alias, canonical] of Object.entries(aliases)) {
+  if (!hljs.getLanguage(alias))
+    hljs.registerAliases([alias], { languageName: canonical })
+}
+
 function resolveLanguage(language: string): string | null {
   const name = language.toLowerCase()
   if (name === 'ansi' || name === 'text' || name === 'plaintext')
@@ -112,3 +117,4 @@ export function highlightCode(code: string, language: string): HighlightedToken[
 
 /** 兼容旧调用方：highlight.js 同步注册，无需预热。 */
 export function preloadCodeHighlighting(_languages: readonly string[] = []): void {}
+export { hljs }

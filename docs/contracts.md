@@ -186,6 +186,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | theme | VARCHAR(32) | NOT NULL DEFAULT 'light' | 主题偏好 |
 | editor_font_size | INT | NOT NULL DEFAULT 14 | 编辑器字号（11–24） |
 | editor_font_family | VARCHAR(32) | NOT NULL DEFAULT 'jetbrains-mono' | 编辑器字体（白名单见前端 constants/editorFonts） |
+| editor_theme | VARCHAR(32) | NOT NULL DEFAULT 'default' | 编辑器主题（白名单：default / github / vscode / material / xcode / duotone；明暗套件随站点主题自动切换） |
 | status | VARCHAR(16) | NOT NULL DEFAULT 'active' | `active` / `frozen` / `banned` / `deleted` |
 | frozen_until | TIMESTAMPTZ | NULL | 非空 = 短时冻结（到期自动恢复 active）；NULL = 人工冻结 |
 | last_login_at | TIMESTAMPTZ | NULL | |

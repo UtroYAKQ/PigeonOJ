@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@lucide/vue', () => ({
+  CalendarRange: { template: '<span />' },
   Ellipsis: { template: '<span />' },
+  ListChecks: { template: '<span />' },
   Loader2: { template: '<span />' },
+  Users: { template: '<span />' },
 }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
 vi.mock('@/components/common/BaseAvatar.vue', () => ({ default: { template: '<div />' } }))

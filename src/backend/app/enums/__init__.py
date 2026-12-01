@@ -36,6 +36,7 @@ from app.enums.team import (
 )
 from app.enums.user import (
     EditorFontFamily,
+    EditorTheme,
     RoleCode,
     RoleLevel,
     Theme,
@@ -47,6 +48,7 @@ __all__ = [
     # 用户域
     "UserStatus",
     "EditorFontFamily",
+    "EditorTheme",
     "Theme",
     "UserRoleScope",
     "RoleCode",

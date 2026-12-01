@@ -21,9 +21,10 @@ export interface User {
   avatar_url: string | null
   signature: string | null
   theme: string // 'light' | 'dark'
-  /** 编辑器偏好（CodeMirror 字号 / 字体） */
+  /** 编辑器偏好（CodeMirror 字号 / 字体 / 主题） */
   editor_font_size: number
   editor_font_family: string
+  editor_theme: string
   status: UserStatus
   /** 冻结到期时刻（frozen 状态专用；null = 无限期 / 非冻结） */
   frozen_until?: string | null
@@ -78,4 +79,5 @@ export interface ProfilePatch {
   theme?: 'light' | 'dark'
   editor_font_size?: number
   editor_font_family?: string
+  editor_theme?: string
 }

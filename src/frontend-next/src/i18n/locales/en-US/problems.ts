@@ -233,6 +233,7 @@ list: {
       importToSelfTest: 'Use as custom input',
       sampleImported: 'Sample input imported',
       mySubmissions: 'My submissions',
+      editorSettings: 'Editor settings',
       noSubmissions: 'No submissions yet',
       language: 'Language',
       publish: 'Publish',

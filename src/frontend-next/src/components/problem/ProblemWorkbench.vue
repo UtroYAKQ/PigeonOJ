@@ -3,16 +3,31 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import { BookOpen, ChevronDown, History, Loader2 } from '@lucide/vue'
+import { BookOpen, ChevronDown, History, Loader2, Settings } from '@lucide/vue'
 
 import CodeEditor from '@/components/common/CodeEditor.vue'
 import SplitPane from '@/components/common/SplitPane.vue'
 import LanguageSelect from '@/components/common/LanguageSelect.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import EditorSettingsDialog from '@/components/problem/EditorSettingsDialog.vue'
 import ProblemMetaBar from '@/components/problem/ProblemMetaBar.vue'
 import ProblemStatement from '@/components/problem/ProblemStatement.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  clearEditorPreview,
+  setEditorPreview,
+  setEditorTheme,
+  useEditorPreferences,
+} from '@/composables/useEditorPreferences'
+import {
+  DEFAULT_EDITOR_FONT_FAMILY,
+  DEFAULT_EDITOR_FONT_SIZE,
+  clampEditorFontSize,
+  type EditorPreferences,
+} from '@/editor/editorPreferences'
+import { isEditorThemeValue } from '@/editor/editorThemeOptions'
+import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 
 import type { ProblemDetail, ProblemLanguage, SelfTestResult } from '@/types'
@@ -43,6 +58,50 @@ const selfTestInput = defineModel<string>('self-test-input', { default: '' })
 
 const { t } = useI18n()
 const router = useRouter()
+const userStore = useUserStore()
+const { editorTheme } = useEditorPreferences()
+
+const settingsOpen = ref(false)
+const persistedEditorPreferences = computed<EditorPreferences>(() => {
+  const user = userStore.user
+  const userTheme = user?.editor_theme
+
+  return {
+    theme: isEditorThemeValue(userTheme) ? userTheme : editorTheme.value,
+    fontFamily: user?.editor_font_family ?? DEFAULT_EDITOR_FONT_FAMILY,
+    fontSize: clampEditorFontSize(user?.editor_font_size ?? DEFAULT_EDITOR_FONT_SIZE),
+  }
+})
+
+const savingEditorPrefs = ref(false)
+
+async function onEditorSettingsSave(preferences: EditorPreferences): Promise<void> {
+  savingEditorPrefs.value = true
+  try {
+    setEditorTheme(preferences.theme)
+    await userStore.updateProfile({
+      editor_theme: preferences.theme,
+      editor_font_family: preferences.fontFamily,
+      editor_font_size: preferences.fontSize,
+    })
+    clearEditorPreview()
+    settingsOpen.value = false
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : t('common.saveFailed'))
+  } finally {
+    savingEditorPrefs.value = false
+  }
+}
+
+function onEditorSettingsPreview(preferences: EditorPreferences): void {
+  setEditorPreview(preferences)
+}
+
+watch(settingsOpen, (open) => {
+  if (!open) clearEditorPreview()
+})
+
+onBeforeUnmount(clearEditorPreview)
 
 /**
  * 自测控制台常驻底部：常态只露控制条（自测 / 提交按钮都在这一行），
@@ -327,6 +386,10 @@ function importSampleInput(input: string): void {
         <div ref="toolbarRef" class="flex shrink-0 flex-wrap items-center gap-2 pb-2">
           <LanguageSelect v-model="language" />
           <div class="ml-auto flex items-center gap-2">
+            <Button variant="outline" size="sm" @click="settingsOpen = true">
+              <Settings class="size-4" />
+              {{ t('problems.detail.editorSettings') }}
+            </Button>
             <Button variant="outline" size="sm" @click="emit('show-submissions')">
               <History class="size-4" />
               {{ t('problems.detail.mySubmissions') }}
@@ -473,6 +536,14 @@ function importSampleInput(input: string): void {
             </div>
           </div>
         </div>
+
+        <EditorSettingsDialog
+          v-model:open="settingsOpen"
+          :preferences="persistedEditorPreferences"
+          :saving="savingEditorPrefs"
+          @save="onEditorSettingsSave"
+          @preview="onEditorSettingsPreview"
+        />
       </section>
     </template>
   </SplitPane>

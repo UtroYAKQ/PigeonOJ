@@ -2,6 +2,7 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import {
   EditorView,
@@ -27,11 +28,20 @@ import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } fr
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 
 import { problemCompletionSource } from '@/editor/completions'
+import {
+  DEFAULT_EDITOR_FONT_FAMILY,
+  DEFAULT_EDITOR_FONT_SIZE,
+  clampEditorFontSize,
+  type EditorPreferences,
+} from '@/editor/editorPreferences'
+import { isEditorThemeValue } from '@/editor/editorThemeOptions'
+import { editorThemeExtension } from '@/editor/editorThemes'
 import { languageExtension } from '@/editor/languages'
 import { syntaxLinter } from '@/editor/lint'
-import { autoHeightTheme, themeExtension } from '@/editor/theme'
+import { autoHeightTheme, editorBaseTheme, themeExtension } from '@/editor/theme'
 import type { ProblemLanguage } from '@/types'
 import { editorFontOption } from '@/constants/editorFonts'
+import { useEditorPreferences } from '@/composables/useEditorPreferences'
 import { useUserStore } from '@/stores/user'
 
 const props = withDefaults(
@@ -46,6 +56,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const userStore = useUserStore()
+const { editorTheme, editorPreview } = useEditorPreferences()
 const { t } = useI18n()
 const host = ref<HTMLElement>()
 let view: EditorView | undefined
@@ -63,11 +74,24 @@ const langKey: Record<ProblemLanguage, 'cpp' | 'python' | 'java'> = {
 
 /** 窄屏自动换行，避免手机/平板上代码必须横向拖动 */
 const isNarrow = useMediaQuery('(max-width: 640px)')
-const fontOption = computed(() => editorFontOption(userStore.user?.editor_font_family))
-const fontSize = computed(() => {
-  const size = userStore.user?.editor_font_size ?? 14
-  return Math.min(24, Math.max(11, size))
+const activeEditorPreferences = computed<EditorPreferences>(() => {
+  const preview = editorPreview.value
+  const user = userStore.user
+  const userTheme = user?.editor_theme
+
+  return {
+    theme: preview?.theme ?? (isEditorThemeValue(userTheme) ? userTheme : editorTheme.value),
+    fontFamily: preview?.fontFamily ?? user?.editor_font_family ?? DEFAULT_EDITOR_FONT_FAMILY,
+    fontSize: clampEditorFontSize(
+      preview?.fontSize ?? user?.editor_font_size ?? DEFAULT_EDITOR_FONT_SIZE,
+    ),
+  }
 })
+
+const fontOption = computed(() => editorFontOption(activeEditorPreferences.value.fontFamily))
+const fontSize = computed(() => activeEditorPreferences.value.fontSize)
+const activeEditorTheme = computed(() => activeEditorPreferences.value.theme)
+
 
 const hostStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = {
@@ -81,6 +105,11 @@ const hostStyle = computed<Record<string, string>>(() => {
 
 function isDark(): boolean {
   return document.documentElement.classList.contains('dark')
+}
+
+function editorThemeConf(): Extension {
+  if (activeEditorTheme.value === 'default') return themeExtension(isDark())
+  return [editorThemeExtension(activeEditorTheme.value, isDark()), editorBaseTheme]
 }
 
 function languageConf(language: ProblemLanguage): Extension {
@@ -167,7 +196,7 @@ onMounted(() => {
       extensions: [
         baseExtensions,
         syntaxLinter(t('problems.detail.syntaxError')),
-        themeCompartment.of(themeExtension(isDark())),
+        themeCompartment.of(editorThemeConf()),
         languageCompartment.of(languageConf(props.language)),
         wrapCompartment.of(wrapConf(isNarrow.value)),
         readOnlyCompartment.of(readOnlyConf(props.readOnly)),
@@ -177,7 +206,7 @@ onMounted(() => {
   })
   syncAutoHeight(view)
   themeObserver = new MutationObserver(() => {
-    view?.dispatch({ effects: themeCompartment.reconfigure(themeExtension(isDark())) })
+    view?.dispatch({ effects: themeCompartment.reconfigure(editorThemeConf()) })
   })
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   // 首次挂载时父容器从 0 变为实际高度；字体加载完成后再测量一次
@@ -232,6 +261,9 @@ watch(
     relayout()
   },
 )
+watch(activeEditorTheme, () => {
+  view?.dispatch({ effects: themeCompartment.reconfigure(editorThemeConf()) })
+})
 
 onBeforeUnmount(() => {
   themeObserver?.disconnect()
