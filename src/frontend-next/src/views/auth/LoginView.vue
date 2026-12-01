@@ -65,14 +65,25 @@ async function onSubmit(): Promise<void> {
       </Button>
     </form>
 
-    <p class="mt-7 text-[13px] text-muted-foreground">
-      {{ t('auth.noAccount') }}
+    <p
+      class="mt-7 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground"
+    >
+      <span>
+        {{ t('auth.noAccount') }}
+        <button
+          type="button"
+          class="font-medium text-foreground underline-offset-4 hover:underline"
+          @click="router.push('/register')"
+        >
+          {{ t('auth.registerNow') }}
+        </button>
+      </span>
       <button
         type="button"
         class="font-medium text-foreground underline-offset-4 hover:underline"
-        @click="router.push('/register')"
+        @click="router.push('/forgot-password')"
       >
-        {{ t('auth.registerNow') }}
+        {{ t('auth.forgotPassword') }}
       </button>
     </p>
   </AuthLayout>

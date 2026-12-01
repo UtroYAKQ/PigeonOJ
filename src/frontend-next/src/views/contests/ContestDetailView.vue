@@ -314,7 +314,7 @@ onBeforeUnmount(stopClock)
           <TabsContent
             v-if="mountedTabs.has('home')"
             value="home"
-            :class="tabClass('home', 'min-h-0 overflow-y-auto pr-1')"
+            :class="tabClass('home', 'flex min-h-0 flex-col overflow-y-auto pr-1 lg:overflow-hidden')"
           >
             <OverviewPanel :detail="detail" />
           </TabsContent>

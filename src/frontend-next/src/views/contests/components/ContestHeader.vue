@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { Ellipsis, Loader2 } from '@lucide/vue'
+import { CalendarRange, Ellipsis, ListChecks, Loader2, Users } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
@@ -35,24 +35,25 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <Card class="shrink-0 px-4 py-4 md:px-5">
+  <Card class="shrink-0 border-border/60 px-4 py-4 md:px-5">
     <div class="flex flex-wrap items-start gap-4">
       <BaseAvatar
         kind="contest"
         :src="detail.logo"
         :name="detail.title"
-        :size="64"
+        :size="56"
         :round="false"
-        :radius="10"
+        :radius="0"
         bordered
       />
 
-      <div class="min-w-0 flex-1 space-y-2">
+      <div class="min-w-0 flex-1 space-y-1.5">
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="min-w-0 truncate text-[20px] font-semibold leading-tight tracking-tight">
+          <h1 class="min-w-0 truncate text-[22px] font-semibold leading-tight tracking-tight">
             {{ detail.title }}
           </h1>
           <ContestStatusBadge :status="detail.status" />
+
           <ToneBadge tone="default" :label="detail.rule_type" />
           <ToneBadge
             v-if="detail.my_registration === 'registered'"
@@ -66,24 +67,29 @@ const { t } = useI18n()
           />
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
-          <span>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
+          <span class="inline-flex items-center gap-1.5">
+            <ListChecks class="size-3.5" />
             {{ t('contests.detail.problems') }}
-            <strong class="font-semibold text-foreground">{{ detail.problem_count }}</strong>
+            <strong class="font-semibold tabular-nums text-foreground">{{
+              detail.problem_count
+            }}</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
+          <span class="inline-flex items-center gap-1.5">
+            <Users class="size-3.5" />
             {{ t('contests.detail.registeredCount') }}
-            <strong class="font-semibold text-foreground">{{ detail.registered_count }}</strong>
+            <strong class="font-semibold tabular-nums text-foreground">{{
+              detail.registered_count
+            }}</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span class="tabular-nums">
+          <span class="inline-flex items-center gap-1.5 tabular-nums">
+            <CalendarRange class="size-3.5" />
             {{ formatDateTime(detail.start_time) }} → {{ formatDateTime(detail.end_time) }}
           </span>
         </div>
       </div>
 
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <div class="flex shrink-0 flex-wrap items-center gap-3">
         <ContestCountdown
           :start-time="detail.start_time"
           :end-time="detail.end_time"

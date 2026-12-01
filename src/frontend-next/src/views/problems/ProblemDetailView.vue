@@ -20,9 +20,11 @@ import {
   runTeamProblemCode,
   runTeamSetProblemCode,
 } from '@/api/teams'
+import ContestNoticeDialog from '@/components/problem/ContestNoticeDialog.vue'
 import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
 import ProblemWorkbench from '@/components/problem/ProblemWorkbench.vue'
 import { useCodeDraft } from '@/composables/useCodeDraft'
+import { useContestNotice } from '@/composables/useContestNotice'
 import { useSelfTest } from '@/composables/useSelfTest'
 import { confirmDialog, message } from '@/utils/feedback'
 import type { ProblemDetail, ProblemLanguage } from '@/types'
@@ -91,6 +93,24 @@ const submissionsBase = computed(() => {
 })
 
 const contestEnded = ref(false)
+
+const isContestContext = computed(
+  () => context.value === 'contests' || context.value === 'team-contests',
+)
+
+const {
+  open: noticeOpen,
+  content: noticeContent,
+  updatedAt: noticeUpdatedAt,
+  start: startContestNotice,
+} = useContestNotice({
+  enabled: () => isContestContext.value,
+  contestId: () => contextId.value,
+  fetchDetail: () =>
+    context.value === 'team-contests'
+      ? getTeamContest(String(route.params.teamId), contextId.value)
+      : getContest(contextId.value),
+})
 
 const solutionsHref = computed(() => {
   if (context.value === 'contests' || context.value === 'team-contests') {
@@ -243,6 +263,7 @@ onMounted(() => {
   restoreDraft()
   void loadContestWindow()
   void load()
+  if (isContestContext.value) startContestNotice()
 })
 </script>
 
@@ -278,6 +299,12 @@ onMounted(() => {
       v-model:open="subsVisible"
       :problem-id="problemId"
       :submissions-base="submissionsBase"
+    />
+
+    <ContestNoticeDialog
+      v-model:open="noticeOpen"
+      :content="noticeContent"
+      :updated-at="noticeUpdatedAt"
     />
   </div>
 </template>

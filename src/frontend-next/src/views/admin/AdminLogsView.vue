@@ -224,6 +224,16 @@ const columns = computed<AppTableColumn<any>[]>(() => {
   return requestLogColumns(t)
 })
 
+/**
+ * 三类日志列数多、固定列宽总和已超过默认 640px，
+ * 窄屏下若不抬高最小宽度，table-fixed 会把弹性列压到 0 导致列重叠。
+ */
+const tableMinWidth = computed(() => {
+  if (type.value === 'login') return '1080px'
+  if (type.value === 'exception') return '880px'
+  return '1200px'
+})
+
 onMounted(load)
 </script>
 
@@ -309,6 +319,7 @@ onMounted(load)
       :page="page"
       :page-size="pageSize"
       :page-sizes="[10, 20, 50]"
+      :min-width="tableMinWidth"
       show-size-picker
       :empty-text="level === 'all' ? typeText.empty : t('common.noData')"
       @update:page="onPage"

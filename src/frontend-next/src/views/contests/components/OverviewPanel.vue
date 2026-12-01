@@ -33,40 +33,46 @@ const schedule = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <ContestAnnouncement
-      v-if="detail.announcement"
-      :source="detail.announcement"
-      :updated-at="detail.announcement_updated_at"
-    />
-
-    <Card class="p-4">
-      <h2 class="flex items-center gap-2 text-[13.5px] font-semibold">
-        <CalendarClock class="size-4 text-muted-foreground" />
-        {{ t('contests.detail.schedule') }}
-      </h2>
-      <dl
-        class="mt-3 grid gap-3 sm:grid-cols-2"
-        :class="schedule.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
-      >
-        <div v-for="item in schedule" :key="item.label" class="space-y-0.5">
-          <dt class="text-[12px] text-muted-foreground">{{ item.label }}</dt>
-          <dd class="text-[13px] font-medium tabular-nums">{{ item.value }}</dd>
-        </div>
-      </dl>
-    </Card>
-
-    <Card class="p-4">
-      <h2 class="flex items-center gap-2 text-[13.5px] font-semibold">
+  <div
+    class="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch"
+  >
+    <Card class="flex min-h-0 flex-col p-4">
+      <h2 class="flex shrink-0 items-center gap-2 text-[13.5px] font-semibold">
         <FileText class="size-4 text-muted-foreground" />
         {{ t('contests.detail.about') }}
       </h2>
-      <div class="mt-3">
+      <div class="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-auto">
         <MarkdownView v-if="detail.description" :source="detail.description" />
         <p v-else class="py-6 text-center text-[13px] text-muted-foreground">
           {{ t('contests.detail.noDescription') }}
         </p>
       </div>
     </Card>
+
+    <div class="flex min-h-0 flex-col gap-3">
+      <ContestAnnouncement
+        v-if="detail.announcement"
+        :source="detail.announcement"
+        :updated-at="detail.announcement_updated_at"
+        class="lg:min-h-0 lg:flex-1"
+      />
+
+      <Card class="shrink-0 p-4">
+        <h2 class="flex items-center gap-2 text-[13.5px] font-semibold">
+          <CalendarClock class="size-4 text-muted-foreground" />
+          {{ t('contests.detail.schedule') }}
+        </h2>
+        <dl class="mt-3 space-y-2.5">
+          <div
+            v-for="item in schedule"
+            :key="item.label"
+            class="flex items-baseline justify-between gap-3"
+          >
+            <dt class="shrink-0 text-[12px] text-muted-foreground">{{ item.label }}</dt>
+            <dd class="text-right text-[13px] font-medium tabular-nums">{{ item.value }}</dd>
+          </div>
+        </dl>
+      </Card>
+    </div>
   </div>
 </template>

@@ -17,6 +17,12 @@ export const publicRoutes: RouteRecordRaw[] = [
     meta: { title: '注册', titleKey: 'user.register', public: true },
   },
   {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: () => import('@/views/auth/ForgotPasswordView.vue'),
+    meta: { title: '忘记密码', titleKey: 'auth.forgotPasswordTitle', public: true },
+  },
+  {
     path: '/verify/:token',
     name: 'verify-invite',
     component: () => import('@/views/problems/VerifyInviteView.vue'),

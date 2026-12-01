@@ -3,6 +3,10 @@
     statusScheduled: 'Upcoming',
     statusRunning: 'Running',
     statusFinished: 'Finished',
+    notice: {
+      title: 'Contest notice',
+      close: 'Got it',
+    },
     boardFrozenTag: 'Frozen',
     frozenHint: 'The scoreboard shows results up to the freeze moment; later submissions are revealed after unfreeze.',
     list: {
@@ -100,6 +104,8 @@
       inMinutes: '{count}m left',
       announcement: 'Announcement',
       announcementUpdatedAt: 'Updated at',
+      expandAnnouncement: 'Show more',
+      collapseAnnouncement: 'Show less',
     },
     tools: {
       title: 'Contest tools',

@@ -69,27 +69,25 @@ const ariaLabel = computed(() => {
         <span class="text-[11.5px] font-medium uppercase tracking-wide text-muted-foreground">
           {{ countdown.label }}
         </span>
-        <span class="flex items-center gap-1">
+        <span class="flex items-baseline gap-1.5">
           <template v-for="(segment, index) in countdown.segments" :key="`${index}-${segment.unit}`">
             <span
               v-if="index > 0"
-              class="text-[13px] font-medium text-muted-foreground/60"
+              class="text-[13px] font-medium text-muted-foreground/50"
               aria-hidden="true"
             >
               :
             </span>
-            <span
-              class="flex min-w-[30px] flex-col items-center rounded-md border border-border bg-surface px-1.5 py-1"
-            >
+            <span class="flex items-baseline gap-0.5">
               <span
-                class="text-[16px] font-semibold leading-5 tabular-nums"
+                class="text-[18px] font-semibold leading-none tabular-nums"
                 :class="
                   status === 'running' ? TONE_TEXT_CLASSES.success : TONE_TEXT_CLASSES.info
                 "
               >
                 {{ segment.value }}
               </span>
-              <span class="text-[9px] leading-3 text-muted-foreground">{{ segment.unit }}</span>
+              <span class="text-[10px] leading-none text-muted-foreground">{{ segment.unit }}</span>
             </span>
           </template>
         </span>

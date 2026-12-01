@@ -3,6 +3,10 @@
     statusScheduled: '即将开始',
     statusRunning: '进行中',
     statusFinished: '已结束',
+    notice: {
+      title: '比赛通知',
+      close: '知道了',
+    },
     boardFrozenTag: '已封榜',
     frozenHint: '榜单已冻结在封榜时刻的成绩，封榜后的提交将在解冻后展示',
     list: {
@@ -96,6 +100,8 @@
       inMinutes: '{count} 分钟后',
       announcement: '比赛公告',
       announcementUpdatedAt: '更新于',
+      expandAnnouncement: '展开全部',
+      collapseAnnouncement: '收起',
     },
     tools: {
       title: '赛时工具',
