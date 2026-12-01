@@ -149,7 +149,7 @@ const activeTabInfo = computed(
   () => tabs.value.find((tab) => tab.key === activeTab.value) ?? tabs.value[0],
 )
 
-/** tab 与 URL query 同步：默认 members 不写 query；切换 push，可见性回落 replace */
+/** tab 与 URL query 同步：默认 members 不写 query；切换 tab 与可见性回落都用 replace，避免历史栈堆积 tab */
 function syncTeamTabToUrl(tab: TeamTab, replace = false): void {
   const target = tab === 'members' ? undefined : tab
   const current = typeof route.query.tab === 'string' ? route.query.tab : undefined
@@ -164,7 +164,7 @@ function syncTeamTabToUrl(tab: TeamTab, replace = false): void {
 
 function changeTab(tab: TeamTab): void {
   activeTab.value = tab
-  syncTeamTabToUrl(tab)
+  syncTeamTabToUrl(tab, true)
 }
 
 function clampTeamTab(tab: TeamTab): TeamTab {
