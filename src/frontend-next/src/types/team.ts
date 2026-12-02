@@ -93,7 +93,7 @@ export interface TeamProblemSummary {
   time_limit_ms: number
   memory_limit_mb: number
   status: 'draft' | 'published' | 'archived'
-  visibility: 'admin_visible' | 'team_visible' | 'org_visible'
+  visibility: 'private' | 'public' | 'org_visible'
   is_verified?: boolean
   /** 管理视图回填：存在待验证测试点，或样例晚于最近验题通过时间 */
   needs_reverification?: boolean
@@ -102,8 +102,7 @@ export interface TeamProblemSummary {
   submission_count?: number
   accepted_count?: number
   solved?: boolean | null
-  /** 非空 = 经团队引用进入团队题库（引用时间） */
-  referenced_at?: string | null
+
 }
 
 /** 团队题库列表查询 */
@@ -111,19 +110,17 @@ export interface TeamProblemListQuery {
   page?: number
   page_size?: number
   keyword?: string
-  visibility?: 'admin_visible' | 'team_visible'
+  visibility?: 'private' | 'public' | 'org_visible'
 }
 
-/** 引用题目进团队载荷 */
+/** 引用题目进团队载荷（题目二元化后团队题即引用真实题，无团队可见性） */
 export interface TeamProblemReferencePayload {
   problem_id: string
-  visibility: 'team_visible' | 'admin_visible'
 }
 
 /** 批量引用题目进团队载荷（一次 1~50 题） */
 export interface TeamProblemReferenceBatchPayload {
   problem_ids: string[]
-  visibility: 'team_visible' | 'admin_visible'
 }
 
 /** 批量引用失败项（成功项照常落库） */

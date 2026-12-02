@@ -32,10 +32,7 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => [
     cell: (row) =>
       h('div', { class: 'flex min-w-0 items-center gap-2' }, [
         h('span', { class: 'min-w-0 truncate font-medium', title: row.title }, row.title),
-        h(ToneBadge, {
-          tone: row.referenced_at ? 'info' : 'primary',
-          label: t(row.referenced_at ? 'admin.teams.referenced' : 'admin.teams.created'),
-        }),
+
       ]),
   },
   {

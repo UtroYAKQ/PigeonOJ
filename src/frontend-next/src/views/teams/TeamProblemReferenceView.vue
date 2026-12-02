@@ -90,7 +90,7 @@ async function referenceSelected(): Promise<void> {
   try {
     const result = await referenceTeamProblemsBatch(teamId, {
       problem_ids: selectedKeys.value.map(String),
-      visibility: 'team_visible',
+
     })
     if (result.failed.length) {
       selectedKeys.value = []
