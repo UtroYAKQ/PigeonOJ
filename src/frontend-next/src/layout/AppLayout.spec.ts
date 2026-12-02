@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const push = vi.fn()
 
+let currentPath = '/'
+
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: '/', fullPath: '/' }),
+  useRoute: () => ({ path: currentPath, fullPath: currentPath }),
   useRouter: () => ({ push }),
 }))
 
@@ -92,6 +94,7 @@ function mountLayout() {
 describe('AppLayout', () => {
   beforeEach(() => {
     push.mockClear()
+    currentPath = '/'
   })
 
   it('前台菜单和命令面板直达规范列表页', async () => {
@@ -110,6 +113,19 @@ describe('AppLayout', () => {
 
     host.querySelector<HTMLButtonElement>('[data-command="/problems"]')?.click()
     expect(push).toHaveBeenLastCalledWith('/problems/list')
+
+    unmount()
+  })
+
+  it('进入个人中心区时侧栏切换为独立导航', async () => {
+    currentPath = '/user/profile'
+    const { host, unmount } = mountLayout()
+    await nextTick()
+
+    for (const key of ['/user', '/user/profile', '/user/security', '/user/sessions']) {
+      expect(host.querySelector(`[data-nav="${key}"]`)).not.toBeNull()
+    }
+    expect(host.querySelector('[data-nav="/problems"]')).toBeNull()
 
     unmount()
   })

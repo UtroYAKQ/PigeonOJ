@@ -59,6 +59,7 @@ export default {
     contests: '比赛',
     teams: '团队',
     userSettings: '用户设置',
+    userCenter: '个人中心',
     admin: '管理后台',
     users: '用户管理',
     homeConfig: '首页配置',

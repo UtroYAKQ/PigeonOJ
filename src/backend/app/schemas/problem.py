@@ -263,6 +263,12 @@ class TeamProblemSummary(ProblemSummary):
     """团队题库列表项（团队空间端点返回）：题目二元化后即真实题摘要，无额外引用字段。"""
 
 
+class BookmarkStatus(BaseModel):
+    """错题本收藏状态（GET/POST/DELETE /problems/{id}/bookmark）。"""
+
+    bookmarked: bool
+
+
 class TestCaseOut(BaseModel):
     """测试点输出（管理角色可见）。
 

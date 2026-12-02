@@ -59,6 +59,7 @@ export default {
     contests: 'Contests',
     teams: 'Teams',
     userSettings: 'User settings',
+    userCenter: 'Personal center',
     admin: 'Administration',
     users: 'Users',
     homeConfig: 'Home Page',

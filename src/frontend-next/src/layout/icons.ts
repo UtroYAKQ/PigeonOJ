@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import {
   Activity,
+
   Building2,
   FileText,
   Flag,
@@ -10,6 +11,7 @@ import {
   Library,
   ListChecks,
   MonitorSmartphone,
+  NotebookPen,
   Settings,
   SquareCode,
   Tag,
@@ -41,6 +43,7 @@ const ICONS: Record<string, Component> = {
   PriceTag: Tag,
   Tag,
   Lock: Settings,
+  Bookmark: NotebookPen,
   ListChecks,
   Tags,
 }

@@ -174,3 +174,24 @@ export function submitVerifyCode(
 ): Promise<{ submission_id: string; status: string }> {
   return apiRequest('POST', `/problems/${id}/verify`, body)
 }
+/** 错题本：当前用户收藏且仍可见的题目（分页 + 名称搜索） */
+export function listBookmarks(
+  query: { page: number; page_size: number; keyword?: string } = { page: 1, page_size: 20 },
+): Promise<PageResult<ProblemSummary>> {
+  return apiRequest('GET', `/problems/bookmarks${buildQuery(query)}`)
+}
+
+/** 某题的错题本收藏状态（未登录恒 false） */
+export function getBookmarkStatus(id: string): Promise<{ bookmarked: boolean }> {
+  return apiRequest('GET', `/problems/${id}/bookmark`)
+}
+
+/** 收藏到错题本（幂等） */
+export function addBookmark(id: string): Promise<{ bookmarked: boolean }> {
+  return apiRequest('POST', `/problems/${id}/bookmark`)
+}
+
+/** 取消错题本收藏（幂等） */
+export function removeBookmark(id: string): Promise<{ bookmarked: boolean }> {
+  return apiRequest('DELETE', `/problems/${id}/bookmark`)
+}

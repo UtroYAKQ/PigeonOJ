@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { ChevronDown, ChevronRight } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Loader2, NotebookPen } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
@@ -27,7 +27,12 @@ const props = defineProps<{
   showTitle?: boolean
   hidePublishedStatus?: boolean
   showReverifyTag?: boolean
+  bookmarkable?: boolean
+  bookmarked?: boolean
+  bookmarking?: boolean
 }>()
+
+const emit = defineEmits<{ 'toggle-bookmark': [] }>()
 
 const { t } = useI18n()
 
@@ -101,28 +106,45 @@ function toggleTags(): void {
       />
     </div>
 
-    <div v-if="problem.tags?.length" class="space-y-1.5">
-      <Button
-        variant="ghost"
-        size="xs"
-        class="-ml-1 justify-start text-[12px] text-muted-foreground hover:text-foreground"
-        :aria-label="tagsVisible ? t('problems.detail.hideTags') : t('problems.detail.showTags')"
-        :title="tagsVisible ? t('problems.detail.hideTags') : t('problems.detail.showTags')"
-        @click="toggleTags"
-      >
-        <ChevronDown v-if="tagsVisible" class="size-3.5" aria-hidden="true" />
-        <ChevronRight v-else class="size-3.5" aria-hidden="true" />
-        {{ tagsVisible ? t('problems.detail.hideTags') : t('problems.detail.showTags') }}
-      </Button>
-      <div v-if="tagsVisible" class="flex flex-wrap gap-1.5">
-      <span
-        v-for="tag in problem.tags"
-        :key="tag.id"
-        class="inline-flex h-5 items-center rounded-md border border-border px-1.5 text-[11.5px] text-muted-foreground"
-        :style="tag.color ? { borderColor: `${tag.color}55`, color: tag.color } : undefined"
-      >
-        {{ tag.name }}
-      </span>
+    <div v-if="problem.tags?.length || bookmarkable" class="space-y-1.5">
+      <div class="flex items-center gap-1">
+        <Button
+          v-if="problem.tags?.length"
+          variant="ghost"
+          size="xs"
+          class="-ml-1 justify-start text-[12px] text-muted-foreground hover:text-foreground"
+          :aria-label="tagsVisible ? t('problems.detail.hideTags') : t('problems.detail.showTags')"
+          :title="tagsVisible ? t('problems.detail.hideTags') : t('problems.detail.showTags')"
+          @click="toggleTags"
+        >
+          <ChevronDown v-if="tagsVisible" class="size-3.5" aria-hidden="true" />
+          <ChevronRight v-else class="size-3.5" aria-hidden="true" />
+          {{ tagsVisible ? t('problems.detail.hideTags') : t('problems.detail.showTags') }}
+        </Button>
+        <Button
+          v-if="bookmarkable"
+          variant="ghost"
+          size="xs"
+          class="px-1.5"
+          :class="bookmarked ? 'text-primary' : 'text-muted-foreground'"
+          :disabled="bookmarking"
+          :aria-label="bookmarked ? t('problems.detail.bookmarked') : t('problems.detail.bookmark')"
+          :title="bookmarked ? t('problems.detail.bookmarked') : t('problems.detail.bookmark')"
+          @click="emit('toggle-bookmark')"
+        >
+          <Loader2 v-if="bookmarking" class="size-3.5 animate-spin" />
+          <NotebookPen v-else class="size-3.5" />
+        </Button>
+      </div>
+      <div v-if="problem.tags?.length && tagsVisible" class="flex flex-wrap gap-1.5">
+        <span
+          v-for="tag in problem.tags"
+          :key="tag.id"
+          class="inline-flex h-5 items-center rounded-md border border-border px-1.5 text-[11.5px] text-muted-foreground"
+          :style="tag.color ? { borderColor: `${tag.color}55`, color: tag.color } : undefined"
+        >
+          {{ tag.name }}
+        </span>
       </div>
     </div>
   </div>

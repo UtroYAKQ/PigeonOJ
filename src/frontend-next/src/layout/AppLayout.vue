@@ -27,6 +27,7 @@ const commandOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 
 const isAdminArea = computed(() => route.path.startsWith('/admin'))
+const isUserArea = computed(() => route.path === '/user' || route.path.startsWith('/user/'))
 
 const isStaff = computed(() => userStore.isAdmin)
 
@@ -92,8 +93,21 @@ const adminGroups = computed<NavGroup[]>(() => {
   return groups
 })
 
+const userNavItems = computed<NavItem[]>(() => [
+  { key: '/user', label: t('user.home'), icon: resolveIcon('Home') },
+  { key: '/user/profile', label: t('user.profile'), icon: resolveIcon('User') },
+  { key: '/user/wrong-book', label: t('wrongBook.title'), icon: resolveIcon('Bookmark') },
+  { key: '/user/security', label: t('user.security'), icon: resolveIcon('Lock') },
+  { key: '/user/sessions', label: t('user.sessions'), icon: resolveIcon('Odometer') },
+])
+
+const userGroups = computed<NavGroup[]>(() => [
+  { label: t('app.groupAccount'), items: userNavItems.value },
+])
+
 const sidebarGroups = computed<NavGroup[]>(() => {
   if (isAdminArea.value) return adminGroups.value
+  if (isUserArea.value) return userGroups.value
   return [{ label: t('app.groupBrowse'), items: frontItems.value }]
 })
 
@@ -104,7 +118,7 @@ const allNavItems = computed<NavItem[]>(() => [
 
 const activeKey = computed(() => {
   const path = route.path
-  const hits = allNavItems.value
+  const hits = [...allNavItems.value, ...userNavItems.value]
     .map((item) => item.key)
     .filter((key) => (key === '/' ? path === '/' : path === key || path.startsWith(`${key}/`)))
     .sort((a, b) => b.length - a.length)
@@ -176,7 +190,7 @@ watch(
       :class="railCollapsed ? 'w-0 border-r-0' : 'w-64 border-r border-sidebar-border'"
     >
       <AppSidebar
-        :area="isAdminArea ? 'admin' : 'front'"
+        :area="isAdminArea ? 'admin' : isUserArea ? 'user' : 'front'"
         :groups="sidebarGroups"
         :active="activeKey"
         @select="selectNav"
@@ -255,7 +269,7 @@ watch(
         <SheetTitle class="sr-only">{{ t('app.navTitle') }}</SheetTitle>
         <SheetDescription class="sr-only">{{ t('app.navDesc') }}</SheetDescription>
         <AppSidebar
-          :area="isAdminArea ? 'admin' : 'front'"
+          :area="isAdminArea ? 'admin' : isUserArea ? 'user' : 'front'"
           :groups="sidebarGroups"
           :active="activeKey"
           mobile

@@ -19,6 +19,7 @@ from app.api.deps import (
 )
 from app.models.user import User
 from app.schemas.problem import (
+    BookmarkStatus,
     ProblemCreate,
     ProblemDetail,
     ProblemQuery,
@@ -111,6 +112,24 @@ async def list_active_tags(
     return ok([TagPublic.model_validate(row) for row in rows])
 
 
+@router.get("/problems/bookmarks", response_model=ApiResponse[PaginatedResponse[ProblemSummary]])
+async def list_problem_bookmarks(
+    service: ProblemServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=128),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[ProblemSummary]]:
+    """个人中心「错题本」：当前用户收藏且仍可见的题目（分页 + 名称搜索）。
+
+    必须先于 /problems/{problem_id} 注册，否则 bookmarks 会被当作 uuid 解析。
+    """
+    items, total = await service.list_bookmarks_page(
+        user, keyword=keyword, page=page, page_size=page_size
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
 @router.get("/problems/{problem_id}", response_model=ApiResponse[ProblemDetail])
 async def get_problem(
     problem_id: uuid.UUID,
@@ -118,6 +137,39 @@ async def get_problem(
     user: User | None = Depends(get_optional_user),
 ) -> ApiResponse[ProblemDetail]:
     return ok(await service.get_detail_view(problem_id, user))
+
+
+@router.get("/problems/{problem_id}/bookmark", response_model=ApiResponse[BookmarkStatus])
+async def get_problem_bookmark(
+    problem_id: uuid.UUID,
+    service: ProblemServiceDep,
+    user: User | None = Depends(get_optional_user),
+) -> ApiResponse[BookmarkStatus]:
+    """当前用户对某题的错题本收藏状态（未登录恒 False）。"""
+    bookmarked = await service.get_bookmark_status(user, problem_id)
+    return ok(BookmarkStatus(bookmarked=bookmarked))
+
+
+@router.post("/problems/{problem_id}/bookmark", response_model=ApiResponse[BookmarkStatus])
+async def add_problem_bookmark(
+    problem_id: uuid.UUID,
+    service: ProblemServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[BookmarkStatus]:
+    """收藏到错题本（幂等）；先过题目可见性门，不可见 403 / 不存在 404。"""
+    await service.add_bookmark(user, problem_id)
+    return ok(BookmarkStatus(bookmarked=True))
+
+
+@router.delete("/problems/{problem_id}/bookmark", response_model=ApiResponse[BookmarkStatus])
+async def remove_problem_bookmark(
+    problem_id: uuid.UUID,
+    service: ProblemServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[BookmarkStatus]:
+    """取消错题本收藏（幂等）。"""
+    await service.remove_bookmark(user, problem_id)
+    return ok(BookmarkStatus(bookmarked=False))
 
 
 @router.put("/problems/{problem_id}", response_model=ApiResponse[ProblemSummary])

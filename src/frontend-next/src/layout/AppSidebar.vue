@@ -32,7 +32,7 @@ export interface NavGroup {
 }
 
 const props = defineProps<{
-  area: 'front' | 'admin'
+  area: 'front' | 'admin' | 'user'
   groups: NavGroup[]
   active: string
   mobile?: boolean
@@ -49,7 +49,11 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const userStore = useUserStore()
 
-const subtitle = computed(() => (props.area === 'admin' ? t('nav.admin') : t('app.tagline')))
+const subtitle = computed(() => {
+  if (props.area === 'admin') return t('nav.admin')
+  if (props.area === 'user') return t('nav.userCenter')
+  return t('app.tagline')
+})
 const isStaff = computed(() => userStore.isAdmin)
 
 function select(key: string): void {
@@ -140,7 +144,7 @@ async function logout(): Promise<void> {
 
     <div class="border-t border-sidebar-border/80 p-2.5">
       <button
-        v-if="area === 'admin'"
+        v-if="area !== 'front'"
         type="button"
         class="mb-1 flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
         @click="emit('back')"

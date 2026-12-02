@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { BookOpen, ChevronDown, History, Loader2, Settings } from '@lucide/vue'
 
+import { addBookmark, getBookmarkStatus, removeBookmark } from '@/api/problems'
 import CodeEditor from '@/components/common/CodeEditor.vue'
 import SplitPane from '@/components/common/SplitPane.vue'
 import LanguageSelect from '@/components/common/LanguageSelect.vue'
@@ -60,6 +61,45 @@ const { t } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()
 const { editorTheme } = useEditorPreferences()
+
+const bookmarked = ref(false)
+const bookmarking = ref(false)
+
+async function loadBookmark(): Promise<void> {
+  if (!userStore.isLoggedIn || !props.problem?.id) {
+    bookmarked.value = false
+    return
+  }
+  try {
+    bookmarked.value = (await getBookmarkStatus(props.problem.id)).bookmarked
+  } catch {
+    bookmarked.value = false
+  }
+}
+
+async function toggleBookmark(): Promise<void> {
+  if (!props.problem?.id || bookmarking.value) return
+  bookmarking.value = true
+  try {
+    const result = bookmarked.value
+      ? await removeBookmark(props.problem.id)
+      : await addBookmark(props.problem.id)
+    bookmarked.value = result.bookmarked
+    message.success(
+      result.bookmarked ? t('problems.detail.bookmarkAdded') : t('problems.detail.bookmarkRemoved'),
+    )
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : t('common.operationFailed'))
+  } finally {
+    bookmarking.value = false
+  }
+}
+
+watch(
+  () => props.problem?.id,
+  () => void loadBookmark(),
+  { immediate: true },
+)
 
 const settingsOpen = ref(false)
 const persistedEditorPreferences = computed<EditorPreferences>(() => {
@@ -365,6 +405,10 @@ function importSampleInput(input: string): void {
             :problem="problem"
             show-title
             :hide-published-status="hidePublishedStatus"
+            :bookmarkable="userStore.isLoggedIn"
+            :bookmarked="bookmarked"
+            :bookmarking="bookmarking"
+            @toggle-bookmark="toggleBookmark"
           />
         </div>
         <div class="px-4 py-4">

@@ -233,3 +233,27 @@ class TestCase(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     __table_args__ = (Index("ix_test_cases_problem_order", "problem_id", "sort_order"),)
+
+class UserProblemBookmark(Base):
+    """错题本收藏（docs/contracts.md §7 user_problem_bookmarks）：用户 × 题目 的收藏关系。
+
+    手动收藏用于个人中心「错题本」聚合复习；一题一用户仅一条（唯一约束）；
+    收藏不复制题目内容，详情 / 作答状态读取时回源。
+    """
+
+    __tablename__ = "user_problem_bookmarks"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    problem_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    __table_args__ = (
+        UniqueConstraint("user_id", "problem_id", name="uq_user_problem_bookmark"),
+        Index("ix_user_problem_bookmark_user", "user_id", "created_at"),
+        Index("ix_user_problem_bookmark_problem", "problem_id"),
+    )

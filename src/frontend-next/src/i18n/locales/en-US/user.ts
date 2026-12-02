@@ -142,4 +142,12 @@ export default {
     footnote:
       'Repeated logins from the same device keep only the latest session; online = active within the last 5 minutes.',
   },
+  wrongBook: {
+    title: 'Wrong book',
+    search: 'Search problem title',
+    empty: 'Your wrong book is empty. Save problems from a problem page.',
+    total: '{count} problems saved',
+    solved: 'Solved',
+    attempted: 'To review',
+  },
 }

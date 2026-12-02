@@ -137,4 +137,12 @@ export default {
     revokedOthers: '已下线 {count} 台其他设备',
     footnote: '同一设备重复登录只保留最新会话；在线中 = 最近 5 分钟内有活动。',
   },
+  wrongBook: {
+    title: '错题本',
+    search: '搜索题目名称',
+    empty: '错题本还是空的，去题目页收藏吧',
+    total: '共收藏 {count} 道题',
+    solved: '已通过',
+    attempted: '待复习',
+  },
 }

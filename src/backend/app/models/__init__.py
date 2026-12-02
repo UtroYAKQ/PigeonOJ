@@ -24,6 +24,7 @@ from app.models.problem import (  # noqa: F401
     TeamProblemRef,
     TeamUserProblemStat,
     TestCase,
+    UserProblemBookmark,
 )
 from app.models.system_config import SystemConfig  # noqa: F401
 from app.models.problem_set import ProblemSet, ProblemSetItem  # noqa: F401
@@ -49,6 +50,7 @@ __all__ = [
     "TeamProblemRef",
     "TeamUserProblemStat",
     "TestCase",
+    "UserProblemBookmark",
     "ProblemSet",
     "ProblemSetItem",
     "Team",
