@@ -381,11 +381,7 @@ class ProblemService:
             codes = set(await self.roles.get_org_role_codes(user.id, org_id))
             if not ({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes) and not await is_admin(self.db, user):
                 raise APIError(AUTH_FORBIDDEN, "无权限在该组织创建题目", 403)
-            if body.visibility in (
-                ProblemVisibility.ADMIN_VISIBLE,
-                ProblemVisibility.TEAM_VISIBLE,
-            ):
-                raise APIError(PARAM_FORMAT_INVALID, "团队可见性仅可经团队引用设置", 400)
+
             visibility: str = ProblemVisibility.ORG_VISIBLE
         else:
             if not await is_admin(self.db, user):
@@ -414,38 +410,23 @@ class ProblemService:
         return problem
 
     async def resolve_content(self, problem: Problem) -> Problem:
-        """内容源解析：团队薄引用题的题面 / 测试点 / 限制一律实时取源题。
-
-        壳行仅保留团队归属、可见性与发布事实，源题归档后仍可继续读取作答。
-        """
-        if problem.source_problem_id is None:
-            return problem
-        source = await self.problems.get_by_id(problem.source_problem_id)
-        if source is None:
-            raise APIError(RESOURCE_STATE_CONFLICT, "源题已不存在，无法读取", 409)
-        return source
+        """内容源解析：题目二元化后无壳行，problem 即真实题，直接返回。"""
+        return problem
 
     async def get_detail(
-        self, problem_id: uuid.UUID, user: object | None, *, bypass_visibility: bool = False
+        self, problem_id: uuid.UUID, user: object | None, *,
+        bypass_visibility: bool = False, bypass_org_gate: bool = False
     ) -> ProblemDetailData:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         can_manage = user is not None and await _can_manage(self.db, user, problem)
-        # 团队薄引用题（source_problem_id 非空 = 经引用创建的壳行）：题库裸路径一律拦截，
-        # 访问 / 交题 / 自测只能走团队上下文端点（成员 + 归属门控，docs/contracts.md §6）；
-        # 例外：全局 admin（管理动线只读浏览团队资源，teams.md 管理端）
-        if (
-            problem.source_problem_id is not None
-            and not bypass_visibility
-            and not await is_admin(self.db, user)
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+
         if not can_manage and problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
-        if problem.org_id is not None and not can_manage:
+        if problem.org_id is not None and not can_manage and not bypass_org_gate:
             # 组织题严格封闭：仅组织成员（can_manage=true）与站点 admin 可见。
-            # 团队管理者若不属于该组织，同样不可见、不可引用（docs/contracts.md §5）。
+            # 团队上下文（引用即授权）经 bypass_org_gate 放行团队成员读取组织题（docs/contracts.md §5/§6）。
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         # 私有题仅创建者 / admin 可见（docs/contracts.md §3.2）；
         # 题单 / 比赛等引用上下文经各自门控（题单可见 + 归属 / 比赛可见窗口）传入
@@ -603,12 +584,9 @@ class ProblemService:
             problem.solution = body.solution
         if body.visibility is not None:
             # 可见性不得越分支切换（docs/contracts.md §3.2）：组织题恒 org_visible（不可改），
-            # 团队题在 team_visible/admin_visible 之间、全站题在 public/private 之间可切换；
-            # 跨分支仅可经团队引用 / 团队空间动作。
+            # 全站题在 public/private 之间可切换。
             if problem.org_id is not None:
                 allowed = (ProblemVisibility.ORG_VISIBLE,)
-            elif problem.team_id is not None:
-                allowed = (ProblemVisibility.ADMIN_VISIBLE, ProblemVisibility.TEAM_VISIBLE)
             else:
                 allowed = (ProblemVisibility.PRIVATE, ProblemVisibility.PUBLIC)
             if body.visibility not in allowed:
@@ -1037,8 +1015,7 @@ class ProblemService:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if problem.team_id is not None:
-            raise APIError(AUTH_FORBIDDEN, "团队题目只读，不支持编辑", 403)
+
         if not await _can_manage(self.db, user, problem):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         return problem

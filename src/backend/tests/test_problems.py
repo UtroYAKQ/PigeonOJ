@@ -1458,19 +1458,7 @@ async def test_list_scope_mine_ownership_filter(client, admin_headers):
         team = Team(name="归属过滤队", creator_id=uid)
         db.add(team)
         await db.flush()
-        team_problem = Problem(
-            title="Team Problem",
-            background="B",
-            description="D",
-            input_description="I",
-            output_description="O",
-            owner_id=uid,
-            status="published",
-            visibility="team_visible",
-            team_id=team.id,
-            verified_at=datetime.now(timezone.utc),
-        )
-        db.add(team_problem)
+
         org_problem = Problem(
             title="Org Problem",
             background="B",
@@ -1485,7 +1473,7 @@ async def test_list_scope_mine_ownership_filter(client, admin_headers):
         )
         db.add(org_problem)
         await db.commit()
-        team_problem_id = str(team_problem.id)
+
         org_problem_id = str(org_problem.id)
 
     # solo → 仅全站题（组织题 / 团队题不出现）
@@ -1506,12 +1494,12 @@ async def test_list_scope_mine_ownership_filter(client, admin_headers):
     assert resp.json()["code"] == 0, resp.text
     assert {it["id"] for it in resp.json()["data"]["items"]} == {org_problem_id}
 
-    # team → 仅团队题
+    # team → 二元化后无团队题，恒为空
     resp = await client.get(
         "/api/v1/problems?scope=mine&ownership=team", headers=admin_headers
     )
     assert resp.json()["code"] == 0, resp.text
-    assert {it["id"] for it in resp.json()["data"]["items"]} == {team_problem_id}
+    assert resp.json()["data"]["items"] == []
 
     # 非法值 → 1001
     resp = await client.get(

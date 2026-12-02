@@ -14,7 +14,7 @@ from app.enums.community import (
     SolutionStatus,
 )
 from app.enums.contest import ContestStatus, ContestType, RegistrationStatus, RuleType
-from app.enums.judge import SubmissionStatus, SubmitType
+from app.enums.judge import SubmissionContextType, SubmissionStatus, SubmitType
 from app.enums.org import OrgMemberStatus, OrgStatus
 from app.enums.problem import (
     CaseStatus,
@@ -65,6 +65,7 @@ __all__ = [
     "ProblemSetVisibility",
     # 判题域
     "SubmitType",
+    "SubmissionContextType",
     "SubmissionStatus",
     # 比赛域
     "ContestType",

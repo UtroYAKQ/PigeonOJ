@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.enums import SubmissionStatus, SubmitType
+from app.enums import SubmissionContextType, SubmissionStatus, SubmitType
 
 
 class SandboxConfig(Base):
@@ -74,6 +74,17 @@ class Submission(Base):
     memory_used_kb: Mapped[int | None] = mapped_column(Integer)
     error_message: Mapped[str | None] = mapped_column(Text)
     is_after_contest: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）：
+    # global=全站入口 / org=组织题库入口 / team=团队空间或团队赛入口
+    context_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=SubmissionContextType.GLOBAL
+    )
+    context_org_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    context_team_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     __table_args__ = (
@@ -82,9 +93,17 @@ class Submission(Base):
         Index("ix_submissions_contest_created", "contest_id", "created_at"),
         Index("ix_submissions_status", "status"),
         Index("ix_submissions_verification", "verification_id"),
+        Index("ix_submissions_context_org", "context_type", "context_org_id"),
+        Index("ix_submissions_context_team", "context_type", "context_team_id"),
         CheckConstraint(
             "(submit_type <> 'verify' OR verification_id IS NOT NULL)",
             name="ck_submissions_verify_has_verification",
+        ),
+        CheckConstraint(
+            "(context_type = 'global' AND context_org_id IS NULL AND context_team_id IS NULL) OR "
+            "(context_type = 'org' AND context_org_id IS NOT NULL AND context_team_id IS NULL) OR "
+            "(context_type = 'team' AND context_team_id IS NOT NULL)",
+            name="ck_submissions_context",
         ),
     )
 

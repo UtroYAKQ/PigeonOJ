@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enums import ProblemStatus, ProblemVisibility, RuleType, SubmissionStatus, SubmitType
+from app.enums import (
+    ProblemStatus,
+    ProblemVisibility,
+    RuleType,
+    SubmissionContextType,
+    SubmissionStatus,
+    SubmitType,
+)
 from app.core.exceptions import (
     APIError,
     AUTH_FORBIDDEN,
@@ -106,10 +113,7 @@ class SelfTestService:
         config = await self.db.scalar(select(SandboxConfig).where(SandboxConfig.language == body.language))
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
-        # 团队薄引用题：时限 / 内存实时取源题（自测冷却仍按壳行 id 计）
         content = problem
-        if problem.source_problem_id is not None:
-            content = await self.db.get(Problem, problem.source_problem_id) or problem
         return SelfTestOrder(
             problem_id=problem.id,
             language=body.language,
@@ -204,7 +208,10 @@ class SubmissionService:
         return self._verification
 
     async def create(
-        self, user: object, body: SubmissionCreate, *, bypass_visibility: bool = False
+        self, user: object, body: SubmissionCreate, *, bypass_visibility: bool = False,
+        context_type: str | None = None,
+        context_org_id: uuid.UUID | None = None,
+        context_team_id: uuid.UUID | None = None,
     ) -> Submission:
         problem = await get_problem(self.db, body.problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
@@ -217,6 +224,14 @@ class SubmissionService:
             and not await can_manage_problem(self.db, user, problem)
         ):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）：调用方未显式给出时
+        # 按题目归属推导（全站 / 组织）；团队空间 / 团队赛由调用方显式传 team context。
+        if context_type is None:
+            if problem.org_id is not None:
+                context_type = SubmissionContextType.ORG
+                context_org_id = problem.org_id
+            else:
+                context_type = SubmissionContextType.GLOBAL
         submission = Submission(
             user_id=user.id,
             problem_id=body.problem_id,
@@ -224,6 +239,9 @@ class SubmissionService:
             code=body.code,
             submit_type=SubmitType.PRACTICE,
             status=SubmissionStatus.PENDING,
+            context_type=context_type,
+            context_org_id=context_org_id,
+            context_team_id=context_team_id,
         )
         return await self.submissions.create(submission)
 
@@ -261,12 +279,16 @@ class SubmissionService:
         code: str,
         after_contest: bool,
         rule_type: RuleType,
+        context_type: str = SubmissionContextType.GLOBAL,
+        context_org_id: uuid.UUID | None = None,
+        context_team_id: uuid.UUID | None = None,
     ) -> Submission:
         """比赛提交（docs/contracts.md §9 统一入口）：窗口 / 报名 / 存在性校验由比赛服务完成。
 
         赛制与补题标记在创建时由比赛上下文经命令参数快照进提交行
         （submissions.rule_type / is_after_contest），判题计分按快照派生；
         判题上下文不回查比赛模型（docs/architecture.md 上下文协作）。
+        提交来源上下文随比赛归属传入（团队赛 → team，公开赛 → global）。
         """
         problem = await get_problem(self.db, problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
@@ -281,6 +303,9 @@ class SubmissionService:
             rule_type=rule_type,
             is_after_contest=after_contest,
             status=SubmissionStatus.PENDING,
+            context_type=context_type,
+            context_org_id=context_org_id,
+            context_team_id=context_team_id,
         )
         return await self.submissions.create(submission)
 
@@ -428,9 +453,7 @@ class SubmissionService:
         problem = await self.db.get(Problem, submission.problem_id)
         if problem is None:
             return {}
-        # 团队薄引用题：判定集顺序按源题当前生效集（旧集历史结果按落库顺序排尾）
-        if problem.source_problem_id is not None:
-            problem = await self.db.get(Problem, problem.source_problem_id) or problem
+
         if submission.submit_type == SubmitType.VERIFY:
             ids = judged_case_ids(problem, verify=True)
             known = set(ids)

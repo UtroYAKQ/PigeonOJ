@@ -42,9 +42,10 @@ from app.enums import (
     ProblemVisibility,
 
     RoleLevel,
+    SubmissionContextType,
     SubmissionStatus,
 )
-from app.models.problem import Problem
+from app.models.problem import Problem, TeamProblemRef
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.team import Team
 from app.models.user import User
@@ -136,22 +137,8 @@ class TeamSpaceService:
     async def _overlay_reference_content(
         self, rows: list[Problem], items: list[TeamProblemSummary]
     ) -> None:
-        """薄引用题：标题 / 难度 / 标签实时取源题；计数与作答状态仍按壳行 id 统计。"""
-        pairs = [(row, item) for row, item in zip(rows, items) if row.source_problem_id is not None]
-        if not pairs:
-            return
-        source_ids = [row.source_problem_id for row, _ in pairs]
-        sources = {source.id: source for source in await self.problem_repo.get_by_ids(source_ids)}
-        tags_map = await self.problems.verifications.tags_for_problems(source_ids)
-        for row, item in pairs:
-            source = sources.get(row.source_problem_id)
-            if source is None:
-                continue
-            item.title = source.title
-            item.difficulty = source.difficulty
-            item.time_limit_ms = source.time_limit_ms
-            item.memory_limit_mb = source.memory_limit_mb
-            item.tags = [TagPublic.model_validate(tag) for tag in tags_map.get(source.id, [])]
+        """题目二元化后列表直接来自真实题，无需再叠加源题内容（保留空实现兼容调用点）。"""
+        return
 
     # ---------------- 团队题库 ----------------
 
@@ -206,7 +193,7 @@ class TeamSpaceService:
         """
         await self.require_manager(user, team_id)
         team = await self.teams._team_or_404(team_id)
-        return await self._reference_source(user, team, body.problem_id, body.visibility)
+        return await self._reference_source(user, team, body.problem_id)
 
     async def reference_problems(
         self, user: User, team_id: uuid.UUID, body: TeamProblemReferenceBatch
@@ -222,7 +209,7 @@ class TeamSpaceService:
         for source_id in dict.fromkeys(body.problem_ids):
             try:
                 referenced.append(
-                    await self._reference_source(user, team, source_id, body.visibility)
+                    await self._reference_source(user, team, source_id)
                 )
             except APIError as exc:
                 failed.append(
@@ -237,14 +224,16 @@ class TeamSpaceService:
         user: User,
         team: Team,
         source_problem_id: uuid.UUID,
-        visibility: ProblemVisibility,
+
     ) -> TeamProblemSummary:
-        """单题引用核心（单题 / 批量共用）：来源池校验 + 建薄引用壳行。"""
+        """单题引用核心（单题 / 批量共用）：来源池校验 + 建团队引用关系。
+
+        题目二元化：团队题库 = 对全站 / 组织真实题的引用（team_problem_refs），
+        不再复制壳行；读取 / 判题 / 统计一律按真实题 id（docs/contracts.md §6）。
+        """
         source = await self.problem_repo.get_by_id(source_problem_id)
         if source is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if source.team_id is not None:
-            raise APIError(PARAM_FORMAT_INVALID, "团队题目不可被引用", 400)
         if source.status != ProblemStatus.PUBLISHED:
             raise APIError(RESOURCE_STATE_CONFLICT, "仅可引用已发布题目", 409)
         if source.org_id is not None:
@@ -256,52 +245,23 @@ class TeamSpaceService:
                 raise APIError(AUTH_FORBIDDEN, "仅组织成员可引用组织题库题目", 403)
         elif source.visibility != ProblemVisibility.PUBLIC:
             raise APIError(AUTH_FORBIDDEN, "仅可引用本组织题库或全站公开题目", 403)
-        # 同团队同源题仅一份壳行（防重，uq_problems_team_source 兜底）
         if await self.problem_repo.get_team_source(team.id, source.id):
             raise APIError(RESOURCE_DUPLICATE, "该题目已引用进团队", 409)
 
-        problem = Problem(
-            title=source.title,
-            background=source.background,
-            description=source.description,
-            input_description=source.input_description,
-            output_description=source.output_description,
-            note=source.note,
-            solution=source.solution,
-            samples=source.samples,
-            samples_updated_at=source.samples_updated_at,
-            # 壳行题面字段仅作 NOT NULL 占位；读取与判题一律回源，不复制测试点对象
-            active_case_ids=source.active_case_ids,
-            pending_case_ids=None,
-            case_status=source.case_status,
-            cases_revision=source.cases_revision,
-            pending_verified=False,
-            time_limit_ms=source.time_limit_ms,
-            memory_limit_mb=source.memory_limit_mb,
-            difficulty=source.difficulty,
-            visibility=visibility,
-            team_id=team.id,
-            status=source.status,
-            # 验题发布事实继承：壳行只读且内容回源，团队题无需重新验题
-            verified_by=source.verified_by,
-            verified_at=source.verified_at,
-            published_at=source.published_at,
-            referenced_at=_now(),
-            source_problem_id=source.id,
-            owner_id=user.id,
+        self.db.add(
+            TeamProblemRef(team_id=team.id, problem_id=source.id, referenced_by=user.id)
         )
-        problem = await self.problem_repo.create(problem)
-        item = TeamProblemSummary.model_validate(problem)
+        await self.db.flush()
+        item = TeamProblemSummary.model_validate(source)
         await self.problems.attach_counters([item])
         await self.problems.attach_tags([item])
-        await self._overlay_reference_content([problem], [item])
         return item
 
     async def _team_problem_or_404(
         self, team_id: uuid.UUID, problem_id: uuid.UUID
     ) -> Problem:
         problem = await self.problem_repo.get_by_id(problem_id)
-        if problem is None or problem.team_id != team_id:
+        if problem is None or await self.problem_repo.get_team_source(team_id, problem_id) is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
         return problem
 
@@ -313,16 +273,11 @@ class TeamSpaceService:
         await self.require_member(user, team_id)
         problem = await self._team_problem_or_404(team_id, problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
-            # 草稿 / 归档仅题目创建者（或 admin）可经团队空间查看
-            if not (await is_admin(self.db, user) or problem.owner_id == user.id):
-                raise APIError(AUTH_FORBIDDEN, "题目未发布", 403)
-        elif (
-            problem.visibility == ProblemVisibility.ADMIN_VISIBLE
-            and not await self._is_team_manager(user, team_id)
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限查看该题目", 403)
+            raise APIError(AUTH_FORBIDDEN, "题目未发布", 403)
         return to_problem_detail(
-            await self.problems.get_detail(problem_id, user, bypass_visibility=True)
+            await self.problems.get_detail(
+                problem_id, user, bypass_visibility=True, bypass_org_gate=True
+            )
         )
 
     async def create_problem_submission(
@@ -336,18 +291,18 @@ class TeamSpaceService:
     ) -> SubmissionCreatedResponse:
         """团队题库内交题（统一入口）：可见性校验 → 创建提交 → commit → 派发。"""
         await self.require_member(user, team_id)
+        team = await self.teams._team_or_404(team_id)
         problem = await self._team_problem_or_404(team_id, problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
-        if (
-            problem.visibility == ProblemVisibility.ADMIN_VISIBLE
-            and not await self._is_team_manager(user, team_id)
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限提交该题目", 403)
+
         submission = await self.submissions.create(
             user,
             SubmissionCreate(problem_id=problem_id, language=language, code=code),
             bypass_visibility=True,  # 团队题目豁免题库可见性：团队门控（成员 + 归属）已通过
+            context_type=SubmissionContextType.TEAM,
+            context_org_id=team.org_id,
+            context_team_id=team_id,
         )
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(
@@ -386,15 +341,10 @@ class TeamSpaceService:
         problem_id: uuid.UUID,
         body: ProblemUpdate,
     ) -> TeamProblemSummary:
-        """团队题只读：旧题面编辑入口保留兼容，写入由题库管理门统一返回 2003。"""
+        """团队题只读：题目二元化后团队题库只是对真实题的引用，题面编辑走题库管理。"""
         await self.require_member(user, team_id)
-        problem = await self._team_problem_or_404(team_id, problem_id)
-        # 可见性切换收敛到独立编辑动线（ProblemStatementView 下拉），题面更新不携带
-        updated = await self.problems.update(user, problem.id, body)
-        item = TeamProblemSummary.model_validate(updated)
-        await self.problems.attach_counters([item])
-        await self.problems.attach_tags([item])
-        return item
+        await self._team_problem_or_404(team_id, problem_id)
+        raise APIError(AUTH_FORBIDDEN, "团队题目只读，请在题库管理中编辑", 403)
 
     # ---------------- 团队题单 ----------------
 
@@ -465,7 +415,9 @@ class TeamSpaceService:
         problem_set = await self._team_set_or_404(team_id, set_id)
         if await self.set_repo.get_item(problem_set.id, problem_id) is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
-        detail = await self.problems.get_detail(problem_id, user, bypass_visibility=True)
+        detail = await self.problems.get_detail(
+            problem_id, user, bypass_visibility=True, bypass_org_gate=True
+        )
         return to_problem_detail(detail)
 
     async def create_set_submission(
@@ -781,9 +733,9 @@ class TeamSpaceService:
         }
         problem_rows = (
             await self.db.execute(
-                select(Problem.team_id, func.count())
-                .where(Problem.team_id.in_(team_ids))
-                .group_by(Problem.team_id)
+                    select(TeamProblemRef.team_id, func.count())
+                    .where(TeamProblemRef.team_id.in_(team_ids))
+                    .group_by(TeamProblemRef.team_id)
             )
         ).all()
         for team_id, count in problem_rows:

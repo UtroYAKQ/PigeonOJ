@@ -10,6 +10,18 @@ class SubmitType(StrEnum):
     VERIFY = "verify"
 
 
+class SubmissionContextType(StrEnum):
+    """提交发生的题库上下文来源（与 submit_type 正交，docs/contracts.md §10）。
+
+    global=全站入口 / org=组织题库入口 / team=团队空间或团队赛入口。
+    题目自身归属（全站/组织）由 problems.org_id 表达，不由此字段重复。
+    """
+
+    GLOBAL = "global"
+    ORG = "org"
+    TEAM = "team"
+
+
 class SubmissionStatus(StrEnum):
     PENDING = "pending"
     JUDGING = "judging"

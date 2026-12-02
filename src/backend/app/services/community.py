@@ -195,21 +195,9 @@ class CommunityService:
         problem = await self.problem_repo.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if problem.team_id is not None:
-            if not allow_team_source:
-                raise APIError(AUTH_FORBIDDEN, "团队题不提供题解写入", 403)
-            if user is None:
-                raise APIError(AUTH_NOT_LOGGED_IN, "查看团队题解需要登录", 401)
-            if not await self._is_admin(user):
-                await self._require_team_member(user, problem.team_id)
-            readable_id = problem.source_problem_id or problem_id
-            detail = await self.problems.get_detail(readable_id, user)
-        else:
-            readable_id = problem_id
-            detail = await self.problems.get_detail(problem_id, user)
+        readable_id = problem_id
+        detail = await self.problems.get_detail(problem_id, user)
         locked = await is_problem_locked_by_running_contest(self.db, problem_id)
-        if not locked and readable_id != problem_id:
-            locked = await is_problem_locked_by_running_contest(self.db, readable_id)
         if locked:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中，题解与评论暂不开放", 409)
         return detail

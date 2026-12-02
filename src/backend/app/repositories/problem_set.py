@@ -12,7 +12,7 @@ from app.enums import (
     ProblemStatus,
     ProblemVisibility,
 )
-from app.models.problem import Problem
+from app.models.problem import Problem, TeamProblemRef
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.schemas.problem_set import ProblemSetSummary
 
@@ -195,16 +195,18 @@ class ProblemSetRepository:
             Problem.status == ProblemStatus.PUBLISHED,
         ]
         if team_id is not None:
+            ref_subq = select(TeamProblemRef.problem_id).where(
+                TeamProblemRef.team_id == team_id
+            )
             conditions.append(
                 or_(
                     Problem.visibility == ProblemVisibility.PUBLIC,
                     Problem.owner_id == viewer_id,
-                    Problem.team_id == team_id,
+                    Problem.id.in_(ref_subq),
                 )
             )
         else:
-            # 全站题单排除团队 / 组织封闭空间题目（隔离不因 admin 放开）
-            conditions.append(Problem.team_id.is_(None))
+            # 全站题单排除组织封闭空间题目（隔离不因 admin 放开）
             conditions.append(Problem.org_id.is_(None))
             if not see_all:
                 if viewer_id is None:

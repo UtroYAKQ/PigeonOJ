@@ -163,28 +163,26 @@ class SubmissionRepository:
             conditions.append(Submission.status == status)
         if language:
             conditions.append(Submission.language == language)
-        if problem_scope == "team":
-            conditions.append(Problem.team_id.is_not(None))
-        elif problem_scope == "org":
-            conditions.append(Problem.org_id.is_not(None))
-        elif problem_scope == "global":
-            conditions.extend([Problem.team_id.is_(None), Problem.org_id.is_(None)])
+        if problem_scope:
+            # 提交来源上下文（global / org / team），docs/contracts.md §10
+            conditions.append(Submission.context_type == problem_scope)
         if keyword:
             conditions.append(User.nickname.ilike(f"%{keyword}%"))
 
         count_stmt = select(func.count()).select_from(Submission)
         rows_stmt = (
             select(
-                Submission, User, Problem.title, Problem.team_id, Problem.org_id,
+                Submission, User, Problem.title,
+                Submission.context_type, Submission.context_org_id, Submission.context_team_id,
                 Team.name, Organization.name,
             )
             # 显式 join：rows_stmt 引用 Problem.title，缺 join 会退化为笛卡尔积
             # （每行被题目总数放大，列表出现同一提交重复多行，回归修复）
             .join(User, User.id == Submission.user_id)
             .join(Problem, Problem.id == Submission.problem_id)
-            # 题目归属可能为空（全站题），用 left join 取团队 / 组织名称
-            .outerjoin(Team, Team.id == Problem.team_id)
-            .outerjoin(Organization, Organization.id == Problem.org_id)
+            # 来源组织 / 团队可能为空（全站来源），用 left join 取名称
+            .outerjoin(Team, Team.id == Submission.context_team_id)
+            .outerjoin(Organization, Organization.id == Submission.context_org_id)
         )
         if conditions:
             count_stmt = (
@@ -209,14 +207,12 @@ class SubmissionRepository:
                     submission=submission,
                     user=user,
                     problem_title=title,
-                    problem_scope=(
-                        "team" if problem_team_id else "org" if problem_org_id else "global"
-                    ),
+                    problem_scope=context_type or "global",
                     team_name=team_name,
                     org_name=org_name,
                 )
                 for (
-                    submission, user, title, problem_team_id, problem_org_id,
+                    submission, user, title, context_type, _ctx_org, _ctx_team,
                     team_name, org_name,
                 ) in rows
             ],

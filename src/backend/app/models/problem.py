@@ -65,44 +65,27 @@ class Problem(Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     # 难度分（手动填写，类似 Codeforces；NULL=未评分；仅约束非负，不设上限）
     difficulty: Mapped[int | None] = mapped_column(Integer)
-    # 全站题目：private / public；组织题目（org_id 非空）：org_visible；团队题目（team_id 非空）：admin_visible / team_visible
+    # 全站题目：private / public；组织题目（org_id 非空）：org_visible（题目二元化，无团队题）
     visibility: Mapped[str] = mapped_column(String(16), nullable=False, server_default=ProblemVisibility.PUBLIC)
-    # 归属团队；NULL=非团队题目（docs/contracts.md §7 可见性设计）
-    team_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("teams.id"))
-    # 归属组织；NULL=非组织题目（组织题库，docs/contracts.md §5；与 team_id 互斥）
+    # 归属组织；NULL=全站题目（组织题库，docs/contracts.md §5）
     org_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.id"))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default=ProblemStatus.DRAFT)
     verified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     # 验题通过时间即「已验题」事实载体（is_verified 列已移除，≡ verified_at 非空）
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # 经团队引用进入团队题库的时间（引用来源标记；NULL=非引用产生，docs/contracts.md §6.4）
-    # 引用语义（0030 起）= 快照复制新题：源题留个人题库，本行继承题面 / 测试点 / 验题状态，
-    # source_problem_id 指向源题（同团队同源唯一），统计数据从零累计（纯团队口径）
-    referenced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    source_problem_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("problems.id", ondelete="SET NULL")
-    )
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (
         Index("ix_problems_owner", "owner_id"),
         Index("ix_problems_visibility_status", "visibility", "status"),
-        Index("ix_problems_team_visibility_status", "team_id", "visibility", "status"),
         Index("ix_problems_org_status", "org_id", "status"),
-        Index(
-            "uq_problems_team_source",
-            "team_id",
-            "source_problem_id",
-            unique=True,
-            postgresql_where=text("source_problem_id IS NOT NULL"),
-        ),
         CheckConstraint(
             "("
-            "(team_id IS NULL AND org_id IS NULL AND visibility IN ('private','public')) OR"
-            "(org_id IS NOT NULL AND team_id IS NULL AND visibility = 'org_visible') OR"
-            "(team_id IS NOT NULL AND visibility IN ('admin_visible','team_visible'))"
+            "(org_id IS NULL AND visibility IN ('private','public')) OR"
+            "(org_id IS NOT NULL AND visibility = 'org_visible')"
             ")",
             name="ck_problems_owner_visibility",
         ),
@@ -132,6 +115,59 @@ class ProblemCounter(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class TeamProblemRef(Base):
+    """团队题库引用（docs/contracts.md §6）：团队对全站 / 组织真实题的引用关系。
+
+    题目二元化后，团队不再持有独立题目实体，仅以此关系把已有真实题纳入团队题库；
+    团队口径统计见 TeamUserProblemStat，题目内容 / 测试点一律取源题。
+    """
+
+    __tablename__ = "team_problem_refs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    team_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), nullable=False
+    )
+    problem_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False
+    )
+    referenced_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    referenced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    __table_args__ = (
+        UniqueConstraint("team_id", "problem_id", name="uq_team_problem_ref"),
+        Index("ix_team_problem_ref_team", "team_id"),
+        Index("ix_team_problem_ref_problem", "problem_id"),
+    )
+
+
+class TeamUserProblemStat(Base):
+    """团队 × 成员 × 题 统计（团队限界上下文自持，docs/contracts.md §6）。
+
+    仅累计 context_type=team 的提交；与题目本体统计（problem_counters）互不影响。
+    """
+
+    __tablename__ = "team_user_problem_stats"
+    team_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True
+    )
+    problem_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("problems.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    submission_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    accepted_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    first_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    __table_args__ = (Index("ix_team_user_problem_stat_team", "team_id"),)
 
 
 class ProblemTag(Base):

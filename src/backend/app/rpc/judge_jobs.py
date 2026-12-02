@@ -19,13 +19,14 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import defer
 
 from app.core.database import SessionLocal
-from app.enums import RuleType, SubmissionStatus, SubmitType
+from app.enums import RuleType, SubmissionContextType, SubmissionStatus, SubmitType
 from app.models.judge import SandboxConfig, Submission
-from app.models.problem import Problem, TestCase
+from app.models.problem import Problem, TeamUserProblemStat, TestCase
 from app.repositories.judge import JudgeRepository
 from app.schemas.judge import CaseResultRow
 from app.services import problem as problems
@@ -282,25 +283,14 @@ async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext
     )
     row = (
         await db.execute(
-            select(*dispatch_columns, Problem.source_problem_id).where(
+            select(*dispatch_columns).where(
                 Problem.id == submission.problem_id
             )
         )
     ).one_or_none()
     if row is None:
         return None
-    # 团队薄引用题：判题一律按源题实时判定集 / 限制 / SPJ 执行；提交仍归属壳行 id
-    if row[-1] is not None:
-        row = (
-            await db.execute(
-                select(*dispatch_columns, Problem.source_problem_id).where(
-                    Problem.id == row[-1]
-                )
-            )
-        ).one_or_none()
-        if row is None:
-            return None
-    problem = DispatchProblem(*row[:-1])
+    problem = DispatchProblem(*row)
     config = await db.scalar(
         select(SandboxConfig).where(SandboxConfig.language == submission.language)
     )
@@ -513,6 +503,39 @@ async def _persist_result(
     await problem_service.on_submission_finalized(submission, outcome.status or SubmissionStatus.SYSTEM_ERROR)
     # 2. 比赛上下文：榜单条件更新（封榜期 / 补题 / system_error 不计）
     await contest_service.on_submission_finalized(submission, outcome.status or SubmissionStatus.SYSTEM_ERROR)
+    # 3. 团队上下文：团队×成员×题统计累加（仅团队来源的终态提交，docs/contracts.md §6）
+    if (
+        submission.submit_type != SubmitType.VERIFY
+        and submission.context_type == SubmissionContextType.TEAM
+        and submission.context_team_id is not None
+        and (outcome.status or SubmissionStatus.SYSTEM_ERROR)
+        not in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING, SubmissionStatus.SYSTEM_ERROR)
+    ):
+        accepted = outcome.status == SubmissionStatus.ACCEPTED
+        now_team = datetime.now(timezone.utc)
+        await db.execute(
+            pg_insert(TeamUserProblemStat)
+            .values(
+                team_id=submission.context_team_id,
+                problem_id=submission.problem_id,
+                user_id=submission.user_id,
+                submission_count=1,
+                accepted_count=1 if accepted else 0,
+                first_accepted_at=now_team if accepted else None,
+                last_submitted_at=now_team,
+            )
+            .on_conflict_do_update(
+                index_elements=["team_id", "problem_id", "user_id"],
+                set_={
+                    "submission_count": TeamUserProblemStat.submission_count + 1,
+                    "accepted_count": TeamUserProblemStat.accepted_count + (1 if accepted else 0),
+                    "first_accepted_at": func.coalesce(
+                        TeamUserProblemStat.first_accepted_at, now_team if accepted else None
+                    ),
+                    "last_submitted_at": now_team,
+                },
+            )
+        )
     await db.commit()
     # 3. commit 后失效榜单缓存：服务层失效发生在事务提交前，并发读可能在删除与提交
     #    之间回填旧榜单；迟到终态还可能重建封榜快照，live/frozen 均需补删保证最终一致
@@ -611,11 +634,7 @@ async def build_problem_data_plan(
     problem = await problems.get_problem(db, problem_id)
     if problem is None:
         return None
-    # 团队薄引用题：节点按壳 id 拉取，数据一律回源（判定集 / SPJ / data_version 均取源题）
-    if problem.source_problem_id is not None:
-        problem = await problems.get_problem(db, problem.source_problem_id)
-        if problem is None:
-            return None
+
     candidates = [
         (await problems.list_active_cases(db, problem), problems.judged_spj_key(problem)),
         (await problems.list_judged_cases(db, problem, verify=True), problems.judged_spj_key(problem, verify=True)),

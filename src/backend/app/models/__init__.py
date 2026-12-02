@@ -21,6 +21,8 @@ from app.models.problem import (  # noqa: F401
     ProblemTag,
     ProblemTagRelation,
     ProblemVerification,
+    TeamProblemRef,
+    TeamUserProblemStat,
     TestCase,
 )
 from app.models.system_config import SystemConfig  # noqa: F401
@@ -44,6 +46,8 @@ __all__ = [
     "ProblemTag",
     "ProblemTagRelation",
     "ProblemVerification",
+    "TeamProblemRef",
+    "TeamUserProblemStat",
     "TestCase",
     "ProblemSet",
     "ProblemSetItem",

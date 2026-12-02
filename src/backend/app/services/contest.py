@@ -27,6 +27,7 @@ from app.enums import (
     RoleCode,
     RoleLevel,
     RuleType,
+    SubmissionContextType,
     SubmissionStatus,
     SubmitType,
 )
@@ -767,6 +768,9 @@ class ContestService:
             if problem is None or problem.visibility != ProblemVisibility.PUBLIC:
                 raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
         after = now > _aware(contest.end_time)
+        context_type = (
+            SubmissionContextType.TEAM if contest.team_id else SubmissionContextType.GLOBAL
+        )
         submission = await self._require_submitter().create_contest_submission(
             user,
             contest_id=contest.id,
@@ -775,6 +779,8 @@ class ContestService:
             code=code,
             after_contest=after,
             rule_type=contest.rule_type,
+            context_type=context_type,
+            context_team_id=contest.team_id,
         )
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(

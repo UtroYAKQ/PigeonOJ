@@ -31,7 +31,7 @@ from app.models.contest import (
     ContestRegistration,
 )
 from app.models.judge import Submission
-from app.models.problem import Problem
+from app.models.problem import Problem, TeamProblemRef
 from app.models.user import User
 
 
@@ -362,14 +362,16 @@ class ContestRepository:
             Problem.status == ProblemStatus.PUBLISHED,
         ]
         if team_id is None:
-            conditions.append(Problem.team_id.is_(None))
             conditions.append(Problem.org_id.is_(None))
             conditions.append(Problem.visibility == ProblemVisibility.PUBLIC)
         else:
+            ref_subq = select(TeamProblemRef.problem_id).where(
+                TeamProblemRef.team_id == team_id
+            )
             conditions.append(
                 or_(
                     Problem.visibility == ProblemVisibility.PUBLIC,
-                    Problem.team_id == team_id,
+                    Problem.id.in_(ref_subq),
                 )
             )
         return list(
@@ -393,14 +395,16 @@ class ContestRepository:
             Problem.status == ProblemStatus.PUBLISHED,
         ]
         if team_id is None:
-            conditions.append(Problem.team_id.is_(None))
             conditions.append(Problem.org_id.is_(None))
             conditions.append(Problem.visibility == ProblemVisibility.PUBLIC)
         else:
+            ref_subq = select(TeamProblemRef.problem_id).where(
+                TeamProblemRef.team_id == team_id
+            )
             conditions.append(
                 or_(
                     Problem.visibility == ProblemVisibility.PUBLIC,
-                    Problem.team_id == team_id,
+                    Problem.id.in_(ref_subq),
                 )
             )
         if keyword:

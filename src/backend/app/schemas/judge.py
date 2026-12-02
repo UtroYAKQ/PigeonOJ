@@ -93,6 +93,10 @@ class SubmissionSummary(BaseModel):
     problem_id: uuid.UUID
     language: str
     submit_type: SubmitType
+    # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）
+    context_type: str = "global"
+    context_org_id: uuid.UUID | None = None
+    context_team_id: uuid.UUID | None = None
     status: SubmissionStatus
     # 赛制计分（docs/contracts.md §10.5）：ACM 二值（AC=满分否则 0）；
     # IOI / 练习 / 验题 = 通过测试点比例部分计分
@@ -147,6 +151,10 @@ class SubmissionDetail(BaseModel):
     problem_id: uuid.UUID
     language: str
     submit_type: SubmitType
+    # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）
+    context_type: str = "global"
+    context_org_id: uuid.UUID | None = None
+    context_team_id: uuid.UUID | None = None
     # 赛制快照（创建时落库）：ACM 二值分前端不展示为 IOI 分数
     rule_type: RuleType | None = None
     code: str

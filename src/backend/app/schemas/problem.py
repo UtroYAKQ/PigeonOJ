@@ -261,10 +261,7 @@ class ProblemSummary(BaseModel):
 
 
 class TeamProblemSummary(ProblemSummary):
-    """团队题库列表项（团队空间端点返回）：额外携带引用来源与可见性。"""
-
-    # 引用时间（非空 = 经团队引用进入团队题库；团队自建题恒 NULL）
-    referenced_at: datetime | None = None
+    """团队题库列表项（团队空间端点返回）：题目二元化后即真实题摘要，无额外引用字段。"""
 
 
 class TestCaseOut(BaseModel):

@@ -25,6 +25,7 @@ from app.models.problem import (
     ProblemTag,
     ProblemTagRelation,
     ProblemVerification,
+    TeamProblemRef,
     TestCase,
 )
 from app.schemas.problem import ProblemQuery
@@ -72,11 +73,11 @@ class ProblemRepository:
 
     async def get_team_source(
         self, team_id: uuid.UUID, source_problem_id: uuid.UUID
-    ) -> Problem | None:
-        """团队题库内是否已存在某源题的薄引用壳行（引用防重）。"""
-        stmt = select(Problem).where(
-            Problem.team_id == team_id,
-            Problem.source_problem_id == source_problem_id,
+    ) -> TeamProblemRef | None:
+        """团队是否已引用某真实题（引用防重，基于 team_problem_refs）。"""
+        stmt = select(TeamProblemRef).where(
+            TeamProblemRef.team_id == team_id,
+            TeamProblemRef.problem_id == source_problem_id,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
@@ -187,19 +188,19 @@ class ProblemRepository:
                 conditions.append(Problem.status == query.status)
             # 来源过滤（题目管理页）：solo=全站题 / org=组织题 / team=团队题
             if query.ownership == "solo":
-                conditions.append(Problem.team_id.is_(None))
                 conditions.append(Problem.org_id.is_(None))
             elif query.ownership == "org":
                 conditions.append(Problem.org_id.is_not(None))
             elif query.ownership == "team":
-                conditions.append(Problem.team_id.is_not(None))
+                # 题目二元化后不再有团队题，团队来源恒为空
+                conditions.append(false())
         elif query.mine and viewer_id is not None:
             # 题库中心「我的」勾选：仅本人已发布的**全站题**（任意可见性，含私有已发布；
             # 组织 / 团队题目属封闭空间，即使是自己创建 / 引用的也不进题库中心）
             conditions.extend([
                 Problem.owner_id == viewer_id,
                 Problem.status == ProblemStatus.PUBLISHED,
-                Problem.team_id.is_(None),
+
                 Problem.org_id.is_(None),
             ])
         else:
@@ -247,44 +248,32 @@ class ProblemRepository:
         page_size: int = 20,
         admin_view: bool = False,
     ) -> tuple[list[Problem], int]:
-        """团队题库列表（docs/contracts.md §6.4）。
-
-        - 成员视图：published 且 team_visible（admin_visible 仅团队管理可见）
-        - 团队管理视图（创建者 / 管理员）：仅已发布（草稿 / 归档在团队空间不返回
-          ——残留草稿与下线归档一律不可见，管理后台 admin_view 仍可查全量）；
-          status 显式传入时按值过滤（draft / archived 恒为空）
-        - admin 管理视图（admin_view=True）：全部状态 / 可见性（含草稿与归档）
+        """团队题库列表（docs/contracts.md §6）：即该团队引用（team_problem_refs）的真实题
+        （全站 / 组织），题目二元化后不再有团队壳行，成员与管理同看源题（已发布）。
         """
-        conditions: list = [Problem.team_id == team_id]
-        if admin_view:
-            if status:
-                conditions.append(Problem.status == status)
-            if visibility:
-                conditions.append(Problem.visibility == visibility)
-        elif is_team_manager:
-            if status in (ProblemStatus.DRAFT, ProblemStatus.ARCHIVED):
-                # 团队空间不暴露草稿 / 归档（管理后台 admin_view 仍可查全量）：恒返回空
-                conditions.append(false())
-            elif status:
-                conditions.append(Problem.status == status)
-            else:
-                conditions.append(Problem.status == ProblemStatus.PUBLISHED)
-            if visibility:
-                conditions.append(Problem.visibility == visibility)
-        else:
-            conditions.append(Problem.status == ProblemStatus.PUBLISHED)
-            conditions.append(Problem.visibility == ProblemVisibility.TEAM_VISIBLE)
+        conditions: list = [
+            TeamProblemRef.team_id == team_id,
+            Problem.status == ProblemStatus.PUBLISHED,
+        ]
+        if status:
+            conditions.append(Problem.status == status)
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (
-            await self.db.scalar(select(func.count()).select_from(Problem).where(*conditions))
+            await self.db.scalar(
+                select(func.count())
+                .select_from(Problem)
+                .join(TeamProblemRef, TeamProblemRef.problem_id == Problem.id)
+                .where(*conditions)
+            )
         ) or 0
         rows = list(
             (
                 await self.db.execute(
                     select(Problem)
+                    .join(TeamProblemRef, TeamProblemRef.problem_id == Problem.id)
                     .where(*conditions)
-                    .order_by(Problem.created_at.desc())
+                    .order_by(TeamProblemRef.referenced_at.desc())
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
@@ -298,13 +287,10 @@ class ProblemRepository:
         viewer_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
     ) -> list[Problem]:
-        """团队上下文编排候选校验（团队题单 / 团队比赛共用规则）：
-
-        已发布且（全站公开 或 本团队题目）；组织题目须先引用进团队（快照边界，
-        docs/contracts.md §6.4）。团队管理动作专用。
-        """
+        """团队上下文编排候选校验：已发布且（全站公开 或 已被本团队引用）。"""
         if not problem_ids:
             return []
+        ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
         return list(
             (
                 await self.db.execute(
@@ -313,7 +299,7 @@ class ProblemRepository:
                         Problem.status == ProblemStatus.PUBLISHED,
                         or_(
                             Problem.visibility == ProblemVisibility.PUBLIC,
-                            Problem.team_id == team_id,
+                            Problem.id.in_(ref_subq),
                         ),
                     )
                 )
@@ -329,11 +315,12 @@ class ProblemRepository:
         page: int,
         page_size: int,
     ) -> tuple[list[Problem], int]:
-        """团队编排候选搜索（列表）：已发布且（本团队题目 ∪ 全站公开），标题模糊。"""
+        """团队编排候选搜索（列表）：已发布且（已被本团队引用 ∪ 全站公开），标题模糊。"""
+        ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
         conditions: list = [
             Problem.status == ProblemStatus.PUBLISHED,
             or_(
-                Problem.team_id == team_id,
+                Problem.id.in_(ref_subq),
                 Problem.visibility == ProblemVisibility.PUBLIC,
             ),
         ]
@@ -377,19 +364,14 @@ class ProblemRepository:
         org_clause = (
             Problem.org_id == org_id if (org_id is not None and include_org) else false()
         )
+        ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
         conditions: list = [
-            Problem.team_id.is_(None),
             Problem.status == ProblemStatus.PUBLISHED,
             or_(
                 org_clause,
                 Problem.visibility == ProblemVisibility.PUBLIC,
             ),
-            Problem.id.not_in(
-                select(Problem.source_problem_id).where(
-                    Problem.team_id == team_id,
-                    Problem.source_problem_id.is_not(None),
-                )
-            ),
+            Problem.id.not_in(ref_subq),
         ]
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))

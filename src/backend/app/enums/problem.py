@@ -11,18 +11,16 @@ class ProblemStatus(StrEnum):
 
 
 class ProblemVisibility(StrEnum):
-    """题目可见性（docs/contracts.md §7 可见性三分支）：
+    """题目可见性（docs/contracts.md §7 可见性两分支）：题目二元化后仅全站 / 组织两种。
 
-    全站题目（org_id / team_id 均 NULL）：private / public；
-    组织题目（org_id 非空）：org_visible（组织成员全员可见可编辑，团队管理者只读）；
-    团队题目（team_id 非空）：admin_visible（仅团队创建者 / 管理员）/ team_visible（全队成员）。
+    全站题目（org_id 均 NULL）：private / public；
+    组织题目（org_id 非空）：org_visible（组织成员全员可见可编辑）。
+    团队题库不产生独立题目，仅引用真实题（team_problem_refs），无团队可见性。
     """
 
     PRIVATE = "private"
     PUBLIC = "public"
     ORG_VISIBLE = "org_visible"
-    ADMIN_VISIBLE = "admin_visible"
-    TEAM_VISIBLE = "team_visible"
 
 
 class ProblemScope(StrEnum):

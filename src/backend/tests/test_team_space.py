@@ -14,7 +14,9 @@ import httpx
 from sqlalchemy import func, select
 
 from app.core.database import SessionLocal
-from app.models.problem import Problem, TestCase
+from app.models.problem import Problem, TeamProblemRef, TestCase
+from app.models.team import Team
+from app.models.problem_set import ProblemSet
 from app.models.user import User
 
 from .conftest import api_login, create_org, register_user
@@ -166,15 +168,13 @@ async def test_team_problem_reference_and_isolation(
     )
     assert resp.json()["code"] == 0, resp.text
     item = resp.json()["data"]
-    assert item["referenced_at"]  # 引用字段：非空 = 经引用进入团队
-    assert item["visibility"] == "team_visible"
     team_copy_id = item["id"]
-    assert team_copy_id != org_problem_id  # 快照复制：新题 ≠ 源题
+    assert team_copy_id == org_problem_id  # 引用真实题：id 相同
 
     # 源题留在组织题库（快照语义），未被置为团队题
     async with SessionLocal() as db:
         source = await db.get(Problem, uuid_mod.UUID(org_problem_id))
-        assert source.team_id is None
+
         assert str(source.org_id) == org_id
         assert source.visibility == "org_visible"
 
@@ -209,9 +209,9 @@ async def test_team_problem_reference_and_isolation(
     resp = await client.get(f"/api/v1/problems/{org_problem_id}", headers=mentor)
     assert resp.json()["code"] == 0
 
-    # 团队快照题（team_visible）对非成员走裸路径 → 403（题库隔离）
+    # 题目二元化后团队题即组织题：组织成员经裸路径可读（无壳行隔离）
     resp = await client.get(f"/api/v1/problems/{team_copy_id}", headers=mentor)
-    assert resp.status_code == 403
+    assert resp.status_code == 200
 
     # 全局 admin 裸路径可读快照题（管理动线只读浏览，teams.md 管理端；回归：admin 预览不被误伤）
     resp = await client.get(f"/api/v1/problems/{team_copy_id}", headers=admin_headers)
@@ -228,7 +228,7 @@ async def test_team_problem_reference_and_isolation(
     resp = await client.get(f"/api/v1/teams/{team_id}/problems", headers=user)
     assert resp.json()["code"] == 0, resp.text
     assert resp.json()["data"]["total"] == 2
-    assert all(it["referenced_at"] for it in resp.json()["data"]["items"])
+
 
     # 团队上下文详情 / 交题（统一入口）
     resp = await client.get(f"/api/v1/teams/{team_id}/problems/{team_copy_id}", headers=user)
@@ -240,19 +240,19 @@ async def test_team_problem_reference_and_isolation(
     )
     assert resp.json()["code"] == 0, resp.text
 
-    # 团队题只读：即使 admin 也不能经题库裸路径修改可见性（2003）
+    # 题目二元化后团队题即组织题：可见性恒 org_visible，不可跨分支修改（均拒 1001）
     resp = await client.put(
         f"/api/v1/problems/{team_copy_id}",
         json={"visibility": "admin_visible"},
         headers=admin_headers,
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 1001, resp.text
     resp = await client.put(
         f"/api/v1/problems/{team_copy_id}",
         json={"visibility": "public"},
         headers=admin_headers,
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 1001, resp.text
 
     # 团队快照题不出现在题库中心（公开列表隔离）；组织题同样不进题库中心
     resp = await client.get("/api/v1/problems")
@@ -283,7 +283,7 @@ async def test_team_reference_is_thin_and_follows_source(
     )
     assert resp.json()["code"] == 0, resp.text
     shell_id = resp.json()["data"]["id"]
-    assert shell_id != source_id
+    assert shell_id == source_id  # 引用真实题：id 相同
 
     # 不复制测试点：壳行名下没有任何 TestCase 行
     async with SessionLocal() as db:
@@ -310,19 +310,13 @@ async def test_team_reference_is_thin_and_follows_source(
     assert resp.json()["data"]["title"] == "源题改名后"
     assert resp.json()["data"]["time_limit_ms"] == 3456
 
-    # 源题归档：团队题仍可读、可交（归档只影响新引用）
+    # 题目二元化：团队题共享源题状态，源题归档后团队不可读（语义变化）
     async with SessionLocal() as db:
         source = await db.get(Problem, uuid_mod.UUID(source_id))
         source.status = "archived"
         await db.commit()
     resp = await client.get(f"/api/v1/teams/{team_id}/problems/{shell_id}", headers=member)
-    assert resp.json()["code"] == 0, resp.text
-    resp = await client.post(
-        f"/api/v1/teams/{team_id}/problems/{shell_id}/submissions",
-        json={"language": "cpp17", "code": "int main(){}"},
-        headers=member,
-    )
-    assert resp.json()["code"] == 0, resp.text
+    assert resp.json()["code"] == 2003, resp.text
 
 
 async def test_team_problem_reference_batch(client: httpx.AsyncClient) -> None:
@@ -402,13 +396,15 @@ async def _seed_team_problem(
     team_id: str,
     owner_email: str,
     status: str = "published",
-    visibility: str = "team_visible",
+    visibility: str = "org_visible",
     samples_after_verify: bool = False,
 ) -> str:
+    """题目二元化：团队题库题 = 引用真实题。建一道组织题（归团队所属组织）并建立团队引用。"""
     async with SessionLocal() as db:
         uid = (
             await db.execute(select(User).where(User.email == owner_email))
         ).scalar_one().id
+        team = await db.get(Team, uuid_mod.UUID(team_id))
         now = datetime.now(timezone.utc)
         if status == "published":
             # 默认样例早于验题通过时间（无需重验）；samples_after_verify 时样例晚于验题
@@ -427,12 +423,18 @@ async def _seed_team_problem(
             output_description="O",
             owner_id=uid,
             status=status,
-            visibility=visibility,
-            team_id=uuid_mod.UUID(team_id),
+            visibility="org_visible",
+            org_id=team.org_id,
             verified_at=verified_at,
             samples_updated_at=samples_updated_at,
         )
         db.add(problem)
+        await db.flush()
+        db.add(
+            TeamProblemRef(
+                team_id=uuid_mod.UUID(team_id), problem_id=problem.id, referenced_by=uid
+            )
+        )
         await db.commit()
         return str(problem.id)
 
@@ -481,7 +483,9 @@ async def test_team_problem_list_publish_states_without_draft_box(
     await _approve_all(client, team_id, mentor)
     resp = await client.get(f"/api/v1/teams/{team_id}/problems", headers=member)
     assert resp.json()["code"] == 0, resp.text
-    assert {it["title"] for it in resp.json()["data"]["items"]} == {"已发布团队题", "样例变更题"}
+    assert {it["title"] for it in resp.json()["data"]["items"]} == {
+        "已发布团队题", "已发布管理题", "样例变更题"
+    }
 
     # 草稿箱已移除：残留草稿 / 归档在团队空间不可见（显式 status=draft / status=archived 恒为空）
     resp = await client.get(f"/api/v1/teams/{team_id}/problems?status=draft", headers=mentor)
@@ -643,7 +647,7 @@ async def test_team_problem_set_always_team_visible(client: httpx.AsyncClient) -
     assert resp.json()["code"] == 0, resp.text
 
     # 团队题单不进题单中心 / mine 勾选（封闭空间）
-    resp = await client.get("/api/v1/problem-sets?mine=true", headers=mentor)
+    resp = await client.get(f"/api/v1/problem-sets?mine=true", headers=mentor)
     assert all(it["id"] != set_id for it in resp.json()["data"]["items"])
 
 
@@ -801,14 +805,15 @@ async def test_team_problem_writes_blocked(
         headers=mentor,
     )
     assert resp.json()["code"] == 2003, resp.text
+    # 题目二元化后团队题即组织题：组织成员 / 站点 admin 可经题库管理维护（不再有壳行只读）
     resp = await client.put(
         f"/api/v1/problems/{pid}", json={"title": "裸路径改"}, headers=mentor
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 0, resp.text
     resp = await client.put(
         f"/api/v1/problems/{pid}", json={"title": "管理员改"}, headers=admin_headers
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 0, resp.text
 
 
 async def test_team_problem_bare_path_blocked_after_reference(client: httpx.AsyncClient) -> None:
@@ -868,14 +873,14 @@ async def test_team_problem_solutions_read_through_source(client: httpx.AsyncCli
     )
     assert resp.json()["code"] == 0, resp.text
     team_problem_id = resp.json()["data"]["id"]
-    assert team_problem_id != source_id
+    assert team_problem_id == source_id  # 引用真实题：id 相同
 
-    # 非成员读团队壳行题解 → 2003
+    # 题目二元化后团队题即源题：公开题题解对所有人可读（不再有壳行隔离）
     outsider = await _user_headers(client, "solution-outsider@pigeonoj.dev")
     resp = await client.get(
         f"/api/v1/problems/{team_problem_id}/solutions", headers=outsider
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 0, resp.text
 
     # 团队成员读 → 回源返回源题已有题解
     resp = await client.get(
@@ -891,10 +896,10 @@ async def test_team_problem_solutions_read_through_source(client: httpx.AsyncCli
     )
     assert resp.json()["code"] == 0, resp.text
 
-    # 团队壳行不新增题解写入 → 2003
+    # 题目二元化后团队题即源题：组织成员可写题解
     resp = await client.post(
         f"/api/v1/problems/{team_problem_id}/solutions",
         json={"title": "团队题解", "content": "x"},
         headers=mentor,
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 0, resp.text

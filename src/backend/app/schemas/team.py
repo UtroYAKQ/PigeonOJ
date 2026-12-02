@@ -181,27 +181,14 @@ class TeamProblemReferenceCreate(BaseModel):
     """
 
     problem_id: uuid.UUID
-    # 团队内可见性：team_visible（全队成员）/ admin_visible（仅创建者与管理员）
-    visibility: ProblemVisibility = ProblemVisibility.TEAM_VISIBLE
 
-    @model_validator(mode="after")
-    def check_visibility(self) -> TeamProblemReferenceCreate:
-        if self.visibility not in (ProblemVisibility.TEAM_VISIBLE, ProblemVisibility.ADMIN_VISIBLE):
-            raise ValueError("团队题目可见性仅支持 team_visible / admin_visible")
-        return self
 
 
 class TeamProblemReferenceBatch(BaseModel):
     """批量引用进团队题库（一次 1~50 题）：可见性对整批统一生效。"""
 
     problem_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
-    visibility: ProblemVisibility = ProblemVisibility.TEAM_VISIBLE
 
-    @model_validator(mode="after")
-    def check_visibility(self) -> TeamProblemReferenceBatch:
-        if self.visibility not in (ProblemVisibility.TEAM_VISIBLE, ProblemVisibility.ADMIN_VISIBLE):
-            raise ValueError("团队题目可见性仅支持 team_visible / admin_visible")
-        return self
 
 
 class TeamProblemReferenceFailure(BaseModel):
