@@ -55,19 +55,19 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+  --radius-4xl: 4px;
 }
 
 :root {
   color-scheme: light;
-  --radius: 0px;
+  --radius: 4px;
 
   --background: #ffffff;
   --foreground: #0d0d0d;
@@ -537,11 +537,7 @@ body.is-console-resizing {
     animation-duration: 0.01ms !important;
   }
 }
-/* 圆角统一直角：兜底覆盖 Tailwind 无后缀 rounded（4px）与 rounded-xs（2px） */
-.rounded,
-.rounded-xs {
-  border-radius: 0;
-}
+
 /* 列表空态统一容器：撑满剩余高度并双向居中，避免各列表空态位置不一致 */
 .list-empty {
   display: flex;

@@ -88,8 +88,8 @@ function tabClass(tab: ContestTab, layout: string): string {
 }
 
 /**
- * tab 与 URL query 同步（?tab=problems）：切换 tab 写路由，浏览器回退可回到上一个 tab；
- * replace=true 用于可见性拦截等非用户操作，避免污染历史。
+ * tab 与 URL query 同步（?tab=problems）：切换 tab 用 replace，不在历史栈堆积 tab，
+ * 浏览器回退直接离开详情页；replace=true 同时用于可见性拦截等非用户操作。
  */
 function syncTabToUrl(tab: ContestTab, replace = false): void {
   const target = tab === 'home' ? undefined : tab
@@ -150,7 +150,7 @@ async function load(silent = false): Promise<void> {
 function onTabChange(value: string | number): void {
   const next = value as ContestTab
   activeTab.value = next
-  syncTabToUrl(next)
+  syncTabToUrl(next, true)
 }
 
 function openProblem(problemId: string): void {

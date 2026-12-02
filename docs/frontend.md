@@ -26,7 +26,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 语义色 success / warning / info / destructive 经 `components/common/tone.ts` 统一映射，由 `StatusTag`、`ToneBadge` 消费；**禁止页面各自硬编码**
 - 令牌唯一来源：`src/assets/main.css` 的 `:root` 与 `.dark`。组件只允许引用 token，禁止硬编码色值
 - 字体：Geist + Noto Sans SC（正文 / 标题）、Geist Mono + JetBrains Mono（代码）；字号 13–15px 为主，表格与工具条 12–13.5px
-- 圆角取 `main.css` 的 `--radius-*`：sm 4 / md 6 / lg 8 / xl 10 / 2xl 12 / 3xl 16 / 4xl 20px。卡片与按钮 / 输入框用 `rounded-md`；除头像 / 徽标等 pill 外不要写死 `rounded-full` 或任意圆角值
+- 圆角统一取最小档：`main.css` 的 `--radius-*`（xs ~ 4xl）全部为 4px，卡片 / 按钮 / 输入框 / 弹窗 / 标签一律 4px 小圆角，保持克制一致；除头像 / 徽标等 pill 外不要写死 `rounded-full` 或任意圆角值
 - 暗色模式：`html.dark` class 驱动（Tailwind `dark:` 变体 + CodeMirror `--code-*` 主题变量同步）；首屏由 `index.html` 内联脚本读 localStorage 提前置 class 避免闪烁；登录后跟随用户偏好
 - 深色控件可见性：`--border` 0.16 / `--input` 0.24 / `--accent` #3a3a3a，保证分页下拉边框与 hover 底色可辨（不改组件变体）
 
