@@ -123,9 +123,9 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 | 资源 | 归属 | 管理权判定 |
 | --- | --- | --- |
-| 全站题目 / 题单 / 比赛 | `org_id` 与 `team_id` 均空 | `admin` 管全站；其余用户仅管**本人创建**（`owner_id`） |
+| 全站题目 / 题单 / 比赛 | `org_id` 为空 | `admin` 管全站；其余用户仅管**本人创建**（`owner_id`） |
 | 组织题库题目 | `org_id` 非空 | 组织成员**全员读写**（含他人题与全组织草稿）；`owner_id` 仅为署名、无权限语义；非组织成员（含团队成员 / 团队管理者）不可见、不可引用；站点 admin 全权 |
-| 团队资源 | `team_id` 非空 | 团队角色判定（team_creator ⊇ team_admin）；团队引用题为薄引用壳行，裸路径拦截 |
+| 团队题库（引用） | `team_problem_refs`（team_id × problem_id） | 团队角色判定（team_creator ⊇ team_admin）；团队题库=引用全站 / 组织真实题，**引用即授权**成员作答（不复制题目、无独立团队题） |
 
 - 全站内容创建入口仅 `admin`（`tutor` 已下线，公开内容收归 admin）
 - 一个用户的**全局角色恰好一个**（`admin` / `user` 互斥）
@@ -136,15 +136,14 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 **题目**按 `status + visibility` 双重控制，两者正交：
 
-| 类型 | `org_id` / `team_id` | 可用 `visibility` | 题库中心可见 |
+| 类型 | `org_id` | 可用 `visibility` | 题库中心可见 |
 | --- | --- | --- | --- |
-| 全站题 | 均空 | `private` / `public` | 仅 `public` |
-| 组织题 | `org_id` 非空 | `org_visible` | 否（封闭上下文） |
-| 团队题 | `team_id` 非空 | `admin_visible` / `team_visible` | 否（封闭上下文） |
+| 全站题 | 空 | `private` / `public` | 仅 `public` |
+| 组织题 | 非空 | `org_visible` | 否（封闭上下文） |
 
 - `status` 表达生命周期（`draft` / `published` / `archived`），`visibility` 表达开放范围；草稿仅管理者可见（组织题草稿对全组织可见可编辑，无个人私稿）
-- 团队薄引用题（`source_problem_id` 非空）裸路径一律拦截，只能经团队上下文端点访问；**例外**：全局 admin 可经裸路径只读
-- 跨可见性分支切换（public ↔ private、team_visible ↔ admin_visible）以外的改动返回 `1001`
+- 题目仅**全站 / 组织**两种，无团队题；团队题库不产生独立题目，仅以 `team_problem_refs` 引用真实题（引用即授权，团队侧只读、题面编辑走题库管理）
+- 跨可见性分支切换（public ↔ private）以外的改动返回 `1001`
 - 题目被题单 / 比赛引用时不物理删除，下线走 `archived`
 
 **题单 / 比赛**：全站 `public` / `private`；团队题单**恒** `team_visible`（无可见性入参）；团队比赛仅在团队空间展示。
@@ -332,7 +331,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | POST | /orgs/{id}/teams | org_admin | 创建团队（`org_id` 固定为本组织，创建者自动 team_creator） |
 | GET | /orgs/{id}/teams | org 角色 | 组织名下团队列表 |
 | GET | /orgs/{id}/problems | org 角色 | 组织题库列表（缺省 published；`status=draft` 为全组织草稿视图；归档不返回；带 `needs_reverification`） |
-| POST | /orgs/{id}/problems | org_member | 组织题库建题（`visibility` 恒 `org_visible`，`referenced_at` 恒 NULL） |
+| POST | /orgs/{id}/problems | org_member | 组织题库建题（`visibility` 恒 `org_visible`） |
 | GET | /orgs/{id}/problems/{pid} | org 角色 | 组织题目详情（组织上下文统一入口；返回完整 `ProblemDetail`，含 `can_manage` / 样例 / 标签 / 官方题解，编辑页据此判定权限） |
 
 **管理端**：`GET /admin/orgs`（全量含已解散）、`GET /admin/orgs/{id}`、`GET /admin/orgs/{id}/members`、`PUT /admin/teams/{id}/org`（存量团队指派组织，迁移用）。
@@ -382,7 +381,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
-- **团队题目 = 薄引用（壳行 + 实时回源）**：`POST /teams/{team_id}/problems/references` 创建团队壳行，**不复制**题面 / 样例 / 测试点 / MinIO 对象 / 标签关联（壳行题面字段仅作 NOT NULL 占位，读取与判题不消费）；`source_problem_id` 指向源题（同团队同源唯一，重复 3003），`referenced_at` = 引用时间。题面 / 样例 / 生效测试点 / 时限 / 内存 / 难度 / 官方题解 / `case_status` **一律实时读源题**，判题与自测同样按源题当前判定集与限制执行。**统计按壳行 id 独立累计**（`problem_counters` / submissions 纯团队口径），壳行不可编辑。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）；引用成功后壳行归属团队，按团队可见性对团队成员可见。**源题归档 / 可见性收紧后，已引用团队题仍可读、可交**；新引用仍只接受已发布源题。团队上下文**直建已移除**；存量快照（含复制测试点 / 标签）待迁移清理，读取语义已按薄引用执行。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题，可见性对整批生效；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
+- **团队题库 = 引用真实题**：`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
 - **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
@@ -413,18 +412,18 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | /teams/{tid}/problems | team 角色 | 团队题库（成员见 published+team_visible；管理者仅见已发布；带 `referenced_at` / `needs_reverification` / 计数） |
+| GET | /teams/{tid}/problems | team 角色 | 团队题库（该团队引用的真实题，已发布；带 `needs_reverification` / 计数） |
 | POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（来源池外 2003、二次引用 3003） |
 | POST | /teams/{tid}/problems/references/batch | 管理者 | 批量引用（1~50 题；部分成功，返回 `referenced` + `failed`） |
 | GET | /teams/{tid}/problems/referenceable | 管理者 | 引用候选搜索（已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）+ 未被本团队引用） |
 | GET | /teams/{tid}/problems/arrangeable | 管理者 | 编排候选（见 §3.3） |
-| GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（归属 + 可见性门；薄引用壳行只读，内容实时回源） |
+| GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（须已被该团队引用；内容即真实题） |
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
 | GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 |
 | GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延迟开赛 / 延时 / 封榜时间 / 滚榜 |
 
-> 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队薄引用壳行禁止任何编辑：`PUT /teams/{tid}/problems/{pid}/statement` 已禁用并返回 2003，裸路径 `/problems/{pid}` 的题面 / 测试点 / 样例 / 验题 / 发布 / 归档写操作同样 2003（源题改动自动生效，团队侧无需同步）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
+> 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队侧题面编辑入口 `PUT /teams/{tid}/problems/{pid}/statement` 返回 2003（团队侧只读，题目即真实题，编辑 / 发布 / 归档走题库管理）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
 
 **管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
 
@@ -460,30 +459,27 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | time_limit_ms | INT | NOT NULL DEFAULT 1000 | **C++ 基准**，按语言比例换算 |
 | memory_limit_mb | INT | NOT NULL DEFAULT 256 | **C++ 基准**，按语言比例换算 |
 | difficulty | INT | NULL, CHECK (NULL OR >= 0) | 难度分（手动填写，NULL=未评分） |
-| team_id | UUID | NULL, FK → teams.id | 与 `org_id` 互斥 |
-| org_id | UUID | NULL, FK → organizations.id | 与 `team_id` 互斥 |
+| org_id | UUID | NULL, FK → organizations.id | NULL=全站题；非空=组织题（题目二元化，无团队题） |
 | owner_id | UUID | NOT NULL, FK → users.id | 创建者（组织题仅署名） |
 | visibility | VARCHAR(16) | NOT NULL DEFAULT 'public' | 见 §3.2 |
 | status | VARCHAR(16) | NOT NULL DEFAULT 'draft' | `draft` / `published` / `archived` |
 | verified_at | TIMESTAMPTZ | NULL | 「已验题」≡ 本字段非空（API 字段派生输出） |
 | verified_by | UUID | NULL, FK → users.id | |
 | published_at | TIMESTAMPTZ | NULL | |
-| referenced_at | TIMESTAMPTZ | NULL | 非空 = 团队薄引用壳行 |
-| source_problem_id | UUID | NULL, FK → problems.id ON DELETE SET NULL | 薄引用源题（`uq_problems_team_source` 防重） |
+
 | created_at / updated_at | TIMESTAMPTZ | NOT NULL DEFAULT now() | |
 
 CHECK（归属与可见性匹配）：
 
 ```sql
 CHECK (
-  (team_id IS NULL AND org_id IS NULL AND visibility IN ('private','public')) OR
-  (org_id IS NOT NULL AND team_id IS NULL AND visibility = 'org_visible') OR
-  (team_id IS NOT NULL AND visibility IN ('admin_visible','team_visible'))
+  (org_id IS NULL AND visibility IN ('private','public')) OR
+  (org_id IS NOT NULL AND visibility = 'org_visible')
 )
 CHECK (status <> 'published' OR verified_at IS NOT NULL)
 ```
 
-索引：INDEX(`owner_id`)、INDEX(`team_id`,`visibility`,`status`)、INDEX(`org_id`,`status`)、INDEX(`visibility`,`status`)、GIN(`title` gin_trgm_ops)
+索引：INDEX(`owner_id`)、INDEX(`org_id`,`status`)、INDEX(`visibility`,`status`)、GIN(`title` gin_trgm_ops)
 
 ### 7.2 `problem_counters`
 
@@ -741,7 +737,10 @@ CHECK (register_end_time <= end_time)
 | problem_id | UUID | NOT NULL, FK |
 | contest_id | UUID | NULL, FK（`submit_type='contest'`） |
 | verification_id | UUID | NULL, FK（`submit_type='verify'`） |
-| submit_type | VARCHAR(16) | `practice` / `contest` / `verify` |
+| submit_type | VARCHAR(16) | `practice` / `contest` / `verify`（提交业务类型） |
+| context_type | VARCHAR(16) | 提交来源上下文（与 `submit_type` 正交）：`global` / `org` / `team` |
+| context_org_id | UUID | NULL, FK → organizations.id（组织来源 / 团队所属组织） |
+| context_team_id | UUID | NULL, FK → teams.id（团队来源） |
 | rule_type | VARCHAR(8) | `ACM` / `IOI` 赛制快照（练习 / 验题为 NULL） |
 | language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` |
 | code | TEXT | 应用层按 UTF-8 字节校验 ≤64KB |
@@ -753,13 +752,18 @@ CHECK (register_end_time <= end_time)
 | is_after_contest | BOOLEAN | 赛后补题标记 |
 | created_at / updated_at | TIMESTAMPTZ | |
 
-索引：INDEX(`user_id`,`problem_id`,`created_at DESC`)、INDEX(`contest_id`,`created_at`)、INDEX(`verification_id`)、INDEX(`status`)。
+索引：INDEX(`user_id`,`problem_id`,`created_at DESC`)、INDEX(`contest_id`,`created_at`)、INDEX(`verification_id`)、INDEX(`status`)、INDEX(`context_type`,`context_org_id`)、INDEX(`context_type`,`context_team_id`)。
 
 ```sql
 CHECK (
   (submit_type='practice' AND contest_id IS NULL     AND verification_id IS NULL) OR
   (submit_type='contest'  AND contest_id IS NOT NULL AND verification_id IS NULL) OR
   (submit_type='verify'   AND verification_id IS NOT NULL AND contest_id IS NULL)
+)
+CHECK (
+  (context_type='global' AND context_org_id IS NULL AND context_team_id IS NULL) OR
+  (context_type='org'    AND context_org_id IS NOT NULL AND context_team_id IS NULL) OR
+  (context_type='team'   AND context_team_id IS NOT NULL)
 )
 ```
 
@@ -941,7 +945,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 ### 11.6 数据所有权
 
 - 题目可见性继承：题解 / 评论的一切读写先过题目访问检查，无权用户一律 `2003`（不泄漏存在性）
-- 团队薄引用题沿用裸路径拦截：非 admin 走裸端点 `2003`；题解在团队上下文**只读回源**展示源题已有题解（团队任意角色或 admin 可读，壳行本身不新增题解写入）；评论不提供
+- 团队题库题即真实题（全站 / 组织），题解 / 评论按题目归属正常提供（无独立题目实体，无"只读回源"特殊处理）
 - 软删评论若有未删回复，列表返回占位行（`content=null`、作者置空）；无未删回复则整行隐藏
 - 举报人身份不向被举报方暴露；`removed` 内容仅作者与 admin 可读
 
@@ -1066,4 +1070,4 @@ ORDER BY r.created_at DESC, r.id DESC
 
 **判题**：沙箱默认禁网且不提供例外开关；不提供用户可控 URL 执行接口；**后端进程不执行任何用户代码**；特判程序不跨作业缓存二进制、不回传编译错误 / stderr
 
-**社区**：评论不物理删除；不做三级楼中楼；不做点赞与排序；不做独立管理后台评论列表页；团队薄引用题题解只读回源源题（不提供写入）、评论不提供
+**社区**：评论不物理删除；不做三级楼中楼；不做点赞与排序；不做独立管理后台评论列表页
