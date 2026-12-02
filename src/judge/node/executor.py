@@ -742,6 +742,9 @@ def _stage_stdin(box: _Box, src: Path) -> tuple[Path, str]:
     """
     staging = Path(tempfile.mkdtemp(prefix=".pigeonoj-stdin-", dir=box.host_dir))
     _link_or_copy(src, staging / _STDIN_NAME)
+    # mkdtemp 默认 0700（root），沙箱低权限用户进不去 → isolate 打不开 stdin 判 XX。
+    # 只放开 staging 目录与其中唯一的 stdin；.out 从不在 staging 内，不受影响。
+    _make_readable(staging)
     return staging, f"{_DATA}/{_STDIN_NAME}"
 
 
