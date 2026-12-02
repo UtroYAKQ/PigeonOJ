@@ -352,8 +352,8 @@ class ContestRepository:
 
         - 全站编排（team_id=None）：一律排除团队 / 组织封闭空间题目
           （team_id / org_id 非空）——团队与组织是封闭空间，封闭题目不得流入公开比赛
-        - 团队编排（team_id 非 None）：额外放开该团队的题目（快照，
-          admin_visible / team_visible；组织题须先引用进团队）
+        - 团队编排（team_id 非 None）：放开该团队已引用的题（引用即真实题）与全站公开题
+          （组织题须先引用进团队）
         """
         if not problem_ids:
             return []

@@ -42,7 +42,7 @@ const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isC
 const query = reactive({
   keyword: '',
   status: '' as ProblemStatus | '',
-  ownership: 'all' as 'all' | 'solo' | 'org' | 'team',
+  ownership: 'all' as 'all' | 'solo' | 'org',
 })
 
 const statusTabs = [
@@ -111,7 +111,7 @@ const { sync } = useListQuery(
     {
       key: 'ownership',
       get: () => query.ownership,
-      set: (value: 'all' | 'solo' | 'org' | 'team') => {
+      set: (value: 'all' | 'solo' | 'org') => {
         query.ownership = value
       },
       type: 'string',
@@ -146,7 +146,7 @@ function switchStatus(value: string): void {
 
 function switchOwnership(value: unknown): void {
   const next = String(value ?? 'all')
-  query.ownership = next === 'solo' || next === 'org' || next === 'team' ? next : 'all'
+  query.ownership = next === 'solo' || next === 'org' ? next : 'all'
   onSearch()
 }
 
@@ -216,9 +216,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
         row.visibility === 'private'
           ? h(ToneBadge, { tone: 'danger', label: t('problems.visibility.private') })
           : null,
-        row.visibility === 'admin_visible'
-          ? h(ToneBadge, { tone: 'warning', label: t('problems.visibility.admin_visible') })
-          : null,
+
       ]),
   },
   {
@@ -237,18 +235,10 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
     title: t('problems.list.source'),
     width: '88px',
     cell: (row) => {
-      // 团队题（引用题 / 团队直建）与全站题、组织题来源区分：三档各用一色
-      const isTeam = row.visibility === 'team_visible' || row.visibility === 'admin_visible'
       const isOrg = row.visibility === 'org_visible'
       return h(ToneBadge, {
-        tone: isTeam ? 'warning' : isOrg ? 'violet' : 'info',
-        label: t(
-          isOrg
-            ? 'problems.mine.ownershipOrg'
-            : isTeam
-              ? 'problems.mine.ownershipTeam'
-              : 'problems.mine.ownershipSolo',
-        ),
+        tone: isOrg ? 'violet' : 'info',
+        label: t(isOrg ? 'problems.mine.ownershipOrg' : 'problems.mine.ownershipSolo'),
       })
     },
   },
@@ -320,7 +310,7 @@ onMounted(load)
               <SelectItem value="all">{{ t('problems.mine.ownershipAll') }}</SelectItem>
               <SelectItem value="solo">{{ t('problems.mine.ownershipSolo') }}</SelectItem>
               <SelectItem value="org">{{ t('problems.mine.ownershipOrg') }}</SelectItem>
-              <SelectItem value="team">{{ t('problems.mine.ownershipTeam') }}</SelectItem>
+
             </SelectContent>
           </Select>
 

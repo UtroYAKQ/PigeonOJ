@@ -36,6 +36,7 @@ from app.schemas.team import (
     TeamApplicationReview,
     TeamApplicationSubmit,
     TeamContestCreate,
+    TeamCreate,
     TeamDetail,
     TeamInviteCreated,
     TeamInviteResolved,
@@ -276,8 +277,8 @@ async def list_team_problems(
     visibility: str | None = Query(default=None),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
-    """团队题库列表：成员见 published + team_visible；创建者 / 管理员仅见
-    已发布（草稿 / 归档不在团队空间返回）；keyword / status / visibility 过滤。"""
+    """团队题库列表：成员见已发布（引用即授权，团队侧只读）；
+    草稿 / 归档不在团队空间返回；支持 keyword / status 过滤。"""
     items, total = await service.list_problems(
         user, team_id, keyword=keyword, status=status, visibility=visibility,
         page=page, page_size=page_size,

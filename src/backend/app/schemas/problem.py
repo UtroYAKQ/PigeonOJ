@@ -92,9 +92,8 @@ class ProblemQuery(BaseModel):
     status: ProblemStatus | None = None
     # 题库中心「我的」勾选：仅本人已发布（任意可见性）；仅 scope=all 分支生效
     mine: bool = False
-    # 管理视图来源过滤（仅 scope=mine 生效）：solo=全站题 / org=组织题 / team=团队题；
-    # 缺省不过滤
-    ownership: Literal["solo", "org", "team"] | None = None
+    # 管理视图来源过滤（仅 scope=mine 生效）：solo=全站题 / org=组织题；缺省不过滤
+    ownership: Literal["solo", "org"] | None = None
     # 难度分闭区间筛选（未评分题目不落在任何区间内）
     difficulty_min: int | None = Field(default=None, ge=0)
     difficulty_max: int | None = Field(default=None, ge=0)

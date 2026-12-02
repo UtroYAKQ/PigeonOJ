@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 
 from app.models.judge import Submission, SubmissionTestCaseResult
 from app.models.problem import Problem, TestCase
-from app.models.team import Team
+
 from app.models.user import User
 from app.core.database import SessionLocal
 from app.core.exceptions import AUTH_FORBIDDEN
@@ -1445,19 +1445,16 @@ async def test_list_scope_mine_shows_own_private_problems(client, admin_headers,
 
 @pytest.mark.asyncio
 async def test_list_scope_mine_ownership_filter(client, admin_headers):
-    """scope=mine 的 ownership 过滤（admin 全量视图）：solo=全站题 / org=组织题 /
-    team=团队题；非法值 1001。"""
+    """scope=mine 的 ownership 过滤（admin 全量视图）：solo=全站题 / org=组织题；
+    team 与其它非法值一律 1001。"""
     org_id = await create_org(client, "归属过滤组织")
     await _create_problem(client, admin_headers, title="Solo Problem", visibility="public")
 
-    # 直接种子一道团队题与一道组织题（owner=admin）
+    # 直接种子一道组织题（owner=admin）
     async with SessionLocal() as db:
         uid = (
             await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))
         ).scalar_one().id
-        team = Team(name="归属过滤队", creator_id=uid)
-        db.add(team)
-        await db.flush()
 
         org_problem = Problem(
             title="Org Problem",
@@ -1484,7 +1481,7 @@ async def test_list_scope_mine_ownership_filter(client, admin_headers):
     items = resp.json()["data"]["items"]
     titles = {it["title"] for it in items}
     assert "Solo Problem" in titles
-    assert "Team Problem" not in titles
+
     assert "Org Problem" not in titles
 
     # org → 仅组织题
@@ -1494,12 +1491,11 @@ async def test_list_scope_mine_ownership_filter(client, admin_headers):
     assert resp.json()["code"] == 0, resp.text
     assert {it["id"] for it in resp.json()["data"]["items"]} == {org_problem_id}
 
-    # team → 二元化后无团队题，恒为空
+    # team → 二元化后不再是合法来源，按非法值 1001
     resp = await client.get(
         "/api/v1/problems?scope=mine&ownership=team", headers=admin_headers
     )
-    assert resp.json()["code"] == 0, resp.text
-    assert resp.json()["data"]["items"] == []
+    assert resp.json()["code"] == 1001
 
     # 非法值 → 1001
     resp = await client.get(

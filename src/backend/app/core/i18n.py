@@ -59,8 +59,6 @@ _MESSAGES: dict[str, str] = {
     "ownership 参数不合法": "Invalid ownership parameter",
     "difficulty_min 不能大于 difficulty_max": "difficulty_min cannot be greater than difficulty_max",
     "全站题目可见性须为 private/public": "Visibility of site-wide problems must be private/public",
-    "团队题目可见性仅支持 team_visible / admin_visible": "Team problem visibility only supports team_visible / admin_visible",
-    "团队可见性仅可经团队引用设置": "Team visibility can only be set via a team reference",
     "题目可见性不可跨分支修改": "Problem visibility cannot be switched across branches",
     "标题不能为空白": "Title cannot be blank",
     "代码内容不能为空白": "Code content cannot be blank",

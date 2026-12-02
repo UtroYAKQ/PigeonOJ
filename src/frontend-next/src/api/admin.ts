@@ -98,7 +98,7 @@ export function adminListTeamMembers(
   )
 }
 
-/** GET /admin/teams/:id/problems — 团队题库列表（admin 管理视图：全部状态 / 可见性） */
+/** GET /admin/teams/:id/problems — 团队题库列表（admin 管理视图：全部状态） */
 export function adminListTeamProblems(
   teamId: string,
   query: {
@@ -106,7 +106,6 @@ export function adminListTeamProblems(
     page_size?: number
     keyword?: string
     status?: 'draft' | 'published' | 'archived'
-    visibility?: 'admin_visible' | 'team_visible'
   } = {},
 ) {
   return apiRequest<PageResult<TeamProblemSummary>>(

@@ -6,7 +6,7 @@ import { Loader2 } from '@lucide/vue'
 
 import { createOrgProblem, getOrgProblem } from '@/api/orgs'
 import { createProblem, getProblem, listActiveTags, updateProblem } from '@/api/problems'
-import { getTeamProblem, updateTeamProblemStatement } from '@/api/teams'
+
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,9 +22,7 @@ const router = useRouter()
 const { t } = useI18n()
 
 const isEdit = computed(() => Boolean(route.params.id ?? route.params.problemId))
-/** 团队上下文（团队空间直建 / 团队题目编辑）：route 带 teamId */
-const teamId = computed(() => (route.params.teamId ? String(route.params.teamId) : null))
-const isTeam = computed(() => teamId.value !== null)
+
 const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
 const isOrg = computed(() => orgId.value !== null)
 
@@ -51,16 +49,9 @@ const form = reactive({
 })
 
 const visibilityOptions = computed(() => {
-  // 分支跟随：组织题恒 org_visible；团队上下文或当前已是团队分支 → 团队选项；其余 → 全站选项
-  const visibility = form.visibility
-  if (isOrg.value || visibility === 'org_visible') {
+  // 组织题恒 org_visible；其余为全站题 public / private
+  if (isOrg.value || form.visibility === 'org_visible') {
     return [{ label: t('problems.visibility.org_visible'), value: 'org_visible' }]
-  }
-  if (isTeam.value || visibility === 'team_visible' || visibility === 'admin_visible') {
-    return [
-      { label: t('teams.space.teamVisible'), value: 'team_visible' },
-      { label: t('teams.space.adminVisible'), value: 'admin_visible' },
-    ]
   }
   return [
     { label: t('problems.create.visibilityPublic'), value: 'public' },
@@ -80,12 +71,9 @@ async function loadExisting(): Promise<void> {
   if (!isEdit.value) return
   loading.value = true
   try {
-    // 团队上下文回读走团队端点（团队题题库裸路径拦截）；保存也走团队端点
     const loaded: ProblemDetail = isOrg.value
       ? await getOrgProblem(orgId.value!, String(route.params.problemId))
-      : isTeam.value
-        ? await getTeamProblem(teamId.value!, String(route.params.id))
-        : await getProblem(String(route.params.id))
+      : await getProblem(String(route.params.id))
     if (!loaded.can_manage) throw new Error(t('problems.create.noPermission'))
     Object.assign(form, {
       title: loaded.title,
@@ -108,13 +96,7 @@ async function loadExisting(): Promise<void> {
     if (form.note) noteDefaultOpen.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
-    void router.push(
-      isOrg.value
-        ? `/orgs/${orgId.value}`
-        : isTeam.value
-          ? `/teams/${teamId.value}`
-          : '/admin/problems',
-    )
+    void router.push(isOrg.value ? `/orgs/${orgId.value}` : '/admin/problems')
   } finally {
     loading.value = false
   }
@@ -170,22 +152,13 @@ async function persist(): Promise<string | null> {
     const payload = buildPayload()
     if (isEdit.value) {
       const id = String(route.params.id ?? route.params.problemId)
-      if (isTeam.value) {
-        // 团队上下文：ProblemUpdate extra=forbid，不可携带 team_id（归属由路径给定）
-        await updateTeamProblemStatement(teamId.value!, id, payload)
-      } else {
-        await updateProblem(id, payload)
-      }
+      await updateProblem(id, payload)
       message.success(t('problems.create.saved'))
       return id
     }
     const created = isOrg.value
       ? await createOrgProblem(orgId.value!, payload as ProblemCreatePayload)
-      : await createProblem({
-          ...payload,
-          // 团队上下文直建：仅创建载荷携带 team_id
-          team_id: teamId.value ?? undefined,
-        } as unknown as ProblemCreatePayload)
+      : await createProblem(payload as ProblemCreatePayload)
     message.success(t('problems.create.saved'))
     return created.id
   } catch (error) {
@@ -202,9 +175,7 @@ async function goNext(): Promise<void> {
   if (!id) return
   const target = isOrg.value
     ? `/orgs/${orgId.value}/problems/${id}/edit/cases`
-    : isTeam.value
-      ? `/teams/${teamId.value}/problems/${id}/edit/cases`
-      : `/admin/problems/${id}/edit/cases`
+    : `/admin/problems/${id}/edit/cases`
   // 新建用 replace：浏览器后退不会回到 /new 造成重复建草稿
   await (isEdit.value ? router.push(target) : router.replace(target))
 }
@@ -212,18 +183,10 @@ async function goNext(): Promise<void> {
 /** 保存并退出：持久化题面后返回来源列表 */
 async function saveAndExit(): Promise<void> {
   if (!(await persist())) return
-  await router.push(
-    isOrg.value
-      ? `/orgs/${orgId.value}`
-      : isTeam.value
-        ? `/teams/${teamId.value}`
-        : '/admin/problems',
-  )
+  await router.push(isOrg.value ? `/orgs/${orgId.value}` : '/admin/problems')
 }
 
 onMounted(() => {
-  // 团队直建默认「全队成员可见」
-  if (isTeam.value && !isEdit.value) form.visibility = 'team_visible'
   if (isOrg.value && !isEdit.value) form.visibility = 'org_visible'
   void loadTagOptions()
   void loadExisting()

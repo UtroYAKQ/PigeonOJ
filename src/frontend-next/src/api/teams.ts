@@ -128,7 +128,7 @@ export function disbandTeam(id: string): Promise<null> {
 
 /* ==================== 团队空间（题库 / 题单 / 比赛，docs/contracts.md §6.4） ==================== */
 
-/** 团队题库列表：成员见 team_visible；创建者 / 管理员另见 admin_visible 与本人草稿 */
+/** 团队题库列表：成员 / 管理同见该团队已引用的已发布真实题（团队侧只读） */
 export function listTeamProblems(
   teamId: string,
   query: TeamProblemListQuery = {},

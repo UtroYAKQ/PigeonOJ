@@ -16,9 +16,7 @@ export default {
     visibility: {
       private: 'Private',
       public: 'Public',
-      admin_visible: 'Admin visible',
       org_visible: 'Org visible',
-      team_visible: 'Team visible',
     },
 list: {
       create: 'Create problem',
@@ -56,7 +54,7 @@ list: {
       empty: 'No matching problems',
       ownershipAll: 'All sources',
       ownershipSolo: 'Global problems',
-      ownershipTeam: 'Team problems',
+
       ownershipOrg: 'Org tasks',
       archiveConfirm:
         'Archiving hides the problem from the catalog; existing references are unaffected. Archive now?',

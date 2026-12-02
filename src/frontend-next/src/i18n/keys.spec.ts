@@ -59,7 +59,7 @@ describe('i18n 静态键完整性', () => {
         'compile_error',
         'system_error',
       ].map((status) => `problems.status.${status}`),
-      ...['private', 'public', 'admin_visible', 'team_visible', 'org_visible'].map(
+      ...['private', 'public', 'org_visible'].map(
         (visibility) => `problems.visibility.${visibility}`,
       ),
       ...['published', 'draft', 'draft_spj', 'duplicate', 'skipped_spj', 'failed'].map(

@@ -63,7 +63,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 分页：`PaginatedTable` / `PaginatedCardGrid` 内置 `Pager`；页面只维护 `usePagination()` 的 page / pageSize / total，慢响应用 `beginLoad/isCurrent` 守卫
 - 批量操作：`PaginatedTable` 支持可选 `selectable / rowKey / selectedKeys`（跨页保留勾选）
 - 空态、加载、错误三态必须覆盖。列表空态容器统一 `.list-empty`（`main.css`：`flex:1` 撑满 + 双向居中），**禁止各页另写 `grid place-items-center`**
-- 前台可见性展示：不单独占「可见性」列；题库「我的题目」与团队题目列表仅对 `private` / `admin_visible` 在名称旁打小 tag，组织团队列表仅对 `private` 打 tag；**后台管理列表仍保留独立可见性列**
+- 前台可见性展示：不单独占「可见性」列；题库「我的题目」仅对 `private` 在名称旁打小 tag，组织 / 团队列表仅对 `private` 打 tag；**后台管理列表仍保留独立可见性列**
 - 题库列表「标签」列用 `ProblemTagBadge`（按标签 `color` 取描边 / 文字色），不拼成逗号 / 斜杠纯文本；标签列可在工具条勾选显隐，偏好写 `pigeonoj.problems.showTags`
 - 题库列表作答状态列用 `renderSolveMark`（✓ 已通过 / ✕ 未通过 / — 未提交过），与题单 / 比赛题目列表口径一致；未登录恒显示未提交过
 - 卡片列表：`EntityCard` 作整卡可点击外壳（支持 Enter / Space 与可见焦点环）。实体卡沿用简约范式：单行头部（头像 + 名称 + 角色 / 状态点标）、描述最多两行截断、底部两行（元信息行 + `border-t` 分隔的时间行）；**不放「查看 / 申请加入」行动文案、右箭头或重复徽标**
@@ -175,7 +175,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ## 7. 组织与社区
 
-- **组织中心**：入口固定在侧栏「组织」；`/orgs/mine` 列表 + `/orgs/:orgId` 详情（成员 / 组织团队 / 组织题库 / 设置）。组织题目路由固定 `/orgs/:orgId/problems/...`，读题 / 交题 / 自测全留在组织上下文；组织题编辑页依赖 `GET /orgs/:orgId/problems/:pid` 返回的完整 `ProblemDetail.can_manage`（端点不得降级为摘要，否则可编辑的组织题会被误判「无权限」），可见性固定 `org_visible`、不展示可见性选择器。组织题仅组织成员（与 admin）可见可引用：团队管理者非组织成员时，引用候选不返回组织题、源题裸路径 2003；团队引用成功后生成团队题薄引用壳行（内容 / 测试点实时读源题），按 `team_visible` / `admin_visible` 对团队成员可见
+- **组织中心**：入口固定在侧栏「组织」；`/orgs/mine` 列表 + `/orgs/:orgId` 详情（成员 / 组织团队 / 组织题库 / 设置）。组织题目路由固定 `/orgs/:orgId/problems/...`，读题 / 交题 / 自测全留在组织上下文；组织题编辑页依赖 `GET /orgs/:orgId/problems/:pid` 返回的完整 `ProblemDetail.can_manage`（端点不得降级为摘要，否则可编辑的组织题会被误判「无权限」），可见性固定 `org_visible`、不展示可见性选择器。组织题仅组织成员（与 admin）可见可引用：团队管理者非组织成员时，引用候选不返回组织题、源题裸路径 2003；团队引用成功后团队题库直接展示该真实题（内容 / 测试点实时读源题），不再生成团队壳行或维护团队可见性
 - **团队题目只读**：团队题库列表不展示编辑 / 归档操作，团队上下文编辑向导（题面 / 样例 / 验题）不开放；团队内仅保留读题 / 交题 / 自测，保存写入由后端统一返回 2003
 - **团队创建**：唯一入口为组织详情「创建团队」
 - **社区**：题解页随题目上下文挂载（各上下文各自的 `/solutions/*` 路由），官方题解收口题解页 Tab；题解分享列表用 `LineList`（作者头像 + 标题 + 摘要 + 作者 / 日期 + 评论数，行间横线，非表格）；代码广场 `/codes` 列表 / 分享 / 详情，编辑 `/codes/:id/edit` 为详情下级路由；评论与举报统一 `CommentThread.vue` / `ReportDialog.vue`

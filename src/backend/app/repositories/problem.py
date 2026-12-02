@@ -186,14 +186,11 @@ class ProblemRepository:
                 )
             if query.status:
                 conditions.append(Problem.status == query.status)
-            # 来源过滤（题目管理页）：solo=全站题 / org=组织题 / team=团队题
+            # 来源过滤（题目管理页）：solo=全站题 / org=组织题
             if query.ownership == "solo":
                 conditions.append(Problem.org_id.is_(None))
             elif query.ownership == "org":
                 conditions.append(Problem.org_id.is_not(None))
-            elif query.ownership == "team":
-                # 题目二元化后不再有团队题，团队来源恒为空
-                conditions.append(false())
         elif query.mine and viewer_id is not None:
             # 题库中心「我的」勾选：仅本人已发布的**全站题**（任意可见性，含私有已发布；
             # 组织 / 团队题目属封闭空间，即使是自己创建 / 引用的也不进题库中心）

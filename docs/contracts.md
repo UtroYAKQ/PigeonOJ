@@ -544,7 +544,7 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | /problems | public / auth | 题库列表。默认仅 published+public；`scope=mine` 管理视图（admin 全量 / 其余见所在组织题聚合 ∪ 本人创建）；`mine=true` 仅本人已发布全站题；可叠加 `status` / `ownership`（`solo`/`org`/`team`）/ 难度闭区间；列表项带 `needs_reverification`、`difficulty`、计数；登录带 `solved`（true/false/null） |
+| GET | /problems | public / auth | 题库列表。默认仅 published+public；`scope=mine` 管理视图（admin 全量 / 其余见所在组织题聚合 ∪ 本人创建）；`mine=true` 仅本人已发布全站题；可叠加 `status` / `ownership`（`solo`/`org`，其它值 1001）/ 难度闭区间；列表项带 `needs_reverification`、`difficulty`、计数；登录带 `solved`（true/false/null） |
 | GET | /problems/tags | public | 激活标签列表 |
 | GET | /admin/tags | admin | 全量标签（含归档） |
 | POST/PUT | /admin/tags、/admin/tags/{id} | admin | 新增 / 改名改色 |
