@@ -109,24 +109,24 @@ async def test_editorial_visibility(client, admin_headers, user_headers):
 
 
 @pytest.mark.asyncio
-async def test_editorial_contest_gate(client, admin_headers, user_headers):
-    """比赛防作弊门禁：进行中比赛引用的题目，题解内容一律 3002；结束自动恢复。"""
+async def test_editorial_not_locked_by_running_contest(client, admin_headers, user_headers):
+    """进行中比赛引用的题目不再全局隐藏题解：题库等非比赛入口照常可读。
+
+    比赛上下文的题解页由前端在比赛结束前拦截，平台不做全站门禁（§11.3）。
+    """
     problem = await _create_problem(client, admin_headers)
     pid = problem["id"]
     await _publish_problem(pid)
     admin_uid = await _admin_id()
 
-    contest_id = await _create_running_contest(pid, admin_uid, running=True)
+    await _create_running_contest(pid, admin_uid, running=True)
     resp = await client.get(f"/api/v1/problems/{pid}/editorial", headers=user_headers)
-    assert resp.json()["code"] == 3002, resp.text
+    assert resp.json()["code"] == 0, resp.text
 
-    # 比赛结束 → 自动恢复
-    async with SessionLocal() as db:
-        row = await db.get(Contest, contest_id)
-        row.status = "finished"
-        await db.commit()
-    resp = await client.get(f"/api/v1/problems/{pid}/editorial", headers=user_headers)
-    assert resp.json()["code"] == 0
+    # 用户题解列表同样不受进行中比赛影响
+    resp = await client.get(f"/api/v1/problems/{pid}/solutions", headers=user_headers)
+    assert resp.json()["code"] == 0, resp.text
+
 
 
 # ---- 用户题解生命周期 ----

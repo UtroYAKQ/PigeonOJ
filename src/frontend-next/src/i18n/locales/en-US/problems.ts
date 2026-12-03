@@ -175,6 +175,7 @@ list: {
       noExcerpt: '(No preview)',
       commentCount: '{count} comments',
       officialEmpty: 'No official editorial yet',
+      contestLocked: 'Solutions and comments open after the contest ends',
 
       createTitle: 'Write a solution',
       editTitle: 'Edit solution',

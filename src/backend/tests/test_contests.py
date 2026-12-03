@@ -16,7 +16,7 @@ from app.core.database import SessionLocal
 from app.enums import RuleType
 from app.models.contest import Contest, ContestProblem, ContestRanking, ContestRegistration
 from app.models.judge import Submission, SubmissionTestCaseResult
-from app.models.problem import Problem, TestCase
+from app.models.problem import Problem, ProblemTag, ProblemTagRelation, TestCase
 from app.models.user import User
 from app.rpc.judge_jobs import CaseOutcome, JudgeOutcome, apply_job_result
 
@@ -1662,3 +1662,41 @@ async def test_frozen_snapshot_counts_pre_freeze_late_result(
     resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
     cell = resp.json()["data"]["rows"][0]["cells"][0]
     assert cell["penalty"] == frozen_penalty and cell["attempts"] == 0
+
+async def _attach_tag(problem_id: str, name: str) -> None:
+    async with SessionLocal() as db:
+        tag = ProblemTag(name=name, status="active")
+        db.add(tag)
+        await db.flush()
+        db.add(ProblemTagRelation(problem_id=uuid_mod.UUID(problem_id), tag_id=tag.id))
+        await db.commit()
+
+
+
+async def test_contest_problem_hides_tags_until_finished(client: httpx.AsyncClient, user_headers) -> None:
+    """比赛未结束时比赛题目详情不返回标签，避免泄漏解法方向；结束后恢复。"""
+    p1 = await _seed_problem("标签题")
+    await _attach_tag(p1, "动态规划")
+    manager = await _manager_headers(client)
+    payload = _contest_payload(
+        problems=[{"problem_id": p1}],
+        start_offset=-600, end_offset=3600,
+        reg_start_offset=-1200, reg_end_offset=-300,
+    )
+    cid = (await client.post("/api/v1/contests", json=payload, headers=manager)).json()["data"]["id"]
+    async with SessionLocal() as db:
+        uid = (await db.execute(select(User).where(User.email == "user@pigeonoj.dev"))).scalar_one().id
+        db.add(ContestRegistration(contest_id=uuid_mod.UUID(cid), user_id=uid))
+        await db.commit()
+
+    resp = await client.get(f"/api/v1/contests/{cid}/problems/{p1}", headers=user_headers)
+    assert resp.json()["code"] == 0, resp.text
+    assert resp.json()["data"]["tags"] == []
+
+    async with SessionLocal() as db:
+        row = (await db.execute(select(Contest).where(Contest.id == uuid_mod.UUID(cid)))).scalar_one()
+        row.status = "finished"
+        await db.commit()
+    resp = await client.get(f"/api/v1/contests/{cid}/problems/{p1}", headers=user_headers)
+    assert resp.json()["code"] == 0, resp.text
+    assert [t["name"] for t in resp.json()["data"]["tags"]] == ["动态规划"]

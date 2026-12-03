@@ -79,6 +79,22 @@ class TeamRolePort(Protocol):
         self, user: object | None, team_id: uuid.UUID, *, level: str = "member"
     ) -> bool: ...
 
+    async def team_role_codes(
+        self, user_id: uuid.UUID, team_id: uuid.UUID
+    ) -> list[str]: ...
+
+
+class OrgRolePort(Protocol):
+    """组织角色判定端口（其他上下文判断组织题库可见性 / 管理权）。"""
+
+    async def org_role_codes(
+        self, user_id: uuid.UUID, org_id: uuid.UUID
+    ) -> list[str]: ...
+
+    async def org_ids_with_roles(
+        self, user_id: uuid.UUID, codes: set[str]
+    ) -> list[uuid.UUID]: ...
+
 
 class UserViewPort(Protocol):
     """用户公开视图装配端口（认证上下文组装登录返回）。"""

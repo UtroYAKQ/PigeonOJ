@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -31,6 +31,8 @@ from app.enums import (
     SubmissionStatus,
     SubmitType,
 )
+from app.services.access import Action, Scope
+from app.services.access.policies.contest import ContestAccessPolicy
 from app.models.contest import Contest, ContestProblem, ContestRanking, ContestRegistration
 from app.models.judge import Submission
 from app.models.problem import Problem
@@ -358,9 +360,11 @@ class ContestService:
         submission_detail: SubmissionDetailPort | None = None,
         team_roles: TeamRolePort | None = None,
         config: ConfigService | None = None,
+        access: ContestAccessPolicy | None = None,
     ) -> None:
         self.db = db
         self.repo = ContestRepository(db)
+        self.access = access or ContestAccessPolicy()
         self.rankings = ContestRankingRepository(db)
         self.submissions = ContestSubmissionQueryRepository(db)
         self.config = config or ConfigService(db)
@@ -738,6 +742,12 @@ class ContestService:
         detail = await self._require_problem_detail().get_detail(
             problem_id, user, bypass_visibility=True
         )
+        # 比赛未结束时隐藏题目标签，避免标签泄漏解法方向（策略统一判定）
+        decision = await self.access.authorize(
+            user, contest, Scope.contest(contest.id), Action.VIEW
+        )
+        if decision.hides("tags"):
+            detail = replace(detail, tags=[])
         return to_problem_detail(detail)
 
     async def submit_problem(
@@ -1779,7 +1789,7 @@ class ContestService:
 
 
 async def is_problem_locked_by_running_contest(db: AsyncSession, problem_id: uuid.UUID) -> bool:
-    """题目是否被进行中的比赛引用（community 模块比赛门禁端口，community.md「比赛防作弊门禁」）。
+    """题目是否被进行中的比赛引用。
 
     跨上下文只经本公开函数查询（architecture.md：跨模块只 import 对方
     service / repository 的公开类与函数），不读取 contest 聚合模型。

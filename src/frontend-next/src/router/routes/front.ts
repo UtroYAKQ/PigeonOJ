@@ -186,6 +186,7 @@ export const frontRoutes: RouteRecordRaw[] = [
       ...buildSolutionRoutes({
         problemPath: ':cid/problems/:problemId',
         namePrefix: 'contest',
+        contestGate: true,
         problemRoutePath: (route) =>
           `/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
         contextParents: [
@@ -476,6 +477,7 @@ export const frontRoutes: RouteRecordRaw[] = [
       ...buildSolutionRoutes({
         problemPath: ':teamId/contests/:cid/problems/:problemId',
         namePrefix: 'team-contest',
+        contestGate: true,
         problemRoutePath: (route) =>
           `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
         contextParents: [

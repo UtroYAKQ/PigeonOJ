@@ -168,6 +168,7 @@ export default {
       noExcerpt: '（暂无预览）',
       commentCount: '{count} 条评论',
       officialEmpty: '暂无官方题解',
+      contestLocked: '比赛结束后开放题解与评论',
 
       createTitle: '写题解',
       editTitle: '编辑题解',

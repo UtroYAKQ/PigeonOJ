@@ -46,7 +46,7 @@ async def get_editorial(
     service: CommunityServiceDep,
     user: User | None = Depends(get_optional_user),
 ) -> ApiResponse[EditorialOut]:
-    """官方题解（problems.solution 浏览视图；比赛进行中 3002，community.md）。"""
+    """官方题解（problems.solution 浏览视图）。"""
     return ok(await service.get_editorial(problem_id, user))
 
 

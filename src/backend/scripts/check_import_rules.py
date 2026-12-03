@@ -43,6 +43,13 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 SCAN_ROOTS = (BACKEND_ROOT / "app",)  # 规则只约束应用源码；tests / scripts / alembic 豁免
 LAYERS = ("api", "services", "repositories", "rpc", "models", "schemas", "enums", "core", "utils", "settings")
 EXEMPT_FILES = {"app.core.init_app"}  # 组合根装配件：允许引用 api 层注册路由
+# 规则 9：这些模块是角色定义 / 统一查询的提供方，允许直连 RoleRepository
+ROLE_PROVIDER_MODULES = {
+    "app.services.roles",
+    "app.services.team",
+    "app.services.org",
+    "app.services.user",
+}
 
 
 def layer_of(dotted_mod: str) -> str | None:
@@ -134,6 +141,16 @@ def check_file(path: Path) -> list[str]:
             ):
                 problems.append(
                     f"{dotted(path)}:{line}: 判题派发层禁止直查比赛模型（满分基准经 ContestService.full_score_for）-> {target}"
+                )
+                continue
+            # 规则 9：角色查询只经 TeamRolePort / OrgRolePort / RoleService，业务服务不得直连 RoleRepository
+            if (
+                dotted(path).startswith("app.services")
+                and target == "app.repositories.user.RoleRepository"
+                and dotted(path) not in ROLE_PROVIDER_MODULES
+            ):
+                problems.append(
+                    f"{dotted(path)}:{line}: 业务服务禁止直连 RoleRepository（改注入 TeamRolePort / OrgRolePort）"
                 )
                 continue
 

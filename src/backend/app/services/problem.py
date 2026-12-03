@@ -44,7 +44,9 @@ from app.core.redis import (
 )
 from app.core.storage import get_storage
 from app.core.dependency import is_admin
-from app.repositories.user import RoleRepository
+
+from app.services.ports import OrgRolePort
+from app.services.roles import RoleService
 from app.models.problem import (
     Problem,
     ProblemCounter,
@@ -210,13 +212,13 @@ def schedule_object_cleanup(stale_keys: list[str]) -> None:
 
 
 class ProblemService:
-    def __init__(self, db: AsyncSession) -> None:
+    def __init__(self, db: AsyncSession, *, org_roles: OrgRolePort | None = None) -> None:
         self.db = db
         self.problems = ProblemRepository(db)
         self.tags = TagRepository(db)
         self.verifications = VerificationRepository(db)
         self.test_cases = TestCaseRepository(db)
-        self.roles = RoleRepository(db)
+        self._org_roles = org_roles or RoleService(db)
         self.bookmarks = BookmarkRepository(db)
 
     async def list_published(
@@ -227,7 +229,7 @@ class ProblemService:
         see_all = viewer is not None and await is_admin(self.db, viewer)
         org_ids: list[uuid.UUID] = []
         if query.scope == ProblemScope.MINE and not see_all and viewer_id is not None:
-            org_ids = await self.roles.org_ids_with_roles(
+            org_ids = await self._org_roles.org_ids_with_roles(
                 viewer_id, {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
             )
         return await self.problems.list_published(query, viewer_id, see_all, org_ids)
@@ -285,7 +287,7 @@ class ProblemService:
         see_all = await is_admin(self.db, user)
         org_ids: list[uuid.UUID] = []
         if not see_all:
-            org_ids = await self.roles.org_ids_with_roles(
+            org_ids = await self._org_roles.org_ids_with_roles(
                 user_id, {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
             )
         rows = await self.bookmarks.list_with_problem(user_id)
@@ -349,7 +351,7 @@ class ProblemService:
             return False
         if await is_admin(self.db, user):
             return True
-        codes = set(await self.roles.get_org_role_codes(user.id, org_id))
+        codes = set(await self._org_roles.org_role_codes(user.id, org_id))
         return bool({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes)
 
     async def get_org_problem_detail(
@@ -458,7 +460,7 @@ class ProblemService:
             org = await self.db.get(Organization, org_id)
             if org is None or org.status != OrgStatus.ACTIVE:
                 raise APIError(RESOURCE_NOT_FOUND, "组织不存在", 404)
-            codes = set(await self.roles.get_org_role_codes(user.id, org_id))
+            codes = set(await self._org_roles.org_role_codes(user.id, org_id))
             if not ({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes) and not await is_admin(self.db, user):
                 raise APIError(AUTH_FORBIDDEN, "无权限在该组织创建题目", 403)
 
@@ -500,7 +502,7 @@ class ProblemService:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        can_manage = user is not None and await _can_manage(self.db, user, problem)
+        can_manage = user is not None and await _can_manage(self.db, user, problem, org_roles=self._org_roles)
 
         if not can_manage and problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
@@ -982,7 +984,7 @@ class ProblemService:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if not await _can_manage(self.db, user, problem):
+        if not await _can_manage(self.db, user, problem, org_roles=self._org_roles):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         return await self._load_invite(problem_id)
 
@@ -1007,14 +1009,14 @@ class ProblemService:
             if remaining is not None and remaining < 0:
                 raise APIError(AUTH_FORBIDDEN, "邀请链接无效或已过期", 403)
             return
-        if not await _can_manage(self.db, user, problem):
+        if not await _can_manage(self.db, user, problem, org_roles=self._org_roles):
             raise APIError(AUTH_FORBIDDEN, "无权限提交验题", 403)
 
     async def init_verification(self, user: object, problem_id: uuid.UUID, invite_expires_hours: int | None) -> VerificationInitOut:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if not await _can_manage(self.db, user, problem):
+        if not await _can_manage(self.db, user, problem, org_roles=self._org_roles):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         pending = await self.verifications.get_pending(problem_id)
 
@@ -1096,7 +1098,7 @@ class ProblemService:
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
 
-        if not await _can_manage(self.db, user, problem):
+        if not await _can_manage(self.db, user, problem, org_roles=self._org_roles):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         return problem
 
@@ -1110,7 +1112,13 @@ async def _discard_uploaded(storage: object, keys: list[str]) -> None:
             pass
 
 
-async def _can_manage(db: AsyncSession, user: object, problem: Problem) -> bool:
+async def _can_manage(
+    db: AsyncSession,
+    user: object,
+    problem: Problem,
+    *,
+    org_roles: OrgRolePort | None = None,
+) -> bool:
     """题目管理权限：admin 管理全站；组织题库按组织成员资格判定（docs/contracts.md §5，
     owner_id 仅为创建人署名、无权限语义）；其余题目按创建人判定（单一所有权模型）。"""
     if await is_admin(db, user):
@@ -1118,9 +1126,14 @@ async def _can_manage(db: AsyncSession, user: object, problem: Problem) -> bool:
     if problem.org_id is not None:
         if user is None:
             return False
-        org_ids = await RoleRepository(db).org_ids_with_roles(
-            user.id, {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
-        )
+        if org_roles is not None:
+            org_ids = await org_roles.org_ids_with_roles(
+                user.id, {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
+            )
+        else:
+            org_ids = await RoleService(db).org_ids_with_roles(
+                user.id, {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
+            )
         return problem.org_id in org_ids
     return problem.owner_id == user.id
 

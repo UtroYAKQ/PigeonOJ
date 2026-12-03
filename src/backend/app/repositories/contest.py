@@ -465,7 +465,7 @@ class ContestRepository:
         )
 
     async def is_problem_in_running_contest(self, problem_id: uuid.UUID) -> bool:
-        """题目是否被进行中的比赛引用（community 比赛防作弊门禁，community.md）。"""
+        """题目是否被进行中的比赛引用。"""
         stmt = (
             select(ContestProblem.id)
             .join(Contest, Contest.id == ContestProblem.contest_id)

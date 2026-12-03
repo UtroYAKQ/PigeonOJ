@@ -43,6 +43,7 @@ from app.services.org import OrgService
 from app.services.problem import ProblemService
 from app.services.problem_import import ProblemImportService
 from app.services.problem_set import ProblemSetService
+from app.services.roles import RoleService
 from app.services.system_config import ConfigService, get_site_public_configs
 from app.services.tag import TagService
 from app.services.team import TeamService
@@ -100,8 +101,16 @@ def get_tag_service(db: SessionDep) -> TagService:
 TagServiceDep = Annotated[TagService, Depends(get_tag_service)]
 
 
-def get_problem_service(db: SessionDep) -> ProblemService:
-    return ProblemService(db)
+def get_role_service(db: SessionDep) -> RoleService:
+    """统一角色查询服务：TeamRolePort / OrgRolePort 的公共实现。"""
+    return RoleService(db)
+
+
+RoleServiceDep = Annotated[RoleService, Depends(get_role_service)]
+
+
+def get_problem_service(db: SessionDep, roles: RoleServiceDep) -> ProblemService:
+    return ProblemService(db, org_roles=roles)
 
 
 ProblemServiceDep = Annotated[ProblemService, Depends(get_problem_service)]
@@ -229,9 +238,10 @@ def get_community_service(
     db: SessionDep,
     problems: ProblemServiceDep,
     config: ConfigServiceDep,
+    roles: RoleServiceDep,
 ) -> CommunityService:
     """社区服务：题目可见性门控复用 ProblemService（community.md「数据所有权」）。"""
-    return CommunityService(db, problems, config)
+    return CommunityService(db, problems, config, team_roles=roles)
 
 
 CommunityServiceDep = Annotated[CommunityService, Depends(get_community_service)]

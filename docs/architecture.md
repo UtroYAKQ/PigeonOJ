@@ -221,6 +221,7 @@ src/backend/
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
+- 权限判定统一走 `app/services/access`（资源策略 × 作用域角色）：业务服务调用 Policy / `require`，不各自拼可见性条件；角色查询只经 `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），业务服务不得直连 `RoleRepository`（`check_import_rules.py` 规则 9 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
 
 ### 5.5 沙箱安全
 

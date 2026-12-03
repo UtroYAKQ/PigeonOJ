@@ -285,6 +285,7 @@ onMounted(() => {
       :self-test-result="selfTestResult"
       :solutions-href="solutionsHref"
       :show-solution="false"
+      :bookmark-disabled="isContestContext && !contestEnded"
       hide-published-status
       @show-submissions="openSubs"
       @submit="submit"

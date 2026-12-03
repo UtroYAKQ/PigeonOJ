@@ -238,6 +238,7 @@ _MESSAGES: dict[str, str] = {
     # ---- 社区 / 题解 / 评论 / 举报 ----
     "暂不支持该评论目标": "This comment target is not supported yet",
     "比赛进行中，题解与评论暂不开放": "Solutions and comments are unavailable while the contest is running",
+
     "题解功能未开放": "Solutions are disabled",
     "评论功能未开放": "Comments are disabled",
     "题解不存在": "Solution not found",

@@ -14,6 +14,8 @@ export interface SolutionContextDef {
   problemRoutePath: (route: RouteLocationNormalizedLoaded) => string
   /** 上下文父链（列表 / 详情），按层级从外到内 */
   contextParents: CrumbDef[]
+  /** 比赛上下文题解门禁：比赛结束前经路由守卫跳回题目详情 */
+  contestGate?: boolean
 }
 
 /**
@@ -27,6 +29,7 @@ export function buildSolutionRoutes(def: SolutionContextDef): RouteRecordRaw[] {
     ...def.contextParents,
     { titleKey: 'problems.detail.title', path: def.problemRoutePath },
   ]
+  const contestGate = def.contestGate ?? false
 
   return [
     {
@@ -39,6 +42,7 @@ export function buildSolutionRoutes(def: SolutionContextDef): RouteRecordRaw[] {
         requiresAuth: true,
         hidden: true,
         contextPage: true,
+        contestGate,
         keepAlive: true,
         breadcrumbParent: parents,
       },
@@ -53,6 +57,7 @@ export function buildSolutionRoutes(def: SolutionContextDef): RouteRecordRaw[] {
         requiresAuth: true,
         hidden: true,
         contextPage: true,
+        contestGate,
         breadcrumbParent: [
           ...parents,
           { titleKey: 'problems.solutions.title', path: solutionsPath },
@@ -69,6 +74,7 @@ export function buildSolutionRoutes(def: SolutionContextDef): RouteRecordRaw[] {
         requiresAuth: true,
         hidden: true,
         contextPage: true,
+        contestGate,
         breadcrumbParent: [
           ...parents,
           { titleKey: 'problems.solutions.title', path: solutionsPath },
@@ -85,6 +91,7 @@ export function buildSolutionRoutes(def: SolutionContextDef): RouteRecordRaw[] {
         requiresAuth: true,
         hidden: true,
         contextPage: true,
+        contestGate,
         breadcrumbParent: [
           ...parents,
           { titleKey: 'problems.solutions.title', path: solutionsPath },

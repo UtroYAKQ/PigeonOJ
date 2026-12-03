@@ -35,6 +35,11 @@ declare module 'vue-router' {
     /** 对象上下文页面（详情、创建、提交结果等）；不进入侧边栏菜单 */
     contextPage?: boolean
     /**
+     * 比赛上下文题解门禁：比赛未结束时禁止在比赛页查看题解 / 评论，
+     * 直接访问会被路由守卫跳回题目详情；其他入口不受影响。
+     */
+    contestGate?: boolean
+    /**
      * 复用页的返回兜底路径（无历史直达打开时 goBackOrFallback 落点），
      * 缺省由组件自身默认值兜底（如题目预览回 /admin/problems）
      */

@@ -43,8 +43,10 @@ const props = withDefaults(
     selfTesting?: boolean
     selfTestResult?: SelfTestResult | null
     solutionsHref?: string
+    /** 比赛进行中：隐藏收藏错题本入口 */
+    bookmarkDisabled?: boolean
   }>(),
-  { showSolution: true, selfTestResult: null },
+  { showSolution: true, selfTestResult: null, bookmarkDisabled: false },
 )
 
 const emit = defineEmits<{
@@ -405,7 +407,7 @@ function importSampleInput(input: string): void {
             :problem="problem"
             show-title
             :hide-published-status="hidePublishedStatus"
-            :bookmarkable="userStore.isLoggedIn"
+            :bookmarkable="userStore.isLoggedIn && !bookmarkDisabled"
             :bookmarked="bookmarked"
             :bookmarking="bookmarking"
             @toggle-bookmark="toggleBookmark"

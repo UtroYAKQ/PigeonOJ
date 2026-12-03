@@ -1,7 +1,7 @@
 """社区服务：官方题解展示、用户题解分享、评论与举报（docs/contracts.md §11）。
 
 门控复用：题目可见性一律经 ProblemService.get_detail（题解 / 评论继承题目可见性），
-比赛进行中门禁经 ContestService 公开端口 is_problem_locked_by_running_contest，
+
 功能开关读 system_configs `community.feature_switches`（admin.md community 域）。
 频控：Redis 固定窗口（SETNX + TTL，docs/architecture.md §5 频控口径）。
 """
@@ -42,7 +42,9 @@ from app.repositories.community import (
     SolutionRepository,
 )
 from app.repositories.problem import ProblemRepository
-from app.repositories.user import RoleRepository, UserRepository
+from app.repositories.user import UserRepository
+from app.services.ports import TeamRolePort
+from app.services.roles import RoleService
 from app.schemas.community import (
     AdminCodeShareDetailOut,
     AdminCodeShareOut,
@@ -64,7 +66,7 @@ from app.schemas.community import (
     SolutionSummary,
     SolutionUpdate,
 )
-from app.services.contest import is_problem_locked_by_running_contest
+
 from app.services.problem import ProblemDetailData, ProblemService
 from app.services.system_config import ConfigService
 from app.utils.datetime import utcnow
@@ -150,6 +152,8 @@ class CommunityService:
         db: AsyncSession,
         problems: ProblemService,
         config: ConfigService,
+        *,
+        team_roles: TeamRolePort | None = None,
     ) -> None:
         self.db = db
         self.problems = problems
@@ -160,7 +164,7 @@ class CommunityService:
         self.reports = ReportRepository(db)
         # 作者摘要 / 题目标题装配所需的邻域仓储（构造期装配，方法体不自构）
         self.users = UserRepository(db)
-        self.roles = RoleRepository(db)
+        self._team_roles = team_roles or RoleService(db)
         self.problem_repo = ProblemRepository(db)
 
     # ---- 门控 ----
@@ -176,7 +180,7 @@ class CommunityService:
 
     async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
         """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""
-        codes = set(await self.roles.get_team_role_codes(user.id, team_id))
+        codes = set(await self._team_roles.team_role_codes(user.id, team_id))
         if not ({RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN, RoleCode.TEAM_MEMBER} & codes):
             raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
 
@@ -187,7 +191,10 @@ class CommunityService:
         *,
         allow_team_source: bool = False,
     ) -> ProblemDetailData:
-        """题解 / 评论的一切读写先过题目访问检查 + 比赛进行中门禁。
+        """题解 / 评论的一切读写先过题目可见性检查。
+
+        平台不做「题目被进行中比赛引用即全站隐藏」的门禁：比赛上下文的题解页由前端
+        在比赛结束前拦截，其他入口（题库 / 题单 / 错题本 / 团队等）正常开放。
 
         团队薄引用题（team_id 非空）：只读场景（allow_team_source）经团队成员门控后
         回源到 source_problem_id 读取源题题解；写场景维持契约禁止（2003）。
@@ -195,11 +202,7 @@ class CommunityService:
         problem = await self.problem_repo.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        readable_id = problem_id
         detail = await self.problems.get_detail(problem_id, user)
-        locked = await is_problem_locked_by_running_contest(self.db, problem_id)
-        if locked:
-            raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中，题解与评论暂不开放", 409)
         return detail
 
     async def _require_solutions_enabled(self) -> None:
