@@ -4,10 +4,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.enums import (
-    ProblemVisibility,
     TeamApplicationStatus,
     TeamMemberStatus,
     TeamStatus,

@@ -37,3 +37,13 @@ class ConfigRepository:
             stmt = stmt.where(SystemConfig.category == category)
         stmt = stmt.order_by(SystemConfig.category, SystemConfig.config_key)
         return list((await self.db.execute(stmt)).scalars().all())
+    async def list_by_categories(self, categories: list[str]) -> list[SystemConfig]:
+        """按多个分域批量读取（公开站点配置一次查询）。"""
+        if not categories:
+            return []
+        stmt = (
+            select(SystemConfig)
+            .where(SystemConfig.category.in_(categories))
+            .order_by(SystemConfig.category, SystemConfig.config_key)
+        )
+        return list((await self.db.execute(stmt)).scalars().all())

@@ -19,6 +19,7 @@ from app.models.judge import Submission
 from app.models.user import User
 from app.services import contest as contest_mod
 from app.services.contest import ContestService
+from app.services.contest import board as contest_board
 
 from .test_contests import _contest_payload, _manager_headers, _seed_problem
 
@@ -119,7 +120,7 @@ async def test_board_lock_timeout_falls_back_without_deleting_foreign_lock(
     # 模拟另一实例持有重建锁（不会回填缓存）
     await r.set(lock_key, "1", ex=10)
     # 缩短等待窗口，避免测试拖 3s
-    monkeypatch.setattr(contest_mod, "BOARD_CACHE_LOCK_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr(contest_board, "BOARD_CACHE_LOCK_WAIT_SECONDS", 0.3)
 
     async with SessionLocal() as db:
         board = await ContestService(db).board(cid, viewer)

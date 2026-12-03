@@ -1,10 +1,10 @@
-"""权限判定结果：动作拒绝 / 字段裁剪 / 入口隐藏共用同一结构。"""
+"""权限判定结果：动作拒绝 / 能力 / 字段与入口隐藏共用一个不可变结构。"""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from app.core.exceptions import APIError, AUTH_FORBIDDEN
-from app.services.access.actions import Action
+from app.core.exceptions import AUTH_FORBIDDEN
+from app.services.access.context import Action, Capability
 
 
 @dataclass(frozen=True)
@@ -12,9 +12,13 @@ class AccessDecision:
     allowed: bool = True
     code: int = 0
     message: str = ""
-    status_code: int = 403
+    http_status: int = 403
+    capabilities: frozenset[Capability] = frozenset()
     hidden_fields: frozenset[str] = frozenset()
     hidden_actions: frozenset[Action] = frozenset()
+
+    def can(self, capability: Capability) -> bool:
+        return capability in self.capabilities
 
     def allows(self, action: Action) -> bool:
         return self.allowed and action not in self.hidden_actions
@@ -22,34 +26,34 @@ class AccessDecision:
     def hides(self, field_name: str) -> bool:
         return field_name in self.hidden_fields
 
+    def tighten(
+        self,
+        *,
+        capabilities: frozenset[Capability] | None = None,
+        hidden_fields: frozenset[str] = frozenset(),
+        hidden_actions: frozenset[Action] = frozenset(),
+    ) -> AccessDecision:
+        """作用域策略只允许收紧：能力求交、隐藏集合求并，绝不扩大权限。"""
+        next_capabilities = self.capabilities
+        if capabilities is not None:
+            next_capabilities = self.capabilities & capabilities
+        return replace(
+            self,
+            capabilities=next_capabilities,
+            hidden_fields=self.hidden_fields | hidden_fields,
+            hidden_actions=self.hidden_actions | hidden_actions,
+        )
+
     @classmethod
     def deny(
         cls,
         code: int = AUTH_FORBIDDEN,
         message: str = "",
-        status_code: int = 403,
+        http_status: int = 403,
     ) -> AccessDecision:
         return cls(
             allowed=False,
             code=code,
             message=message,
-            status_code=status_code,
+            http_status=http_status,
         )
-
-
-async def require(
-    policy: object,
-    actor: object | None,
-    resource: object,
-    scope: object,
-    action: Action,
-) -> AccessDecision:
-    """唯一抛错入口：拒绝统一映射到既有错误码，调用方不再自拼 code/HTTP 状态。"""
-    decision = await policy.authorize(actor, resource, scope, action)
-    if not decision.allowed:
-        raise APIError(
-            decision.code or AUTH_FORBIDDEN,
-            decision.message or "无权限执行该操作",
-            decision.status_code,
-        )
-    return decision

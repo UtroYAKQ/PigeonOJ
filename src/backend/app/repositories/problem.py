@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, false, func, or_, select
+from sqlalchemy import delete, false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -88,6 +88,34 @@ class ProblemRepository:
         await self.db.flush()
         return problem
 
+    async def add_team_ref(
+        self, team_id: uuid.UUID, problem_id: uuid.UUID, referenced_by: uuid.UUID
+    ) -> None:
+        """团队题库引用关系（引用即授权，docs/contracts.md §6）。"""
+        self.db.add(
+            TeamProblemRef(
+                team_id=team_id, problem_id=problem_id, referenced_by=referenced_by
+            )
+        )
+        await self.db.flush()
+
+    async def archive_by_org(self, org_id: uuid.UUID) -> None:
+        """组织解散：组织题库题目统一归档。"""
+        await self.db.execute(
+            update(Problem)
+            .where(
+                Problem.org_id == org_id,
+                Problem.status != ProblemStatus.ARCHIVED,
+            )
+            .values(status=ProblemStatus.ARCHIVED)
+            .execution_options(synchronize_session=False)
+        )
+        await self.db.flush()
+
+    async def get_existing_titles(self) -> set[str]:
+        """库内全部题目标题（导入去重用）。"""
+        return set((await self.db.execute(select(Problem.title))).scalars().all())
+
 
     async def bump_counters(self, problem_id: uuid.UUID, *, accepted: bool) -> None:
         """通过率计数 upsert 原子累加（INSERT ... ON CONFLICT，并发安全；docs/contracts.md §10）。
@@ -120,6 +148,17 @@ class ProblemRepository:
             )
         ).scalars()
         return {row.problem_id: row for row in rows}
+
+    async def count_team_refs(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """批量统计各团队引用的题目数（团队空间管理端展示用）。"""
+        if not team_ids:
+            return {}
+        rows = await self.db.execute(
+            select(TeamProblemRef.team_id, func.count())
+            .where(TeamProblemRef.team_id.in_(team_ids))
+            .group_by(TeamProblemRef.team_id)
+        )
+        return {team_id: int(count) for team_id, count in rows.all()}
 
     async def solve_status_map(
         self, user_id: uuid.UUID, problem_ids: list[uuid.UUID]
@@ -345,6 +384,39 @@ class ProblemRepository:
         self.db.add_all(cases)
         await self.db.flush()
 
+    @staticmethod
+    def _referenceable_conditions(
+        team_id: uuid.UUID, org_id: uuid.UUID | None, include_org: bool
+    ) -> list:
+        """团队可引用题目的唯一条件集：已发布 +（本组织组织题 ∪ 全站公开）+ 未被该团队引用。"""
+        org_clause = (
+            Problem.org_id == org_id if (org_id is not None and include_org) else false()
+        )
+        ref_subq = select(TeamProblemRef.problem_id).where(
+            TeamProblemRef.team_id == team_id
+        )
+        return [
+            Problem.status == ProblemStatus.PUBLISHED,
+            or_(
+                org_clause,
+                Problem.visibility == ProblemVisibility.PUBLIC,
+            ),
+            Problem.id.not_in(ref_subq),
+        ]
+
+    async def get_referenceable(
+        self,
+        team_id: uuid.UUID,
+        org_id: uuid.UUID | None,
+        *,
+        include_org: bool,
+        problem_id: uuid.UUID,
+    ) -> Problem | None:
+        """单题可引用判定（与引用候选列表共用同一条件集）。"""
+        conditions = self._referenceable_conditions(team_id, org_id, include_org)
+        stmt = select(Problem).where(Problem.id == problem_id, *conditions)
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
     async def list_referenceable(
         self,
         team_id: uuid.UUID,
@@ -360,18 +432,7 @@ class ProblemRepository:
 
         `include_org=False`（调用方非组织成员）时只返回全站公开题，组织题完全不可见。
         """
-        org_clause = (
-            Problem.org_id == org_id if (org_id is not None and include_org) else false()
-        )
-        ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
-        conditions: list = [
-            Problem.status == ProblemStatus.PUBLISHED,
-            or_(
-                org_clause,
-                Problem.visibility == ProblemVisibility.PUBLIC,
-            ),
-            Problem.id.not_in(ref_subq),
-        ]
+        conditions = self._referenceable_conditions(team_id, org_id, include_org)
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (

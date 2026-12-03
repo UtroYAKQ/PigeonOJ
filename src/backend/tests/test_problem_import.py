@@ -14,7 +14,7 @@ from sqlalchemy import select
 from app.models.problem import Problem, TestCase
 from app.models.user import User
 from app.core.database import SessionLocal
-from app.services import problem_import
+from app.services.problem import importer as problem_import
 
 
 def _fps_xml(items: list[str]) -> bytes:
@@ -242,7 +242,7 @@ async def test_import_spj_checker_staged_and_flag_without_source_skipped(
 @pytest.mark.asyncio
 async def test_import_truncates_over_cap(client, admin_headers, fake_storage, monkeypatch):
     """单次最多尝试 20 题，超出 truncated 标记。"""
-    from app.services import problem_import
+    from app.services.problem import importer as problem_import
 
     monkeypatch.setattr(problem_import, "MAX_IMPORT_ATTEMPTS", 3)
     xml = _fps_xml([_fps_item(f"批量题 {i}") for i in range(5)])
@@ -403,7 +403,7 @@ async def test_import_inline_base64_image(client, admin_headers, fake_storage, m
     超限 / 不支持格式（svg）替换为占位文本；HTML <img> 形态不识别（原样保留）。"""
     import base64 as b64mod
 
-    from app.services import problem_import
+    from app.services.problem import importer as problem_import
 
     monkeypatch.setattr(problem_import, "MAX_INLINE_IMAGE_BYTES", 16)
     png = b64mod.b64encode(b"\x89PNG-fake-img").decode()

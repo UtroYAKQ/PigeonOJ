@@ -93,7 +93,15 @@ src/backend/
     api/v1/                   # 路由层（base.py + 每资源一个文件）
       base.py users.py files.py problems.py problem_sets.py contests.py
       judge.py teams.py orgs.py community.py admin.py
-    services/                 # <resource>.py（含 problem_import / team_space）
+    services/                 # 简单域单文件：admin / file / judge / roles / system_config / tag / ports
+    services/access/          # 权限判定子包：context / decision / policy + policies/<resource>
+    services/contest/         # 比赛域：service + scoring + base / queries / submissions / registration / management / board + team/
+    services/problem/         # 题目域：service + verification + importer + base / crud / cases / organization / verify_cases + team/
+    services/problem_set/     # 题单域：service + team/（团队题单用例）
+    services/community/       # 社区域：service + base / solutions / comments / code_shares / reports / admin
+    services/team/            # 团队域：service + base / crud / invites / applications / members
+    services/org/             # 组织域：service + base / crud / members / teams / problems / admin
+    services/user/            # 用户域：service + base / profile / admin + auth_base / auth_cases
     repositories/             # <resource>.py + audit 写入助手
     rpc/                      # judge_gateway.py judge_jobs.py + gen/（生成代码，勿手改）
     enums/                    # user.py problem.py judge.py contest.py team.py org.py ...
@@ -222,6 +230,7 @@ src/backend/
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
 - 权限判定统一走 `app/services/access`（资源策略 × 作用域角色）：业务服务调用 Policy / `require`，不各自拼可见性条件；角色查询只经 `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），业务服务不得直连 `RoleRepository`（`check_import_rules.py` 规则 9 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
+- `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；资源策略与作用域策略组合，作用域策略只允许收紧（`tighten`），不得扩大权限
 
 ### 5.5 沙箱安全
 

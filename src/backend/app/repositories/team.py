@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import TeamApplicationStatus, TeamMemberStatus, TeamStatus, TeamVisibility
@@ -32,6 +33,43 @@ class TeamRepository:
             TeamMember.status == TeamMemberStatus.ACTIVE,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def add_member(self, team_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        """写入在册成员行（幂等：已在册则跳过）。"""
+        if await self.get_active_member(team_id, user_id) is not None:
+            return
+        self.db.add(
+            TeamMember(team_id=team_id, user_id=user_id, status=TeamMemberStatus.ACTIVE)
+        )
+        await self.db.flush()
+
+    async def create_application(
+        self, team_id: uuid.UUID, user_id: uuid.UUID, invite_token: str | None
+    ) -> None:
+        """写入待审批加入申请。"""
+        self.db.add(
+            TeamMemberApplication(
+                team_id=team_id, user_id=user_id, invite_token=invite_token
+            )
+        )
+        await self.db.flush()
+
+    async def exit_active_members(
+        self, team_ids: list[uuid.UUID], left_at: datetime
+    ) -> None:
+        """批量将会籍置为已退出（团队解散 / 组织解散级联）。"""
+        if not team_ids:
+            return
+        await self.db.execute(
+            update(TeamMember)
+            .where(
+                TeamMember.team_id.in_(team_ids),
+                TeamMember.status == TeamMemberStatus.ACTIVE,
+            )
+            .values(status=TeamMemberStatus.EXITED, left_at=left_at)
+            .execution_options(synchronize_session=False)
+        )
+        await self.db.flush()
 
 
     async def active_member_team_ids(

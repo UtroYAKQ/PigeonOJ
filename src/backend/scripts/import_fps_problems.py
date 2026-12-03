@@ -1,6 +1,6 @@
 """FPS（freeproblemset，HUSTOJ 题库交换格式）XML 题目导入本地数据库。
 
-CLI 入口：解析 / 入库核心在 app/services/problem_import.py（与
+CLI 入口：解析 / 入库核心在 app/services/problem/importer.py（与
 POST /admin/problems/import 管理端点共用，docs/contracts.md §7.8）。
 本脚本补充 CLI 特有能力：URL（含 github blob 回退）/ 目录批量扫描 / dry-run。
 
@@ -32,7 +32,7 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.models.problem import Problem
 from app.models.user import Role, User, UserRole
-from app.services.problem_import import (
+from app.services.problem.importer import (
     FpsError,
     FpsItem,
     import_parsed_problems,
@@ -94,7 +94,7 @@ def http_get(url: str) -> bytes:
 
 
 def extract_if_zip(data: bytes, name: str) -> list[tuple[str, bytes]]:
-    from app.services.problem_import import extract_zip_xmls
+    from app.services.problem.importer import extract_zip_xmls
 
     if name.lower().endswith(".zip") or data[:2] == b"PK":
         return extract_zip_xmls(data, name)

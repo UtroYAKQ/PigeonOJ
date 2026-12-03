@@ -197,6 +197,20 @@ class ContestRepository:
         )
         return {cid: int(count) for cid, count in rows.all()}
 
+    async def count_team_contests(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """批量统计各团队的团队比赛数（团队空间管理端展示用）。"""
+        if not team_ids:
+            return {}
+        rows = await self.db.execute(
+            select(Contest.team_id, func.count())
+            .where(
+                Contest.team_id.in_(team_ids),
+                Contest.contest_type == ContestType.TEAM,
+            )
+            .group_by(Contest.team_id)
+        )
+        return {team_id: int(count) for team_id, count in rows.all()}
+
     # ---------------- 报名 ----------------
 
     async def get_registration(
@@ -464,18 +478,6 @@ class ContestRepository:
             .values(status=ContestStatus.FINISHED)
         )
 
-    async def is_problem_in_running_contest(self, problem_id: uuid.UUID) -> bool:
-        """题目是否被进行中的比赛引用。"""
-        stmt = (
-            select(ContestProblem.id)
-            .join(Contest, Contest.id == ContestProblem.contest_id)
-            .where(
-                ContestProblem.problem_id == problem_id,
-                Contest.status == ContestStatus.RUNNING,
-            )
-            .limit(1)
-        )
-        return (await self.db.execute(stmt)).first() is not None
 
 
 class ContestRankingRepository:

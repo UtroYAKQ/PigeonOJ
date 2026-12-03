@@ -4,7 +4,6 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import (
@@ -25,9 +24,9 @@ from app.core.exceptions import (
     SYSTEM_UPSTREAM_FAILURE,
 )
 from app.core.redis import get_redis, JUDGE_SELFTEST_KEY_PREFIX
-from app.models.judge import SandboxConfig, Submission, SubmissionTestCaseResult
-from app.models.problem import Problem, TestCase
-from app.repositories.judge import SubmissionRepository, TestCaseRepository
+from app.models.judge import SandboxConfig, Submission
+from app.models.problem import Problem
+from app.repositories.judge import SandboxConfigRepository, SubmissionRepository, TestCaseRepository
 from app.rpc.judge_gateway import (
     GatewayBusyError,
     GatewayTimeoutError,
@@ -86,6 +85,7 @@ class SelfTestService:
     def __init__(self, db: AsyncSession, *, config: ConfigService | None = None) -> None:
         self.db = db
         self.config_service = config or ConfigService(db)
+        self.sandbox_configs = SandboxConfigRepository(db)
 
     async def create_order(
         self,
@@ -110,7 +110,7 @@ class SelfTestService:
             and not await can_manage_problem(self.db, user, problem)
         ):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
-        config = await self.db.scalar(select(SandboxConfig).where(SandboxConfig.language == body.language))
+        config = await self.sandbox_configs.get_by_language(body.language)
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
         content = problem
@@ -411,23 +411,11 @@ class SubmissionService:
         按 id 排序会乱序（回归修复）。sort_order 列在纯调序后可能滞后，
         不作为排序依据；不在集合内的历史行（测试点已被替换 / 删除）按落库顺序排尾。
         """
-        results = list(
-            (
-                await self.db.execute(
-                    select(SubmissionTestCaseResult)
-                    .where(SubmissionTestCaseResult.submission_id == submission.id)
-                    .order_by(SubmissionTestCaseResult.created_at, SubmissionTestCaseResult.id)
-                )
-            ).scalars()
-        )
+        results = await self.submissions.list_case_results(submission.id)
         position_by_case = await self._judged_case_position(submission)
         results.sort(key=lambda r: position_by_case.get(r.test_case_id, len(position_by_case)))
         case_ids = [r.test_case_id for r in results if r.test_case_id]
-        name_by_id: dict[uuid.UUID, str | None] = (
-            dict((await self.db.execute(select(TestCase.id, TestCase.name).where(TestCase.id.in_(case_ids)))).all())
-            if case_ids
-            else {}
-        )
+        name_by_id: dict[uuid.UUID, str | None] = await self.test_cases.get_names(case_ids)
         # 运行输出不保存、不在详情回传（docs/contracts.md §10.2）：历史上已写 MinIO
         # 的对象也不再读取，避免详情请求被单点 5MB × N 的巨型 JSON 打爆内存。
         cases = [

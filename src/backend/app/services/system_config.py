@@ -5,10 +5,8 @@ import time
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.system_config import SystemConfig
 from app.repositories.system_config import ConfigRepository
 from app.schemas.admin import EmailCodePolicy, SMTPConfig, SiteBanner, SitePublicConfig
 
@@ -184,7 +182,7 @@ class ConfigService:
 
 async def get_category_configs(db: AsyncSession, category: str) -> dict[str, Any]:
     """读取整个分域的 KV 配置为 {config_key: config_value}；缺失域返回空 dict。"""
-    rows = (await db.execute(select(SystemConfig).where(SystemConfig.category == category))).scalars().all()
+    rows = await ConfigRepository(db).list_by_category(category)
     return {row.config_key: row.config_value for row in rows}
 
 
@@ -240,11 +238,7 @@ async def get_site_public_configs(db: AsyncSession) -> SitePublicConfig:
     now = time.monotonic()
     if _site_public_cache is not None and _site_public_cache[0] > now:
         return _site_public_cache[1]
-    rows = (
-        await db.execute(
-            select(SystemConfig).where(SystemConfig.category.in_(["site", "auth_email"]))
-        )
-    ).scalars().all()
+    rows = await ConfigRepository(db).list_by_categories(["site", "auth_email"])
     kv = {(row.category, row.config_key): row.config_value for row in rows}
     announcement = kv.get(("site", "site.announcement"), SITE_PUBLIC_DEFAULTS["announcement"])
     config = SitePublicConfig(

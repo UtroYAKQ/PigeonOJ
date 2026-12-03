@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.models.judge import Submission, SubmissionTestCaseResult
+from app.models.judge import SandboxConfig, Submission, SubmissionTestCaseResult
 from app.models.org import Organization
 from app.models.problem import Problem, TestCase
 from app.models.team import Team
@@ -71,6 +71,23 @@ class SubmissionRepository:
 
     async def get_by_id(self, submission_id: uuid.UUID) -> Submission | None:
         return await self.db.get(Submission, submission_id)
+
+    async def list_case_results(
+        self, submission_id: uuid.UUID
+    ) -> list[SubmissionTestCaseResult]:
+        """提交的全部测试点结果行（详情展示用，按落库顺序）。"""
+        return list(
+            (
+                await self.db.execute(
+                    select(SubmissionTestCaseResult)
+                    .where(SubmissionTestCaseResult.submission_id == submission_id)
+                    .order_by(
+                        SubmissionTestCaseResult.created_at,
+                        SubmissionTestCaseResult.id,
+                    )
+                )
+            ).scalars()
+        )
 
     async def create(self, submission: Submission) -> Submission:
         self.db.add(submission)
@@ -246,6 +263,18 @@ class TestCaseRepository:
             ).scalars()
         )
 
+    async def list_by_problem_ids(self, problem_ids: list[uuid.UUID]) -> list[TestCase]:
+        """多个题目的全部测试点行（题库导出批量装配用）。"""
+        if not problem_ids:
+            return []
+        return list(
+            (
+                await self.db.execute(
+                    select(TestCase).where(TestCase.problem_id.in_(problem_ids))
+                )
+            ).scalars()
+        )
+
     async def list_by_ids(
         self, problem_id: uuid.UUID, case_ids: list[uuid.UUID],
     ) -> list[TestCase]:
@@ -266,6 +295,15 @@ class TestCaseRepository:
         self.db.add(row)
         await self.db.flush()
 
+    async def get_names(self, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """测试点 id → 名称（提交结果回填用）。"""
+        if not case_ids:
+            return {}
+        rows = await self.db.execute(
+            select(TestCase.id, TestCase.name).where(TestCase.id.in_(case_ids))
+        )
+        return dict(rows.all())
+
     async def max_updated_at(
         self, problem_id: uuid.UUID, case_ids: list[uuid.UUID],
     ) -> object | None:
@@ -276,4 +314,13 @@ class TestCaseRepository:
             select(func.max(TestCase.updated_at)).where(
                 TestCase.problem_id == problem_id, TestCase.id.in_(case_ids)
             )
+        )
+
+class SandboxConfigRepository:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def get_by_language(self, language: str) -> SandboxConfig | None:
+        return await self.db.scalar(
+            select(SandboxConfig).where(SandboxConfig.language == language)
         )

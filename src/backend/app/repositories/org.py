@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import OrgMemberStatus, OrgStatus, TeamStatus
 from app.models.org import Organization, OrgMember
 from app.models.team import Team
 from app.models.user import User
+from app.utils.datetime import utcnow
 
 
 class OrgRepository:
@@ -37,6 +39,88 @@ class OrgRepository:
             OrgMember.status == OrgMemberStatus.ACTIVE,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def upsert_member(
+        self, org_id: uuid.UUID, user_id: uuid.UUID, added_by: uuid.UUID
+    ) -> None:
+        """写入在册成员行：新成员插入；历史被移出成员复活（status 置回 active）。"""
+        member = await self.get_active_member(org_id, user_id)
+        if member is not None:
+            return
+        removed = (
+            await self.db.execute(
+                select(OrgMember).where(
+                    OrgMember.org_id == org_id,
+                    OrgMember.user_id == user_id,
+                    OrgMember.status == OrgMemberStatus.REMOVED,
+                )
+            )
+        ).scalar_one_or_none()
+        if removed is not None:
+            removed.status = OrgMemberStatus.ACTIVE
+            removed.left_at = None
+            removed.added_by = added_by
+            removed.joined_at = utcnow()
+        else:
+            self.db.add(OrgMember(org_id=org_id, user_id=user_id, added_by=added_by))
+        await self.db.flush()
+
+    async def upsert_members(
+        self, org_id: uuid.UUID, user_ids: list[uuid.UUID], added_by: uuid.UUID
+    ) -> None:
+        """批量写入在册成员行：新成员插入；历史被移出成员复活（一次查询，避免 N+1）。"""
+        if not user_ids:
+            return
+        existing = {
+            member.user_id: member
+            for member in (
+                await self.db.execute(
+                    select(OrgMember).where(
+                        OrgMember.org_id == org_id,
+                        OrgMember.user_id.in_(user_ids),
+                    )
+                )
+            ).scalars()
+        }
+        now = utcnow()
+        for user_id in user_ids:
+            member = existing.get(user_id)
+            if member is not None and member.status != OrgMemberStatus.REMOVED:
+                continue
+            if member is not None:
+                member.status = OrgMemberStatus.ACTIVE
+                member.left_at = None
+                member.added_by = added_by
+                member.joined_at = now
+            else:
+                self.db.add(OrgMember(org_id=org_id, user_id=user_id, added_by=added_by))
+        await self.db.flush()
+
+    async def remove_active_members(self, org_id: uuid.UUID, left_at: datetime) -> None:
+        """组织解散：全部在册成员置为已移出。"""
+        await self.db.execute(
+            update(OrgMember)
+            .where(
+                OrgMember.org_id == org_id,
+                OrgMember.status == OrgMemberStatus.ACTIVE,
+            )
+            .values(status=OrgMemberStatus.REMOVED, left_at=left_at)
+            .execution_options(synchronize_session=False)
+        )
+        await self.db.flush()
+
+    async def list_active_teams(self, org_id: uuid.UUID) -> list[Team]:
+        """组织名下在册团队（解散级联用）。"""
+        return list(
+            (
+                await self.db.execute(
+                    select(Team).where(
+                        Team.org_id == org_id,
+                        Team.status == TeamStatus.ACTIVE,
+                    )
+                )
+            ).scalars()
+        )
 
     async def list_members(
         self,

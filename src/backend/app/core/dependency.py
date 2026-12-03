@@ -15,7 +15,8 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
-from app.repositories.user import RoleRepository, SessionRepository, UserRepository
+from app.repositories.role import RoleRepository
+from app.repositories.user import SessionRepository, UserRepository
 from app.core.database import get_db
 from app.core.exceptions import (
     AUTH_FORBIDDEN,

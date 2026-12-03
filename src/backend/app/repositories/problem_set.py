@@ -153,6 +153,17 @@ class ProblemSetRepository:
         )
         return {sid: int(count) for sid, count in rows.all()}
 
+    async def count_by_teams(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """批量统计各团队的题单数（团队空间管理端展示用）。"""
+        if not team_ids:
+            return {}
+        rows = await self.db.execute(
+            select(ProblemSet.team_id, func.count())
+            .where(ProblemSet.team_id.in_(team_ids))
+            .group_by(ProblemSet.team_id)
+        )
+        return {team_id: int(count) for team_id, count in rows.all()}
+
     async def list_items_with_problem(self, set_id: uuid.UUID) -> list[tuple[ProblemSetItem, Problem]]:
         """题单内条目（带题目元信息），按 sort_order、加入时间排序。"""
         rows = await self.db.execute(

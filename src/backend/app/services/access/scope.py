@@ -1,4 +1,7 @@
-"""资源访问作用域：同一资源在不同入口（题库 / 组织 / 团队 / 比赛 / 题单 / 个人）判定不同。"""
+"""资源访问作用域：同一资源在不同入口（题库 / 组织 / 团队 / 比赛 / 题单 / 个人）判定不同。
+
+只表达"在哪"，不携带时间 / 比赛状态 / 门控结果——那些属于 Environment。
+"""
 from __future__ import annotations
 
 import uuid
@@ -21,7 +24,7 @@ class Scope:
     id: uuid.UUID | None = None
 
     @classmethod
-    def globals(cls) -> Scope:
+    def site(cls) -> Scope:
         return cls(ScopeKind.GLOBAL)
 
     @classmethod

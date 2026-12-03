@@ -26,7 +26,9 @@ from app.api.deps import (
     TagServiceDep,
     TeamAdminServiceDep,
     TeamServiceDep,
-    TeamSpaceServiceDep,
+    ProblemTeamCasesDep,
+    SetTeamCasesDep,
+    ContestTeamCasesDep,
     UserServiceDep,
 )
 from app.models.user import User
@@ -605,7 +607,7 @@ async def admin_list_team_members(
 )
 async def admin_list_team_problems(
     team_id: uuid.UUID,
-    service: TeamSpaceServiceDep,
+    problem_team: ProblemTeamCasesDep,
     admin: User = _admin,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -614,7 +616,7 @@ async def admin_list_team_problems(
     visibility: str | None = Query(default=None),
 ) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
     """团队题库列表（admin 管理视图：全部状态 / 可见性，含草稿与归档）。"""
-    items, total = await service.admin_list_problems(
+    items, total = await problem_team.admin_list_problems(
         team_id, keyword=keyword, status=status, visibility=visibility,
         page=page, page_size=page_size,
     )
@@ -626,7 +628,7 @@ async def admin_list_team_problems(
 )
 async def admin_list_team_problem_sets(
     team_id: uuid.UUID,
-    service: TeamSpaceServiceDep,
+    set_team: SetTeamCasesDep,
     admin: User = _admin,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -634,7 +636,7 @@ async def admin_list_team_problem_sets(
     status: str | None = Query(default=None),
 ) -> ApiResponse[PaginatedResponse[ProblemSetSummary]]:
     """团队题单列表（admin 管理视图：含已下线）。"""
-    items, total = await service.admin_list_problem_sets(
+    items, total = await set_team.admin_list_problem_sets(
         team_id, keyword=keyword, status=status, page=page, page_size=page_size
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
@@ -645,7 +647,7 @@ async def admin_list_team_problem_sets(
 )
 async def admin_list_team_contests(
     team_id: uuid.UUID,
-    service: TeamSpaceServiceDep,
+    contest_team: ContestTeamCasesDep,
     admin: User = _admin,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -653,7 +655,7 @@ async def admin_list_team_contests(
     status: str | None = Query(default=None),
 ) -> ApiResponse[PaginatedResponse[ContestSummary]]:
     """团队比赛列表（admin 管理视图：全部状态比赛）。"""
-    items, total = await service.admin_list_contests(
+    items, total = await contest_team.admin_list_contests(
         team_id, keyword=keyword, status=status, page=page, page_size=page_size
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))

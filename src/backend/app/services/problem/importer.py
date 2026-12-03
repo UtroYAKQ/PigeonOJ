@@ -27,13 +27,14 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND
 from app.core.storage import S3Error, get_storage
 from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility
 from app.models.problem import Problem, ProblemCounter, TestCase
+from app.repositories.judge import TestCaseRepository
+from app.repositories.problem import ProblemRepository
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -585,6 +586,7 @@ class ProblemImportService:
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+        self.problem_repo = ProblemRepository(db)
 
     @property
     def max_archive_bytes(self) -> int:
@@ -612,7 +614,7 @@ class ProblemImportService:
             if results:
                 raise FpsError(results[0].message or "XML 解析失败")
             raise FpsError("没有解析出任何题目")
-        titles = set((await self.db.execute(select(Problem.title))).scalars().all())
+        titles = await self.problem_repo.get_existing_titles()
         outcomes, truncated = await import_parsed_problems(
             self.db, owner, parsed, spj_mode="staged", known_titles=titles,
         )
@@ -684,14 +686,9 @@ async def load_export_items(
     for pid in problem_ids:
         if pid not in unique_ids:
             unique_ids.append(pid)
-    problems = {
-        p.id: p
-        for p in (
-            await db.execute(select(Problem).where(Problem.id.in_(unique_ids)))
-        ).scalars().all()
-    }
+    problems = {p.id: p for p in await ProblemRepository(db).get_by_ids(unique_ids)}
     case_rows: dict[uuid_mod.UUID, dict[uuid_mod.UUID, TestCase]] = {}
-    for row in (await db.execute(select(TestCase).where(TestCase.problem_id.in_(list(problems))))).scalars().all():
+    for row in await TestCaseRepository(db).list_by_problem_ids(list(problems)):
         case_rows.setdefault(row.problem_id, {})[row.id] = row
     # 对象存储并发拉取上限（与提交详情输出拉取同量级：压平延迟、避免瞬时打满 MinIO）
     semaphore = asyncio.Semaphore(8)

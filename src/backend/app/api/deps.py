@@ -24,6 +24,8 @@ from app.core.dependency import (  # noqa: F401 —— re-export 供路由层导
     get_optional_user,
 )
 from app.schemas.admin import SitePublicConfig
+from app.repositories.problem import ProblemRepository
+from app.repositories.problem_set import ProblemSetRepository
 from app.services.admin import (
     AdminConfigService,
     LogService,
@@ -41,13 +43,15 @@ from app.services.judge import (
 )
 from app.services.org import OrgService
 from app.services.problem import ProblemService
-from app.services.problem_import import ProblemImportService
+from app.services.problem.importer import ProblemImportService
 from app.services.problem_set import ProblemSetService
 from app.services.roles import RoleService
 from app.services.system_config import ConfigService, get_site_public_configs
 from app.services.tag import TagService
 from app.services.team import TeamService
-from app.services.team_space import TeamSpaceService
+from app.services.contest.team import TeamContestCases
+from app.services.problem.team import TeamProblemCases
+from app.services.problem_set.team import TeamSetCases
 from app.services.user import AuthService, UserService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
@@ -160,15 +164,15 @@ TeamServiceDep = Annotated[TeamService, Depends(get_team_service)]
 def get_problem_set_service(
     db: SessionDep,
     problems: ProblemServiceDep,
-    teams: TeamServiceDep,
+    roles: RoleServiceDep,
     submissions: SubmissionServiceDep,
     dispatcher: SubmissionDispatcherDep,
 ) -> ProblemSetService:
-    """题单服务：题库详情 / 团队角色 / 提交创建与派发端口构造注入。"""
+    """题单服务：题库详情 / 角色端口 / 提交创建与派发端口构造注入。"""
     return ProblemSetService(
         db,
         problem_detail=problems,
-        team_roles=teams,
+        team_roles=roles,
         submission_creator=submissions,
         dispatcher=dispatcher,
     )
@@ -182,17 +186,17 @@ def get_contest_service(
     config: ConfigServiceDep,
     submissions: SubmissionServiceDep,
     problems: ProblemServiceDep,
-    teams: TeamServiceDep,
+    roles: RoleServiceDep,
     dispatcher: SubmissionDispatcherDep,
 ) -> ContestService:
-    """比赛服务：判题上下文端口（ContestSubmitter）、题库详情 / 团队角色 / 派发端口装配。"""
+    """比赛服务：判题上下文端口（ContestSubmitter）、题库详情 / 角色端口 / 派发端口装配。"""
     return ContestService(
         db,
         submitter=submissions,
         dispatcher=dispatcher,
         problem_detail=problems,
         submission_detail=submissions,
-        team_roles=teams,
+        team_roles=roles,
         config=config,
     )
 
@@ -208,30 +212,66 @@ def get_org_service(db: SessionDep, problems: ProblemServiceDep) -> OrgService:
 OrgServiceDep = Annotated[OrgService, Depends(get_org_service)]
 
 
-def get_team_space_service(
+def get_problem_team_cases(
     db: SessionDep,
-    teams: TeamServiceDep,
     problems: ProblemServiceDep,
-    problem_sets: ProblemSetServiceDep,
-    contests: ContestServiceDep,
+    teams: TeamServiceDep,
     submissions: SubmissionServiceDep,
+    roles: RoleServiceDep,
     self_test: SelfTestServiceDep,
     dispatcher: SubmissionDispatcherDep,
-) -> TeamSpaceService:
-    """团队空间门面：团队上下文题目 / 题单 / 比赛的统一入口（含跨上下文端口装配）。"""
-    return TeamSpaceService(
+) -> TeamProblemCases:
+    return TeamProblemCases(
         db,
-        teams,
-        problems,
-        contests,
-        submissions,
-        problem_sets,
+        problems=problems,
+        teams=teams,
+        submissions=submissions,
+        problem_repo=ProblemRepository(db),
+        team_roles=roles,
         self_test=self_test,
         dispatcher=dispatcher,
     )
 
 
-TeamSpaceServiceDep = Annotated[TeamSpaceService, Depends(get_team_space_service)]
+ProblemTeamCasesDep = Annotated[TeamProblemCases, Depends(get_problem_team_cases)]
+
+
+def get_set_team_cases(
+    db: SessionDep,
+    teams: TeamServiceDep,
+    problems: ProblemServiceDep,
+    problem_sets: ProblemSetServiceDep,
+    submissions: SubmissionServiceDep,
+    roles: RoleServiceDep,
+    self_test: SelfTestServiceDep,
+    dispatcher: SubmissionDispatcherDep,
+) -> TeamSetCases:
+    return TeamSetCases(
+        db,
+        teams=teams,
+        problems=problems,
+        problem_sets=problem_sets,
+        submissions=submissions,
+        problem_repo=ProblemRepository(db),
+        set_repo=ProblemSetRepository(db),
+        team_roles=roles,
+        self_test=self_test,
+        dispatcher=dispatcher,
+    )
+
+
+SetTeamCasesDep = Annotated[TeamSetCases, Depends(get_set_team_cases)]
+
+
+def get_contest_team_cases(
+    db: SessionDep,
+    contests: ContestServiceDep,
+    roles: RoleServiceDep,
+) -> TeamContestCases:
+    return TeamContestCases(db, contests=contests, team_roles=roles)
+
+
+ContestTeamCasesDep = Annotated[TeamContestCases, Depends(get_contest_team_cases)]
 
 
 def get_community_service(
@@ -281,10 +321,12 @@ SandboxServiceDep = Annotated[SandboxService, Depends(get_sandbox_service)]
 
 def get_team_admin_service(
     teams: TeamServiceDep,
-    space: TeamSpaceServiceDep,
+    problem_team: ProblemTeamCasesDep,
+    set_team: SetTeamCasesDep,
+    contest_team: ContestTeamCasesDep,
 ) -> TeamAdminService:
-    """管理后台团队视图：团队基础信息 + 团队空间资源计数统一门面。"""
-    return TeamAdminService(teams, space)
+    """管理后台团队视图：团队基础信息 + 各域团队用例汇总。"""
+    return TeamAdminService(teams, problem_team, set_team, contest_team)
 
 
 TeamAdminServiceDep = Annotated[TeamAdminService, Depends(get_team_admin_service)]

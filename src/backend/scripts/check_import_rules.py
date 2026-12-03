@@ -50,6 +50,20 @@ ROLE_PROVIDER_MODULES = {
     "app.services.org",
     "app.services.user",
 }
+# 规则 11：这些业务消费方不得自行查角色，必须经 Actor
+ROLE_CONSUMER_SERVICES = {
+    "app.services.problem",
+    "app.services.problem_set",
+    "app.services.contest",
+    "app.services.community",
+
+    "app.services.judge",
+}
+
+
+def _matches_any(module: str, prefixes: set[str]) -> bool:
+    """模块本身或其后代命中（包化后 app.services.team.service 也属于 team 域）。"""
+    return any(module == p or module.startswith(p + ".") for p in prefixes)
 
 
 def layer_of(dotted_mod: str) -> str | None:
@@ -104,6 +118,17 @@ def check_file(path: Path) -> list[str]:
     for node in ast.walk(tree):
         line = getattr(node, "lineno", "?")
         for target in imported_targets(node, pkg):
+            # 规则 10：权限引擎/策略不得反向依赖业务服务（角色与数据经 Actor / 端口）
+            if (
+                dotted(path).startswith("app.services.access")
+                and target.startswith("app.services.")
+                and not target.startswith("app.services.access")
+                and not target.startswith("app.services.ports")
+            ):
+                problems.append(
+                    f"{dotted(path)}:{line}: 权限层禁止依赖业务服务（角色/数据经 Actor 与 ports 端口）-> {target}"
+                )
+                continue
             target_layer = layer_of(target)
             if target_layer is None or target_layer == own_layer:
                 continue
@@ -147,10 +172,19 @@ def check_file(path: Path) -> list[str]:
             if (
                 dotted(path).startswith("app.services")
                 and target == "app.repositories.user.RoleRepository"
-                and dotted(path) not in ROLE_PROVIDER_MODULES
+                and not _matches_any(dotted(path), ROLE_PROVIDER_MODULES)
             ):
                 problems.append(
                     f"{dotted(path)}:{line}: 业务服务禁止直连 RoleRepository（改注入 TeamRolePort / OrgRolePort）"
+                )
+                continue
+            # 规则 11：角色判断只经 Actor（is_admin / 角色码查询属于 Subject 装配）
+            if _matches_any(dotted(path), ROLE_CONSUMER_SERVICES) and target in (
+                "app.core.dependency.is_admin",
+                "app.core.dependency.get_user_role_codes",
+            ):
+                problems.append(
+                    f"{dotted(path)}:{line}: 业务服务禁止自行查角色（经 Actor.load 装配 Subject）-> {target}"
                 )
                 continue
 

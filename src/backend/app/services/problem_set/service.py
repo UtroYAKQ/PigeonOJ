@@ -5,9 +5,9 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependency import get_user_role_codes, is_admin
+
 from app.core.exceptions import APIError, AUTH_FORBIDDEN, AUTH_NOT_LOGGED_IN, PARAM_FORMAT_INVALID, RESOURCE_DUPLICATE, RESOURCE_NOT_FOUND
-from app.enums import ProblemSetStatus, ProblemSetVisibility, RoleCode, RoleLevel
+from app.enums import ProblemSetStatus, ProblemSetVisibility
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.user import User
 from app.repositories.problem import ProblemRepository
@@ -29,10 +29,11 @@ from app.services.ports import (
     SubmissionDispatcher,
     TeamRolePort,
 )
+from app.services.access import Action, Actor, Environment, Scope
+from app.services.access.policies import ProblemSetPolicy
 from app.services.problem import to_problem_detail
 
-# 全站题单管理角色（docs/contracts.md §8：公开题单由 admin 创建；tutor 已下线）
-SET_MANAGER_ROLES: set[str] = {RoleCode.ADMIN}
+
 
 
 class ProblemSetService:
@@ -50,6 +51,7 @@ class ProblemSetService:
         self.problems = ProblemRepository(db)
         self._problem_detail = problem_detail
         self._team_roles = team_roles
+        self._policy = ProblemSetPolicy()
         self._submission_creator = submission_creator
         self._dispatcher = dispatcher
 
@@ -58,10 +60,6 @@ class ProblemSetService:
             raise RuntimeError("ProblemSetService 未装配 ProblemDetailPort（请经 deps Provider 构造）")
         return self._problem_detail
 
-    def _require_team_roles(self) -> TeamRolePort:
-        if self._team_roles is None:
-            raise RuntimeError("ProblemSetService 未装配 TeamRolePort（请经 deps Provider 构造）")
-        return self._team_roles
 
     def _require_submission_creator(self) -> SubmissionCreator:
         if self._submission_creator is None:
@@ -77,52 +75,29 @@ class ProblemSetService:
         """题单管理角色门（创建 / 管理后台入口）：admin。"""
         if user is None:
             return False
-        codes = await get_user_role_codes(self.db, user.id)
-        return bool(SET_MANAGER_ROLES.intersection(codes))
+        return (await Actor.load(self.db, user)).is_admin
 
     async def _can_manage(self, user: User | None, problem_set: ProblemSet | None) -> bool:
-        """单个题单的管理权限（单一所有权模型，docs/architecture.md §5）：admin 管理全站题单；
-        其余用户仅可管理本人创建的题单；团队题单由团队创建者 / 管理员管理。"""
-        if user is None:
-            return False
-        if await is_admin(self.db, user):
-            return True
-        if problem_set is not None and problem_set.team_id is not None:
-            return await self._require_team_roles().has_team_roles(
-                user, problem_set.team_id, level=RoleLevel.ADMIN
-            )
-        return problem_set is not None and user.id == problem_set.owner_id
-
-    async def _team_member_of(self, user: User | None, problem_set: ProblemSet) -> bool:
-        """团队题单的成员可见性：任意团队角色（member 及以上）可浏览详情。"""
-        if user is None or problem_set.team_id is None:
-            return False
-        return await self._require_team_roles().has_team_roles(
-            user, problem_set.team_id, level=RoleLevel.MEMBER
+        """单个题单的管理权限：委托 ProblemSetPolicy（admin / 团队管理 / 创建人）。"""
+        return await self._policy.can_manage(
+            await Actor.load(self.db, user, team_roles=self._team_roles),
+            problem_set,
         )
+
 
     async def _get_visible(self, set_id: uuid.UUID, viewer: User | None) -> ProblemSet:
         """按可见性取题单：不存在 → 3001；私有 / 已下线对无权限者 → 2003。"""
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
-        can_manage = await self._can_manage(viewer, problem_set)
-        is_owner = viewer is not None and viewer.id == problem_set.owner_id
-        is_team_member = problem_set.team_id is not None and await self._team_member_of(
-            viewer, problem_set
+        decision = await self._policy.authorize(
+            await Actor.load(self.db, viewer, team_roles=self._team_roles),
+            problem_set,
+            Scope.problem_set(set_id),
+            Environment.empty(),
+            Action.VIEW,
         )
-        # 团队题单：团队成员可见（浏览语义，编排走团队空间端点）；
-        # 全站私有题单仅创建者 / 管理角色；公开题单所有人可见
-        if problem_set.team_id is not None:
-            if is_team_member or can_manage or is_owner:
-                return problem_set
-            raise APIError(AUTH_FORBIDDEN, "无权限：题单不可见", 403)
-        visible = problem_set.status == ProblemSetStatus.ACTIVE and (
-            problem_set.visibility == ProblemSetVisibility.PUBLIC or is_owner or can_manage
-        )
-        if not visible:
-            if can_manage or is_owner:
-                return problem_set  # 管理角色 / 创建者可见已下线题单
+        if not decision.allowed:
             raise APIError(AUTH_FORBIDDEN, "无权限：题单不可见", 403)
         return problem_set
 
@@ -209,7 +184,7 @@ class ProblemSetService:
     ) -> tuple[list[ProblemSetSummary], int]:
         """管理视图：admin 全量题单（单一所有权模型），含私有与已下线；
         ownership 过滤来源（solo=全站题单 / team=团队题单）。"""
-        owner_id = None if await is_admin(self.db, user) else user.id
+        owner_id = None if await self._is_set_manager(user) else user.id
         rows, total = await self.repo.list_all(
             page=page, page_size=page_size, keyword=keyword, status=status,
             owner_id=owner_id, ownership=ownership,
@@ -304,7 +279,7 @@ class ProblemSetService:
                 raise APIError(RESOURCE_DUPLICATE, "题目在题单中重复", 409)
             seen.add(item.problem_id)
 
-        see_all = await is_admin(self.db, user)
+        see_all = await self._is_set_manager(user)
         found = {
             problem.id: problem
             for problem in await self.repo.list_accessible_problems(

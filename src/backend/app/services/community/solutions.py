@@ -1,0 +1,163 @@
+from __future__ import annotations
+import uuid
+from app.core.exceptions import (
+    APIError,
+    AUTH_FORBIDDEN,
+    AUTH_NOT_LOGGED_IN,
+    RESOURCE_NOT_FOUND,
+    RESOURCE_STATE_CONFLICT,
+)
+from app.enums import (
+    SolutionStatus,
+)
+from app.models.community import Solution
+from app.models.user import User
+from app.schemas.community import (
+    AuthorBrief,
+    EditorialOut,
+    SolutionCreate,
+    SolutionDetail,
+    SolutionSummary,
+    SolutionUpdate,
+)
+from app.utils.datetime import utcnow
+from app.utils.pagination import PaginatedResponse
+from app.services.community.common import (
+    SOLUTION_CREATE_COOLDOWN_SECONDS,
+    _UNKNOWN_AUTHOR_NICKNAME,
+    _claim_cooldown,
+    _solution_summary,
+)
+
+
+class SolutionCases:
+    async def get_editorial(
+        self, problem_id: uuid.UUID, user: User | None
+    ) -> EditorialOut:
+        detail = await self._require_problem_readable(
+            problem_id, user, allow_team_source=True
+        )
+        content = detail.content or detail.problem
+        return EditorialOut(solution=content.solution, can_manage=detail.can_manage)
+
+    async def list_solutions(
+        self,
+        problem_id: uuid.UUID,
+        user: User | None,
+        page: int,
+        page_size: int,
+        keyword: str | None,
+        mine: bool,
+    ) -> PaginatedResponse[SolutionSummary]:
+        detail = await self._require_problem_readable(
+            problem_id, user, allow_team_source=True
+        )
+        author_id = None
+        if mine:
+            if user is None:
+                raise APIError(AUTH_NOT_LOGGED_IN, "查看我的题解需要登录", 401)
+            author_id = user.id
+        rows, total = await self.solutions.list_for_problem(
+            detail.problem.id, page, page_size, keyword, author_id
+        )
+        counts = await self.solutions.count_comments([r.id for r in rows])
+        authors = await self._author_briefs([r.user_id for r in rows])
+        items = [
+            _solution_summary(
+                row,
+                authors.get(
+                    row.user_id,
+                    AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME),
+                ),
+                counts.get(row.id, 0),
+            )
+            for row in rows
+        ]
+        return PaginatedResponse[SolutionSummary](
+            items=items, total=total, page=page, page_size=page_size
+        )
+
+    async def _require_solution(self, solution_id: uuid.UUID) -> Solution:
+        row = await self.solutions.get_by_id(solution_id)
+        if row is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题解不存在", 404)
+        return row
+
+    async def _require_solution_readable(
+        self, row: Solution, user: User | None
+    ) -> None:
+        """published 对题目可见者开放；draft / removed 仅作者与 admin 可读（404 不泄漏存在性）。"""
+        if row.status == SolutionStatus.PUBLISHED:
+            return
+        is_owner = user is not None and row.user_id == user.id
+        if not is_owner and not await self._is_admin(user):
+            raise APIError(RESOURCE_NOT_FOUND, "题解不存在", 404)
+
+    def _solution_detail_out(
+        self, row: Solution, comment_count: int, author: AuthorBrief
+    ) -> SolutionDetail:
+        summary = _solution_summary(row, author, comment_count)
+        return SolutionDetail(**summary.model_dump(), content=row.content)
+
+    async def get_solution(self, solution_id: uuid.UUID, user: User | None) -> SolutionDetail:
+        row = await self._require_solution(solution_id)
+        await self._require_problem_readable(row.problem_id, user)
+        await self._require_solution_readable(row, user)
+        counts = await self.solutions.count_comments([row.id])
+        authors = await self._author_briefs([row.user_id])
+        return self._solution_detail_out(
+            row,
+            counts.get(row.id, 0),
+            authors.get(
+                row.user_id, AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME)
+            ),
+        )
+
+    async def create_solution(
+        self, problem_id: uuid.UUID, user: User, body: SolutionCreate
+    ) -> SolutionDetail:
+        await self._require_solutions_enabled()
+        await self._require_problem_readable(problem_id, user)
+        await _claim_cooldown("solution", user.id, SOLUTION_CREATE_COOLDOWN_SECONDS)
+        row = await self.solutions.create(
+            Solution(
+                problem_id=problem_id,
+                user_id=user.id,
+                title=body.title,
+                content=body.content,
+                status=SolutionStatus.PUBLISHED,
+            )
+        )
+        author = AuthorBrief.model_validate(user)
+        return self._solution_detail_out(row, 0, author)
+
+    async def update_solution(
+        self, solution_id: uuid.UUID, user: User, body: SolutionUpdate
+    ) -> SolutionDetail:
+        """owner 编辑；admin 不经此端点改内容（治理走 admin status 端点）。"""
+        await self._require_solutions_enabled()
+        row = await self._require_solution(solution_id)
+        if row.user_id != user.id:
+            raise APIError(AUTH_FORBIDDEN, "无权限操作他人题解", 403)
+        if row.status == SolutionStatus.REMOVED:
+            raise APIError(RESOURCE_STATE_CONFLICT, "题解已下架，不可编辑", 409)
+        if body.title is not None:
+            row.title = body.title
+        if body.content is not None:
+            row.content = body.content
+        row.updated_at = utcnow()
+        await self.db.flush()
+        counts = await self.solutions.count_comments([row.id])
+        return self._solution_detail_out(row, counts.get(row.id, 0), AuthorBrief.model_validate(user))
+
+    async def remove_solution(self, solution_id: uuid.UUID, user: User) -> None:
+        """下架（owner / admin；幂等；恢复仅经 admin 端点）。"""
+        await self._require_solutions_enabled()
+        row = await self._require_solution(solution_id)
+        is_owner = row.user_id == user.id
+        if not is_owner and not await self._is_admin(user):
+            raise APIError(AUTH_FORBIDDEN, "无权限操作他人题解", 403)
+        if row.status != SolutionStatus.REMOVED:
+            row.status = SolutionStatus.REMOVED
+            row.updated_at = utcnow()
+            await self.db.flush()
