@@ -1,3 +1,4 @@
+"""组合入口：按子域 mixin 组合。"""
 from app.services.community.admin import CommunityAdminCases
 from app.services.community.base import CommunityBase
 from app.services.community.code_shares import CodeShareCases
@@ -14,4 +15,4 @@ class CommunityService(
     ReportCases,
     CommunityAdminCases,
 ):
-    """社区门面：题解 / 评论 / 代码广场 / 举报（用例按包内模块划分）。"""
+    pass

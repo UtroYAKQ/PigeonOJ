@@ -109,18 +109,6 @@ class OrgRepository:
         )
         await self.db.flush()
 
-    async def list_active_teams(self, org_id: uuid.UUID) -> list[Team]:
-        """组织名下在册团队（解散级联用）。"""
-        return list(
-            (
-                await self.db.execute(
-                    select(Team).where(
-                        Team.org_id == org_id,
-                        Team.status == TeamStatus.ACTIVE,
-                    )
-                )
-            ).scalars()
-        )
 
     async def list_members(
         self,

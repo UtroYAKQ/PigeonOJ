@@ -49,7 +49,7 @@ class OrgCrudCases:
             )
         )
         for uid in admin_ids:
-            await self._upsert_member(org.id, uid, added_by=user.id)
+            await self.orgs.upsert_member(org.id, uid, added_by=user.id)
             await self.roles.grant_org_role(uid, org.id, RoleCode.ORG_ADMIN)
         return await self.admin_get_detail(org.id)
 
@@ -60,7 +60,7 @@ class OrgCrudCases:
             raise APIError(AUTH_FORBIDDEN, "非组织成员，无权查看", 403)
         member_counts, team_counts = await self._counts([org.id])
         return OrgDetail(
-            **self._summary(
+            **self._to_summary(
                 org,
                 member_counts.get(org.id, 0),
                 team_counts.get(org.id, 0),
@@ -101,7 +101,7 @@ class OrgCrudCases:
         await self.problem_repo.archive_by_org(org.id)
         # 名下团队级联软解散（软删除）：授权全清、在册成员置 exited，
         # 避免 teams.org_id 悬挂在已解散组织上无人治理（docs/contracts.md §5）。
-        team_rows = await self.orgs.list_active_teams(org.id)
+        team_rows = await self.teams.list_active_teams(org.id)
         for team in team_rows:
             team.status = TeamStatus.DISBANDED
             team.disbanded_at = org.disbanded_at
@@ -122,7 +122,7 @@ class OrgCrudCases:
             codes = role_map.get(org.id, set())
             my_role = RoleLevel.ADMIN if RoleCode.ORG_ADMIN in codes else RoleLevel.MEMBER
             items.append(
-                self._summary(
+                self._to_summary(
                     org,
                     member_counts.get(org.id, 0),
                     team_counts.get(org.id, 0),

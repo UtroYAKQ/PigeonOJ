@@ -18,13 +18,12 @@ from app.schemas.community import (
     CommentOut,
 )
 from app.utils.datetime import utcnow
-from app.utils.pagination import PaginatedResponse
-from app.services.community.common import (
+from app.services.community.constants import (
     COMMENT_CREATE_COOLDOWN_SECONDS,
     COMMENT_REPLY_PREVIEW_LIMIT,
-    _claim_cooldown,
-    _comment_out,
 )
+from app.services.community.cooldown import _claim_cooldown
+from app.services.community.presenters import _comment_out
 
 
 class CommentCases:
@@ -57,8 +56,8 @@ class CommentCases:
         page_size: int,
         parent_id: uuid.UUID | None,
         include_deleted: bool,
-    ) -> PaginatedResponse[CommentOut]:
-        if include_deleted and not await self._is_admin(user):
+    ) -> tuple[list[CommentOut], int]:
+        if include_deleted and not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         await self._require_comment_target(target_type, target_id, user)
         if parent_id is not None:
@@ -75,9 +74,7 @@ class CommentCases:
             )
             authors = await self._author_briefs([r.user_id for r in rows])
             items = [_comment_out(row, authors) for row in rows]
-            return PaginatedResponse[CommentOut](
-                items=items, total=total, page=page, page_size=page_size
-            )
+            return items, total
         rows, total = await self.comments.list_top(
             target_type, target_id, page, page_size, include_deleted
         )
@@ -96,9 +93,7 @@ class CommentCases:
                 for reply in grouped.get(row.id, [])[:COMMENT_REPLY_PREVIEW_LIMIT]
             ]
             items.append(out)
-        return PaginatedResponse[CommentOut](
-            items=items, total=total, page=page, page_size=page_size
-        )
+        return items, total
 
     async def create_comment(self, user: User, body: CommentCreate) -> CommentOut:
         await self._require_comments_enabled()
@@ -140,7 +135,7 @@ class CommentCases:
             raise APIError(RESOURCE_NOT_FOUND, "评论不存在", 404)
         await self._require_comment_target(row.target_type, row.target_id, user)
         is_owner = row.user_id == user.id
-        if not is_owner and not await self._is_admin(user):
+        if not is_owner and not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "无权限操作他人评论", 403)
         if not row.is_deleted:
             row.is_deleted = True

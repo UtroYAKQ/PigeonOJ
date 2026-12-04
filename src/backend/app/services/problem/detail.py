@@ -1,11 +1,14 @@
 """题目详情装配：ProblemDetailData → ProblemDetail 响应契约。"""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from app.models.problem import Problem
 from app.schemas.problem import ProblemDetail, SampleOut, TagPublic
-from app.services.access import AccessDecision
+from app.access import AccessDecision
 
 
+@dataclass(frozen=True)
 class ProblemDetailData:
     """题目详情装配结果：get_detail → 路由 _detail 的进程内传输结构。"""
 

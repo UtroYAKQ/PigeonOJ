@@ -2,7 +2,7 @@
 from __future__ import annotations
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from app.core.exceptions import APIError, AUTH_FORBIDDEN, PARAM_FORMAT_INVALID, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ContestStatus,
@@ -94,7 +94,7 @@ class ContestManagementCases:
         return await self._to_summary(self.repo, contest)
 
     async def create(self, user: User, body: ContestCreate) -> ContestSummary:
-        if not await self._is_contest_manager(user):
+        if not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
         return await self._create_contest(user, body)
 
@@ -337,21 +337,59 @@ class ContestManagementCases:
         """
         now = _now()
         # 开赛
-        await self.repo.start_due_contests(now)
+        await self.lifecycle.start_due_contests(now)
         # 封榜：到达封榜时间（freeze_time <= now，repo 直接筛出候选）。
         # 快照 cutoff 用配置的 freeze_time 而非调度执行时刻，避免巡检延迟多算封榜期提交。
-        freezing = await self.repo.list_freeze_candidates(now)
+        freezing = await self.lifecycle.list_freeze_candidates(now)
         if freezing:
             freeze_moments = {
                 c.id: _aware(c.freeze_time) if c.freeze_time else now for c in freezing
             }
-            await self.repo.freeze_contests(list(freeze_moments), now)
+            await self.lifecycle.freeze_contests(list(freeze_moments), now)
             for contest in freezing:
                 contest.frozen_at = freeze_moments[contest.id]
                 await self._snapshot_board(contest, frozen_at=freeze_moments[contest.id])
         # 结束（不自动解冻：真实榜单回填由人工解冻触发）
-        await self.repo.finish_due_contests(now)
+        await self.lifecycle.finish_due_contests(now)
         await self.db.commit()
         # 封榜改变 board_frozen 快照标记，commit 后失效对应榜单缓存（并发读不可见未提交数据）
         if freezing:
             await self._invalidate_board_caches([c.id for c in freezing])
+
+    async def list_manage(
+        self, *, user: User, page: int, page_size: int, status: str | None,
+        keyword: str | None = None,
+        contest_type: ContestType | None = None,
+    ) -> tuple[list[ContestSummary], int]:
+        """管理视图：admin 全量比赛（contest_type 缺省 = 公开 + 团队全量），全部状态。"""
+        owner_id = None if await self._is_site_admin(user) else user.id
+        rows, total = await self.repo.list_manage(
+            page=page, page_size=page_size, status=status, keyword=keyword, owner_id=owner_id,
+            contest_type=contest_type,
+        )
+        return await self._to_summaries(self.repo, rows), total
+
+    @staticmethod
+    def _validate_times(start: datetime, end: datetime, reg_start: datetime, reg_end: datetime) -> None:
+        if _aware(start) >= _aware(end):
+            raise APIError(PARAM_FORMAT_INVALID, "结束时间必须晚于开始时间", 400)
+        if _aware(reg_start) > _aware(reg_end):
+            raise APIError(PARAM_FORMAT_INVALID, "报名开始时间不能晚于报名截止时间", 400)
+        if _aware(reg_end) > _aware(end):
+            raise APIError(PARAM_FORMAT_INVALID, "报名截止不能晚于比赛结束", 400)
+
+    async def _validate_problem_ids(
+        self, user: User, problem_ids: list[uuid.UUID], *, team_id: uuid.UUID | None = None
+    ) -> None:
+        """编排候选校验：已发布且（全站公开 或 本人私有）题目（docs/contracts.md §9）。
+
+        team_id 非 None（团队比赛）时额外放开本团队题目；
+        全站编排一律排除团队题目（团队是封闭空间，docs/contracts.md §6）。
+        """
+        seen: list[uuid.UUID] = []
+        for pid in problem_ids:
+            if pid not in seen:
+                seen.append(pid)
+        found = await self.repo.list_arrangeable(user.id, seen, team_id=team_id)
+        if len(found) != len(seen):
+            raise APIError(PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入比赛", 400)

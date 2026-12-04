@@ -23,9 +23,7 @@ from app.schemas.team import (
     TeamApplicationReview,
     TeamApplicationSubmit,
 )
-from app.services.team.common import (
-    TeamInvitePayload,
-)
+from app.services.team.invites import TeamInvitePayload
 
 
 class TeamApplicationCases:

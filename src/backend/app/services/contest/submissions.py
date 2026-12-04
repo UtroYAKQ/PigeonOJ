@@ -2,7 +2,7 @@
 from __future__ import annotations
 import logging
 import uuid
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, RESOURCE_NOT_FOUND
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.enums import (
     ProblemVisibility,
     SubmissionContextType,
@@ -10,6 +10,7 @@ from app.enums import (
 from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.user import User
+from app.access import Action
 from app.schemas.contest import (
     ContestSubmissionItem,
 )
@@ -30,16 +31,13 @@ class ContestSubmissionCases:
     ) -> SubmissionCreatedResponse:
         """比赛交题（统一入口）：窗口校验 → 创建 contest 提交 → commit → 派发。
 
-        判题协作者（ContestSubmitter / SubmissionDispatcher）一律构造注入，方法体内
+        判题协作者（ContestSubmissionPort / SubmissionDispatchPort）一律构造注入，方法体内
         不自构。赛中限报名者；赛后向所有登录用户开放补题（自动标记 is_after_contest，
         不计榜单，docs/contracts.md §9 第 6 条）；未报名者补题限公开题（按不存在处理）。
         """
         contest = await self._get_contest(contest_id)
         now = _now()
-        if now < _aware(contest.start_time):
-            raise APIError(AUTH_FORBIDDEN, "比赛尚未开始，不可提交", 403)
-        if now <= _aware(contest.end_time) and not await self._is_registered(contest, user):
-            raise APIError(AUTH_FORBIDDEN, "未报名该比赛，比赛结束后开放补题", 403)
+        await self._contest_decision(user, contest, Action.SUBMIT)
         if await self.repo.get_contest_problem(contest.id, problem_id) is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
         if not await self._has_full_problem_access(contest, user):

@@ -8,7 +8,7 @@ import pytest
 
 from app.core.exceptions import APIError
 from app.enums.contest import ContestStatus
-from app.services.access import (
+from app.access import (
     GATE_ORG,
     GATE_VISIBILITY,
     AccessDecision,
@@ -19,7 +19,7 @@ from app.services.access import (
     Scope,
     require,
 )
-from app.services.access.policies import (
+from app.access import (
     ContestScopePolicy,
     ProblemPolicy,
     ProblemSetPolicy,

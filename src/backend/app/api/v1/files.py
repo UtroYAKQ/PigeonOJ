@@ -4,11 +4,11 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 
 from app.api.deps import FileServiceDep, get_current_admin, get_current_user
+from app.core.exceptions import RESOURCE_NOT_FOUND, APIError
+from app.core.storage import S3Error
 from app.models.user import User
 from app.schemas.file import AvatarUploadResult, ImageUploadResult
-from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.utils.response import ApiResponse, ok
-from app.core.storage import S3Error
 
 router = APIRouter(prefix="/files", tags=["files"])
 

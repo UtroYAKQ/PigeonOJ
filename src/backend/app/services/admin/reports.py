@@ -16,7 +16,6 @@ from app.schemas.admin import (
     ReportOut,
 )
 from app.utils.datetime import utcnow
-from app.utils.pagination import PaginatedResponse
 from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
@@ -34,13 +33,13 @@ class ReportService:
         self.comments = CommentRepository(db)
         self.problems = ProblemRepository(db)
 
-    async def list(self, page: int, page_size: int, status: str | None) -> PaginatedResponse[ReportOut]:
+    async def list(self, page: int, page_size: int, status: str | None) -> tuple[list[ReportOut], int]:
         rows, total = await self.repo.list_page(page, page_size, status)
         reporter_ids = {r.reporter_id for r in rows}
         nicknames = await self.users.get_nicknames(list(reporter_ids))
         summaries = await self._target_summaries(rows)
         items = [self._to_out(row, nicknames, summaries) for row in rows]
-        return PaginatedResponse[ReportOut](items=items, total=total, page=page, page_size=page_size)
+        return items, total
 
     async def get(self, report_id: uuid.UUID) -> ReportOut:
         """单条举报详情（举报详情页按 id 直接打开，无需先经列表）。"""

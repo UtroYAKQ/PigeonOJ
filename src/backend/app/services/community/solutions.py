@@ -21,13 +21,12 @@ from app.schemas.community import (
     SolutionUpdate,
 )
 from app.utils.datetime import utcnow
-from app.utils.pagination import PaginatedResponse
-from app.services.community.common import (
+from app.services.community.constants import (
     SOLUTION_CREATE_COOLDOWN_SECONDS,
     _UNKNOWN_AUTHOR_NICKNAME,
-    _claim_cooldown,
-    _solution_summary,
 )
+from app.services.community.cooldown import _claim_cooldown
+from app.services.community.presenters import _solution_summary
 
 
 class SolutionCases:
@@ -48,7 +47,7 @@ class SolutionCases:
         page_size: int,
         keyword: str | None,
         mine: bool,
-    ) -> PaginatedResponse[SolutionSummary]:
+    ) -> tuple[list[SolutionSummary], int]:
         detail = await self._require_problem_readable(
             problem_id, user, allow_team_source=True
         )
@@ -73,9 +72,7 @@ class SolutionCases:
             )
             for row in rows
         ]
-        return PaginatedResponse[SolutionSummary](
-            items=items, total=total, page=page, page_size=page_size
-        )
+        return items, total
 
     async def _require_solution(self, solution_id: uuid.UUID) -> Solution:
         row = await self.solutions.get_by_id(solution_id)
@@ -90,7 +87,7 @@ class SolutionCases:
         if row.status == SolutionStatus.PUBLISHED:
             return
         is_owner = user is not None and row.user_id == user.id
-        if not is_owner and not await self._is_admin(user):
+        if not is_owner and not await self._is_site_admin(user):
             raise APIError(RESOURCE_NOT_FOUND, "题解不存在", 404)
 
     def _solution_detail_out(
@@ -155,7 +152,7 @@ class SolutionCases:
         await self._require_solutions_enabled()
         row = await self._require_solution(solution_id)
         is_owner = row.user_id == user.id
-        if not is_owner and not await self._is_admin(user):
+        if not is_owner and not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "无权限操作他人题解", 403)
         if row.status != SolutionStatus.REMOVED:
             row.status = SolutionStatus.REMOVED

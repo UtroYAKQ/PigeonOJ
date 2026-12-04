@@ -1,0 +1,55 @@
+"""题单资源策略：只读 Actor 已解析的角色，判定题单可见性与管理权。"""
+from __future__ import annotations
+
+from app.enums import ProblemSetStatus, ProblemSetVisibility, RoleLevel
+from app.access.context import Action, Actor, Capability, Environment
+from app.access.decision import AccessDecision
+
+
+class ProblemSetPolicy:
+    async def can_manage(self, actor: Actor, problem_set: object | None) -> bool:
+        if actor.is_admin:
+            return True
+        if actor.user is None or problem_set is None:
+            return False
+        if problem_set.team_id is not None:
+            return await actor.has_team_roles(
+                problem_set.team_id, level=RoleLevel.ADMIN
+            )
+        return actor.user.id == problem_set.owner_id
+
+    async def _is_member(self, actor: Actor, problem_set: object) -> bool:
+        if actor.user is None or problem_set.team_id is None:
+            return False
+        return await actor.has_team_roles(
+            problem_set.team_id, level=RoleLevel.MEMBER
+        )
+
+    async def authorize(
+        self,
+        actor: Actor,
+        resource: object,
+        environment: Environment,
+        action: Action,
+    ) -> AccessDecision:
+        problem_set = resource
+        manage = await self.can_manage(actor, problem_set)
+        if action is Action.MANAGE and not manage:
+            return AccessDecision.deny(message="无权限管理该题单")
+        if manage:
+            return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+
+        is_owner = actor.user is not None and actor.user.id == problem_set.owner_id
+        if problem_set.team_id is not None:
+            if is_owner or await self._is_member(actor, problem_set):
+                return AccessDecision()
+            return AccessDecision.deny(message="无权限：题单不可见")
+
+        active = problem_set.status == ProblemSetStatus.ACTIVE
+        if active and (
+            problem_set.visibility == ProblemSetVisibility.PUBLIC or is_owner
+        ):
+            return AccessDecision()
+        if is_owner:
+            return AccessDecision()
+        return AccessDecision.deny(message="无权限：题单不可见")

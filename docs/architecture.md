@@ -75,7 +75,7 @@ api/v1（路由）→ services（业务）→ repositories（仓储）→ models
 - **`app/api/` 是最上层**：任何非 api 层 import `app.api` 即违规
 - **models / schemas / enums 纯净**：不依赖 services / repositories / rpc / api
 - **utils 不 import** api / services / repositories / rpc / models / schemas（允许 core）
-- **路由层依赖一律经 `app/api/deps.py`**：认证身份（get_current_user 等）与 `XxxServiceDep` 服务 Provider 均从 deps 导入；禁止直接 import `app.services` / `app.rpc`、禁止构造 Session / Service / Repository（含 `SessionLocal` / `get_db` / `REGISTRY`）、禁止路由直接 import `app.core.dependency`。deps 是路由层唯一依赖装配点（跨上下文端口 ContestSubmitter / SubmissionDispatcher / ProblemDetailPort / TeamRolePort / UserViewPort 均在此装配）；同一请求内多个 Provider 共享请求级 db 会话（FastAPI 依赖缓存）。**事务提交归属 Service**：`get_db` 出口统一 commit，路由禁止 `commit/rollback/flush`；仅「commit 后派发判题」「commit 后失效榜单缓存」的用例在 Service 内先提交再执行后续动作
+- **路由层依赖一律经 `app/api/deps.py`**：认证身份（get_current_user 等）与 `XxxServiceDep` 服务 Provider 均从 deps 导入；禁止直接 import `app.services` / `app.rpc`、禁止构造 Session / Service / Repository（含 `SessionLocal` / `get_db` / `REGISTRY`）、禁止路由直接 import `app.core.dependency`。deps 是路由层唯一依赖装配点（应用端口 `ContestSubmissionPort / SubmissionDispatchPort / ProblemDetailPort / UserViewPort` 在 `app/services/ports.py`，角色端口 `GlobalRolePort / TeamRolePort / OrgRolePort` 在 `app/access/ports.py`，均由 deps 装配）；同一请求内多个 Provider 共享请求级 db 会话（FastAPI 依赖缓存）。**事务提交归属 Service**：`get_db` 出口统一 commit，路由禁止 `commit/rollback/flush`；仅「commit 后派发判题」「commit 后失效榜单缓存」的用例在 Service 内先提交再执行后续动作
 - **服务层依赖模块顶部导入**：repository / model / enum / 协作 service 一律顶部 import；函数体内局部导入仅用于**打破真实循环依赖**或生成代码条件兜底，且必须注明原因
 - **时间统一走 UTC**：写入 `TIMESTAMPTZ` 与过期判定一律用 UTC aware 时间；新增代码优先用 `app.utils.datetime.utcnow()`，外部 / 历史 naive 时间经 `ensure_utc()` 归一，禁止无时区 `datetime.now()`
 - **组合根**：`app/__init__.py`（create_app 工厂）、`app/core/init_app.py`（路由注册）、`app/api/deps.py`（HTTP 边界唯一依赖装配点）。例外：`app/core/middlewares.py` 的独立审计会话、`tests/` 与 `scripts/`（测试与工具链可直构）
@@ -90,24 +90,27 @@ src/backend/
   app/
     __init__.py               # create_app() 工厂（lifespan 内启动判题网关与维护循环）
     settings/config.py        # 配置加载
-    api/v1/                   # 路由层（base.py + 每资源一个文件）
+    api/v1/                   # 路由层（base.py + 资源文件；teams/ 与 admin/ 按子域拆包）
       base.py users.py files.py problems.py problem_sets.py contests.py
-      judge.py teams.py orgs.py community.py admin.py
-    services/                 # 简单域单文件：admin / file / judge / roles / system_config / tag / ports
-    services/access/          # 权限判定子包：context / decision / policy + policies/<resource>
+      judge.py orgs.py community.py
+      teams/  base / members / invites / applications / problems / problem_sets / contests
+      admin/  users / configs / logs / sandbox / reports / community / tags / problems / contests / problem_sets / teams / orgs
+    access/                   # 授权内核：context / decision / policy / ports + policies/<resource>
+    services/                 # 简单域单文件：file / judge / roles / system_config / tag / ports
+    services/admin/           # 管理域：config / logs / sandbox / reports / teams
     services/contest/         # 比赛域：service + scoring + base / queries / submissions / registration / management / board + team/
-    services/problem/         # 题目域：service + verification + importer + base / crud / cases / organization / verify_cases + team/
+    services/problem/         # 题目域：service + verification + importer + detail / case_state / counters / permissions / verification_ops / cleanup / views / bookmarks + base / crud / cases / organization / verify_cases + team/
     services/problem_set/     # 题单域：service + team/（团队题单用例）
     services/community/       # 社区域：service + base / solutions / comments / code_shares / reports / admin
-    services/team/            # 团队域：service + base / crud / invites / applications / members
+    services/team/            # 团队域：service + base / scope / crud / invites / applications / members
     services/org/             # 组织域：service + base / crud / members / teams / problems / admin
     services/user/            # 用户域：service + base / profile / admin + auth_base / auth_cases
-    repositories/             # <resource>.py + audit 写入助手
+    repositories/             # <resource>.py + role.py + contest_lifecycle.py + audit 写入助手
     rpc/                      # judge_gateway.py judge_jobs.py + gen/（生成代码，勿手改）
     enums/                    # user.py problem.py judge.py contest.py team.py org.py ...
     models/                   # __init__.py 聚合注册全部表
     schemas/                  # Pydantic 契约（含 common.py）
-    core/                     # database / redis / storage / exceptions / dependency / middlewares / i18n
+    core/                     # database / redis / storage / exceptions / dependency / middlewares / i18n + locales/
     utils/                    # security / response / pagination / validation / datetime
 ```
 
@@ -229,8 +232,9 @@ src/backend/
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
-- 权限判定统一走 `app/services/access`（资源策略 × 作用域角色）：业务服务调用 Policy / `require`，不各自拼可见性条件；角色查询只经 `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），业务服务不得直连 `RoleRepository`（`check_import_rules.py` 规则 9 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
+- 权限判定统一走 `app/access`（授权内核，资源策略 × 作用域策略）：题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`，业务服务经 `require(...)` 执行，不各自拼可见性条件；角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB），管理/角色判定不再留在 core；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
 - `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；资源策略与作用域策略组合，作用域策略只允许收紧（`tighten`），不得扩大权限
+- 上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数；`Actor` 在请求内缓存团队 / 组织角色查询结果
 
 ### 5.5 沙箱安全
 

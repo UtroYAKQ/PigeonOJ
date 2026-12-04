@@ -5,10 +5,12 @@ from app.services.org.crud import OrgCrudCases
 from app.services.org.members import OrgMemberCases
 from app.services.org.problems import OrgProblemCases
 from app.services.org.teams import OrgTeamCases
+from app.services.org.views import OrgViewCases
 
 
 class OrgService(
     OrgBase,
+    OrgViewCases,
     OrgCrudCases,
     OrgMemberCases,
     OrgTeamCases,

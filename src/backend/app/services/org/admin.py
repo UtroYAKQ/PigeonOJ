@@ -25,7 +25,7 @@ class OrgAdminCases:
         team_counts = await self.orgs.count_active_teams_by_org(org_ids)
         return [
             OrgAdminSummary(
-                **self._summary(
+                **self._to_summary(
                     org,
                     member_counts.get(org.id, 0),
                     team_counts.get(org.id, 0),
@@ -43,7 +43,7 @@ class OrgAdminCases:
         creator = await self.db.get(User, org.created_by)
         member_counts, team_counts = await self._counts([org.id])
         return OrgAdminDetail(
-            **self._summary(
+            **self._to_summary(
                 org,
                 member_counts.get(org.id, 0),
                 team_counts.get(org.id, 0),

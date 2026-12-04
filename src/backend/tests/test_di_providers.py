@@ -32,7 +32,7 @@ from app.api.deps import (
     get_user_service,
 )
 from app.core.database import SessionLocal
-from app.repositories.contest import ContestSubmissionQueryRepository
+from app.repositories.contest_submission import ContestSubmissionQueryRepository
 
 pytestmark = pytest.mark.no_db
 

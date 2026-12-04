@@ -10,17 +10,17 @@ import uuid
 from typing import Protocol
 
 
-class SubmissionDispatcher(Protocol):
+class SubmissionDispatchPort(Protocol):
     """提交收尾端口：先提交事务持久化，再派发判题作业（顺序不可调换）。"""
 
     async def dispatch(self, submission: object) -> None: ...
 
 
-class SubmissionCreator(Protocol):
+class SubmissionCreatePort(Protocol):
     """判题提交创建端口（仅创建待派发提交，不提交事务）。"""
 
     async def create(
-        self, user: object, body: object, *, bypass_visibility: bool = False
+        self, user: object, body: object, *, gates: frozenset[str] = frozenset()
     ) -> object: ...
 
 
@@ -30,11 +30,27 @@ class SubmissionDetailPort(Protocol):
     async def build_detail(self, submission: object) -> object: ...
 
 
+class ContestSubmissionPort(Protocol):
+    """判题上下文端口：比赛交题创建（消费方拥有接口，docs/architecture.md 依赖注入约定）。"""
+
+    async def create_contest_submission(
+        self,
+        user: object,
+        *,
+        contest_id: uuid.UUID,
+        problem_id: uuid.UUID,
+        language: str,
+        code: str,
+        after_contest: bool,
+        rule_type: str,
+    ) -> object: ...
+
+
 class ProblemDetailPort(Protocol):
     """题库只读装配端口（详情 / 组织视图 / 列表计数器与标签回填）。"""
 
     async def get_detail(
-        self, problem_id: uuid.UUID, viewer: object | None, *, bypass_visibility: bool = False
+        self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
     ) -> object: ...
 
     async def get_org_problem_detail(
@@ -72,29 +88,6 @@ class ProblemVerificationPort(Protocol):
     ) -> None: ...
 
 
-class TeamRolePort(Protocol):
-    """团队角色判定端口（其他上下文判断团队可见性 / 管理权）。"""
-
-    async def has_team_roles(
-        self, user: object | None, team_id: uuid.UUID, *, level: str = "member"
-    ) -> bool: ...
-
-    async def team_role_codes(
-        self, user_id: uuid.UUID, team_id: uuid.UUID
-    ) -> list[str]: ...
-
-
-class OrgRolePort(Protocol):
-    """组织角色判定端口（其他上下文判断组织题库可见性 / 管理权）。"""
-
-    async def org_role_codes(
-        self, user_id: uuid.UUID, org_id: uuid.UUID
-    ) -> list[str]: ...
-
-    async def org_ids_with_roles(
-        self, user_id: uuid.UUID, codes: set[str]
-    ) -> list[uuid.UUID]: ...
-
 
 class UserViewPort(Protocol):
     """用户公开视图装配端口（认证上下文组装登录返回）。"""
@@ -111,7 +104,7 @@ class SelfTestPort(Protocol):
         problem_id: uuid.UUID,
         body: object,
         *,
-        bypass_visibility: bool = False,
+        gates: frozenset[str] = frozenset(),
     ) -> object: ...
 
     async def run_once(self, order: object, user_id: uuid.UUID) -> object: ...

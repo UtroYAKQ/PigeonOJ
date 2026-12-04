@@ -4,7 +4,8 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.enums import LoginAction
 from app.repositories.role import RoleRepository
-from app.repositories.user import SessionRepository, UserRepository
+from app.repositories.session import SessionRepository
+from app.repositories.user import UserRepository
 from app.repositories.audit import write_login_log
 from app.schemas.user import (
     LoginRequest,
@@ -21,15 +22,20 @@ from app.core.redis import (
     redis_get_model,
     redis_set_model,
 )
+from pydantic import BaseModel
+
 from app.services.ports import UserViewPort
 from app.services.system_config import ConfigService
 from app.settings.config import get_settings
-from app.services.user.common import (
-    EmailCodePayload,
-    _build_code_email,
-    _smtp_send,
-    logger,
-)
+from app.services.user.constants import logger
+from app.services.user.email import _build_code_email, _smtp_send
+
+
+class EmailCodePayload(BaseModel):
+    """邮箱验证码 Redis 载荷（email:code:<email>:<purpose>）。"""
+
+    code: str
+    attempts: int = 0
 
 
 class AuthBase:

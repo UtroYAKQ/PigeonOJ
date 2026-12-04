@@ -3,15 +3,14 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.enums import UserStatus
 from app.repositories.role import RoleRepository
-from app.repositories.user import SessionRepository, UserRepository
+from app.repositories.session import SessionRepository
+from app.repositories.user import UserRepository
 from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
     APIError,
 )
-from app.services.user.common import (
-    logger,
-)
+from app.services.user.constants import logger
 
 
 class UserBase:

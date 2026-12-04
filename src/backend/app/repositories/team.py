@@ -184,6 +184,19 @@ class TeamRepository:
         )
         return {tid: int(count) for tid, count in (await self.db.execute(stmt)).all()}
 
+    async def list_active_teams(self, org_id: uuid.UUID) -> list[Team]:
+        """组织名下在册团队（组织解散级联用）。"""
+        return list(
+            (
+                await self.db.execute(
+                    select(Team).where(
+                        Team.org_id == org_id,
+                        Team.status == TeamStatus.ACTIVE,
+                    )
+                )
+            ).scalars()
+        )
+
     async def list_teams_of_user(
         self, user_id: uuid.UUID, page: int, page_size: int, keyword: str | None = None
     ) -> tuple[list[Team], int]:

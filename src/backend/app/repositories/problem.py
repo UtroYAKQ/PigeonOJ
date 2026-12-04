@@ -1,23 +1,16 @@
-"""题库仓储：Problem / Tag / Verification 数据访问。"""
+"""题目仓储：Problem 数据访问。"""
 from __future__ import annotations
-
-
 import uuid
-from datetime import datetime
-
-from sqlalchemy import delete, false, func, or_, select, update
+from sqlalchemy import false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.enums import (
     ProblemScope,
     ProblemStatus,
     ProblemVisibility,
     SubmissionStatus,
     SubmitType,
-    TagStatus,
-    VerificationStatus,
 )
 from app.models.judge import Submission
 from app.models.problem import (
@@ -25,16 +18,11 @@ from app.models.problem import (
     ProblemCounter,
     ProblemTag,
     ProblemTagRelation,
-    ProblemVerification,
     TeamProblemRef,
     TestCase,
-    UserProblemBookmark,
 )
 from app.schemas.problem import ProblemQuery
 
-
-# 题库列表只取摘要与验题标记所需列：不含 description / solution / samples 大字段。
-# is_verified 与 Problem.is_verified 派生属性同义（verified_at 非空）。
 _PROBLEM_LIST_COLUMNS = (
     Problem.id,
     Problem.title,
@@ -50,7 +38,6 @@ _PROBLEM_LIST_COLUMNS = (
     Problem.difficulty,
     Problem.created_at,
 )
-
 
 class ProblemRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -487,199 +474,3 @@ class ProblemRepository:
             ).scalars()
         )
         return rows, int(total)
-
-
-class TagRepository:
-    def __init__(self, db: AsyncSession) -> None:
-        self.db = db
-
-    async def get_by_id(self, tag_id: uuid.UUID) -> ProblemTag | None:
-        return await self.db.get(ProblemTag, tag_id)
-
-    async def get_by_name(self, name: str) -> ProblemTag | None:
-        return await self.db.scalar(select(ProblemTag).where(ProblemTag.name == name))
-
-    async def create(self, tag: ProblemTag) -> ProblemTag:
-        self.db.add(tag)
-        await self.db.flush()
-        return tag
-
-    async def list_active(self) -> list[ProblemTag]:
-        return list(
-            (
-                await self.db.execute(
-                    select(ProblemTag)
-                    .where(ProblemTag.status == TagStatus.ACTIVE)
-                    .order_by(ProblemTag.name)
-                )
-            ).scalars()
-        )
-
-    async def list_page(
-        self, keyword: str | None, page: int, page_size: int
-    ) -> tuple[list[ProblemTag], int]:
-        """激活标签分页列表（支持 keyword 搜索）。"""
-        where = [ProblemTag.status == TagStatus.ACTIVE]
-        if keyword:
-            where.append(ProblemTag.name.ilike(f"%{keyword}%"))
-        total = await self.db.scalar(select(func.count()).select_from(ProblemTag).where(*where)) or 0
-        rows = list(
-            (
-                await self.db.execute(
-                    select(ProblemTag)
-                    .where(*where)
-                    .order_by(ProblemTag.name)
-                    .offset((page - 1) * page_size)
-                    .limit(page_size)
-                )
-            ).scalars()
-        )
-        return rows, total
-
-    async def list_all_page(
-        self, keyword: str | None, page: int, page_size: int
-    ) -> tuple[list[ProblemTag], int]:
-        """管理分页列表：含已归档（激活在前、归档在后，组内按名称），支持 keyword 模糊。"""
-        where = []
-        if keyword:
-            where.append(ProblemTag.name.ilike(f"%{keyword}%"))
-        total = await self.db.scalar(select(func.count()).select_from(ProblemTag).where(*where)) or 0
-        rows = list(
-            (
-                await self.db.execute(
-                    select(ProblemTag)
-                    .where(*where)
-                    .order_by(ProblemTag.status, ProblemTag.name)
-                    .offset((page - 1) * page_size)
-                    .limit(page_size)
-                )
-            ).scalars()
-        )
-        return rows, total
-
-    async def list_by_names(self, names: list[str]) -> list[ProblemTag]:
-        return list(
-            (await self.db.execute(select(ProblemTag).where(ProblemTag.name.in_(names)))).scalars()
-        )
-
-    async def delete_relations(self, problem_id: uuid.UUID) -> None:
-        await self.db.execute(delete(ProblemTagRelation).where(ProblemTagRelation.problem_id == problem_id))
-
-    async def add_relation(self, problem_id: uuid.UUID, tag_id: uuid.UUID) -> None:
-        self.db.add(ProblemTagRelation(problem_id=problem_id, tag_id=tag_id))
-        await self.db.flush()
-
-    async def add_relations(self, problem_id: uuid.UUID, tag_ids: list[uuid.UUID]) -> None:
-        """批量建立题目-标签关系（单次 flush，替代逐标签往返）。"""
-        for tag_id in tag_ids:
-            self.db.add(ProblemTagRelation(problem_id=problem_id, tag_id=tag_id))
-        await self.db.flush()
-
-
-class VerificationRepository:
-    def __init__(self, db: AsyncSession) -> None:
-        self.db = db
-
-    async def get_pending(self, problem_id: uuid.UUID) -> ProblemVerification | None:
-        return await self.db.scalar(
-            select(ProblemVerification).where(
-                ProblemVerification.problem_id == problem_id, ProblemVerification.status == VerificationStatus.PENDING
-            )
-        )
-
-    async def create(self, verification: ProblemVerification) -> ProblemVerification:
-        self.db.add(verification)
-        await self.db.flush()
-        return verification
-
-    async def get_by_id(self, verification_id: uuid.UUID) -> ProblemVerification | None:
-        return await self.db.get(ProblemVerification, verification_id)
-
-    async def tag_names(self, problem_id: uuid.UUID) -> list[str]:
-        return list(
-            (
-                await self.db.execute(
-                    select(ProblemTag.name)
-                    .join(ProblemTagRelation, ProblemTagRelation.tag_id == ProblemTag.id)
-                    .where(ProblemTagRelation.problem_id == problem_id)
-                    .order_by(ProblemTag.name)
-                )
-            ).scalars()
-        )
-
-    async def tags_for(self, problem_id: uuid.UUID) -> list[ProblemTag]:
-        """返回题目标签 ORM 对象列表（id/name/color）。"""
-        rows = (
-            await self.db.execute(
-                select(ProblemTag)
-                .join(ProblemTagRelation, ProblemTagRelation.tag_id == ProblemTag.id)
-                .where(ProblemTagRelation.problem_id == problem_id)
-                .order_by(ProblemTag.name)
-            )
-        ).scalars()
-        return list(rows)
-
-    async def tags_for_problems(self, problem_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[ProblemTag]]:
-        """批量返回题目的标签 ORM 对象列表。
-
-        返回 {problem_id: [ProblemTag, ...]}；无标签的题目不在返回字典中。
-        """
-        if not problem_ids:
-            return {}
-        rows = (
-            await self.db.execute(
-                select(ProblemTag, ProblemTagRelation.problem_id)
-                .join(ProblemTagRelation, ProblemTagRelation.tag_id == ProblemTag.id)
-                .where(ProblemTagRelation.problem_id.in_(problem_ids))
-                .order_by(ProblemTag.name)
-            )
-        ).all()
-        result: dict[uuid.UUID, list[ProblemTag]] = {}
-        for tag, pid in rows:
-            result.setdefault(pid, []).append(tag)
-        return result
-
-class BookmarkRepository:
-    """错题本收藏数据访问（user_problem_bookmarks）。"""
-
-    def __init__(self, db: AsyncSession) -> None:
-        self.db = db
-
-    async def exists(self, user_id: uuid.UUID, problem_id: uuid.UUID) -> bool:
-        row = await self.db.scalar(
-            select(UserProblemBookmark.id).where(
-                UserProblemBookmark.user_id == user_id,
-                UserProblemBookmark.problem_id == problem_id,
-            )
-        )
-        return row is not None
-
-    async def add(self, user_id: uuid.UUID, problem_id: uuid.UUID) -> None:
-        """收藏（幂等）：唯一约束冲突时忽略，保证重复收藏不报错。"""
-        stmt = (
-            pg_insert(UserProblemBookmark)
-            .values(user_id=user_id, problem_id=problem_id)
-            .on_conflict_do_nothing(index_elements=["user_id", "problem_id"])
-        )
-        await self.db.execute(stmt)
-        await self.db.flush()
-
-    async def remove(self, user_id: uuid.UUID, problem_id: uuid.UUID) -> None:
-        """取消收藏（幂等）：不存在也无副作用。"""
-        await self.db.execute(
-            delete(UserProblemBookmark).where(
-                UserProblemBookmark.user_id == user_id,
-                UserProblemBookmark.problem_id == problem_id,
-            )
-        )
-        await self.db.flush()
-
-    async def list_with_problem(self, user_id: uuid.UUID) -> list[tuple[Problem, datetime]]:
-        """返回用户收藏的 (题目, 收藏时间)，按收藏时间倒序；可见性由服务层再过滤。"""
-        rows = await self.db.execute(
-            select(Problem, UserProblemBookmark.created_at)
-            .join(UserProblemBookmark, UserProblemBookmark.problem_id == Problem.id)
-            .where(UserProblemBookmark.user_id == user_id)
-            .order_by(UserProblemBookmark.created_at.desc())
-        )
-        return [(problem, created) for problem, created in rows.all()]

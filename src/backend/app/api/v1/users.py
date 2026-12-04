@@ -30,8 +30,8 @@ from app.schemas.user import (
     UserPublic,
 )
 from app.utils.request_meta import resolve_client_ip
-from app.utils.security import hash_token
 from app.utils.response import ApiResponse, ok
+from app.utils.security import hash_token
 
 router = APIRouter()
 _auth = APIRouter(prefix="/auth", tags=["auth"])

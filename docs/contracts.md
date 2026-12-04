@@ -33,7 +33,7 @@
 
 - `code=0` 成功；非 0 失败，取值见错误码表（错误码不可为 0）
 - 框架参数校验失败（FastAPI 422）由全局异常处理器转为 `1001` / HTTP 400 信封，不返回原生 `{"detail": [...]}`
-- **message 语言协商**：业务代码统一抛中文，出口按 `Accept-Language`（`zh-CN` 默认 / `en-US`）经 `app/core/i18n.py` 翻译，未命中回退中文；`code` 不受语言影响。前端 `api/http.ts` 自动携带界面语言
+- **message 语言协商**：业务代码统一抛中文，出口按 `Accept-Language`（`zh-CN` 默认 / `en-US`）经 `app/core/i18n.py` + `app/core/locales/en-US.json` 目录翻译，未命中回退中文；`code` 不受语言影响。前端 `api/http.ts` 自动携带界面语言
 - 未捕获异常统一兜底：`IntegrityError` → `3002`（409），未知异常 → `5000`（500，不回传内部细节）；禁止依赖 Starlette 默认纯文本 500
 
 **实现约定**：信封与分页为泛型 Pydantic 契约（`ApiResponse[T]` / `PaginatedResponse[T]`）；路由以 `response_model` 声明返回类型（`model_dump` 禁止；错误信封仅由 `app/core/exceptions.py` 的 `error(...)` 产生）。
@@ -77,6 +77,34 @@
 - 列表统一 `?page=1&page_size=20`（`page ≥ 1`，`page_size ≤ 100`）
 - 返回 `{ items, total, page, page_size }`
 - 三张日志表深分页采用「延迟关联 + id 决胜列」（见 12.4）
+
+### 1.4 端口（Protocol）命名与归属
+
+端口是**消费方拥有**的跨上下文契约，只描述调用方需要的动作；不承载实现，不出现 ORM、SQL、HTTP、Redis、DB Session。
+
+- **命名**：协议统一 `PascalCase + Port` 结尾，例如 `SubmissionDispatchPort`。
+  - 禁止用 `Dispatcher / Creator / Submitter / Manager` 作为协议后缀；这些词只允许出现在实现类名上（如 `GatewaySubmissionDispatcher`）。
+  - 策略协议用 `Policy` 后缀，不叫 Port：`ResourcePolicy` / `ScopePolicy`。
+- **方法**：动词开头，不再带 `Port`；例如 `dispatch` / `create` / `build_detail` / `get_detail` / `list_*` / `has_*` / `attach_*`。
+- **归属**：
+  - `app/access/ports.py`：授权内核 Subject 端口（`GlobalRolePort` / `TeamRolePort` / `OrgRolePort`），由 `services/roles.py::RoleService` 实现；
+  - `app/services/ports.py`：应用服务跨上下文协作端口；由对应 Service/Dispatcher 实现；
+  - 业务服务只能 `from app.access import ...` 使用授权公共 API，只能从 `app.access.ports` 取角色端口，不 import access 内部模块。
+- **装配**：端口实现一律在 `app/api/deps.py` 组装注入；业务方法体不得自构端口实现。
+
+| 端口 | 定义位置 | 实现 | 典型消费方 |
+| --- | --- | --- | --- |
+| `GlobalRolePort` | `app/access/ports.py` | `RoleService` | `Actor` |
+| `TeamRolePort` | `app/access/ports.py` | `RoleService` | `Actor`、团队/比赛/题单/社区 |
+| `OrgRolePort` | `app/access/ports.py` | `RoleService` | `Actor`、题目/判题/组织 |
+| `SubmissionDispatchPort` | `app/services/ports.py` | `GatewaySubmissionDispatcher` | 比赛/判题 |
+| `SubmissionCreatePort` | `app/services/ports.py` | `SubmissionService` | 题单/团队 |
+| `SubmissionDetailPort` | `app/services/ports.py` | `SubmissionService` | 比赛 |
+| `ContestSubmissionPort` | `app/services/ports.py` | `SubmissionService` | 比赛 |
+| `SelfTestPort` | `app/services/ports.py` | `SelfTestService` | 团队 |
+| `ProblemDetailPort` | `app/services/ports.py` | `ProblemService` | 题单/比赛/组织 |
+| `ProblemVerificationPort` | `app/services/ports.py` | `ProblemService` | 判题 |
+| `UserViewPort` | `app/services/ports.py` | `UserService` | 认证 |
 
 ---
 

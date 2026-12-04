@@ -1,8 +1,5 @@
 from __future__ import annotations
 import uuid
-from app.enums import (
-    RoleCode,
-)
 from app.core.exceptions import (
     APIError,
     RESOURCE_NOT_FOUND,
@@ -13,21 +10,18 @@ from app.models.problem import (
 from app.schemas.problem import (
     ProblemDetail,
 )
+from app.access import Actor
 from app.services.problem.detail import to_problem_detail
 
 
-class ProblemOrgCases:
+class ProblemOrganizationCases:
     async def can_manage_org(self, user: object | None, org_id: uuid.UUID) -> bool:
-        """组织题可见性门：站点 admin 或该组织成员（org_admin / org_member）。
+        """组织题可见性门：委托 ProblemPolicy（admin / 组织成员）。
 
         团队管理者若不隶属该组织，同样返回 False（不可见、不可引用组织题）。
         """
-        if user is None:
-            return False
-        if await self._is_admin(user):
-            return True
-        codes = set(await self._org_roles.org_role_codes(user.id, org_id))
-        return bool({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes)
+        actor = await Actor.load(user, global_roles=self.role_service, org_roles=self._org_roles)
+        return await self._policy.can_manage_org(actor, org_id)
 
     async def list_org_problems(
         self,

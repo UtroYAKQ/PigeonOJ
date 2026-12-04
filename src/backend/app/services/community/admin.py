@@ -18,12 +18,11 @@ from app.schemas.community import (
     ProblemBrief,
 )
 from app.utils.datetime import utcnow
-from app.utils.pagination import PaginatedResponse
-from app.services.community.common import (
+from app.services.community.constants import (
     EXCERPT_MAX_CHARS,
     _UNKNOWN_AUTHOR_NICKNAME,
-    _code_share_excerpt,
 )
+from app.services.community.presenters import _code_share_excerpt
 
 
 class CommunityAdminCases:
@@ -34,7 +33,7 @@ class CommunityAdminCases:
         status: str | None,
         keyword: str | None,
         problem_id: uuid.UUID | None,
-    ) -> PaginatedResponse[AdminSolutionOut]:
+    ) -> tuple[list[AdminSolutionOut], int]:
         rows, total = await self.solutions.list_admin(page, page_size, status, keyword, problem_id)
         counts = await self.solutions.count_comments([r.id for r in rows])
         authors = await self._author_briefs([r.user_id for r in rows])
@@ -57,9 +56,7 @@ class CommunityAdminCases:
             )
             for row in rows
         ]
-        return PaginatedResponse[AdminSolutionOut](
-            items=items, total=total, page=page, page_size=page_size
-        )
+        return items, total
 
     async def admin_get_solution(self, solution_id: uuid.UUID) -> AdminSolutionDetailOut:
         """题解管理详情（含正文；管理台与举报处理页按 id 直接打开）。"""
@@ -122,7 +119,7 @@ class CommunityAdminCases:
         status: str | None,
         keyword: str | None,
         language: str | None,
-    ) -> PaginatedResponse[AdminCodeShareOut]:
+    ) -> tuple[list[AdminCodeShareOut], int]:
         rows, total = await self.code_shares.list_admin(page, page_size, status, keyword, language)
         authors = await self._author_briefs([r.user_id for r in rows])
         items = [
@@ -140,9 +137,7 @@ class CommunityAdminCases:
             )
             for row in rows
         ]
-        return PaginatedResponse[AdminCodeShareOut](
-            items=items, total=total, page=page, page_size=page_size
-        )
+        return items, total
 
     async def admin_get_code_share(self, share_id: uuid.UUID) -> AdminCodeShareDetailOut:
         """代码分享管理详情（含说明与代码；管理台与举报处理页按 id 直接打开）。"""

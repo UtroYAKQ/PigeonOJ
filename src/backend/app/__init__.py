@@ -9,10 +9,18 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.database import SessionLocal
 from app.core.init_app import lifespan, register_exceptions, register_routers
 from app.core.middlewares import RequestLoggingMiddleware
 from app.core.log import setup_logging
+from app.services.system_config import ConfigService
 from app.settings.config import get_settings
+
+
+async def _record_get_logs() -> bool:
+    """组合根提供给审计中间件的配置读取回调（core 不依赖 services）。"""
+    async with SessionLocal() as db:
+        return await ConfigService(db).should_record_get_logs()
 
 
 def create_app() -> FastAPI:
@@ -31,7 +39,7 @@ def create_app() -> FastAPI:
     )
     # 统一异常处理 + 全量请求日志中间件（纯 ASGI：整链返回后落库，见 middlewares.py）
     register_exceptions(_app)
-    _app.add_middleware(RequestLoggingMiddleware)
+    _app.add_middleware(RequestLoggingMiddleware, record_get_logs=_record_get_logs)
     # 路由注册（业务前缀 /api/v1 + 系统端点）
     register_routers(_app, prefix="/api/v1")
     return _app

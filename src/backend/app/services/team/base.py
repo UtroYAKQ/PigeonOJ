@@ -9,22 +9,15 @@ from app.core.exceptions import (
 )
 from app.enums import (
     RoleLevel,
-    TeamMemberStatus,
     TeamStatus,
 )
 from app.models.team import Team
 from app.models.user import User
 from app.repositories.team import TeamRepository
 from app.repositories.role import RoleRepository
-from app.schemas.team import (
-    TeamMemberOut,
-    TeamSummary,
-)
-from app.services.roles import team_role_allows
+from app.access import team_role_allows
+from app.services.roles import RoleService
 from app.services.system_config import ConfigService
-from app.services.team.common import (
-    summarize_teams,
-)
 
 
 class TeamBase:
@@ -32,6 +25,7 @@ class TeamBase:
         self.db = db
         self.teams = TeamRepository(db)
         self.roles = RoleRepository(db)
+        self.role_service = RoleService(db)
         self.config = config or ConfigService(db)
 
     async def _team_or_404(self, team_id: uuid.UUID) -> Team:
@@ -55,7 +49,7 @@ class TeamBase:
     ) -> set[str]:
         """校验团队角色：level='creator' 仅创建者；'admin' 创建者 / 管理员；
         'member' 任意团队角色（creator ⊇ admin ⊇ member）。"""
-        codes = set(await self.roles.get_team_role_codes(user.id, team_id))
+        codes = set(await self.role_service.team_role_codes(user.id, team_id))
         if not team_role_allows(codes, level):
             message = {
                 RoleLevel.CREATOR: "仅团队创建者可执行该操作",
@@ -70,45 +64,9 @@ class TeamBase:
         """无异常版本的角色检查（其他模块判断团队可见性 / 管理权用）：匿名恒 False。"""
         if user is None:
             return False
-        try:
-            await self._require_team_roles(user, team_id, level=level)
-        except APIError:
-            return False
-        return True
+        return await self.role_service.has_team_roles(user, team_id, level=level)
 
     async def team_role_codes(
         self, user_id: uuid.UUID, team_id: uuid.UUID
     ) -> list[str]:
-        return await self.roles.get_team_role_codes(user_id, team_id)
-
-    @staticmethod
-    def _is_creator(team: Team, user_id: uuid.UUID) -> bool:
-        return team.creator_id == user_id
-
-    async def _summarize_member_rows(self, rows: list[Team], user: User) -> list[TeamSummary]:
-        """在册成员视角的团队卡片汇总（成员数 + 我的角色）。"""
-        team_ids = [t.id for t in rows]
-        counts = await self.teams.count_active_members_by_team(team_ids)
-        role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
-        return summarize_teams(rows, counts, role_map, user=user, default_member=True)
-
-    async def _assemble_members(
-        self, team: Team, status: str | None, page: int, page_size: int, keyword: str | None = None
-    ) -> tuple[list[TeamMemberOut], int]:
-        """成员列表装配（成员 / 管理端视图共用）。"""
-        rows, total = await self.teams.list_members(team.id, status, page, page_size, keyword)
-        admin_ids = await self.roles.get_team_admin_ids(team.id)
-        return [
-            TeamMemberOut(
-                user_id=member.user_id,
-                nickname=member_user.nickname,
-                avatar_url=member_user.avatar_url,
-                status=TeamMemberStatus(member.status),
-                joined_at=member.joined_at,
-                is_creator=self._is_creator(team, member.user_id),
-                is_admin=member.user_id in admin_ids,
-                note=member.note,
-            )
-            for member, member_user in rows
-        ], total
-
+        return await self.role_service.team_role_codes(user_id, team_id)

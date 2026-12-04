@@ -8,10 +8,11 @@ from app.enums import (
     ProblemVisibility,
     RegistrationStatus,
 )
-from app.services.access import AccessDecision, Action, Environment, Scope
+from app.access import AccessDecision, Action, GATE_VISIBILITY, Scope
 from app.models.contest import Contest, ContestProblem
 from app.models.problem import Problem
 from app.models.user import User
+from app.repositories.contest import ContestRepository
 from app.schemas.contest import (
     ContestDetail,
     ContestProblemItemOut,
@@ -171,7 +172,7 @@ class ContestQueryCases:
             if problem is None or problem.visibility != ProblemVisibility.PUBLIC:
                 raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
         detail = await self._require_problem_detail().get_detail(
-            problem_id, user, bypass_visibility=True
+            problem_id, user, gates=frozenset({GATE_VISIBILITY})
         )
         # 比赛作用域收紧（未结束隐藏标签/题解入口），资源判定已在 ProblemPolicy 完成
         decision = await self._contest_scope.apply(
@@ -179,7 +180,7 @@ class ContestQueryCases:
             None,
             contest,
             Scope.contest(contest.id),
-            Environment.for_contest(contest.status),
+            await self._contest_environment(contest, user),
             Action.VIEW,
         )
         detail = replace(detail, decision=decision)
@@ -202,3 +203,54 @@ class ContestQueryCases:
             for (registration, contest), summary in zip(rows, summaries)
         ]
         return items, total
+
+    async def _has_full_problem_access(self, contest: Contest, user: User) -> bool:
+        """报名者与管理者可见比赛全部题目；其余查看者（赛后未报名）仅见公开题
+        （私有题可被编排进比赛，不对未报名者泄漏）。"""
+        return await self._is_registered(contest, user) or await self._can_manage(user, contest)
+
+    async def _visible_problem_rows(
+        self, contest: Contest, *, full_access: bool
+    ) -> list[tuple[ContestProblem, Problem]]:
+        rows = await self.repo.list_contest_problems(contest.id)
+        if full_access:
+            return rows
+        return [(cp, problem) for cp, problem in rows if problem.visibility == ProblemVisibility.PUBLIC]
+
+    @staticmethod
+    def _build_summary(
+        contest: Contest, counts: dict[uuid.UUID, int], problems: dict[uuid.UUID, int]
+    ) -> ContestSummary:
+        return ContestSummary(
+            id=contest.id,
+            title=contest.title,
+            description=contest.description,
+            logo=contest.logo,
+            contest_type=contest.contest_type,
+            rule_type=contest.rule_type,
+            start_time=contest.start_time,
+            end_time=contest.end_time,
+            register_start_time=contest.register_start_time,
+            register_end_time=contest.register_end_time,
+            freeze_time=contest.freeze_time,
+            board_frozen=contest.board_frozen,
+            status=contest.status,
+            problem_count=problems.get(contest.id, 0),
+            registered_count=counts.get(contest.id, 0),
+            created_at=contest.created_at,
+            updated_at=contest.updated_at,
+        )
+
+    @staticmethod
+    async def _to_summaries(repo: ContestRepository, contests: list[Contest]) -> list[ContestSummary]:
+        """列表页批量装配：页内全部比赛共 2 条聚合查询（逐行调用 _to_summary 是 2N 条的 N+1）。"""
+        ids = [c.id for c in contests]
+        counts = await repo.count_registrations(ids)
+        problems = await repo.count_problems(ids)
+        return [ContestQueryCases._build_summary(c, counts, problems) for c in contests]
+
+    @staticmethod
+    async def _to_summary(repo: ContestRepository, contest: Contest) -> ContestSummary:
+        counts = await repo.count_registrations([contest.id])
+        problems = await repo.count_problems([contest.id])
+        return ContestQueryCases._build_summary(contest, counts, problems)

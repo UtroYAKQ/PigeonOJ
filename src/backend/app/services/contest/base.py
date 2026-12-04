@@ -2,69 +2,41 @@
 from __future__ import annotations
 import logging
 import uuid
-from datetime import datetime
-from typing import Protocol
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND
+from app.core.exceptions import APIError, AUTH_FORBIDDEN, RESOURCE_NOT_FOUND
 from app.enums import (
-    ContestType,
-    ProblemVisibility,
     RegistrationStatus,
-
-    RoleLevel,
-    RuleType,
 )
-from app.services.access import Actor
-from app.services.access.policies import ContestScopePolicy
-from app.models.contest import Contest, ContestProblem
-from app.models.problem import Problem
+from app.access import Action, Actor, Environment
+from app.access import ContestPolicy, ContestScopePolicy
+from app.access import require
+from app.models.contest import Contest
 from app.models.user import User
-from app.repositories.contest import (
-    ContestRankingRepository,
-    ContestRepository,
-    ContestSubmissionQueryRepository,
-)
-from app.schemas.contest import (
-    ContestSummary,
-)
+from app.repositories.contest import ContestRepository
+from app.repositories.contest_ranking import ContestRankingRepository
+from app.repositories.contest_submission import ContestSubmissionQueryRepository
+from app.repositories.contest_lifecycle import ContestLifecycleRepository
+from app.access.ports import TeamRolePort
 from app.services.ports import (
+    ContestSubmissionPort,
     ProblemDetailPort,
     SubmissionDetailPort,
-    SubmissionDispatcher,
-    TeamRolePort,
+    SubmissionDispatchPort,
 )
 from app.services.roles import RoleService
 from app.services.system_config import ConfigService
-from app.utils.datetime import ensure_utc as _aware, utcnow as _now
+from app.utils.datetime import utcnow as _now
 
 logger = logging.getLogger(__name__)
 
-class ContestSubmitter(Protocol):
-    """判题上下文端口：比赛交题创建（消费方拥有接口，docs/architecture.md 依赖注入约定）。
-
-    由 ContestService 构造注入（路由层经 app/api/deps.py 装配 SubmissionService），
-    避免比赛上下文直接依赖判题服务实现。
-    """
-
-    async def create_contest_submission(
-        self,
-        user: object,
-        *,
-        contest_id: uuid.UUID,
-        problem_id: uuid.UUID,
-        language: str,
-        code: str,
-        after_contest: bool,
-        rule_type: RuleType,
-    ) -> object: ...
 
 class ContestBase:
     def __init__(
         self,
         db: AsyncSession,
         *,
-        submitter: ContestSubmitter | None = None,
-        dispatcher: SubmissionDispatcher | None = None,
+        submitter: ContestSubmissionPort | None = None,
+        dispatcher: SubmissionDispatchPort | None = None,
         problem_detail: ProblemDetailPort | None = None,
         submission_detail: SubmissionDetailPort | None = None,
         team_roles: TeamRolePort | None = None,
@@ -72,7 +44,12 @@ class ContestBase:
         contest_scope: ContestScopePolicy | None = None,
     ) -> None:
         self.db = db
+        self.role_service = RoleService(db)
         self.repo = ContestRepository(db)
+        self.lifecycle = ContestLifecycleRepository(db)
+        self._contest_policy = ContestPolicy()
+        self._actor: Actor | None = None
+        self._actor_user_id: uuid.UUID | None = None
         self._contest_scope = contest_scope or ContestScopePolicy()
         self.rankings = ContestRankingRepository(db)
         self.submissions = ContestSubmissionQueryRepository(db)
@@ -83,14 +60,14 @@ class ContestBase:
         self._submission_detail = submission_detail
         self._team_roles = team_roles or RoleService(db)
 
-    def _require_submitter(self) -> ContestSubmitter:
+    def _require_submitter(self) -> ContestSubmissionPort:
         if self._submitter is None:
-            raise RuntimeError("ContestService 未装配 ContestSubmitter（请经 deps Provider 构造）")
+            raise RuntimeError("ContestService 未装配 ContestSubmissionPort（请经 deps Provider 构造）")
         return self._submitter
 
-    def _require_dispatcher(self) -> SubmissionDispatcher:
+    def _require_dispatcher(self) -> SubmissionDispatchPort:
         if self._dispatcher is None:
-            raise RuntimeError("ContestService 未装配 SubmissionDispatcher（请经 deps Provider 构造）")
+            raise RuntimeError("ContestService 未装配 SubmissionDispatchPort（请经 deps Provider 构造）")
         return self._dispatcher
 
     def _require_problem_detail(self) -> ProblemDetailPort:
@@ -103,42 +80,53 @@ class ContestBase:
             raise RuntimeError("ContestService 未装配 SubmissionDetailPort（请经 deps Provider 构造）")
         return self._submission_detail
 
-    async def _is_contest_manager(self, user: User | None) -> bool:
+    async def _contest_actor(self, user: User | None) -> Actor:
+        """同一请求内复用 Actor（比赛管理权与团队角色都走 Actor 缓存）。"""
+        user_id = getattr(user, "id", None)
+        if self._actor is None or self._actor_user_id != user_id:
+            self._actor = await Actor.load(user, global_roles=self.role_service, team_roles=self._team_roles)
+            self._actor_user_id = user_id
+        return self._actor
+
+    async def _is_site_admin(self, user: User | None) -> bool:
         """比赛管理角色门（创建入口 / 管理后台列表）：admin。"""
         if user is None:
             return False
-        return (await Actor.load(self.db, user)).is_admin
+        return (await self._contest_actor(user)).is_admin
 
-    async def require_manager(self, user: User) -> None:
+    async def _contest_environment(self, contest: Contest, user: User | None) -> Environment:
+        registered = await self._is_registered(contest, user) if user is not None else False
+        return Environment.for_contest(
+            contest.status,
+            now=_now(),
+            registered=registered,
+            frozen=bool(contest.board_frozen),
+        )
+
+    async def _contest_decision(self, user: User | None, contest: Contest, action: Action):
+        """比赛权限唯一执行入口：拒绝统一映射为既有错误码。"""
+        return await require(
+            self._contest_policy,
+            await self._contest_actor(user),
+            contest,
+
+            await self._contest_environment(contest, user),
+            action,
+        )
+
+    async def require_site_admin(self, user: User) -> None:
         """断言当前用户为比赛管理角色（管理后台列表入口用）。"""
-        if not await self._is_contest_manager(user):
+        if not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
 
-    async def list_manage(
-        self, *, user: User, page: int, page_size: int, status: str | None,
-        keyword: str | None = None,
-        contest_type: ContestType | None = None,
-    ) -> tuple[list[ContestSummary], int]:
-        """管理视图：admin 全量比赛（contest_type 缺省 = 公开 + 团队全量），全部状态。"""
-        owner_id = None if await self._is_contest_manager(user) else user.id
-        rows, total = await self.repo.list_manage(
-            page=page, page_size=page_size, status=status, keyword=keyword, owner_id=owner_id,
-            contest_type=contest_type,
-        )
-        return await self._to_summaries(self.repo, rows), total
 
     async def _can_manage(self, user: User | None, contest: Contest | None = None) -> bool:
-        """单个比赛的管理权限（单一所有权模型，docs/architecture.md §5）：admin 管理全站比赛；
-        其余用户仅可管理本人创建的比赛；团队比赛由团队创建者 / 管理员管理。"""
+        """单个比赛的管理权限：委托 ContestPolicy（admin / 团队管理员 / 创建人）。"""
         if user is None:
             return False
-        if await self._is_contest_manager(user):
-            return True
-        if contest is None:
-            return False
-        if contest.contest_type == ContestType.TEAM and contest.team_id is not None:
-            return await self._has_team_role(user, contest.team_id, level=RoleLevel.ADMIN)
-        return user.id == contest.owner_id
+        return await self._contest_policy.can_manage(
+            await self._contest_actor(user), contest
+        )
 
     async def require_manage(self, contest_id: uuid.UUID, user: User) -> Contest:
         contest = await self.repo.get_by_id(contest_id)
@@ -167,113 +155,24 @@ class ContestBase:
         return registration is not None and registration.status == RegistrationStatus.REGISTERED
 
     async def _ensure_team_view(self, contest: Contest, user: User | None) -> None:
-        """团队比赛封闭空间门（docs/contracts.md §3.1）：
-        仅团队成员或全局 admin 可见（非成员 2003）；全站比赛不设门。"""
-        if contest.contest_type != ContestType.TEAM or contest.team_id is None:
-            return
-        if await self._is_contest_manager(user):
-            return
-        if not await self._has_team_role(user, contest.team_id):
-            raise APIError(AUTH_FORBIDDEN, "非团队成员，无权查看该比赛", 403)
+        """团队比赛封闭空间门（docs/contracts.md §3.1）：仅团队成员或全局 admin 可见。"""
+        await self._contest_decision(user, contest, Action.VIEW)
 
     async def _ensure_submissions_visible(self, contest: Contest, user: User) -> None:
-        """提交记录窗口：比赛管理者（admin / 创建者）随时可见；团队比赛限团队成员
-        （封闭空间，赛后亦不向非成员泄漏）；全站比赛期间对其他人隐藏，赛后向所有登录用户开放。"""
-        if await self._can_manage(user, contest):
-            return
-        await self._ensure_team_view(contest, user)
-        if _now() < _aware(contest.end_time):
-            raise APIError(AUTH_FORBIDDEN, "比赛期间提交记录不可见，结束后开放查看", 403)
+        """提交记录窗口：管理者随时可见；团队比赛限成员；赛后向所有登录用户开放。"""
+        await self._contest_decision(user, contest, Action.LIST)
 
     async def _ensure_problems_visible(self, contest: Contest, user: User) -> None:
-        """看题窗口（docs/contracts.md §9 第 2 条）：比赛管理者随时可看
-        （编排 / 验题需要，与详情 can_view_problems 的 can_manage 口径一致）；
-        团队比赛限团队成员（封闭空间）；其余用户赛前不开放，赛中仅报名者，
-        赛后向全站比赛的所有登录用户开放（补题浏览）。"""
-        await self._ensure_team_view(contest, user)
-        if await self._can_manage(user, contest):
-            return
-        now = _now()
-        if now < _aware(contest.start_time):
-            raise APIError(AUTH_FORBIDDEN, "比赛尚未开始，题目不可见", 403)
-        if now <= _aware(contest.end_time) and not await self._is_registered(contest, user):
-            raise APIError(AUTH_FORBIDDEN, "未报名该比赛，比赛结束后可查看题目并补题", 403)
+        """看题窗口（docs/contracts.md §9 第 2 条）：管理者随时可看；团队比赛限成员；
+        赛前不开放，赛中仅报名者，赛后向所有登录用户开放（补题浏览）。"""
+        await self._contest_decision(user, contest, Action.VIEW_PROBLEMS)
 
-    async def _has_full_problem_access(self, contest: Contest, user: User) -> bool:
-        """报名者与管理者可见比赛全部题目；其余查看者（赛后未报名）仅见公开题
-        （私有题可被编排进比赛，不对未报名者泄漏）。"""
-        return await self._is_registered(contest, user) or await self._can_manage(user, contest)
 
-    async def _visible_problem_rows(
-        self, contest: Contest, *, full_access: bool
-    ) -> list[tuple[ContestProblem, Problem]]:
-        rows = await self.repo.list_contest_problems(contest.id)
-        if full_access:
-            return rows
-        return [(cp, problem) for cp, problem in rows if problem.visibility == ProblemVisibility.PUBLIC]
 
-    @staticmethod
-    def _validate_times(start: datetime, end: datetime, reg_start: datetime, reg_end: datetime) -> None:
-        if _aware(start) >= _aware(end):
-            raise APIError(PARAM_FORMAT_INVALID, "结束时间必须晚于开始时间", 400)
-        if _aware(reg_start) > _aware(reg_end):
-            raise APIError(PARAM_FORMAT_INVALID, "报名开始时间不能晚于报名截止时间", 400)
-        if _aware(reg_end) > _aware(end):
-            raise APIError(PARAM_FORMAT_INVALID, "报名截止不能晚于比赛结束", 400)
 
-    async def _validate_problem_ids(
-        self, user: User, problem_ids: list[uuid.UUID], *, team_id: uuid.UUID | None = None
-    ) -> None:
-        """编排候选校验：已发布且（全站公开 或 本人私有）题目（docs/contracts.md §9）。
 
-        team_id 非 None（团队比赛）时额外放开本团队题目；
-        全站编排一律排除团队题目（团队是封闭空间，docs/contracts.md §6）。
-        """
-        seen: list[uuid.UUID] = []
-        for pid in problem_ids:
-            if pid not in seen:
-                seen.append(pid)
-        found = await self.repo.list_arrangeable(user.id, seen, team_id=team_id)
-        if len(found) != len(seen):
-            raise APIError(PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入比赛", 400)
 
-    @staticmethod
-    def _build_summary(
-        contest: Contest, counts: dict[uuid.UUID, int], problems: dict[uuid.UUID, int]
-    ) -> ContestSummary:
-        return ContestSummary(
-            id=contest.id,
-            title=contest.title,
-            description=contest.description,
-            logo=contest.logo,
-            contest_type=contest.contest_type,
-            rule_type=contest.rule_type,
-            start_time=contest.start_time,
-            end_time=contest.end_time,
-            register_start_time=contest.register_start_time,
-            register_end_time=contest.register_end_time,
-            freeze_time=contest.freeze_time,
-            board_frozen=contest.board_frozen,
-            status=contest.status,
-            problem_count=problems.get(contest.id, 0),
-            registered_count=counts.get(contest.id, 0),
-            created_at=contest.created_at,
-            updated_at=contest.updated_at,
-        )
 
-    @staticmethod
-    async def _to_summaries(repo: ContestRepository, contests: list[Contest]) -> list[ContestSummary]:
-        """列表页批量装配：页内全部比赛共 2 条聚合查询（逐行调用 _to_summary 是 2N 条的 N+1）。"""
-        ids = [c.id for c in contests]
-        counts = await repo.count_registrations(ids)
-        problems = await repo.count_problems(ids)
-        return [ContestBase._build_summary(c, counts, problems) for c in contests]
-
-    @staticmethod
-    async def _to_summary(repo: ContestRepository, contest: Contest) -> ContestSummary:
-        counts = await repo.count_registrations([contest.id])
-        problems = await repo.count_problems([contest.id])
-        return ContestBase._build_summary(contest, counts, problems)
 
     async def _has_team_role(
         self, user: User, team_id: uuid.UUID | None, *, level: str = "member"

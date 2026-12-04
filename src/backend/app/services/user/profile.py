@@ -24,11 +24,18 @@ from app.core.redis import (
 )
 from app.utils.security import verify_password
 from app.utils.validation import validate_email, validate_nickname
-from app.services.user.common import (
-    SESSION_ACTIVE_THROTTLE_SECONDS,
-    _aware,
-    _delete_site_avatar,
-)
+from app.core.storage import get_storage
+from app.services.user.constants import SESSION_ACTIVE_THROTTLE_SECONDS, logger
+from app.utils.datetime import ensure_utc as _aware
+
+
+async def _delete_site_avatar(avatar_url: str) -> None:
+    """删除被替换的站内旧头像对象（best-effort：存储失败只记日志，不影响资料更新）。"""
+    object_key = avatar_url.removeprefix("/api/v1/files/")
+    try:
+        await get_storage().delete(object_key)
+    except Exception:  # noqa: BLE001 - 清理失败（含 MinIO 瞬断）不影响资料更新
+        logger.warning("旧头像对象清理失败（忽略）：%s", object_key)
 
 
 class UserProfileCases:

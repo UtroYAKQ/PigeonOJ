@@ -4,10 +4,12 @@ from app.services.team.base import TeamBase
 from app.services.team.crud import TeamCrudCases
 from app.services.team.invites import TeamInviteCases
 from app.services.team.members import TeamMemberCases
+from app.services.team.views import TeamViewCases
 
 
 class TeamService(
     TeamBase,
+    TeamViewCases,
     TeamCrudCases,
     TeamInviteCases,
     TeamApplicationCases,

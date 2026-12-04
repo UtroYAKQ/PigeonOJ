@@ -254,7 +254,8 @@ async def test_contest_list_queries_defer_large_fields(client: httpx.AsyncClient
     """比赛列表不读公告正文；提交记录列表不读代码，详情仍为全量加载。"""
     from sqlalchemy import inspect
 
-    from app.repositories.contest import ContestRepository, ContestSubmissionQueryRepository
+    from app.repositories.contest import ContestRepository
+    from app.repositories.contest_submission import ContestSubmissionQueryRepository
 
     async with SessionLocal() as db:
         uid = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one().id

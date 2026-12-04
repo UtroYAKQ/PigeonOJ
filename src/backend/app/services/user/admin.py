@@ -2,7 +2,6 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 from app.enums import UserStatus
-from app.utils.pagination import PaginatedResponse
 from app.schemas.user import (
     UserPublic,
 )
@@ -13,7 +12,7 @@ from app.core.exceptions import (
     RESOURCE_STATE_CONFLICT,
     APIError,
 )
-from app.services.user.common import (
+from app.services.user.constants import (
     ONLINE_WINDOW_SECONDS,
     VALID_STATUS,
     logger,
@@ -23,7 +22,7 @@ from app.services.user.common import (
 class UserAdminCases:
     async def admin_list_online_users(
         self, page: int, page_size: int, keyword: str | None = None
-    ) -> PaginatedResponse[OnlineUserOut]:
+    ) -> tuple[list[OnlineUserOut], int]:
         """在线用户面板：窗口内有活跃回写的有效会话（窗口 = 活跃节流 + 在线判定缓冲）。
 
         同设备去重后每会话即一台在线设备（一个用户可同时在线多台设备，分行展示）。
@@ -49,11 +48,11 @@ class UserAdminCases:
             )
             for s, u in rows
         ]
-        return PaginatedResponse[OnlineUserOut](items=items, total=total, page=page, page_size=page_size)
+        return items, total
 
     async def admin_list_users(
         self, page: int, page_size: int, keyword: str | None, status: str | None
-    ) -> PaginatedResponse[UserPublic]:
+    ) -> tuple[list[UserPublic], int]:
         if status and status not in VALID_STATUS:
             raise APIError(PARAM_FORMAT_INVALID, "状态取值不合法", 400)
         items, total = await self.users.list_page(page, page_size, keyword, status)
@@ -71,7 +70,7 @@ class UserAdminCases:
                 roles=roles_map.get(u.id, []),
             )
             user_list.append(public)
-        return PaginatedResponse[UserPublic](items=user_list, total=total, page=page, page_size=page_size)
+        return user_list, total
 
     async def admin_set_roles(self, user_id: uuid.UUID, role_code: str) -> None:
         """全局角色授权（单一角色模型）：整体替换该用户唯一全局角色

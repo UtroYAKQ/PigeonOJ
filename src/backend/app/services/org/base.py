@@ -8,7 +8,6 @@ from app.core.exceptions import (
     RESOURCE_STATE_CONFLICT,
 )
 from app.enums import (
-    OrgMemberStatus,
     OrgStatus,
     RoleCode,
     RoleLevel,
@@ -20,11 +19,8 @@ from app.repositories.problem import ProblemRepository
 from app.repositories.role import RoleRepository
 from app.repositories.team import TeamRepository
 from app.repositories.user import UserRepository
-from app.schemas.org import (
-    OrgMemberOut,
-    OrgSummary,
-)
-from app.core.dependency import get_user_role_codes
+from app.access import Actor
+from app.services.roles import RoleService
 from app.services.ports import ProblemDetailPort
 
 
@@ -33,6 +29,7 @@ class OrgBase:
         self.db = db
         self.orgs = OrgRepository(db)
         self.roles = RoleRepository(db)
+        self.role_service = RoleService(db)
         self.teams = TeamRepository(db)
         self.users = UserRepository(db)
         self.problem_repo = ProblemRepository(db)
@@ -44,7 +41,7 @@ class OrgBase:
         return self._problems
 
     async def _is_site_admin(self, user: User) -> bool:
-        return RoleCode.ADMIN in await get_user_role_codes(self.db, user.id)
+        return (await Actor.load(user, global_roles=self.role_service)).is_admin
 
     async def _org_or_404(self, org_id: uuid.UUID) -> Organization:
         org = await self.orgs.get_by_id(org_id)
@@ -67,7 +64,7 @@ class OrgBase:
         """
         if await self._is_site_admin(user):
             return {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
-        codes = set(await self.roles.get_org_role_codes(user.id, org_id))
+        codes = set(await self.role_service.org_role_codes(user.id, org_id))
         if level == RoleLevel.ADMIN:
             if RoleCode.ORG_ADMIN not in codes:
                 raise APIError(AUTH_FORBIDDEN, "仅组织管理员可执行该操作", 403)
@@ -82,11 +79,7 @@ class OrgBase:
         """无异常版本的组织角色检查（其他模块判断组织题库可见性 / 管理权用）。"""
         if user is None:
             return False
-        try:
-            await self._require_org_roles(user, org_id, level=level)
-        except APIError:
-            return False
-        return True
+        return await self.role_service.has_org_roles(user, org_id, level=level)
 
     async def require_roles(
         self, user: User, org_id: uuid.UUID, *, level: str = "member"
@@ -96,49 +89,7 @@ class OrgBase:
         await self._require_org_roles(user, org.id, level=level)
         return org
 
-    async def _my_role(self, org: Organization, user_id: uuid.UUID) -> str | None:
-        member = await self.orgs.get_active_member(org.id, user_id)
-        if member is None:
-            return None
-        codes = set(await self.roles.get_org_role_codes(user_id, org.id))
-        return RoleLevel.ADMIN if RoleCode.ORG_ADMIN in codes else RoleLevel.MEMBER
 
-    @staticmethod
-    def _summary(org: Organization, member_count: int, team_count: int, my_role: str | None) -> OrgSummary:
-        return OrgSummary(
-            id=org.id,
-            name=org.name,
-            description=org.description,
-            avatar_url=org.avatar_url,
-            created_at=org.created_at,
-            member_count=member_count,
-            team_count=team_count,
-            my_role=my_role,
-        )
 
-    async def _counts(self, org_ids: list[uuid.UUID]) -> tuple[dict, dict]:
-        member_counts = await self.orgs.count_active_members_by_org(org_ids)
-        team_counts = await self.orgs.count_active_teams_by_org(org_ids)
-        return member_counts, team_counts
 
-    async def _upsert_member(self, org_id: uuid.UUID, user_id: uuid.UUID, added_by: uuid.UUID) -> None:
-        """写入在册成员行（委托仓储：新成员插入，历史被移出成员复活）。"""
-        await self.orgs.upsert_member(org_id, user_id, added_by)
-
-    async def _assemble_members(
-        self, org: Organization, status: str | None, page: int, page_size: int, keyword: str | None = None
-    ) -> tuple[list[OrgMemberOut], int]:
-        rows, total = await self.orgs.list_members(org.id, status, page, page_size, keyword)
-        admin_ids = await self.roles.get_org_admin_ids(org.id)
-        return [
-            OrgMemberOut(
-                user_id=member.user_id,
-                nickname=member_user.nickname,
-                avatar_url=member_user.avatar_url,
-                status=OrgMemberStatus(member.status),
-                joined_at=member.joined_at,
-                is_admin=member.user_id in admin_ids,
-                note=member.note,
-            )
-            for member, member_user in rows
-        ], total
+    

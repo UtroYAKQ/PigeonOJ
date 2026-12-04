@@ -39,8 +39,8 @@ from app.core.redis import (
 )
 from app.utils.security import generate_token, hash_password, hash_token, verify_password
 from app.utils.validation import normalize_email, validate_email, validate_nickname, validate_password
-from app.services.user.common import (
-    EmailCodePayload,
+from app.services.user.auth_base import EmailCodePayload
+from app.services.user.constants import (
     LOGIN_FAIL_MAX,
     LOGIN_FAIL_WINDOW_SECONDS,
     LOGIN_LOCK_SECONDS,

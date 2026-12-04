@@ -21,9 +21,13 @@ from app.schemas.team import (
     TeamInviteCreated,
     TeamInviteResolved,
 )
-from app.services.team.common import (
-    TeamInvitePayload,
-)
+from pydantic import BaseModel
+
+
+class TeamInvitePayload(BaseModel):
+    """团队邀请链接 Redis 载荷（team:invite:<token>）。"""
+
+    team_id: str
 
 
 class TeamInviteCases:

@@ -21,13 +21,12 @@ from app.schemas.community import (
     CodeShareUpdate,
 )
 from app.utils.datetime import utcnow
-from app.utils.pagination import PaginatedResponse
-from app.services.community.common import (
+from app.services.community.constants import (
     CODE_SHARE_CREATE_COOLDOWN_SECONDS,
     _UNKNOWN_AUTHOR_NICKNAME,
-    _claim_cooldown,
-    _code_share_excerpt,
 )
+from app.services.community.cooldown import _claim_cooldown
+from app.services.community.presenters import _code_share_excerpt
 
 
 class CodeShareCases:
@@ -42,7 +41,7 @@ class CodeShareCases:
         if row.status == CodeShareStatus.PUBLISHED:
             return
         is_owner = user is not None and row.user_id == user.id
-        if not is_owner and not await self._is_admin(user):
+        if not is_owner and not await self._is_site_admin(user):
             raise APIError(RESOURCE_NOT_FOUND, "代码分享不存在", 404)
 
     async def _code_share_detail_out(self, row: CodeShare, author: AuthorBrief) -> CodeShareDetail:
@@ -67,7 +66,7 @@ class CodeShareCases:
         keyword: str | None,
         language: str | None,
         mine: bool,
-    ) -> PaginatedResponse[CodeShareSummary]:
+    ) -> tuple[list[CodeShareSummary], int]:
         author_id = None
         if mine:
             if user is None:
@@ -92,9 +91,7 @@ class CodeShareCases:
             )
             for row in rows
         ]
-        return PaginatedResponse[CodeShareSummary](
-            items=items, total=total, page=page, page_size=page_size
-        )
+        return items, total
 
     async def get_code_share(self, share_id: uuid.UUID, user: User | None) -> CodeShareDetail:
         row = await self._require_code_share(share_id)
@@ -148,7 +145,7 @@ class CodeShareCases:
         await self._require_codes_enabled()
         row = await self._require_code_share(share_id)
         is_owner = row.user_id == user.id
-        if not is_owner and not await self._is_admin(user):
+        if not is_owner and not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "无权限操作他人分享", 403)
         if row.status != CodeShareStatus.REMOVED:
             row.status = CodeShareStatus.REMOVED

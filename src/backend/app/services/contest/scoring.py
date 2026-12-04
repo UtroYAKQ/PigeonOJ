@@ -6,7 +6,7 @@ from datetime import datetime
 
 from app.enums import RuleType, SubmissionStatus
 from app.models.contest import Contest
-from app.repositories.contest import ContestSubmissionRow
+from app.repositories.contest_submission import ContestSubmissionRow
 from app.schemas.contest import BoardCell, BoardRow, RevealStep
 from app.utils.datetime import ensure_utc as _aware
 

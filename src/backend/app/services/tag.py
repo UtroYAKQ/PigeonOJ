@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import TagStatus
 from app.models.problem import ProblemTag
-from app.repositories.problem import TagRepository
+from app.repositories.tag import TagRepository
 from app.schemas.problem import TagCreate, TagUpdate
 from app.utils.datetime import utcnow
 from app.core.exceptions import APIError, RESOURCE_DUPLICATE, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT

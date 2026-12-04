@@ -67,9 +67,8 @@ async def list_solutions(
     mine: bool = Query(default=False),
 ) -> ApiResponse[PaginatedResponse[SolutionSummary]]:
     """分享题解分页（published；mine=true 返回本人全部状态，需登录）。"""
-    return ok(
-        await service.list_solutions(problem_id, user, page, page_size, keyword, mine)
-    )
+    items, total = await service.list_solutions(problem_id, user, page, page_size, keyword, mine)
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
 @router.post(
@@ -133,11 +132,10 @@ async def list_comments(
     include_deleted: bool = Query(default=False),
 ) -> ApiResponse[PaginatedResponse[CommentOut]]:
     """评论分页：一级评论（含回复预览）或 parent_id 指定回复页；include_deleted 仅 admin。"""
-    return ok(
-        await service.list_comments(
-            target_type, target_id, user, page, page_size, parent_id, include_deleted
-        )
+    items, total = await service.list_comments(
+        target_type, target_id, user, page, page_size, parent_id, include_deleted
     )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
 @router.post("/comments", response_model=ApiResponse[CommentOut])
@@ -174,9 +172,8 @@ async def list_code_shares(
     mine: bool = Query(default=False),
 ) -> ApiResponse[PaginatedResponse[CodeShareSummary]]:
     """代码广场分享分页（published；mine=true 返回本人全部状态，需登录）。"""
-    return ok(
-        await service.list_code_shares(user, page, page_size, keyword, language, mine)
-    )
+    items, total = await service.list_code_shares(user, page, page_size, keyword, language, mine)
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
 @router.post("/codes", response_model=ApiResponse[CodeShareDetail])

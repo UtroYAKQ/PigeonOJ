@@ -4,7 +4,7 @@
 - 会话热点缓存：Redis `session:<token_hash>` → user_id，TTL 与会话过期时间一致
 - 会话活跃回写：Redis `session:active:<token_hash>` 节流阀（TTL 5min），到期回写 last_active_at
 - 账号状态：frozen（短时，到期自动恢复）/ banned / deleted 拦截接口访问
-- 题目管理角色检查
+
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
-from app.repositories.role import RoleRepository
-from app.repositories.user import SessionRepository, UserRepository
+from app.repositories.session import SessionRepository
+from app.repositories.user import UserRepository
 from app.core.database import get_db
 from app.core.exceptions import (
     AUTH_FORBIDDEN,
@@ -25,7 +25,7 @@ from app.core.exceptions import (
     APIError,
 )
 from app.core.redis import SESSION_ACTIVE_KEY_PREFIX, SESSION_KEY_PREFIX, redis_get, redis_set
-from app.enums import RoleCode, UserStatus
+from app.enums import UserStatus
 from app.utils.datetime import ensure_utc, utcnow
 from app.utils.security import hash_token
 
@@ -38,10 +38,6 @@ SESSION_ACTIVE_THROTTLE_SECONDS = 300  # 会话活跃回写节流窗口（秒）
 # 认证成功后 user_id 在 request.state 上的键名（写：_load_user；读：请求日志中间件落库）
 REQUEST_STATE_USER_ID = "log_user_id"
 
-# 题目管理角色集合（docs/contracts.md §7.7）
-# admin: 系统管理员（全站题创建；tutor 已随组织化改造下线，出题收敛到组织题库）
-# team_creator: 团队创建者（团队空间引用动作承载）
-MANAGER_ROLE_CODES: set[str] = {RoleCode.ADMIN, RoleCode.TEAM_CREATOR}
 
 
 def parse_client_ip(host: str | None) -> str | None:
@@ -152,42 +148,3 @@ async def get_optional_user(
         return None
     return await _load_user(request, db, raw_token)
 
-
-async def get_current_admin(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    """管理员依赖：非 admin 访问管理端点抛 2003（docs/contracts.md §12）。"""
-    roles = await RoleRepository(db).get_global_role_codes(current_user.id)
-    if RoleCode.ADMIN not in roles:
-        raise APIError(AUTH_FORBIDDEN, "无权限：需要管理员角色", 403)
-    return current_user
-
-
-async def get_user_role_codes(db: AsyncSession, user_id) -> set[str]:
-    """获取用户的全局角色码集合。"""
-    return set(await RoleRepository(db).get_global_role_codes(user_id))
-
-
-async def is_manager(db: AsyncSession, user: User) -> bool:
-    """检查用户是否为题目管理角色。
-
-    全局角色（admin / team_creator）之外，团队角色（team_creator / team_admin，
-    scope='team'）同样可出题——团队空间「出团队题目」由引用动作承载
-    （docs/contracts.md §7.7；管理范围仍按单一所有权限制为本人资源）。
-    """
-    codes = await get_user_role_codes(db, user.id)
-    if MANAGER_ROLE_CODES.intersection(codes):
-        return True
-    return bool(await RoleRepository(db).has_team_manager_role(user.id))
-
-
-async def is_admin(db: AsyncSession, user: User) -> bool:
-    """检查用户是否为 admin（单一所有权模型：admin 管理全站资源，其余角色仅本人资源）。"""
-    return RoleCode.ADMIN in await get_user_role_codes(db, user.id)
-
-
-async def require_manager_role(db: AsyncSession, user: User) -> None:
-    """要求用户为管理角色，否则抛出权限错误。"""
-    if not await is_manager(db, user):
-        raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)

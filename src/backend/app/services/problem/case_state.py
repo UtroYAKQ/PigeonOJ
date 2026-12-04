@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import CaseStatus
 from app.models.problem import Problem, TestCase
-from app.repositories.judge import TestCaseRepository
+from app.repositories.test_case import TestCaseRepository
 
 _CASE_FETCH_CONCURRENCY = 8
 

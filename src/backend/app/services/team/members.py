@@ -1,7 +1,7 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from app.core.dependency import is_admin
+from app.access import Actor
 from app.core.exceptions import (
     APIError,
     AUTH_FORBIDDEN,
@@ -53,7 +53,7 @@ class TeamMemberCases:
         团队将无人能任命管理员——admin 可代执行，避免孤儿团队（docs/contracts.md §6）。
         """
         team = await self._team_or_404(team_id)
-        if not await is_admin(self.db, user):
+        if not (await Actor.load(user, global_roles=self.role_service)).is_admin:
             await self._require_team_roles(user, team.id, level="creator")
         if target_uid == team.creator_id:
             raise APIError(AUTH_FORBIDDEN, "创建者无需分配管理员", 403)

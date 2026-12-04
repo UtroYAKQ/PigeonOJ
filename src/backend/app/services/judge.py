@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import (
     ProblemStatus,
-    ProblemVisibility,
     RuleType,
     SubmissionContextType,
     SubmissionStatus,
@@ -26,7 +25,9 @@ from app.core.exceptions import (
 from app.core.redis import get_redis, JUDGE_SELFTEST_KEY_PREFIX
 from app.models.judge import SandboxConfig, Submission
 from app.models.problem import Problem
-from app.repositories.judge import SandboxConfigRepository, SubmissionRepository, TestCaseRepository
+from app.repositories.sandbox_config import SandboxConfigRepository
+from app.repositories.submission import SubmissionRepository
+from app.repositories.test_case import TestCaseRepository
 from app.rpc.judge_gateway import (
     GatewayBusyError,
     GatewayTimeoutError,
@@ -55,7 +56,10 @@ from app.services.problem import (
     get_problem,
     judged_case_ids,
 )
-from app.services.ports import ProblemVerificationPort, SubmissionDispatcher
+from app.access import Action, Actor, Environment, require
+from app.access import ProblemPolicy
+from app.services.roles import RoleService
+from app.services.ports import ProblemVerificationPort, SubmissionDispatchPort
 from app.services.system_config import ConfigService
 
 # 自测冷却 Redis Key（docs/operations.md Redis 约定；存在即冷却中）
@@ -86,6 +90,7 @@ class SelfTestService:
         self.db = db
         self.config_service = config or ConfigService(db)
         self.sandbox_configs = SandboxConfigRepository(db)
+        self.org_roles = RoleService(db)
 
     async def create_order(
         self,
@@ -93,23 +98,21 @@ class SelfTestService:
         problem_id: uuid.UUID,
         body: SelfTestRequest,
         *,
-        bypass_visibility: bool = False,
+        gates: frozenset[str] = frozenset(),
     ) -> SelfTestOrder:
         """校验并组装自测派发载荷：404 / 403（可见性）/ 1001（语言白名单）。
 
-        bypass_visibility 供团队空间等引用上下文使用（各自门控通过后豁免题库裸路径校验）。
+        gates 供团队空间等引用上下文使用（各自门控通过后豁免题库裸路径校验）。
         """
         problem = await get_problem(self.db, problem_id)
-        # 与题目详情页同一访问规则：已发布 或 具备管理权限；私有题额外要求创建者 / admin
-        # （题库裸路径严格校验；题单 / 比赛 / 团队上下文经各自门控豁免）
-        if problem.status != ProblemStatus.PUBLISHED and not await can_manage_problem(self.db, user, problem):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
-        if (
-            not bypass_visibility
-            and problem.visibility != ProblemVisibility.PUBLIC
-            and not await can_manage_problem(self.db, user, problem)
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        # 可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文经各自门控后由 gates 放行。
+        await require(
+            ProblemPolicy(),
+            await Actor.load(user, global_roles=self.org_roles, org_roles=self.org_roles),
+            problem,
+            Environment(gates=gates),
+            Action.VIEW,
+        )
         config = await self.sandbox_configs.get_by_language(body.language)
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
@@ -189,17 +192,18 @@ class SubmissionService:
         db: AsyncSession,
         *,
         verification: ProblemVerificationPort | None = None,
-        dispatcher: SubmissionDispatcher | None = None,
+        dispatcher: SubmissionDispatchPort | None = None,
     ) -> None:
         self.db = db
         self.submissions = SubmissionRepository(db)
         self.test_cases = TestCaseRepository(db)
+        self.org_roles = RoleService(db)
         self._verification = verification
         self._dispatcher = dispatcher
 
-    def _require_dispatcher(self) -> SubmissionDispatcher:
+    def _require_dispatcher(self) -> SubmissionDispatchPort:
         if self._dispatcher is None:
-            raise RuntimeError("SubmissionService 未装配 SubmissionDispatcher（请经 deps Provider 构造）")
+            raise RuntimeError("SubmissionService 未装配 SubmissionDispatchPort（请经 deps Provider 构造）")
         return self._dispatcher
 
     def _require_verification(self) -> ProblemVerificationPort:
@@ -208,7 +212,7 @@ class SubmissionService:
         return self._verification
 
     async def create(
-        self, user: object, body: SubmissionCreate, *, bypass_visibility: bool = False,
+        self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset(),
         context_type: str | None = None,
         context_org_id: uuid.UUID | None = None,
         context_team_id: uuid.UUID | None = None,
@@ -216,14 +220,14 @@ class SubmissionService:
         problem = await get_problem(self.db, body.problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
-        # 题库直提门控：私有题仅创建者 / admin（私有题的对外分发走题单 / 比赛上下文，
-        # 各自经 ensure_set_problem / 比赛可见窗口门控，docs/contracts.md §3.2）
-        if (
-            not bypass_visibility
-            and problem.visibility != ProblemVisibility.PUBLIC
-            and not await can_manage_problem(self.db, user, problem)
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        # 题库直提门控：可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文由 gates 放行。
+        await require(
+            ProblemPolicy(),
+            await Actor.load(user, global_roles=self.org_roles, org_roles=self.org_roles),
+            problem,
+            Environment(gates=gates),
+            Action.VIEW,
+        )
         # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）：调用方未显式给出时
         # 按题目归属推导（全站 / 组织）；团队空间 / 团队赛由调用方显式传 team context。
         if context_type is None:
@@ -246,10 +250,10 @@ class SubmissionService:
         return await self.submissions.create(submission)
 
     async def create_and_dispatch(
-        self, user: object, body: SubmissionCreate, *, bypass_visibility: bool = False
+        self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset()
     ) -> SubmissionCreatedResponse:
         """题库直提收尾：创建提交 → commit → 派发（判题链路唯一入口）。"""
-        submission = await self.create(user, body, bypass_visibility=bypass_visibility)
+        submission = await self.create(user, body, gates=gates)
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(
             submission_id=str(submission.id), status=submission.status

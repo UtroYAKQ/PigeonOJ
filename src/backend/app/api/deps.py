@@ -19,10 +19,11 @@ from app.core.database import get_db
 # 认证身份依赖：定义在 core.dependency（services 也复用），路由层统一经本模块导入
 from app.core.dependency import (  # noqa: F401 —— re-export 供路由层导入
     get_bearer_token,
-    get_current_admin,
     get_current_user,
     get_optional_user,
 )
+from app.core.exceptions import AUTH_FORBIDDEN, APIError
+from app.models.user import User
 from app.schemas.admin import SitePublicConfig
 from app.repositories.problem import ProblemRepository
 from app.repositories.problem_set import ProblemSetRepository
@@ -51,7 +52,7 @@ from app.services.tag import TagService
 from app.services.team import TeamService
 from app.services.contest.team import TeamContestCases
 from app.services.problem.team import TeamProblemCases
-from app.services.problem_set.team import TeamSetCases
+from app.services.problem_set.team import TeamProblemSetCases
 from app.services.user import AuthService, UserService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
@@ -111,6 +112,16 @@ def get_role_service(db: SessionDep) -> RoleService:
 
 
 RoleServiceDep = Annotated[RoleService, Depends(get_role_service)]
+
+
+async def get_current_admin(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """管理员依赖：非 admin 访问管理端点抛 2003（docs/contracts.md §12）。"""
+    if not await RoleService(db).is_admin(current_user):
+        raise APIError(AUTH_FORBIDDEN, "无权限：需要管理员角色", 403)
+    return current_user
 
 
 def get_problem_service(db: SessionDep, roles: RoleServiceDep) -> ProblemService:
@@ -189,7 +200,7 @@ def get_contest_service(
     roles: RoleServiceDep,
     dispatcher: SubmissionDispatcherDep,
 ) -> ContestService:
-    """比赛服务：判题上下文端口（ContestSubmitter）、题库详情 / 角色端口 / 派发端口装配。"""
+    """比赛服务：判题上下文端口（ContestSubmissionPort）、题库详情 / 角色端口 / 派发端口装配。"""
     return ContestService(
         db,
         submitter=submissions,
@@ -245,8 +256,8 @@ def get_set_team_cases(
     roles: RoleServiceDep,
     self_test: SelfTestServiceDep,
     dispatcher: SubmissionDispatcherDep,
-) -> TeamSetCases:
-    return TeamSetCases(
+) -> TeamProblemSetCases:
+    return TeamProblemSetCases(
         db,
         teams=teams,
         problems=problems,
@@ -260,7 +271,7 @@ def get_set_team_cases(
     )
 
 
-SetTeamCasesDep = Annotated[TeamSetCases, Depends(get_set_team_cases)]
+SetTeamCasesDep = Annotated[TeamProblemSetCases, Depends(get_set_team_cases)]
 
 
 def get_contest_team_cases(

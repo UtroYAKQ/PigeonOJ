@@ -16,7 +16,7 @@ from app.schemas.org import (
     OrgTeamAssign,
 )
 from app.schemas.team import TeamCreate, TeamSummary
-from app.services.team import summarize_teams  # 团队列表装配复用，避免同构循环
+from app.services.team import to_summaries  # 团队列表装配复用，避免同构循环
 
 
 class OrgTeamCases:
@@ -62,7 +62,7 @@ class OrgTeamCases:
         rows, total = await self.orgs.list_teams_of_org(org.id, page, page_size, keyword, status)
         counts = await self.teams.count_active_members_by_team([t.id for t in rows])
         role_map = await self.roles.get_team_roles_for_teams(user.id, [t.id for t in rows])
-        return summarize_teams(rows, counts, role_map, user=user), total
+        return to_summaries(rows, counts, role_map, user=user), total
 
     async def admin_assign_team(self, team_id: uuid.UUID, body: OrgTeamAssign) -> None:
         """存量团队指派组织（admin 迁移用；组织必须 active）。"""

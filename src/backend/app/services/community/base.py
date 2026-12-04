@@ -19,17 +19,15 @@ from app.repositories.community import (
 )
 from app.repositories.problem import ProblemRepository
 from app.repositories.user import UserRepository
-from app.services.access import Actor
-from app.services.ports import TeamRolePort
+from app.access import Actor
+from app.access.ports import TeamRolePort
 from app.services.roles import RoleService
 from app.schemas.community import (
     AuthorBrief,
 )
 from app.services.problem import ProblemDetailData, ProblemService
 from app.services.system_config import ConfigService
-from app.services.community.common import (
-    FEATURE_SWITCHES_KEY,
-)
+from app.services.community.constants import FEATURE_SWITCHES_KEY
 
 
 class CommunityBase:
@@ -42,6 +40,7 @@ class CommunityBase:
         team_roles: TeamRolePort | None = None,
     ) -> None:
         self.db = db
+        self.role_service = RoleService(db)
         self.problems = problems
         self.config = config
         self.solutions = SolutionRepository(db)
@@ -59,14 +58,14 @@ class CommunityBase:
             return bool(raw.get(name, True))
         return True
 
-    async def _is_admin(self, user: User | None) -> bool:
+    async def _is_site_admin(self, user: User | None) -> bool:
         if user is None:
             return False
-        return (await Actor.load(self.db, user)).is_admin
+        return (await Actor.load(user, global_roles=self.role_service)).is_admin
 
     async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
         """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""
-        actor = await Actor.load(self.db, user, team_roles=self._team_roles)
+        actor = await Actor.load(user, global_roles=self.role_service, team_roles=self._team_roles)
         if not await actor.has_team_roles(team_id, level=RoleLevel.MEMBER):
             raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
 

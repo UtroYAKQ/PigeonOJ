@@ -12,11 +12,11 @@ from pydantic import ValidationError
 
 from app.api.deps import (
     ProblemServiceDep,
-
     TagServiceDep,
     get_current_user,
     get_optional_user,
 )
+from app.core.exceptions import AUTH_NOT_LOGGED_IN, APIError
 from app.models.user import User
 from app.schemas.problem import (
     BookmarkStatus,
@@ -35,7 +35,6 @@ from app.schemas.problem import (
     TestCasesUpdate,
     VerificationInviteOut,
 )
-from app.core.exceptions import AUTH_NOT_LOGGED_IN, APIError
 from app.utils.pagination import PaginatedResponse
 from app.utils.response import ApiResponse, ok
 

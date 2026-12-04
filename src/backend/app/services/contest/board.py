@@ -78,7 +78,7 @@ class ContestBoardCases:
         cached = await self._load_board_cache(cache_key)
         if cached is not None:
             return cached
-        snapshot = await self.repo.get_latest_board_snapshot(contest.id)
+        snapshot = await self.rankings.get_latest_board_snapshot(contest.id)
         if snapshot is not None:
             board = BoardOut(
                 contest_id=contest.id,
@@ -89,7 +89,7 @@ class ContestBoardCases:
         else:
             moment = _freeze_moment(contest)
             rows = await self._snapshot_rows(contest, moment)
-            await self.repo.save_board_snapshot(
+            await self.rankings.save_board_snapshot(
                 contest.id,
                 moment,
                 [row.model_dump(mode="json") for row in rows],
@@ -440,7 +440,7 @@ class ContestBoardCases:
         """封榜时按提交时间 cutoff 生成只读快照；实时榜继续更新，解冻直接切回实时榜。"""
         moment = _aware(frozen_at) if frozen_at is not None else _freeze_moment(contest)
         rows = await self._snapshot_rows(contest, moment)
-        await self.repo.save_board_snapshot(
+        await self.rankings.save_board_snapshot(
             contest.id,
             moment,
             [row.model_dump(mode="json") for row in rows],
@@ -450,7 +450,7 @@ class ContestBoardCases:
         """封榜前提交的迟到终态到达：按封榜边界重建快照（缓存由调用方 commit 后失效）。"""
         moment = _freeze_moment(contest)
         rows = await self._snapshot_rows(contest, moment)
-        await self.repo.save_board_snapshot(
+        await self.rankings.save_board_snapshot(
             contest.id,
             moment,
             [row.model_dump(mode="json") for row in rows],

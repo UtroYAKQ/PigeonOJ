@@ -17,7 +17,7 @@ from app.core.redis import get_redis
 from app.models.contest import ContestRegistration
 from app.models.judge import Submission
 from app.models.user import User
-from app.services import contest as contest_mod
+
 from app.services.contest import ContestService
 from app.services.contest import board as contest_board
 
@@ -83,8 +83,8 @@ async def test_board_concurrent_rebuild_runs_compute_once(client, admin_headers,
     viewer = await _admin_user()
     calls = _counting_compute(monkeypatch, delay=0.3)
 
-    lock_key = f"{contest_mod._board_cache_key(cid)}:lock"
-    cache_key = contest_mod._board_cache_key(cid)
+    lock_key = f"{contest_board._board_cache_key(cid)}:lock"
+    cache_key = contest_board._board_cache_key(cid)
     r = await get_redis()
     await r.delete(cache_key, lock_key)
 
@@ -114,7 +114,7 @@ async def test_board_lock_timeout_falls_back_without_deleting_foreign_lock(
     calls = _counting_compute(monkeypatch)
 
     r = await get_redis()
-    cache_key = contest_mod._board_cache_key(cid)
+    cache_key = contest_board._board_cache_key(cid)
     lock_key = f"{cache_key}:lock"
     await r.delete(cache_key)
     # 模拟另一实例持有重建锁（不会回填缓存）
@@ -136,9 +136,9 @@ async def test_board_lock_released_when_compute_fails(client, admin_headers, mon
     """重建抛错：锁仍必须在 finally 中释放，后续请求可以重新获得锁重建。"""
     cid, uid = await _seed_contest_with_ranking(client, admin_headers)
     viewer = await _admin_user()
-    lock_key = f"{contest_mod._board_cache_key(cid)}:lock"
+    lock_key = f"{contest_board._board_cache_key(cid)}:lock"
     r = await get_redis()
-    await r.delete(contest_mod._board_cache_key(cid), lock_key)
+    await r.delete(contest_board._board_cache_key(cid), lock_key)
 
     calls = _counting_compute(monkeypatch, explode=True)
     with pytest.raises(RuntimeError):
@@ -152,4 +152,4 @@ async def test_board_lock_released_when_compute_fails(client, admin_headers, mon
         board = await ContestService(db).board(cid, viewer)
     assert calls["n"] == 1
     assert board.rows[0].total_score == 80
-    assert await r.get(contest_mod._board_cache_key(cid)) is not None
+    assert await r.get(contest_board._board_cache_key(cid)) is not None

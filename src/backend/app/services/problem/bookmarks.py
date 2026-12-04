@@ -25,7 +25,7 @@ class ProblemBookmarkCases:
         user_id = getattr(user, "id", None)
         if user_id is None:
             return [], 0
-        see_all = await self._is_admin(user)
+        see_all = await self._is_site_admin(user)
         org_ids: list[uuid.UUID] = []
         if not see_all:
             org_ids = await self._org_roles.org_ids_with_roles(

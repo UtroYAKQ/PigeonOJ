@@ -16,8 +16,9 @@ from app.core.redis import (
 from app.enums import SubmissionStatus, SubmitType, VerificationStatus
 from app.models.judge import Submission
 from app.models.problem import ProblemVerification
-from app.repositories.judge import SubmissionRepository
-from app.repositories.problem import ProblemRepository, VerificationRepository
+from app.repositories.problem import ProblemRepository
+from app.repositories.submission import SubmissionRepository
+from app.repositories.verification import VerificationRepository
 from app.services.problem.case_state import derive_case_status
 from app.utils.datetime import utcnow
 

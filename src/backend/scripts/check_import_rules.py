@@ -56,7 +56,8 @@ ROLE_CONSUMER_SERVICES = {
     "app.services.problem_set",
     "app.services.contest",
     "app.services.community",
-
+    "app.services.team",
+    "app.services.org",
     "app.services.judge",
 }
 
@@ -118,15 +119,34 @@ def check_file(path: Path) -> list[str]:
     for node in ast.walk(tree):
         line = getattr(node, "lineno", "?")
         for target in imported_targets(node, pkg):
-            # 规则 10：权限引擎/策略不得反向依赖业务服务（角色与数据经 Actor / 端口）
-            if (
-                dotted(path).startswith("app.services.access")
-                and target.startswith("app.services.")
-                and not target.startswith("app.services.access")
-                and not target.startswith("app.services.ports")
+            # 规则 10：授权内核不得依赖业务/接口/数据层（角色与数据经消费方端口）
+            if dotted(path).startswith("app.access") and target.startswith(
+                ("app.services", "app.repositories", "app.api", "app.rpc")
             ):
                 problems.append(
-                    f"{dotted(path)}:{line}: 权限层禁止依赖业务服务（角色/数据经 Actor 与 ports 端口）-> {target}"
+                    f"{dotted(path)}:{line}: 授权内核禁止依赖业务/接口/数据层（仅 models/enums/core.exceptions）-> {target}"
+                )
+                continue
+            # 规则 12：core 只做基础设施，不得依赖业务服务/授权内核
+            if dotted(path).startswith("app.core") and target.startswith(
+                ("app.services", "app.access")
+            ):
+                problems.append(
+                    f"{dotted(path)}:{line}: core 禁止依赖业务服务/授权内核 -> {target}"
+                )
+                continue
+            # 规则 13：业务服务只经 app.access 公共 API，不 import 授权内核内部模块
+            if dotted(path).startswith("app.services") and any(
+                target == prefix or target.startswith(prefix + ".")
+                for prefix in (
+                    "app.access.context",
+                    "app.access.decision",
+                    "app.access.policy",
+                    "app.access.policies",
+                )
+            ):
+                problems.append(
+                    f"{dotted(path)}:{line}: 业务服务只经 app.access 公共 API（不 import 内部模块）-> {target}"
                 )
                 continue
             target_layer = layer_of(target)

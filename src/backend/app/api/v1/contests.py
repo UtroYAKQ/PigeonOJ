@@ -227,7 +227,7 @@ async def create_contest_submission(
 ) -> ApiResponse[SubmissionCreatedResponse]:
     """比赛交题（统一入口）：窗口校验后落 contest 提交并派发判题。
 
-    判题上下文端口（ContestSubmitter / SubmissionDispatcher）由 deps.py 装配。
+    判题上下文端口（ContestSubmissionPort / SubmissionDispatchPort）由 deps.py 装配。
     赛后（end_time 之后）自动标记 is_after_contest 补题，不计榜单。
     """
     return ok(

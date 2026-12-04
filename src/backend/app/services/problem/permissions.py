@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.models.problem import Problem
 from app.repositories.problem import ProblemRepository
-from app.services.access import Actor
-from app.services.access.policies import ProblemPolicy
-from app.services.ports import OrgRolePort
+from app.access import Actor
+from app.access import ProblemPolicy
+from app.access.ports import OrgRolePort
 from app.services.roles import RoleService
 
 
@@ -28,5 +28,10 @@ async def can_manage_problem(
     org_roles: OrgRolePort | None = None,
 ) -> bool:
     """跨模块兼容入口：唯一管理权判定走 ProblemPolicy。"""
-    actor = await Actor.load(db, user, org_roles=org_roles or RoleService(db))
+    roles = org_roles or RoleService(db)
+    actor = await Actor.load(
+        user,
+        global_roles=RoleService(db),
+        org_roles=roles,
+    )
     return await ProblemPolicy().can_manage(actor, problem)

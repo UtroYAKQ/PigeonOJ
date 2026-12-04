@@ -33,7 +33,7 @@ from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOU
 from app.core.storage import S3Error, get_storage
 from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility
 from app.models.problem import Problem, ProblemCounter, TestCase
-from app.repositories.judge import TestCaseRepository
+from app.repositories.test_case import TestCaseRepository
 from app.repositories.problem import ProblemRepository
 from app.models.user import User
 

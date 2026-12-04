@@ -35,7 +35,7 @@ from app.repositories.audit import (
 )
 from app.core.database import SessionLocal
 from app.core.dependency import REQUEST_STATE_USER_ID
-from app.services.system_config import ConfigService
+
 from app.utils.request_meta import parse_user_agent, resolve_client_ip
 
 logger = logging.getLogger(__name__)
@@ -246,23 +246,6 @@ async def flush_audit_logs() -> None:
     await audit_log_writer.flush()
 
 
-async def _should_record_get() -> bool:
-    """读取 log.record_get_logs 开关（10 秒进程内缓存，读多写少的配置项）。"""
-    now = time.perf_counter()
-    if now < _record_get_cache[1]:
-        return bool(_record_get_cache[0])
-    try:
-        async with SessionLocal() as db:
-            value = await ConfigService(db).should_record_get_logs()
-        _record_get_cache[0] = value
-        _record_get_cache[1] = now + _RECORD_GET_CACHE_TTL
-        return value
-    except Exception:  # noqa: BLE001 - 配置读取失败按默认记录处理
-        logger.exception("record_get_logs 配置读取失败")
-        _record_get_cache[1] = now + _RECORD_GET_CACHE_TTL
-        return True
-
-
 class RequestLoggingMiddleware:
     """请求级审计：request_id 追踪 + enqueue 日志（写入失败不影响主流程）。
 
@@ -270,8 +253,29 @@ class RequestLoggingMiddleware:
     request_logs / exception_logs；response.start 捕获状态码并回填 request_id 头。
     """
 
-    def __init__(self, app: typing.Callable) -> None:
+    def __init__(
+        self,
+        app: typing.Callable,
+        *,
+        record_get_logs: typing.Callable[[], typing.Awaitable[bool]] | None = None,
+    ) -> None:
         self.app = app
+        self._record_get_logs = record_get_logs
+
+    async def _should_record_get(self) -> bool:
+        """读取 GET 日志开关（10 秒进程内缓存；读取实现由组合根注入）。"""
+        now = time.perf_counter()
+        if now < _record_get_cache[1]:
+            return bool(_record_get_cache[0])
+        try:
+            value = await self._record_get_logs() if self._record_get_logs else True
+            _record_get_cache[0] = value
+            _record_get_cache[1] = now + _RECORD_GET_CACHE_TTL
+            return value
+        except Exception:  # noqa: BLE001 - 配置读取失败按默认记录处理
+            logger.exception("record_get_logs 配置读取失败")
+            _record_get_cache[1] = now + _RECORD_GET_CACHE_TTL
+            return True
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
@@ -319,7 +323,7 @@ class RequestLoggingMiddleware:
                 state = scope.get("state") or {}
                 log_user_id = state.get(REQUEST_STATE_USER_ID)
                 # GET 日志可由 log.record_get_logs 降噪关闭；写操作始终记录（审计需要）
-                if not (scope.get("method") == "GET" and not await _should_record_get()):
+                if not (scope.get("method") == "GET" and not await self._should_record_get()):
                     user_agent = _header_of(scope, "user-agent")
                     await audit_log_writer.enqueue(
                         RequestLogRecord(

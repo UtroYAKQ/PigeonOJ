@@ -1,0 +1,138 @@
+"""比赛资源策略 + 作用域收紧策略。"""
+from __future__ import annotations
+
+from app.enums import ContestStatus, ContestType, RoleLevel
+from app.access.context import (
+    Action,
+    Actor,
+    Capability,
+    Environment,
+    Scope,
+    ScopeKind,
+)
+from app.access.decision import AccessDecision
+from app.utils.datetime import ensure_utc as _aware
+
+
+class ContestPolicy:
+    """比赛资源策略：管理权、团队封闭、看题/提交/提交记录时间窗口的唯一实现。"""
+
+    async def can_manage(self, actor: Actor, contest: object | None) -> bool:
+        if actor.is_admin:
+            return True
+        if actor.user is None or contest is None:
+            return False
+        if contest.contest_type == ContestType.TEAM and contest.team_id is not None:
+            return await actor.has_team_roles(contest.team_id, level=RoleLevel.ADMIN)
+        return contest.owner_id == actor.user.id
+
+    async def _team_gate(
+        self, actor: Actor, contest: object
+    ) -> AccessDecision | None:
+        """团队比赛封闭空间：管理者或任一团队成员可见，否则拒绝。"""
+        if contest.contest_type != ContestType.TEAM or contest.team_id is None:
+            return None
+        if await self.can_manage(actor, contest):
+            return None
+        if await actor.has_team_roles(contest.team_id, level=RoleLevel.MEMBER):
+            return None
+        return AccessDecision.deny(message="非团队成员，无权查看该比赛")
+
+    async def authorize(
+        self,
+        actor: Actor,
+        resource: object,
+
+        environment: Environment,
+        action: Action,
+    ) -> AccessDecision:
+        contest = resource
+        if action is Action.MANAGE:
+            if await self.can_manage(actor, contest):
+                return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+            return AccessDecision.deny(message="无权限管理该比赛")
+
+        if action is Action.VIEW:
+            denied = await self._team_gate(actor, contest)
+            return denied or AccessDecision()
+
+        now = environment.now
+        registered = bool(environment.contest and environment.contest.registered)
+        start = _aware(contest.start_time)
+        end = _aware(contest.end_time)
+
+        if action is Action.VIEW_PROBLEMS:
+            denied = await self._team_gate(actor, contest)
+            if denied is not None:
+                return denied
+            if await self.can_manage(actor, contest):
+                return AccessDecision()
+            if now is not None and now < start:
+                return AccessDecision.deny(message="比赛尚未开始，题目不可见")
+            if now is not None and now <= end and not registered:
+                return AccessDecision.deny(message="未报名该比赛，比赛结束后可查看题目并补题")
+            if (
+                now is None
+                and not registered
+                and (
+                    environment.contest is None
+                    or environment.contest.state != ContestStatus.FINISHED
+                )
+            ):
+                return AccessDecision.deny(message="未报名该比赛，比赛结束后可查看题目并补题")
+            return AccessDecision()
+
+        if action is Action.LIST:
+            if await self.can_manage(actor, contest):
+                return AccessDecision()
+            denied = await self._team_gate(actor, contest)
+            if denied is not None:
+                return denied
+            if now is not None and now < end:
+                return AccessDecision.deny(message="比赛期间提交记录不可见，结束后开放查看")
+            if (
+                now is None
+                and environment.contest is not None
+                and environment.contest.state != ContestStatus.FINISHED
+            ):
+                return AccessDecision.deny(message="比赛期间提交记录不可见，结束后开放查看")
+            return AccessDecision()
+
+        if action is Action.SUBMIT:
+            if now is not None and now < start:
+                return AccessDecision.deny(message="比赛尚未开始，不可提交")
+            if now is not None and now <= end and not registered:
+                return AccessDecision.deny(message="未报名该比赛，比赛结束后开放补题")
+            if (
+                now is None
+                and environment.contest is not None
+                and environment.contest.state != ContestStatus.FINISHED
+                and not registered
+            ):
+                return AccessDecision.deny(message="未报名该比赛，比赛结束后开放补题")
+            return AccessDecision(capabilities=frozenset({Capability.SUBMIT}))
+
+        return AccessDecision.deny(message="未定义的操作")
+
+
+class ContestScopePolicy:
+    """比赛未结束时收紧题目标签与题解入口；其他作用域不施加比赛期限制。"""
+
+    async def apply(
+        self,
+        decision: AccessDecision,
+        actor: object | None,
+        resource: object,
+        scope: object,
+        environment: Environment,
+        action: Action,
+    ) -> AccessDecision:
+        if not isinstance(scope, Scope) or scope.kind != ScopeKind.CONTEST:
+            return decision
+        contest = environment.contest
+        if contest is not None and contest.state == ContestStatus.FINISHED:
+            return decision
+        return decision.tighten(
+            hidden_fields=frozenset({"tags"}),
+            hidden_actions=frozenset({Action.VIEW_EDITORIAL}),
+        )

@@ -16,7 +16,6 @@ from sqlalchemy import func, select
 from app.core.database import SessionLocal
 from app.models.problem import Problem, TeamProblemRef, TestCase
 from app.models.team import Team
-from app.models.problem_set import ProblemSet
 from app.models.user import User
 
 from .conftest import api_login, create_org, register_user
@@ -647,7 +646,7 @@ async def test_team_problem_set_always_team_visible(client: httpx.AsyncClient) -
     assert resp.json()["code"] == 0, resp.text
 
     # 团队题单不进题单中心 / mine 勾选（封闭空间）
-    resp = await client.get(f"/api/v1/problem-sets?mine=true", headers=mentor)
+    resp = await client.get("/api/v1/problem-sets?mine=true", headers=mentor)
     assert all(it["id"] != set_id for it in resp.json()["data"]["items"])
 
 

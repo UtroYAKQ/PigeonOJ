@@ -782,7 +782,7 @@ async def test_submission_lists_defer_large_fields(client, admin_headers, fake_s
     """提交列表三种视图都不读 code / error_message（仅详情按需加载）。"""
     from sqlalchemy import inspect
 
-    from app.repositories.judge import SubmissionRepository
+    from app.repositories.submission import SubmissionRepository
 
     data = await _create_problem(client, admin_headers)
     pid = uuid.UUID(data["id"])

@@ -9,7 +9,6 @@ from app.schemas.admin import (
     LoginLogOut,
     RequestLogOut,
 )
-from app.utils.pagination import PaginatedResponse
 from app.utils.request_meta import coerce_ua_info
 from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
@@ -41,7 +40,7 @@ class LogService:
     async def list(
         self, log_type: str, page: int, page_size: int, keyword: str | None,
         nickname: str | None, start: str | None, end: str | None,
-    ) -> PaginatedResponse[RequestLogOut] | PaginatedResponse[LoginLogOut] | PaginatedResponse[ExceptionLogOut]:
+    ) -> tuple[list[RequestLogOut | LoginLogOut | ExceptionLogOut], int]:
         if log_type == LOG_TYPE_REQUEST:
             rows, total = await self.repo.list_request_logs(page, page_size, keyword, nickname, start, end)
             nicknames = await self._nickname_map([r.user_id for r in rows])
@@ -59,7 +58,7 @@ class LogService:
                 )
                 for r in rows
             ]
-            return PaginatedResponse[RequestLogOut](items=items, total=total, page=page, page_size=page_size)
+            return items, total
         if log_type == LOG_TYPE_LOGIN:
             rows, total = await self.repo.list_login_logs(page, page_size, keyword, nickname, start, end)
             nicknames = await self._nickname_map([r.user_id for r in rows])
@@ -73,7 +72,7 @@ class LogService:
                 )
                 for r in rows
             ]
-            return PaginatedResponse[LoginLogOut](items=items, total=total, page=page, page_size=page_size)
+            return items, total
         if log_type == LOG_TYPE_EXCEPTION:
             rows, total = await self.repo.list_exception_logs(page, page_size, keyword, nickname, start, end)
             items = [
@@ -85,7 +84,7 @@ class LogService:
                 )
                 for r in rows
             ]
-            return PaginatedResponse[ExceptionLogOut](items=items, total=total, page=page, page_size=page_size)
+            return items, total
         raise APIError(RESOURCE_NOT_FOUND, "日志类型不存在", 404)
 
     async def clear(self, log_type: str) -> None:
