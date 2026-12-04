@@ -42,21 +42,30 @@ const language = ref<ProblemLanguage>('cpp17')
 const problemId = computed(() => String(route.params.problemId ?? route.params.id))
 const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
 const context = computed<
-  'problems' | 'problem-sets' | 'contests' | 'teams' | 'team-sets' | 'team-contests' | 'orgs'
+  | 'problems'
+  | 'problem-sets'
+  | 'contests'
+  | 'teams'
+  | 'team-sets'
+  | 'team-contests'
+  | 'orgs'
+  | 'wrong-book'
 >(() =>
-  orgId.value
-    ? 'orgs'
-    : route.params.teamId && route.params.cid
-    ? 'team-contests'
-    : route.params.cid
-      ? 'contests'
-      : route.params.setId && route.params.teamId
-        ? 'team-sets'
-        : route.params.setId
-          ? 'problem-sets'
-          : route.params.teamId
-            ? 'teams'
-            : 'problems',
+  route.path.startsWith('/user/wrong-book')
+    ? 'wrong-book'
+    : orgId.value
+      ? 'orgs'
+      : route.params.teamId && route.params.cid
+        ? 'team-contests'
+        : route.params.cid
+          ? 'contests'
+          : route.params.setId && route.params.teamId
+            ? 'team-sets'
+            : route.params.setId
+              ? 'problem-sets'
+              : route.params.teamId
+                ? 'teams'
+                : 'problems',
 )
 const contextId = computed(() =>
   context.value === 'contests' || context.value === 'team-contests'
@@ -71,6 +80,9 @@ const teamContextId = computed(() =>
   context.value === 'team-sets' || context.value === 'teams' ? String(route.params.teamId) : '',
 )
 const submissionsBase = computed(() => {
+  if (context.value === 'wrong-book') {
+    return `/user/wrong-book/${problemId.value}`
+  }
   if (context.value === 'orgs') {
     return `/orgs/${orgId.value}/problems/${problemId.value}`
   }
@@ -114,6 +126,7 @@ const {
 
 const solutionsHref = computed(() => {
   if (problem.value?.can_view_editorial === false) return undefined
+
   if (context.value === 'contests' || context.value === 'team-contests') {
     return contestEnded.value ? `${submissionsBase.value}/solutions` : undefined
   }

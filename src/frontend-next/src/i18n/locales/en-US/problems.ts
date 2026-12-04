@@ -237,6 +237,7 @@ list: {
       sampleImported: 'Sample input imported',
       mySubmissions: 'My submissions',
       editorSettings: 'Editor settings',
+      settings: 'Settings',
       noSubmissions: 'No submissions yet',
       language: 'Language',
       publish: 'Publish',

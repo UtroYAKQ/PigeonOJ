@@ -154,7 +154,7 @@ onMounted(load)
         :page-sizes="[20, 50, 100]"
         min-width="720px"
         :empty-text="t('wrongBook.empty')"
-        :row-click="(row: ProblemSummary) => router.push(`/problems/${row.id}`)"
+        :row-click="(row: ProblemSummary) => router.push(`/user/wrong-book/${row.id}`)"
         @update:page="onPageChange"
         @update:page-size="onPageSizeChange"
       >

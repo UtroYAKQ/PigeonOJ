@@ -103,6 +103,7 @@
       inHours: '{count}h left',
       inMinutes: '{count}m left',
       announcement: 'Announcement',
+      noAnnouncement: 'No announcements',
       announcementUpdatedAt: 'Updated at',
       expandAnnouncement: 'Show more',
       collapseAnnouncement: 'Show less',

@@ -1,5 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+import { buildProblemContextRoutes } from './problemContextRoutes'
+
 /**
  * 个人中心路由（hidden：不在前台侧栏显示；入口在头像菜单）。
  * 仿 /admin：父路由仅作分组容器（无组件），个人主页 / 资料 / 安全 / 会话为其子页；
@@ -48,6 +50,18 @@ export const userRoutes: RouteRecordRaw[] = [
           breadcrumbParent: { titleKey: 'user.home', path: '/user' },
         },
       },
+      // 错题本下级：写题 / 评测 / 题解整棵子树（复用统一工厂，不跳出个人中心）
+      buildProblemContextRoutes({
+        groupPath: 'wrong-book/:problemId',
+        problemName: 'user-wrong-book-problem',
+        submissionName: 'user-wrong-book-problem-submission',
+        solutionPrefix: 'user-wrong-book',
+        problemRoutePath: (route) => `/user/wrong-book/${String(route.params.problemId)}`,
+        contextParents: [
+          { titleKey: 'user.home', path: '/user' },
+          { titleKey: 'wrongBook.title', path: '/user/wrong-book' },
+        ],
+      }),
       {
         path: 'security',
         name: 'user-security',

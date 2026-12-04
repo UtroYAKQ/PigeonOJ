@@ -229,6 +229,7 @@ export default {
       sampleImported: '已导入样例输入',
       mySubmissions: '我的提交',
       editorSettings: '编辑器设置',
+      settings: '设置',
       noSubmissions: '还没有提交记录',
       language: '语言',
       publish: '发布',

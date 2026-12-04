@@ -434,7 +434,7 @@ function importSampleInput(input: string): void {
           <div class="ml-auto flex items-center gap-2">
             <Button variant="outline" size="sm" @click="settingsOpen = true">
               <Settings class="size-4" />
-              {{ t('problems.detail.editorSettings') }}
+              {{ t('problems.detail.settings') }}
             </Button>
             <Button variant="outline" size="sm" @click="emit('show-submissions')">
               <History class="size-4" />
@@ -452,13 +452,16 @@ function importSampleInput(input: string): void {
           </div>
         </div>
 
-        <div ref="editorRef" class="min-h-0 flex-1">
-          <CodeEditor v-model="code" :language="language" />
+        <div
+          ref="editorRef"
+          class="min-h-0 flex-1 overflow-hidden rounded-t-xl border border-b-0 border-border bg-card"
+        >
+          <CodeEditor v-model="code" :language="language" :bordered="false" />
         </div>
 
         <div
           ref="consoleRef"
-          class="relative z-10 flex shrink-0 flex-col overflow-visible rounded-xl border border-border bg-card"
+          class="relative z-10 flex shrink-0 flex-col overflow-visible rounded-b-xl border border-border bg-card"
           :style="consoleStyle"
           @focusin="onConsoleFocusIn"
           @focusout="onConsoleFocusOut"

@@ -51,8 +51,10 @@ const props = withDefaults(
     readOnly?: boolean
     /** 高度随内容自适应，不在编辑器内部产生滚动条 */
     autoHeight?: boolean
+    /** 是否自带边框与圆角；外层统一框场景传 false（默认 true，兼容其它页面） */
+    bordered?: boolean
   }>(),
-  { readOnly: false, autoHeight: false },
+  { readOnly: false, autoHeight: false, bordered: true },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const userStore = useUserStore()
@@ -276,8 +278,11 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="host"
-    class="code-surface w-full overflow-hidden rounded-lg border border-border"
-    :class="autoHeight ? undefined : 'h-full min-h-0'"
+    class="code-surface w-full overflow-hidden"
+    :class="[
+      autoHeight ? undefined : 'h-full min-h-0',
+      bordered ? 'rounded-lg border border-border' : undefined,
+    ]"
     :style="hostStyle"
   />
 </template>

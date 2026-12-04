@@ -20,6 +20,7 @@ const { t } = useI18n()
 const expanded = ref(false)
 const canCollapse = computed(() => props.collapsible && (props.source?.length ?? 0) > 160)
 const collapsed = computed(() => canCollapse.value && !expanded.value)
+const hasContent = computed(() => (props.source ?? '').trim().length > 0)
 </script>
 
 <template>
@@ -35,13 +36,21 @@ const collapsed = computed(() => canCollapse.value && !expanded.value)
     </header>
 
     <div class="min-h-0 flex-1 overflow-auto">
-      <div v-if="collapsed" class="relative max-h-[96px] overflow-hidden">
-        <MarkdownView :source="source" />
-        <div
-          class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
-        />
-      </div>
-      <MarkdownView v-else :source="source" />
+      <template v-if="hasContent">
+        <div v-if="collapsed" class="relative max-h-[96px] overflow-hidden">
+          <MarkdownView :source="source" />
+          <div
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
+          />
+        </div>
+        <MarkdownView v-else :source="source" />
+      </template>
+      <p
+        v-else
+        class="grid h-full min-h-[120px] place-items-center text-[13px] text-muted-foreground"
+      >
+        {{ t('contests.detail.noAnnouncement') }}
+      </p>
     </div>
 
     <button

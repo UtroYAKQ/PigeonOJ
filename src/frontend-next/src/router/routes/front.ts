@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import { buildSolutionRoutes } from './solutions'
+import { buildProblemContextRoutes } from './problemContextRoutes'
+
 
 /**
  * 前台布局子路由（侧边栏菜单数据源）。
@@ -24,41 +25,14 @@ export const frontRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/problems/ProblemListView.vue'),
         meta: { title: '题库', titleKey: 'nav.problems', icon: 'Collection', keepAlive: true },
       },
-      {
-        path: ':id',
-        name: 'problem-detail',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-        },
-      },
-      ...buildSolutionRoutes({
-        problemPath: ':problemId',
-        namePrefix: 'problem',
+      buildProblemContextRoutes({
+        groupPath: ':problemId',
+        problemName: 'problem-detail',
+        submissionName: 'submission-detail',
+        solutionPrefix: 'problem',
         problemRoutePath: (route) => `/problems/${String(route.params.problemId)}`,
         contextParents: [],
       }),
-      {
-        path: ':problemId/submissions/:id',
-        name: 'submission-detail',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          // 面包屑：题库 / 题目详情 / 评测结果（父级动态解析到当前题目详情页）
-          breadcrumbParent: {
-            titleKey: 'problems.detail.title',
-            path: (route) => `/problems/${String(route.params.problemId)}`,
-          },
-        },
-      },
     ],
   },
   {
@@ -83,27 +57,11 @@ export const frontRoutes: RouteRecordRaw[] = [
           contextPage: true,
         },
       },
-      {
-        // 题单上下文内的写题页：复用题库详情组件，交题 / 评测结果均不跳出题单。
-        // 面包屑：题单 / 题单详情 / 题目详情（父级动态解析到当前题单详情页）
-        path: ':setId/problems/:problemId',
-        name: 'problem-set-problem',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'problemSets.detail.title',
-            path: (route) => `/problem-sets/${String(route.params.setId)}`,
-          },
-        },
-      },
-      ...buildSolutionRoutes({
-        problemPath: ':setId/problems/:problemId',
-        namePrefix: 'problem-set',
+      buildProblemContextRoutes({
+        groupPath: ':setId/problems/:problemId',
+        problemName: 'problem-set-problem',
+        submissionName: 'problem-set-submission',
+        solutionPrefix: 'problem-set',
         problemRoutePath: (route) =>
           `/problem-sets/${String(route.params.setId)}/problems/${String(route.params.problemId)}`,
         contextParents: [
@@ -113,29 +71,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         ],
       }),
-      {
-        path: ':setId/problems/:problemId/submissions/:id',
-        name: 'problem-set-submission',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'problemSets.detail.title',
-              path: (route) => `/problem-sets/${String(route.params.setId)}`,
-            },
-            {
-              titleKey: 'problems.detail.title',
-              path: (route) =>
-                `/problem-sets/${String(route.params.setId)}/problems/${String(route.params.problemId)}`,
-            },
-          ],
-        },
-      },
     ],
   },
   {
@@ -165,60 +100,21 @@ export const frontRoutes: RouteRecordRaw[] = [
           contextPage: true,
         },
       },
-      {
-        // 比赛上下文内的写题页：复用题库详情组件，交题 / 评测结果均不跳出比赛
-        // 面包屑：比赛 / 比赛详情 / 题目详情（父级动态解析到当前比赛详情页）
-        path: ':cid/problems/:problemId',
-        name: 'contest-problem',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'contests.detail.title',
-            path: (route) => `/contests/${String(route.params.cid)}?tab=problems`,
-          },
-        },
-      },
-      ...buildSolutionRoutes({
-        problemPath: ':cid/problems/:problemId',
-        namePrefix: 'contest',
+      buildProblemContextRoutes({
+        groupPath: ':cid/problems/:problemId',
+        problemName: 'contest-problem',
+        submissionName: 'contest-submission',
+        solutionPrefix: 'contest',
         contestGate: true,
         problemRoutePath: (route) =>
           `/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
         contextParents: [
           {
             titleKey: 'contests.detail.title',
-            path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
+            path: (route) => `/contests/${String(route.params.cid)}?tab=problems`,
           },
         ],
       }),
-      {
-        path: ':cid/problems/:problemId/submissions/:id',
-        name: 'contest-submission',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'contests.detail.title',
-              path: (route) => `/contests/${String(route.params.cid)}?tab=submissions`,
-            },
-            {
-              titleKey: 'problems.detail.title',
-              path: (route) =>
-                `/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
-            },
-          ],
-        },
-      },
       {
         // 比赛提交记录的评测结果：经比赛统一入口端点（赛后开放），
         // 不跳出比赛上下文；面包屑回比赛详情页
@@ -420,63 +316,11 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         },
       },
-      {
-        // 团队比赛内题目详情：面包屑 团队 / 比赛详情 / 题目详情
-        path: ':teamId/contests/:cid/problems/:problemId',
-        name: 'team-contest-problem',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'teams.detail.title',
-              path: (route) => `/teams/${String(route.params.teamId)}`,
-            },
-            {
-              titleKey: 'contests.detail.title',
-              // 回到比赛的题目 tab（团队比赛不跳出团队前缀）
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}?tab=problems`,
-            },
-          ],
-        },
-      },
-      {
-        // 团队比赛内题目评测结果
-        path: ':teamId/contests/:cid/problems/:problemId/submissions/:id',
-        name: 'team-contest-problem-submission',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'teams.detail.title',
-              path: (route) => `/teams/${String(route.params.teamId)}`,
-            },
-            {
-              titleKey: 'contests.detail.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}?tab=submissions`,
-            },
-            {
-              titleKey: 'problems.detail.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
-            },
-          ],
-        },
-      },
-      ...buildSolutionRoutes({
-        problemPath: ':teamId/contests/:cid/problems/:problemId',
-        namePrefix: 'team-contest',
+      buildProblemContextRoutes({
+        groupPath: ':teamId/contests/:cid/problems/:problemId',
+        problemName: 'team-contest-problem',
+        submissionName: 'team-contest-problem-submission',
+        solutionPrefix: 'team-contest',
         contestGate: true,
         problemRoutePath: (route) =>
           `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}/problems/${String(route.params.problemId)}`,
@@ -488,7 +332,7 @@ export const frontRoutes: RouteRecordRaw[] = [
           {
             titleKey: 'contests.detail.title',
             path: (route) =>
-              `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}`,
+              `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}?tab=problems`,
           },
         ],
       }),
@@ -551,62 +395,11 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         },
       },
-      {
-        // 团队题单内题目详情（复用题库详情组件；上下文取参 + 团队 API 分派）
-        path: ':teamId/sets/:setId/problems/:problemId',
-        name: 'team-set-problem',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'teams.detail.title',
-              path: (route) => `/teams/${String(route.params.teamId)}`,
-            },
-            {
-              titleKey: 'problemSets.detail.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}`,
-            },
-          ],
-        },
-      },
-      {
-        // 团队题单内评测结果
-        path: ':teamId/sets/:setId/problems/:problemId/submissions/:id',
-        name: 'team-set-problem-submission',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'teams.detail.title',
-              path: (route) => `/teams/${String(route.params.teamId)}`,
-            },
-            {
-              titleKey: 'problemSets.detail.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}`,
-            },
-            {
-              titleKey: 'problems.detail.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}/problems/${String(route.params.problemId)}`,
-            },
-          ],
-        },
-      },
-      ...buildSolutionRoutes({
-        problemPath: ':teamId/sets/:setId/problems/:problemId',
-        namePrefix: 'team-set',
+      buildProblemContextRoutes({
+        groupPath: ':teamId/sets/:setId/problems/:problemId',
+        problemName: 'team-set-problem',
+        submissionName: 'team-set-problem-submission',
+        solutionPrefix: 'team-set',
         problemRoutePath: (route) =>
           `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}/problems/${String(route.params.problemId)}`,
         contextParents: [
@@ -621,49 +414,11 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         ],
       }),
-      {
-        // 团队题库上下文的写题页：复用题库详情组件，交题 / 评测结果均不跳出团队
-        path: ':teamId/problems/:problemId',
-        name: 'team-problem',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'teams.detail.title',
-            path: (route) => `/teams/${String(route.params.teamId)}`,
-          },
-        },
-      },
-      {
-        path: ':teamId/problems/:problemId/submissions/:id',
-        name: 'team-problem-submission',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'teams.detail.title',
-              path: (route) => `/teams/${String(route.params.teamId)}`,
-            },
-            {
-              titleKey: 'problems.detail.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/problems/${String(route.params.problemId)}`,
-            },
-          ],
-        },
-      },
-      ...buildSolutionRoutes({
-        problemPath: ':teamId/problems/:problemId',
-        namePrefix: 'team',
+      buildProblemContextRoutes({
+        groupPath: ':teamId/problems/:problemId',
+        problemName: 'team-problem',
+        submissionName: 'team-problem-submission',
+        solutionPrefix: 'team',
         problemRoutePath: (route) =>
           `/teams/${String(route.params.teamId)}/problems/${String(route.params.problemId)}`,
         contextParents: [
@@ -834,9 +589,11 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         },
       },
-      ...buildSolutionRoutes({
-        problemPath: ':orgId/problems/:problemId',
-        namePrefix: 'org',
+      buildProblemContextRoutes({
+        groupPath: ':orgId/problems/:problemId',
+        problemName: 'org-problem',
+        submissionName: 'org-problem-submission',
+        solutionPrefix: 'org',
         problemRoutePath: (route) =>
           `/orgs/${String(route.params.orgId)}/problems/${String(route.params.problemId)}`,
         contextParents: [
@@ -846,45 +603,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         ],
       }),
-      {
-        path: ':orgId/problems/:problemId/submissions/:id',
-        name: 'org-problem-submission',
-        component: () => import('@/views/problems/SubmissionView.vue'),
-        meta: {
-          title: '评测结果',
-          titleKey: 'problems.submission.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'orgs.detail.title',
-              path: (route) => `/orgs/${String(route.params.orgId)}`,
-            },
-            {
-              titleKey: 'problems.detail.title',
-              path: (route) =>
-                `/orgs/${String(route.params.orgId)}/problems/${String(route.params.problemId)}`,
-            },
-          ],
-        },
-      },
-      {
-        path: ':orgId/problems/:problemId',
-        name: 'org-problem',
-        component: () => import('@/views/problems/ProblemDetailView.vue'),
-        meta: {
-          title: '题目详情',
-          titleKey: 'problems.detail.title',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'orgs.detail.title',
-            path: (route) => `/orgs/${String(route.params.orgId)}`,
-          },
-        },
-      },
       {
         path: ':orgId',
         name: 'org-detail',

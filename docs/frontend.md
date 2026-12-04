@@ -114,6 +114,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
   - 样例区「标准输入」旁提供「导入到自测输入」按钮（仅 `ProblemWorkbench` 开启，`ProblemSamples.allowImport`）：点击把该样例输入写入自测输入框并展开到「自测输入」分区
   - 自测控制台常驻编辑器下方：顶部中央 64×14 凹口把手（单击开合、按住拖拽调高，位移 <3px 视为单击；方向键 / Home 微调与复位），默认展开 520px、拖拽下限 140px（展开时沿用上次高度，含手动压缩后的较小值，不强制抬到固定下限）；上限统一为「右栏可用高度 − 工具栏 − 64px 编辑器残留」（拖拽与展开必须同一口径，否则窄屏展开会把拖拽保存的高度压小并写回 localStorage，看起来像「高度没记忆」）；收起态只留约 47px 控制条；点当前已展开的 tab 会收起面板；控制条内 tab 后紧接「自测运行」，右侧「提交代码」**必须始终可见**（控制条允许换行）；高度按 px 持久化到 `pigeonoj.problems.consoleHeight.v2`，拖拽 / 键盘 / 展开 / 切 tab / 自测 / 窗口自适应引起的变化都要写入，保证再次打开沿用同一高度；容器首帧测量只记录基准、不压缩；控制台输入区聚焦（移动端软键盘）期间冻结高度
   - CodeMirror 在 ≤640px 自动开启换行（`EditorView.lineWrapping`）
+  - 题目上下文统一用 `buildProblemContextRoutes`（`router/routes/problemContextRoutes.ts`）生成一棵子树：无 title 的分组节点 + 默认子路由写题页（`ProblemDetailView`）+ `submissions/:id` 评测 + `solutions...` 题解。题库 / 题单 / 比赛 / 团队 / 团队题单 / 团队比赛 / 组织 / 错题本共 8 个上下文都走它，禁止再逐条手写 problem/submission/solutions 路由（避免重复与面包屑错位）。面包屑仍由各 `ProblemContextDef.contextParents` 声明上下文详情链；题解列表 `keepAlive`、比赛题解 `contestGate` 由工厂统一带上
 - 提交历史经 `MySubmissionsDialog` 懒加载分页（`sm:max-w-[760px]`、高 `min(72vh,520px)`），行点击进入上下文内评测结果页
 - 题目预览与评测结果同为 `PageShell` 无框分区：标题 + 灰色说明 + 细分隔线，刷新 / 返回放页头，统计用纯文本，代码与测试点各自成段
 

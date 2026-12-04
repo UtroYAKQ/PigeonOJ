@@ -99,6 +99,7 @@
       inHours: '{count} 小时后',
       inMinutes: '{count} 分钟后',
       announcement: '比赛公告',
+      noAnnouncement: '暂无公告',
       announcementUpdatedAt: '更新于',
       expandAnnouncement: '展开全部',
       collapseAnnouncement: '收起',

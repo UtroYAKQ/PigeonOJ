@@ -51,7 +51,7 @@ const schedule = computed(() => {
 
     <div class="flex min-h-0 flex-col gap-3">
       <ContestAnnouncement
-        v-if="detail.announcement"
+
         :source="detail.announcement"
         :updated-at="detail.announcement_updated_at"
         class="lg:min-h-0 lg:flex-1"
