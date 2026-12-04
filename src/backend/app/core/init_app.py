@@ -69,6 +69,7 @@ async def system_status_loop(interval: int = 15) -> None:
     from app.services.admin import SandboxService, SystemStatusService
 
     service = SystemStatusService(SandboxService())
+    first_round = True
     while True:
         try:
             async with SessionLocal() as db:
@@ -79,7 +80,9 @@ async def system_status_loop(interval: int = 15) -> None:
             import logging
 
             logging.getLogger(__name__).exception("服务器状态采样循环异常")
-        await asyncio.sleep(interval)
+        # CPU 使用率需两次累计值差分：首轮后 2s 补采一次，页面不必等 15s
+        await asyncio.sleep(2 if first_round else interval)
+        first_round = False
 
 
 def register_exceptions(app: FastAPI) -> None:

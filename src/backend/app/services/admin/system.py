@@ -106,14 +106,14 @@ class SystemStatusService:
         nodes = await self._node_status(degraded)
         capacity, running_tasks, free_slots = self._judge_counters()
 
-        host_cpu = self._sample_host_cpu()
+        host_cpu, host_cpu_available = self._sample_host_cpu()
         container_cpu = self._sample_container_cpu()
         memory = host_metrics.read_host_memory()
         load = host_metrics.read_loadavg()
         container_memory = host_metrics.read_cgroup_memory()
         rss, threads = host_metrics.read_process_usage()
 
-        if host_cpu is None:
+        if not host_cpu_available:
             degraded.append("host.cpu")
         if memory is None:
             degraded.append("host.memory")
@@ -313,22 +313,25 @@ class SystemStatusService:
 
     # ---- 资源差分 ----
 
-    def _sample_host_cpu(self) -> float | None:
+    def _sample_host_cpu(self) -> tuple[float | None, bool]:
+        """返回（使用率, 数据源是否可用）；首次采样无基线不算降级。"""
         current = host_metrics.read_host_cpu_times()
         now = time.monotonic()
         previous = _baseline.host
         previous_at = _baseline.host_at
         _baseline.host = current
         _baseline.host_at = now
-        if current is None or previous is None or previous_at is None:
-            return None
+        if current is None:
+            return None, False
+        if previous is None or previous_at is None:
+            return None, True
         elapsed = now - previous_at
         total_delta = current.total - previous.total
         idle_delta = current.idle - previous.idle
         if elapsed <= 0 or total_delta <= 0:
-            return None
+            return None, True
         percent = (1 - idle_delta / total_delta) * 100
-        return round(max(0.0, min(100.0, percent)), 1)
+        return round(max(0.0, min(100.0, percent)), 1), True
 
     def _sample_container_cpu(self) -> float | None:
         current = host_metrics.read_cgroup_cpu()
