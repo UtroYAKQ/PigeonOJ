@@ -41,6 +41,8 @@ class SubmissionRepository:
             (
                 await self.db.execute(
                     select(SubmissionTestCaseResult)
+                    # 运行输出不展示；历史行可能数 MB，详情/轮询不读大字段
+                    .options(defer(SubmissionTestCaseResult.output))
                     .where(SubmissionTestCaseResult.submission_id == submission_id)
                     .order_by(
                         SubmissionTestCaseResult.created_at,

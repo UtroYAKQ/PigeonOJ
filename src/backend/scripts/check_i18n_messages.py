@@ -1,4 +1,4 @@
-"""i18n 消息目录防漂移检查（app/core/i18n.py「中文原文 → 英文」目录）。
+"""i18n 消息目录防漂移检查（app/core/locales/en-US.json「中文原文 → 英文」目录）。
 
 机制（app/core/i18n.py）：业务代码抛中文消息，全局异常处理出口按目录翻译，
 未命中即原样返回（en-US 请求静默回退中文）。本脚本静态扫描会流经该目录的
@@ -10,14 +10,14 @@
 - raise FpsError("…")             fps 导入错误，经 str(exc) 包装进 APIError
 
 消息形态：
-- 纯字面量：必须命中 _MESSAGES 精确键；
-- f-string：抽取模板（动态段记为 {}），必须命中 _TEMPLATE_RULES 前后缀，
+- 纯字面量：必须命中 messages 精确键；
+- f-string：抽取模板（动态段记为 {}），必须命中 templates 前后缀规则，
   且夹在前后缀之间的部分不得残留中文；个别枚举插值的全部取值已按精确键
   登记的，列入 ALLOWED_DYNAMIC_TEMPLATES 白名单；
 - 同文件变量 / 关键字实参传文案（如 file.py 的 type_error=…）：做一层常量
   折叠后再按上述规则检查；无法静态解析的列为跳过（打印，不阻断）。
 
-目录读取走 AST 字面量求值（不 import app 包，避免拉起应用依赖）。
+目录读取直接解析外置 JSON，不 import app 包，避免拉起应用依赖。
 
 用法（从 src/backend 目录运行，同 check_import_rules.py）：
     python scripts/check_i18n_messages.py
@@ -27,12 +27,13 @@
 from __future__ import annotations
 
 import ast
+import json
 import sys
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 SCAN_ROOT = BACKEND_ROOT / "app"
-I18N_FILE = BACKEND_ROOT / "app" / "core" / "i18n.py"
+CATALOG_FILE = BACKEND_ROOT / "app" / "core" / "locales" / "en-US.json"
 
 # 会把 message 送进 i18n 目录的异常 → message 的位置参数下标（或经 message= 关键字）
 MESSAGE_ARG_INDEX = {"APIError": 1, "ValueError": 0, "FpsError": 0}
@@ -45,29 +46,20 @@ ALLOWED_DYNAMIC_TEMPLATES = {"已注销账号不可{}"}
 
 
 def load_catalog(path: Path) -> tuple[set[str], list[tuple[str, str, str | None, str | None]]]:
-    """AST 解析 i18n.py，取 _MESSAGES 键集与 _TEMPLATE_RULES（旧名 _PREFIX_RULES 兼容）。"""
-    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
-    keys: set[str] = set()
-    rules: list[tuple[str, str, str | None, str | None]] = []
-    for node in tree.body:
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not (len(targets) == 1 and isinstance(targets[0], ast.Name)):
-            continue
-        if targets[0].id == "_MESSAGES":
-            keys = set(ast.literal_eval(node.value).keys())
-        elif targets[0].id in ("_TEMPLATE_RULES", "_PREFIX_RULES"):
-            # 旧版 _PREFIX_RULES 为二元组，补齐到 (前缀, 英文前缀, 中文后缀, 英文后缀)
-            normalized = []
-            for rule in ast.literal_eval(node.value):
-                rule = tuple(rule)
-                if len(rule) < 4:
-                    rule += (None,) * (4 - len(rule))
-                normalized.append(rule)
-            rules = normalized
+    """读取外置 JSON 目录：messages 精确键 + templates 前后缀规则。"""
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    keys = set(data.get("messages", {}).keys())
+    rules: list[tuple[str, str, str | None, str | None]] = [
+        (
+            str(rule["zh_prefix"]),
+            str(rule.get("en_prefix") or ""),
+            rule.get("zh_suffix"),
+            rule.get("en_suffix"),
+        )
+        for rule in data.get("templates", [])
+    ]
     if not keys:
-        raise SystemExit(f"无法从 {path} 解析 _MESSAGES 目录")
+        raise SystemExit(f"无法从 {path} 解析 messages 目录")
     return keys, rules
 
 
@@ -166,7 +158,7 @@ def check_message_value(
 
 
 def main() -> int:
-    keys, rules = load_catalog(I18N_FILE)
+    keys, rules = load_catalog(CATALOG_FILE)
     problems: list[str] = []
     skipped: list[str] = []
     checked = 0

@@ -31,8 +31,15 @@ from app.services.community.presenters import _solution_summary
 
 class SolutionCases:
     async def get_editorial(
-        self, problem_id: uuid.UUID, user: User | None
+        self,
+        problem_id: uuid.UUID,
+        user: User | None,
+        contest_id: uuid.UUID | None = None,
     ) -> EditorialOut:
+        if contest_id is not None:
+            await self._require_contest_access().assert_can_view_editorial(
+                user, contest_id, problem_id
+            )
         detail = await self._require_problem_readable(
             problem_id, user, allow_team_source=True
         )
@@ -47,7 +54,12 @@ class SolutionCases:
         page_size: int,
         keyword: str | None,
         mine: bool,
+        contest_id: uuid.UUID | None = None,
     ) -> tuple[list[SolutionSummary], int]:
+        if contest_id is not None:
+            await self._require_contest_access().assert_can_view_editorial(
+                user, contest_id, problem_id
+            )
         detail = await self._require_problem_readable(
             problem_id, user, allow_team_source=True
         )
@@ -96,8 +108,17 @@ class SolutionCases:
         summary = _solution_summary(row, author, comment_count)
         return SolutionDetail(**summary.model_dump(), content=row.content)
 
-    async def get_solution(self, solution_id: uuid.UUID, user: User | None) -> SolutionDetail:
+    async def get_solution(
+        self,
+        solution_id: uuid.UUID,
+        user: User | None,
+        contest_id: uuid.UUID | None = None,
+    ) -> SolutionDetail:
         row = await self._require_solution(solution_id)
+        if contest_id is not None:
+            await self._require_contest_access().assert_can_view_editorial(
+                user, contest_id, row.problem_id
+            )
         await self._require_problem_readable(row.problem_id, user)
         await self._require_solution_readable(row, user)
         counts = await self.solutions.count_comments([row.id])

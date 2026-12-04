@@ -601,12 +601,13 @@ class ProblemImportService:
             raise APIError(PARAM_FORMAT_INVALID, str(exc), 400) from exc
 
     async def _import(self, data: bytes, filename: str, owner: User) -> ImportSummary:
-        xml_files = read_archive(data, filename)
+        # ZIP 解压与 XML 解析是同步 CPU/IO：移出事件循环，避免大包阻塞全进程
+        xml_files = await asyncio.to_thread(read_archive, data, filename)
         results: list[ImportOutcome] = []
         parsed: list[dict] = []
         for name, xml in xml_files:
             try:
-                parsed.extend(parse_fps(xml))
+                parsed.extend(await asyncio.to_thread(parse_fps, xml))
             except FpsError as exc:
                 results.append(ImportOutcome(title=Path(name).name, status=ImportStatus.FAILED, message=str(exc)))
         if not parsed:
@@ -625,7 +626,8 @@ class ProblemImportService:
         items, missing = await load_export_items(self.db, [problem_id])
         if missing:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        return build_fps_xml(items), f"fps-{str(problem_id)[:8]}.xml"
+        xml = await asyncio.to_thread(build_fps_xml, items)
+        return xml, f"fps-{str(problem_id)[:8]}.xml"
 
     async def export_batch(self, problem_ids: list[uuid_mod.UUID]) -> tuple[bytes, str, int]:
         """批量导出 → (zip 字节, 附件文件名, 题数)；ZIP 内含单文件 fps.xml（一题一 item）。
@@ -639,12 +641,17 @@ class ProblemImportService:
         items, _missing = await load_export_items(self.db, problem_ids)
         if not items:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        xml = build_fps_xml(items)
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("fps.xml", xml)
+        xml = await asyncio.to_thread(build_fps_xml, items)
+
+        def _zip_payload() -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("fps.xml", xml)
+            return buf.getvalue()
+
+        payload = await asyncio.to_thread(_zip_payload)
         date = datetime.now(timezone.utc).strftime("%Y%m%d")
-        return buf.getvalue(), f"fps-export-{date}.zip", len(items)
+        return payload, f"fps-export-{date}.zip", len(items)
 
 
 # ---------- 导出（FPS XML 构建，与导入共用格式语义） ----------

@@ -22,7 +22,7 @@ import uuid
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 import app.models.admin  # noqa: F401  (注册到 Base.metadata)
 import app.models.community  # noqa: F401  (社区域表：题解 / 评论)
@@ -107,6 +107,8 @@ async def prepare_db(request: pytest.FixtureRequest):
         return
     await engine.dispose()
     async with engine.begin() as conn:
+        # 与迁移 0059 对齐：trigram 索引依赖 pg_trgm 扩展
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     async with SessionLocal() as db:

@@ -21,6 +21,7 @@ from app.rpc.judge_gateway import (
     _NODE_ID_RE,
     _available_nodes,
     _attach_pump_watchdog,
+    _dispatch_result,
     _fetch_allowed,
     _iter_rpc_chunks,
     _pump_incoming,
@@ -948,3 +949,66 @@ def test_node_id_rejects_separators_and_overlong():
     assert not _NODE_ID_RE.match("bad id")
     assert not _NODE_ID_RE.match("../x")
     assert not _NODE_ID_RE.match("a" * 65)
+
+@pytest.mark.asyncio
+async def test_dispatch_send_failure_releases_claim(
+    client, admin_headers, fake_storage, monkeypatch
+) -> None:
+    """认领后投递失败（容量被抢占）：立即回滚 pending，不卡 5min 判死。"""
+    pid = await _seed_problem_with_case(fake_storage)
+    user_id = uuid_mod.UUID(await _any_user_id())
+    async with SessionLocal() as db:
+        sub = Submission(
+            user_id=user_id,
+            problem_id=uuid_mod.UUID(pid),
+            language="cpp17",
+            code="int main(){return 0;}",
+            status="pending",
+        )
+        db.add(sub)
+        await db.commit()
+        sid = sub.id
+
+    _add_node("send-fail", capacity=2)
+
+    async def fail(*_args, **_kwargs):
+        return False
+
+    monkeypatch.setattr("app.rpc.judge_gateway.send_job", fail)
+    assert await dispatch_submission(sid) is None
+
+    async with SessionLocal() as db:
+        row = await db.get(Submission, sid)
+        assert row is not None
+        assert row.status == "pending"
+        assert row.dispatch_token is None
+
+
+@pytest.mark.asyncio
+async def test_dispatch_result_releases_capacity_before_apply(monkeypatch, fake_storage) -> None:
+    """结果落库转后台：令牌校验通过即释放 in-flight，落库慢不占用节点容量。"""
+    conn = _add_node("async-apply", capacity=1)
+    sid = str(uuid_mod.uuid4())
+    conn.inflight.add(sid)
+    conn.inflight_meta[sid] = ("problem-x", "version-x")
+    conn.inflight_cases[sid] = frozenset()
+    conn.inflight_tokens[sid] = "tok"
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocked_apply(*_args, **_kwargs):
+        started.set()
+        await release.wait()
+        return True
+
+    monkeypatch.setattr("app.rpc.judge_gateway.jobs.apply_job_result", blocked_apply)
+    _dispatch_result(
+        judge_pb2.JudgeResult(submission_id=sid, status="accepted", dispatch_token="tok"),
+        conn,
+    )
+
+    assert sid not in conn.inflight
+    await asyncio.wait_for(started.wait(), timeout=2)
+    release.set()
+    await asyncio.sleep(0)

@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import INET, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -78,7 +79,15 @@ class UserSession(Base):
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
-    __table_args__ = (Index("ix_user_sessions_user_expires_revoked", "user_id", "expires_at", "revoked_at"),)
+    __table_args__ = (
+        Index("ix_user_sessions_user_expires_revoked", "user_id", "expires_at", "revoked_at"),
+        # 在线用户面板按 last_active_at 窗口过滤；未撤销会话才是候选
+        Index(
+            "ix_user_sessions_last_active",
+            "last_active_at",
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
 
 
 class Role(Base):

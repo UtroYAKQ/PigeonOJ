@@ -96,4 +96,20 @@ describe('useListQuery', () => {
 
     expect(onChange).toHaveBeenCalledWith(['page'])
   })
+
+  it('页面内 sync 不触发 onChange，避免筛选/翻页重复请求', async () => {
+    const onChange = vi.fn()
+    const keyword = ref('')
+    const { sync } = useListQuery(
+      [{ key: 'keyword', ref: keyword, defaultValue: '' }],
+      { onChange },
+    )
+
+    keyword.value = 'abc'
+    sync()
+    route.query = { keyword: 'abc' }
+    await nextTick()
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })

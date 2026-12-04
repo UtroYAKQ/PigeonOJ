@@ -372,6 +372,8 @@ class ProblemDetail(BaseModel):
     samples: list[SampleOut] = Field(default_factory=list)
     tags: list[TagPublic] = Field(default_factory=list)
     can_manage: bool = False
+    # 官方题解入口是否开放（比赛进行中由 ContestScopePolicy 收紧）
+    can_view_editorial: bool = True
     needs_reverification: bool = False
     case_status: str | None = None
     samples_updated_at: datetime | None = None

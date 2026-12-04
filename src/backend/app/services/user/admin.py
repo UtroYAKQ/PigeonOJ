@@ -12,6 +12,7 @@ from app.core.exceptions import (
     RESOURCE_STATE_CONFLICT,
     APIError,
 )
+from app.core.dependency import invalidate_user_snapshot
 from app.services.user.constants import (
     ONLINE_WINDOW_SECONDS,
     VALID_STATUS,
@@ -99,6 +100,7 @@ class UserAdminCases:
         target.status = UserStatus.FROZEN
         target.frozen_until = datetime.now(timezone.utc) + timedelta(minutes=duration_minutes)
         await self.db.flush()
+        await invalidate_user_snapshot(user_id)
         logger.info("admin 冻结 user=%s -> frozen（%d 分钟）", user_id, duration_minutes)
 
     async def admin_unfreeze(self, user_id: uuid.UUID) -> None:
@@ -110,4 +112,5 @@ class UserAdminCases:
         target.status = UserStatus.ACTIVE
         target.frozen_until = None
         await self.db.flush()
+        await invalidate_user_snapshot(user_id)
         logger.info("admin 解冻 user=%s -> active", user_id)

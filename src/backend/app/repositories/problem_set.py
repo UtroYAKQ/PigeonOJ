@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 
 from sqlalchemy import delete, func, or_, select
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import (
@@ -165,15 +167,39 @@ class ProblemSetRepository:
         )
         return {team_id: int(count) for team_id, count in rows.all()}
 
-    async def list_items_with_problem(self, set_id: uuid.UUID) -> list[tuple[ProblemSetItem, Problem]]:
-        """题单内条目（带题目元信息），按 sort_order、加入时间排序。"""
+    async def list_items_with_problem(
+        self, set_id: uuid.UUID
+    ) -> list[tuple[ProblemSetItem, SimpleNamespace]]:
+        """题单内条目（仅列表所需元信息），按 sort_order、加入时间排序。
+
+        题单详情只用 id / title / difficulty / 时间与内存限制，不读取题面大字段。
+        """
         rows = await self.db.execute(
-            select(ProblemSetItem, Problem)
+            select(
+                ProblemSetItem,
+                Problem.id,
+                Problem.title,
+                Problem.difficulty,
+                Problem.time_limit_ms,
+                Problem.memory_limit_mb,
+            )
             .join(Problem, Problem.id == ProblemSetItem.problem_id)
             .where(ProblemSetItem.problem_set_id == set_id)
             .order_by(ProblemSetItem.sort_order, ProblemSetItem.created_at)
         )
-        return [(item, problem) for item, problem in rows.all()]
+        return [
+            (
+                item,
+                SimpleNamespace(
+                    id=problem_id,
+                    title=title,
+                    difficulty=difficulty,
+                    time_limit_ms=time_limit_ms,
+                    memory_limit_mb=memory_limit_mb,
+                ),
+            )
+            for item, problem_id, title, difficulty, time_limit_ms, memory_limit_mb in rows.all()
+        ]
 
     async def replace_items(
         self, set_id: uuid.UUID, items: list[ProblemSetItem], added_by: uuid.UUID

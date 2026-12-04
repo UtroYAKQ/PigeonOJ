@@ -2,7 +2,9 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime
+from types import SimpleNamespace
 from sqlalchemy import case, delete, distinct, func, or_, select
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.enums import (
@@ -214,15 +216,36 @@ class ContestRepository:
 
     async def list_contest_problems(
         self, contest_id: uuid.UUID
-    ) -> list[tuple[ContestProblem, Problem]]:
-        """比赛题目（带题目元信息），按 sort_order 排列。"""
+    ) -> list[tuple[ContestProblem, SimpleNamespace]]:
+        """比赛题目（仅列表所需元信息），按 sort_order 排列。
+
+        比赛详情 / 榜单 / 滚榜只用 id / title / difficulty / visibility，
+        不读取题面、样例、测试点集合等大字段（docs/architecture.md §4）。
+        """
         rows = await self.db.execute(
-            select(ContestProblem, Problem)
+            select(
+                ContestProblem,
+                Problem.id,
+                Problem.title,
+                Problem.difficulty,
+                Problem.visibility,
+            )
             .join(Problem, Problem.id == ContestProblem.problem_id)
             .where(ContestProblem.contest_id == contest_id)
             .order_by(ContestProblem.sort_order)
         )
-        return [(cp, problem) for cp, problem in rows.all()]
+        return [
+            (
+                cp,
+                SimpleNamespace(
+                    id=problem_id,
+                    title=title,
+                    difficulty=difficulty,
+                    visibility=visibility,
+                ),
+            )
+            for cp, problem_id, title, difficulty, visibility in rows.all()
+        ]
 
     async def get_contest_problem(
         self, contest_id: uuid.UUID, problem_id: uuid.UUID

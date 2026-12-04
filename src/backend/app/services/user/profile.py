@@ -25,6 +25,7 @@ from app.core.redis import (
 from app.utils.security import verify_password
 from app.utils.validation import validate_email, validate_nickname
 from app.core.object_cleanup import schedule_object_cleanup
+from app.core.dependency import invalidate_user_snapshot
 from app.services.user.constants import SESSION_ACTIVE_THROTTLE_SECONDS
 from app.utils.datetime import ensure_utc as _aware
 
@@ -61,6 +62,10 @@ class UserProfileCases:
         return await self.to_public(user)
 
     async def update_profile(self, user: User, patch: ProfileUpdate) -> UserPublic:
+        # 认证层可能返回 Redis 快照（detached）；写路径必须以 DB 行为准
+        user = await self.db.get(User, user.id)
+        if user is None:
+            raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         if patch.nickname is not None:
             validate_nickname(patch.nickname)
             user.nickname = patch.nickname.strip()
@@ -96,10 +101,15 @@ class UserProfileCases:
             user.editor_theme = patch.editor_theme
         await self.db.flush()
         await self.db.refresh(user)  # onupdate 生成 updated_at，需显式刷新（async 不支持隐式懒加载）
+        await invalidate_user_snapshot(user.id)
         return await self.to_public(user)
 
     async def soft_delete(self, user: User, password: str) -> None:
         """软注销（docs/contracts.md §4）：status='deleted'，邮箱脱敏释放唯一约束。"""
+        # 认证层可能返回 Redis 快照（不含密码）；注销校验必须用 DB 行
+        user = await self.db.get(User, user.id)
+        if user is None:
+            raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         # bcrypt 为 CPU 密集操作，放线程池避免阻塞事件循环
         if not await asyncio.to_thread(verify_password, password, user.password):
             raise APIError(AUTH_INVALID_CREDENTIAL, "密码错误", 401)
@@ -112,6 +122,7 @@ class UserProfileCases:
         for s in sessions:
             await redis_delete(f"{SESSION_KEY_PREFIX}{s.token}")
         await self.db.flush()
+        await invalidate_user_snapshot(user.id)
 
     async def list_sessions(self, user: User, current_token_hash: str) -> list[SessionOut]:
         sessions = await self.sessions.list_active_by_user(user.id)

@@ -14,7 +14,7 @@ import {
   Files,
 } from '@lucide/vue'
 
-import MarkdownView from '@/components/common/MarkdownView.vue'
+import SimpleMarkdownView from '@/components/common/SimpleMarkdownView.vue'
 import { TONE_SURFACE_CLASSES } from '@/components/common/tone'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -122,7 +122,7 @@ function openBanner(banner: SiteBanner): void {
             <h2 class="text-[15px] font-semibold">{{ t('home.announcement') }}</h2>
           </header>
           <div class="min-h-0 flex-1 overflow-auto px-5 py-4">
-            <MarkdownView v-if="announcement" :source="announcement" />
+            <SimpleMarkdownView v-if="announcement" :source="announcement" />
             <p v-else class="text-[13px] text-muted-foreground">{{ t('home.noAnnouncement') }}</p>
           </div>
         </Card>

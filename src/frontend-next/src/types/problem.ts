@@ -67,6 +67,8 @@ export interface ProblemDetail extends ProblemSummary {
   samples: ProblemSample[]
   tags: ProblemTagItem[]
   can_manage: boolean
+  /** 官方题解入口是否开放（比赛进行中后端收紧为 false） */
+  can_view_editorial?: boolean
   verified_at?: string | null
   published_at?: string | null
   /** 发布门禁：未验题 / 测试点或样例晚于最近验题通过时间变更须重验 */

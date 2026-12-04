@@ -31,6 +31,9 @@ const loading = ref(false)
 const reportOpen = ref(false)
 
 const solutionId = String(route.params.solutionId)
+const contestId = computed(() =>
+  route.params.cid ? String(route.params.cid) : undefined,
+)
 const isOwner = computed(() => solution.value?.author.id === userStore.user?.id)
 const canManage = computed(() => isOwner.value || userStore.isAdmin)
 const removed = computed(() => solution.value?.status === 'removed')
@@ -39,7 +42,7 @@ const teamReadonly = computed(() => route.path.startsWith('/teams/'))
 async function load(): Promise<void> {
   loading.value = true
   try {
-    solution.value = await getSolution(solutionId)
+    solution.value = await getSolution(solutionId, contestId.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {

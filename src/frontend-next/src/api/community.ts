@@ -27,13 +27,22 @@ import type {
 } from '@/types'
 
 /** 官方题解（比赛进行中 3002；草稿题仅管理者可读） */
-export function getEditorial(problemId: string): Promise<EditorialView> {
-  return apiRequest('GET', `/problems/${problemId}/editorial`)
+export function getEditorial(problemId: string, contestId?: string): Promise<EditorialView> {
+  return apiRequest(
+    'GET',
+    `/problems/${problemId}/editorial${buildQuery({ contest_id: contestId })}`,
+  )
 }
 
 export function listSolutions(
   problemId: string,
-  query: { page?: number; page_size?: number; keyword?: string; mine?: boolean } = {},
+  query: {
+    page?: number
+    page_size?: number
+    keyword?: string
+    mine?: boolean
+    contest_id?: string
+  } = {},
 ): Promise<PageResult<SolutionSummary>> {
   return apiRequest('GET', `/problems/${problemId}/solutions${buildQuery(query)}`)
 }
@@ -45,8 +54,8 @@ export function createSolution(
   return apiRequest('POST', `/problems/${problemId}/solutions`, payload)
 }
 
-export function getSolution(id: string): Promise<SolutionDetail> {
-  return apiRequest('GET', `/solutions/${id}`)
+export function getSolution(id: string, contestId?: string): Promise<SolutionDetail> {
+  return apiRequest('GET', `/solutions/${id}${buildQuery({ contest_id: contestId })}`)
 }
 
 export function updateSolution(

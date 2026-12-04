@@ -9,8 +9,11 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import logging
 import uuid
+from datetime import datetime
+
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,7 +27,13 @@ from app.core.exceptions import (
     AUTH_SESSION_EXPIRED,
     APIError,
 )
-from app.core.redis import SESSION_ACTIVE_KEY_PREFIX, SESSION_KEY_PREFIX, redis_get, redis_set
+from app.core.redis import (
+    SESSION_ACTIVE_KEY_PREFIX,
+    SESSION_KEY_PREFIX,
+    get_redis,
+    redis_get,
+    redis_set,
+)
 from app.enums import UserStatus
 from app.utils.datetime import ensure_utc, utcnow
 from app.utils.security import hash_token
@@ -33,6 +42,93 @@ logger = logging.getLogger(__name__)
 
 _SESSION_CACHE_TTL_BUFFER = 60  # 秒；缓存 TTL 略长于数据库过期时间，避免边界竞态
 SESSION_ACTIVE_THROTTLE_SECONDS = 300  # 会话活跃回写节流窗口（秒），与用户域常量保持一致
+
+# 用户最小快照：认证每请求读取的资料/状态；封禁、解封、注销与资料变更主动失效。
+# 快照不含 password，写路径必须重新从 DB 加载 User（见 profile / auth_cases）。
+_USER_SNAPSHOT_KEY_PREFIX = "user:snapshot:"
+_USER_SNAPSHOT_TTL_SECONDS = 15
+_USER_SNAPSHOT_FIELDS = (
+    "id",
+    "email",
+    "email_verified",
+    "nickname",
+    "avatar_url",
+    "signature",
+    "theme",
+    "editor_font_size",
+    "editor_font_family",
+    "editor_theme",
+    "status",
+    "frozen_until",
+    "last_login_at",
+    "created_at",
+    "updated_at",
+)
+
+
+def _parse_snapshot_datetime(value: object) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _snapshot_to_user(data: dict) -> User:
+    user = User()
+    user.id = uuid.UUID(str(data["id"]))
+    user.email = str(data["email"])
+    user.email_verified = bool(data.get("email_verified", False))
+    user.password = ""  # 快照不缓存密码；写路径必须重新加载 DB User
+    user.nickname = str(data["nickname"])
+    user.avatar_url = data.get("avatar_url")
+    user.signature = data.get("signature")
+    user.theme = str(data["theme"])
+    user.editor_font_size = int(data.get("editor_font_size", 14))
+    user.editor_font_family = str(data["editor_font_family"])
+    user.editor_theme = str(data["editor_theme"])
+    user.status = str(data["status"])
+    user.frozen_until = _parse_snapshot_datetime(data.get("frozen_until"))
+    user.last_login_at = _parse_snapshot_datetime(data.get("last_login_at"))
+    user.created_at = _parse_snapshot_datetime(data.get("created_at"))
+    user.updated_at = _parse_snapshot_datetime(data.get("updated_at"))
+    return user
+
+
+async def invalidate_user_snapshot(user_id: uuid.UUID) -> None:
+    """用户资料 / 状态变更后失效快照；Redis 异常时由 15s TTL 兜底。"""
+    try:
+        await get_redis().delete(f"{_USER_SNAPSHOT_KEY_PREFIX}{user_id}")
+    except Exception:  # noqa: BLE001 - 缓存失效失败不阻断业务
+        logger.warning("用户快照缓存失效失败 user=%s", user_id, exc_info=True)
+
+
+async def _load_user_snapshot(db: AsyncSession, user_id: uuid.UUID) -> User:
+    """优先读 Redis 快照；未命中回源 DB 并写入短 TTL 缓存。"""
+    cache_key = f"{_USER_SNAPSHOT_KEY_PREFIX}{user_id}"
+    try:
+        raw = await redis_get(cache_key)
+    except Exception:  # noqa: BLE001 - Redis 抖动降级查库
+        raw = None
+    if raw:
+        try:
+            return _snapshot_to_user(json.loads(raw))
+        except (ValueError, KeyError, TypeError):
+            logger.warning("用户快照解析失败，回源数据库 user=%s", user_id, exc_info=True)
+    user = await UserRepository(db).get_by_id(user_id)
+    if user is None:
+        raise APIError(AUTH_NOT_LOGGED_IN, "用户不存在", 401)
+    try:
+        payload = {field: getattr(user, field) for field in _USER_SNAPSHOT_FIELDS}
+        await redis_set(
+            cache_key,
+            json.dumps(payload, default=str),
+            _USER_SNAPSHOT_TTL_SECONDS,
+        )
+    except Exception:  # noqa: BLE001 - 缓存写入失败不影响认证
+        logger.warning("用户快照写入失败 user=%s", user_id, exc_info=True)
+    return user
 
 
 # 认证成功后 user_id 在 request.state 上的键名（写：_load_user；读：请求日志中间件落库）
@@ -120,9 +216,7 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
     # 会话活跃节流回写（失败不影响认证；独立短会话提交）
     await _touch_session_activity(token_hash)
 
-    user = await UserRepository(db).get_by_id(user_id)
-    if user is None:
-        raise APIError(AUTH_NOT_LOGGED_IN, "用户不存在", 401)
+    user = await _load_user_snapshot(db, user_id)
 
     # 账号状态拦截（frozen / banned / deleted 语义见 docs/contracts.md §4.3）
     # frozen 为短时封禁：frozen_until 已到期视为恢复 active（只读判定不回写，状态在下次登录时治愈）

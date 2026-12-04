@@ -113,6 +113,7 @@ const {
 })
 
 const solutionsHref = computed(() => {
+  if (problem.value?.can_view_editorial === false) return undefined
   if (context.value === 'contests' || context.value === 'team-contests') {
     return contestEnded.value ? `${submissionsBase.value}/solutions` : undefined
   }

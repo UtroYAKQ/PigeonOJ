@@ -465,6 +465,7 @@ async def _persist_result(
     max_time: int,
     max_memory: int | None,
     storage,
+    defer_frozen_rebuild: bool = False,
 ) -> None:
     """持久化与副作用：结果输出并行上传 MinIO → 结果行批量 upsert → 提交收口落库
     → 终态回写（题目 / 比赛双上下文，同事务内顺序执行，任一失败整体回滚）→ 提交
@@ -503,7 +504,11 @@ async def _persist_result(
     # 1. 题目上下文：通过率计数 + 验题状态机推进（verify/system_error 豁免由端口内判断）
     await problem_service.on_submission_finalized(submission, outcome.status or SubmissionStatus.SYSTEM_ERROR)
     # 2. 比赛上下文：榜单条件更新（封榜期 / 补题 / system_error 不计）
-    await contest_service.on_submission_finalized(submission, outcome.status or SubmissionStatus.SYSTEM_ERROR)
+    needs_frozen_rebuild = await contest_service.on_submission_finalized(
+        submission,
+        outcome.status or SubmissionStatus.SYSTEM_ERROR,
+        defer_frozen_rebuild=defer_frozen_rebuild,
+    )
     # 3. 团队上下文：团队×成员×题统计累加（仅团队来源的终态提交，docs/contracts.md §6）
     if (
         submission.submit_type != SubmitType.VERIFY
@@ -543,9 +548,14 @@ async def _persist_result(
     if submission.submit_type == SubmitType.CONTEST and submission.contest_id is not None:
         await contest_service.invalidate_live_board_cache(submission.contest_id)
         await contest_service.invalidate_frozen_board_cache(submission.contest_id)
+        # 封榜前提交的迟到终态：commit 后异步重建快照，避免全量重算阻塞结果上行
+        if needs_frozen_rebuild:
+            contest_service.schedule_frozen_rebuild(submission.contest_id)
 
 
-async def apply_job_result(db, outcome: JudgeOutcome, *, storage) -> bool:
+async def apply_job_result(
+    db, outcome: JudgeOutcome, *, storage, defer_frozen_rebuild: bool = False
+) -> bool:
     """节点回传结果落库；返回是否成功应用（提交不存在/非 judging 返回 False）。
 
     编排：赛制满分基准 → 计分推导（纯函数 _derive_scores）→ 持久化与副作用
@@ -611,6 +621,7 @@ async def apply_job_result(db, outcome: JudgeOutcome, *, storage) -> bool:
     await _persist_result(
         db, repository, submission, outcome, scored,
         total_score=total_score, max_time=max_time, max_memory=max_memory, storage=storage,
+        defer_frozen_rebuild=defer_frozen_rebuild,
     )
     return True
 

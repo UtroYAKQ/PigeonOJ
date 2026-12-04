@@ -92,6 +92,9 @@ class Submission(Base):
         Index("ix_submissions_problem_created", "problem_id", "created_at"),
         Index("ix_submissions_contest_created", "contest_id", "created_at"),
         Index("ix_submissions_status", "status"),
+        # 维护巡检按 status + updated_at 过滤排序；用户提交列表按 user + created_at 分页
+        Index("ix_submissions_status_updated", "status", "updated_at"),
+        Index("ix_submissions_user_created", "user_id", "created_at"),
         Index("ix_submissions_verification", "verification_id"),
         Index("ix_submissions_context_org", "context_type", "context_org_id"),
         Index("ix_submissions_context_team", "context_type", "context_team_id"),

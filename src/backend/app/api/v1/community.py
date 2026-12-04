@@ -45,9 +45,10 @@ async def get_editorial(
     problem_id: uuid.UUID,
     service: CommunityServiceDep,
     user: User | None = Depends(get_optional_user),
+    contest_id: uuid.UUID | None = Query(default=None),
 ) -> ApiResponse[EditorialOut]:
-    """官方题解（problems.solution 浏览视图）。"""
-    return ok(await service.get_editorial(problem_id, user))
+    """官方题解（problems.solution 浏览视图）；带 contest_id 时执行比赛期题解门。"""
+    return ok(await service.get_editorial(problem_id, user, contest_id))
 
 
 # ---- 用户题解 ----
@@ -65,9 +66,12 @@ async def list_solutions(
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
     mine: bool = Query(default=False),
+    contest_id: uuid.UUID | None = Query(default=None),
 ) -> ApiResponse[PaginatedResponse[SolutionSummary]]:
-    """分享题解分页（published；mine=true 返回本人全部状态，需登录）。"""
-    items, total = await service.list_solutions(problem_id, user, page, page_size, keyword, mine)
+    """分享题解分页（published；mine=true 返回本人全部状态，需登录）；带 contest_id 时执行比赛期题解门。"""
+    items, total = await service.list_solutions(
+        problem_id, user, page, page_size, keyword, mine, contest_id
+    )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
@@ -90,8 +94,9 @@ async def get_solution(
     solution_id: uuid.UUID,
     service: CommunityServiceDep,
     user: User | None = Depends(get_optional_user),
+    contest_id: uuid.UUID | None = Query(default=None),
 ) -> ApiResponse[SolutionDetail]:
-    return ok(await service.get_solution(solution_id, user))
+    return ok(await service.get_solution(solution_id, user, contest_id))
 
 
 @router.put("/solutions/{solution_id}", response_model=ApiResponse[SolutionDetail])

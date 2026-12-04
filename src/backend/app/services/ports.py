@@ -32,6 +32,14 @@ class SubmissionDetailPort(Protocol):
     async def build_detail(self, submission: object) -> object: ...
 
 
+class ContestAccessPort(Protocol):
+    """比赛上下文授权端口：题解入口在未结束比赛中关闭。"""
+
+    async def assert_can_view_editorial(
+        self, user: object | None, contest_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> None: ...
+
+
 class ContestSubmissionPort(Protocol):
     """判题上下文端口：比赛交题创建（消费方拥有接口，docs/architecture.md 依赖注入约定）。"""
 

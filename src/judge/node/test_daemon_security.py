@@ -1,10 +1,14 @@
 """判题节点侧输入与传输校验（P2-7 / P2-11 回归）。"""
 from __future__ import annotations
 
+import asyncio
+import itertools
+
 import pytest
 
 from config import JudgeNodeConfig
 from daemon import (
+    NodeDaemon,
     _gateway_host,
     _is_public_host,
     _normalize_case_id,
@@ -13,6 +17,7 @@ from daemon import (
     _validate_plaintext_transport,
 )
 from executor import JudgeWorkerError
+from gen import judge_pb2
 
 _UUID = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -84,3 +89,20 @@ def test_result_message_carries_dispatch_token():
         "cases": [],
     })
     assert msg.result.dispatch_token == "tok"
+
+def test_outbox_prioritizes_heartbeat_over_result():
+    """上行队列心跳优先：后端落库慢时判活消息不被结果消息阻塞。"""
+    daemon = object.__new__(NodeDaemon)
+    daemon.outbox = asyncio.PriorityQueue()
+    daemon._outbox_seq = itertools.count()
+
+    daemon._put_outbox(
+        judge_pb2.NodeMessage(result=judge_pb2.JudgeResult(submission_id="s")),
+        priority=1,
+    )
+    daemon._put_outbox(judge_pb2.NodeMessage(heartbeat=judge_pb2.Heartbeat()), priority=0)
+
+    first = daemon.outbox.get_nowait()
+    second = daemon.outbox.get_nowait()
+    assert first[2].WhichOneof("payload") == "heartbeat"
+    assert second[2].WhichOneof("payload") == "result"

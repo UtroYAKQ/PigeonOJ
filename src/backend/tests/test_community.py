@@ -128,6 +128,28 @@ async def test_editorial_not_locked_by_running_contest(client, admin_headers, us
     assert resp.json()["code"] == 0, resp.text
 
 
+@pytest.mark.asyncio
+async def test_editorial_contest_context_blocked(client, admin_headers):
+    """比赛上下文显式携带 contest_id 时，未结束比赛由后端关闭题解入口。"""
+    problem = await _create_problem(client, admin_headers)
+    pid = problem["id"]
+    await _publish_problem(pid)
+    cid = await _create_running_contest(pid, await _admin_id(), running=True)
+
+    resp = await client.get(
+        f"/api/v1/problems/{pid}/editorial?contest_id={cid}", headers=admin_headers
+    )
+    assert resp.json()["code"] == 3002, resp.text
+
+    resp = await client.get(
+        f"/api/v1/problems/{pid}/solutions?contest_id={cid}", headers=admin_headers
+    )
+    assert resp.json()["code"] == 3002, resp.text
+
+    # 题库等非比赛入口照常
+    resp = await client.get(f"/api/v1/problems/{pid}/editorial", headers=admin_headers)
+    assert resp.json()["code"] == 0, resp.text
+
 
 # ---- 用户题解生命周期 ----
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import ipaddress
+import itertools
 import logging
 import os
 import re
@@ -215,7 +216,9 @@ class NodeDaemon:
     def __init__(self, cfg: JudgeNodeConfig) -> None:
         self.cfg = cfg
         self.node_id = cfg.node.id or f"{socket.gethostname()}-{os.getpid()}"
-        self.outbox: asyncio.Queue[judge_pb2.NodeMessage] = asyncio.Queue()
+        # 优先级队列：心跳(0) 先于判题/自测结果(1)，避免结果上行排队拖慢判活
+        self.outbox: asyncio.PriorityQueue = asyncio.PriorityQueue()
+        self._outbox_seq = itertools.count()
         self.cache = ProblemDataCache(
             Path(cfg.paths.data_cache),
             max_bytes=max(0, int(cfg.cache.max_mb)) * 1024 * 1024,
@@ -231,6 +234,8 @@ class NodeDaemon:
             cfg.paths.workspace,
         )
         self.semaphore: asyncio.Semaphore | None = None
+        # 数据拉取独立限流：不占用判题容量，避免缓存未命中时节点槽位空转
+        self.data_semaphore: asyncio.Semaphore | None = None
         self.running_tasks = 0
         # 持有判题任务引用，防止 fire-and-forget 任务被 GC 中途回收
         self._pending: set[asyncio.Task] = set()
@@ -310,12 +315,14 @@ class NodeDaemon:
         # outbox 必须随事件循环重建：asyncio.Queue 首次使用即绑定当前 loop，
         # 而 main() 每次重连用 asyncio.run() 新建 loop，复用旧 Queue 会
         # 抛 "bound to a different event loop"，节点无法自愈
-        self.outbox = asyncio.Queue()
+        self.outbox = asyncio.PriorityQueue()
+        self._outbox_seq = itertools.count()
         was_reconnect = self.reconnect_requested or self._had_connection
         self.reconnect_requested = False
         self.registered = False
         self.connection_state = "reconnecting" if was_reconnect else "connecting"
         self.semaphore = asyncio.Semaphore(max(1, cfg.node.capacity))
+        self.data_semaphore = asyncio.Semaphore(max(2, cfg.node.capacity))
         if cfg.server.tls:
             # TLS 模式：连公网域名 443（nginx grpc_pass 按服务路径转发到网关），
             # Let's Encrypt 等公共证书在 gRPC 默认根证书信任链内
@@ -337,7 +344,8 @@ class NodeDaemon:
                 supports_spj=True,
             ))
             while True:
-                msg = await self.outbox.get()
+                item = await self.outbox.get()
+                _, _, msg = item
                 yield msg
 
         heartbeat_task = asyncio.create_task(self._heartbeat_loop())
@@ -390,14 +398,21 @@ class NodeDaemon:
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
 
+    def _put_outbox(self, msg: judge_pb2.NodeMessage, priority: int = 1) -> None:
+        """上行消息入队：心跳(0) 优先于结果(1)，序号保证同优先级先进先出。"""
+        self.outbox.put_nowait((priority, next(self._outbox_seq), msg))
+
     async def _heartbeat_loop(self) -> None:
         interval = max(3, self.heartbeat_interval)
         while True:
-            await self.outbox.put(judge_pb2.NodeMessage(heartbeat=judge_pb2.Heartbeat(
-                running_tasks=self.running_tasks,
-                cpu_usage=self._cpu_usage(),
-                memory_usage=self._memory_usage(),
-            )))
+            self._put_outbox(
+                judge_pb2.NodeMessage(heartbeat=judge_pb2.Heartbeat(
+                    running_tasks=self.running_tasks,
+                    cpu_usage=self._cpu_usage(),
+                    memory_usage=self._memory_usage(),
+                )),
+                priority=0,
+            )
             await asyncio.sleep(interval)
 
     def _cpu_usage(self) -> int:
@@ -456,39 +471,53 @@ class NodeDaemon:
     async def _execute_job(self, stub, job: judge_pb2.SubmitJob) -> None:
         cancel = threading.Event()
         self._cancels[job.submission_id] = cancel
-        async with self.semaphore:
-            self.running_tasks += 1
-            try:
-                if cancel.is_set():
-                    log.info("作业取消（未开始）%s", job.submission_id)
-                    return
-                result = await self._execute_inner(stub, job, cancel)
-                if cancel.is_set():
-                    log.info("作业取消 %s", job.submission_id)
-                    return
-            except Exception as exc:  # noqa: BLE001 - 节点侧故障以 system_error 回传
-                log.exception("作业执行异常 submission=%s", job.submission_id)
-                if cancel.is_set():
-                    return
+        data_dir: Path | None = None
+        result: dict | None = None
+        try:
+            if cancel.is_set():
+                log.info("作业取消（未开始）%s", job.submission_id)
+                return
+            # 数据准备不占判题容量：缓存未命中 / 大包下载时槽位仍可执行其他作业
+            async with self.data_semaphore:
+                data_dir = await self._ensure_data(stub, job)
+            self.cache.mark_in_use(data_dir.name)
+            async with self.semaphore:
+                self.running_tasks += 1
+                try:
+                    if cancel.is_set():
+                        log.info("作业取消（数据就绪后）%s", job.submission_id)
+                        return
+                    result = await self._judge_with_data(job, data_dir, cancel)
+                    if cancel.is_set():
+                        log.info("作业取消 %s", job.submission_id)
+                        return
+                except Exception as exc:  # noqa: BLE001 - 节点侧故障以 system_error 回传
+                    log.exception("作业执行异常 submission=%s", job.submission_id)
+                    if cancel.is_set():
+                        return
+                    result = {
+                        "submission_id": job.submission_id, "status": "system_error",
+                        "error_message": f"node error: {exc}"[:2000], "cases": [],
+                    }
+                finally:
+                    self.running_tasks -= 1
+        except Exception as exc:  # noqa: BLE001 - 数据拉取 / 缓存故障
+            log.exception("作业数据准备异常 submission=%s", job.submission_id)
+            if not cancel.is_set():
                 result = {
                     "submission_id": job.submission_id, "status": "system_error",
                     "error_message": f"node error: {exc}"[:2000], "cases": [],
                 }
-            finally:
-                self.running_tasks -= 1
-                self._cancels.pop(job.submission_id, None)
-            # 派发令牌原样回传：网关据此拒绝旧执行者的迟到结果
-            result["dispatch_token"] = job.dispatch_token
-            await self.outbox.put(_to_result_message(result))
-            log.info("判题完成 %s → %s (score=%s)", job.submission_id, result["status"], result.get("score"))
-
-    async def _execute_inner(self, stub, job: judge_pb2.SubmitJob, cancel: threading.Event | None = None) -> dict:
-        data_dir = await self._ensure_data(stub, job)
-        self.cache.mark_in_use(data_dir.name)
-        try:
-            return await self._judge_with_data(job, data_dir, cancel)
         finally:
-            self.cache.unmark_in_use(data_dir.name)
+            if data_dir is not None:
+                self.cache.unmark_in_use(data_dir.name)
+            self._cancels.pop(job.submission_id, None)
+        if result is None:
+            return
+        # 派发令牌原样回传：网关据此拒绝旧执行者的迟到结果
+        result["dispatch_token"] = job.dispatch_token
+        self._put_outbox(_to_result_message(result))
+        log.info("判题完成 %s → %s (score=%s)", job.submission_id, result["status"], result.get("score"))
 
     async def _judge_with_data(
         self, job: judge_pb2.SubmitJob, data_dir: Path, cancel: threading.Event | None = None
@@ -593,12 +622,11 @@ class NodeDaemon:
                 }
             finally:
                 self.running_tasks -= 1
-        await self.outbox.put(judge_pb2.NodeMessage(run_code_result=judge_pb2.RunCodeResult(
+        self._put_outbox(judge_pb2.NodeMessage(run_code_result=judge_pb2.RunCodeResult(
             request_id=result["request_id"],
             status=result["status"],
             output=result["output"],
-error_message=result.get("error_message") or "",
-
+            error_message=result.get("error_message") or "",
             time_used_ms=result.get("time_used_ms", 0),
             memory_used_kb=result.get("memory_used_kb") or 0,
         )))

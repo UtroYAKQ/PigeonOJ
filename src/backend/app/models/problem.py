@@ -82,6 +82,13 @@ class Problem(Base):
         Index("ix_problems_owner", "owner_id"),
         Index("ix_problems_visibility_status", "visibility", "status"),
         Index("ix_problems_org_status", "org_id", "status"),
+        # 题库搜索 title ILIKE '%kw%' 走 trigram（迁移 0059 同时创建扩展）
+        Index(
+            "ix_problems_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
+        ),
         CheckConstraint(
             "("
             "(org_id IS NULL AND visibility IN ('private','public')) OR"

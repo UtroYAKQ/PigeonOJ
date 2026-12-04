@@ -349,27 +349,25 @@ class ContestBoardCases:
             return contest_problem.score
         return None
 
-    async def on_submission_finalized(self, submission: Submission, status: str) -> None:
-        """判题终态回写端口：比赛提交的榜单条件更新（judge 上下文唯一入口）。
-
-        内部委托 update_ranking_on_result；非比赛提交为无操作。
-        """
-        await self.update_ranking_on_result(submission, status)
-
-    async def update_ranking_on_result(self, submission: Submission, status: str) -> None:
+    async def on_submission_finalized(
+        self, submission: Submission, status: str, *, defer_frozen_rebuild: bool = False
+    ) -> bool:
         """判题终态回写榜单（条件更新，docs/contracts.md §9.4）。
 
         仅统计比赛内正式提交：赛后补题与 system_error（平台故障）不计；
         封榜按「提交时刻」判定边界——封榜后提交才不入榜，封榜前提交的迟到终态
         仍计入封榜快照（封榜 = 只统计封榜时刻前的榜单，不是不统计榜单）。
+
+        返回 True 表示需要重建封榜快照（defer_frozen_rebuild=True 时由调用方
+        commit 后异步调度；False 时本方法内同步重建，保持既有调用语义）。
         """
         if submission.submit_type != SubmitType.CONTEST or submission.contest_id is None:
-            return
+            return False
         if submission.is_after_contest or status == SubmissionStatus.SYSTEM_ERROR:
-            return
+            return False
         contest = await self.repo.get_by_id(submission.contest_id)
         if contest is None:
-            return
+            return False
         # 实时榜始终更新（含封榜期提交）；普通用户封榜期读的是封榜时刻快照，
         # 不会因此提前看到封榜期结果（docs/contracts.md §9.4）。
 
@@ -381,7 +379,7 @@ class ContestBoardCases:
             if status == SubmissionStatus.ACCEPTED:
                 row = await self.rankings.get_row(contest.id, user_id, problem_id)
                 if row is None or row.accepted:
-                    return  # 幂等：已通过的重复结果不再计罚时
+                    return False  # 幂等：已通过的重复结果不再计罚时
                 factor = int(
                     await self.config.get_value(
                         "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES
@@ -409,9 +407,21 @@ class ContestBoardCases:
             if status != SubmissionStatus.ACCEPTED:
                 await self.rankings.increment_attempts(contest.id, user_id, problem_id)
         await self._invalidate_live_cache(contest.id)
-        if contest.board_frozen and _aware(submission.created_at) < _freeze_moment(contest):
-            # 封榜前提交、封榜后才出终态：实时榜与封榜快照都要补上
-            await self._rebuild_frozen_snapshot(contest)
+        if not (contest.board_frozen and _aware(submission.created_at) < _freeze_moment(contest)):
+            return False
+        if defer_frozen_rebuild:
+            return True
+        # 封榜前提交、封榜后才出终态：实时榜与封榜快照都要补上
+        await self._rebuild_frozen_snapshot(contest)
+        return False
+
+    async def update_ranking_on_result(self, submission: Submission, status: str) -> None:
+        """兼容历史调用名（测试与旧内部入口）：等价 on_submission_finalized。"""
+        await self.on_submission_finalized(submission, status)
+
+    def schedule_frozen_rebuild(self, contest_id: uuid.UUID) -> None:
+        """迟到终态只登记后台重建：commit 后调用，不阻塞结果事务与上行泵。"""
+        _schedule_frozen_rebuild(contest_id)
 
     async def _snapshot_board(
         self, contest: Contest, *, frozen_at: datetime | None = None
@@ -569,3 +579,41 @@ class ContestBoardCases:
             final_rows=final_rows,
             steps=steps,
         )
+
+_FROZEN_REBUILD_TASKS: set[asyncio.Task] = set()
+_FROZEN_REBUILD_SEMAPHORE = asyncio.Semaphore(1)
+_FROZEN_REBUILD_LOCK_TTL_SECONDS = 30
+
+
+async def _rebuild_frozen_snapshot_async(contest_id: uuid.UUID) -> None:
+    """后台重建封榜快照：独立会话 + Redis 去抖锁，失败只记日志等待下次触发。"""
+    from app.core.database import SessionLocal
+    from app.services.contest import ContestService
+
+    lock_key = f"{RANK_CONTEST_KEY_PREFIX}{contest_id}:frozen:rebuild"
+    try:
+        try:
+            locked = await get_redis().set(
+                lock_key, "1", nx=True, ex=_FROZEN_REBUILD_LOCK_TTL_SECONDS
+            )
+        except Exception:  # noqa: BLE001 - Redis 故障时降级直接重建
+            locked = True
+        if not locked:
+            return
+        async with _FROZEN_REBUILD_SEMAPHORE:
+            async with SessionLocal() as db:
+                service = ContestService(db)
+                contest = await service.repo.get_by_id(contest_id)
+                if contest is None or not contest.board_frozen:
+                    return
+                await service._rebuild_frozen_snapshot(contest)
+                await db.commit()
+            await service.invalidate_frozen_board_cache(contest_id)
+    except Exception:  # noqa: BLE001 - 后台重建失败不影响结果落库
+        logger.exception("封榜快照异步重建失败 contest_id=%s", contest_id)
+
+
+def _schedule_frozen_rebuild(contest_id: uuid.UUID) -> None:
+    task = asyncio.create_task(_rebuild_frozen_snapshot_async(contest_id))
+    _FROZEN_REBUILD_TASKS.add(task)
+    task.add_done_callback(_FROZEN_REBUILD_TASKS.discard)

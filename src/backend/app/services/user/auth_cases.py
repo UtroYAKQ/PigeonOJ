@@ -39,6 +39,7 @@ from app.core.redis import (
     redis_set,
     redis_set_model,
 )
+from app.core.dependency import invalidate_user_snapshot
 from app.utils.security import (
     DUMMY_PASSWORD_HASH,
     generate_token,
@@ -116,6 +117,7 @@ class AuthCases:
             user.status = UserStatus.ACTIVE
             user.frozen_until = None
             await self.db.flush()
+            await invalidate_user_snapshot(user.id)
 
         password_ok = await asyncio.to_thread(
             verify_password,
@@ -131,6 +133,7 @@ class AuthCases:
                 if user is not None:
                     user.status = UserStatus.FROZEN
                     user.frozen_until = datetime.now(timezone.utc) + timedelta(seconds=LOGIN_LOCK_SECONDS)
+                    await invalidate_user_snapshot(user.id)
                 await redis_delete(fail_key)
                 await self._fail_login(
                     req=req, ip=ip, user_agent=user_agent, reason="登录失败超次，触发临时冻结",
@@ -185,6 +188,7 @@ class AuthCases:
         await write_login_log(self.db, LoginAction.LOGIN, True, user_id=user.id, email=req.email,
                               ip_address=ip, user_agent=user_agent)
         await self.db.flush()
+        await invalidate_user_snapshot(user.id)
 
         # 组装返回（含角色）
         public = await self._require_user_view().to_public(user)
@@ -225,12 +229,17 @@ class AuthCases:
         user.password = await asyncio.to_thread(hash_password, req.new_password)
         await self.db.flush()
         await self._revoke_sessions(user.id)
+        await invalidate_user_snapshot(user.id)
         await write_login_log(self.db, LoginAction.RESET_PASSWORD, True, user_id=user.id, email=email,
                               ip_address=ip, user_agent=user_agent)
 
     async def change_password(
         self, user: User, req: ChangePasswordRequest, current_token_hash: str | None = None
     ) -> None:
+        # 认证层可能返回 Redis 快照（不含密码）；改密必须用 DB 行校验原密码
+        user = await self.db.get(User, user.id)
+        if user is None:
+            raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         if not await asyncio.to_thread(verify_password, req.old_password, user.password):
             raise APIError(AUTH_INVALID_CREDENTIAL, "原密码错误", 401)
         validate_password(req.new_password)
@@ -238,8 +247,12 @@ class AuthCases:
         await self.db.flush()
         # 保留当前会话，撤销其他设备；拿不到当前 token 时按全部撤销处理（安全优先）
         await self._revoke_sessions(user.id, keep_token=current_token_hash or None)
+        await invalidate_user_snapshot(user.id)
 
     async def change_email(self, user: User, req: ChangeEmailRequest, ip: str | None, user_agent: str | None) -> None:
+        user = await self.db.get(User, user.id)
+        if user is None:
+            raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         new_email = validate_email(req.new_email)
         policy = await self.config.get_email_code_policy()
         await self._verify_code(new_email, "change_email", req.code, policy.max_attempts)
@@ -249,5 +262,6 @@ class AuthCases:
         user.email = new_email
         user.email_verified = True
         await self.db.flush()
+        await invalidate_user_snapshot(user.id)
         await write_login_log(self.db, LoginAction.CHANGE_EMAIL, True, user_id=user.id, email=new_email,
                               ip_address=ip, user_agent=user_agent)

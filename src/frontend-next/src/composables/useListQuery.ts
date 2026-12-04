@@ -93,19 +93,35 @@ export function useListQuery(fields: ListQueryField[], options: UseListQueryOpti
 
   apply(route.query)
 
+  let syncingSignature: string | null = null
+
   watch(
     () => route.query,
     (query) => {
       const changed = apply(query)
-      if (changed.length) options.onChange?.(changed)
+      if (!changed.length) return
+      // 页面内 sync → 路由更新会再次进入本 watcher；此时数据已由页面显式 load，
+      // 不再回调 onChange，避免筛选/翻页每次发两次请求。浏览器前进/后退仍走 onChange。
+      if (syncingSignature !== null && signature(query) === syncingSignature) {
+        syncingSignature = null
+        return
+      }
+      options.onChange?.(changed)
     },
     { deep: true },
   )
 
   function sync(mode: QueryMode = 'push'): void {
     const query = build()
-    if (signature(query) === signature(route.query)) return
-    void router[mode]({ path: route.path, query })
+    const target = signature(query)
+    if (target === signature(route.query)) return
+    syncingSignature = target
+    const navigation = router[mode]({ path: route.path, query })
+    if (navigation && typeof navigation.finally === 'function') {
+      void navigation.finally(() => {
+        if (syncingSignature === target) syncingSignature = null
+      })
+    }
   }
 
   return { sync, apply, build }

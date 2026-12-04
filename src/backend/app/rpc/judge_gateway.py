@@ -73,6 +73,11 @@ _FILE_CHUNK_BYTES = 1024 * 1024
 # 同时拉取数据包的最大流数：每路峰值 ≈1MB，防止多节点同时拉取放大内存
 _FETCH_DATA_CONCURRENCY = 4
 _FETCH_DATA_SEMAPHORE = asyncio.Semaphore(_FETCH_DATA_CONCURRENCY)
+# 结果落库与上行泵解耦：结果校验通过即释放节点容量，落库在后台受控并发执行。
+# 避免单条结果（含榜单/计数/缓存失效）阻塞同节点后续结果与心跳。
+_RESULT_APPLY_CONCURRENCY = 4
+_RESULT_APPLY_SEMAPHORE = asyncio.Semaphore(_RESULT_APPLY_CONCURRENCY)
+_RESULT_APPLY_TASKS: set[asyncio.Task] = set()
 # 与判题节点 daemon._GRPC_MAX_MESSAGE_BYTES 对齐（测试点 ≤8MB，默认输出 5MB×N）
 _GRPC_MAX_MESSAGE_BYTES = 128 * 1024 * 1024
 _GRPC_SERVER_OPTIONS = (
@@ -395,50 +400,91 @@ def _to_outcome(
     )
 
 
-async def _handle_result(result: judge_pb2.JudgeResult, conn: NodeConnection) -> None:
-    """只接受本连接在途作业的结果：防止任一持令牌节点伪造其他提交的判定。"""
+def _drop_inflight(conn: NodeConnection, sid: str) -> None:
+    """摘除单条在途簿记并通知巡检：容量立即释放。"""
+    conn.inflight.discard(sid)
+    conn.inflight_meta.pop(sid, None)
+    conn.inflight_cases.pop(sid, None)
+    conn.inflight_tokens.pop(sid, None)
+    notify_capacity_released()
+
+
+def _consume_inflight(result: judge_pb2.JudgeResult, conn: NodeConnection) -> frozenset[str] | None:
+    """校验结果归属与派发令牌；通过后立即摘除 in-flight 并释放容量。
+
+    返回本次允许的测试点集合（可能为空集）；None 表示非法 / 迟到结果，已忽略。
+    容量释放在落库之前完成，避免结果事务阻塞同节点心跳与后续派发。
+    """
     sid = result.submission_id
     if sid not in conn.inflight:
-        logger.warning(
-            "忽略非本节点在途的判题结果 submission=%s node=%s", sid, conn.node_id
-        )
-        return
+        logger.warning("忽略非本节点在途的判题结果 submission=%s node=%s", sid, conn.node_id)
+        return None
     allowed = conn.inflight_cases.get(sid)
     if allowed is None:
         # 正常路径必然由 send_job 登记；缺失说明状态不一致，丢弃且释放容量避免卡死
-        logger.warning(
-            "忽略缺少在途测试点登记的判题结果 submission=%s node=%s", sid, conn.node_id
-        )
-        conn.inflight.discard(sid)
-        conn.inflight_meta.pop(sid, None)
-        conn.inflight_tokens.pop(sid, None)
-        notify_capacity_released()
-        return
+        logger.warning("忽略缺少在途测试点登记的判题结果 submission=%s node=%s", sid, conn.node_id)
+        _drop_inflight(conn, sid)
+        return None
     expected = conn.inflight_tokens.get(sid)
     if expected is None or expected != result.dispatch_token:
         # 旧执行者迟到结果：令牌已被重新派发覆盖，丢弃并释放本连接占用
-        logger.warning(
-            "忽略派发令牌不匹配的判题结果 submission=%s node=%s", sid, conn.node_id
-        )
-        conn.inflight.discard(sid)
-        conn.inflight_meta.pop(sid, None)
-        conn.inflight_cases.pop(sid, None)
-        conn.inflight_tokens.pop(sid, None)
-        notify_capacity_released()
+        logger.warning("忽略派发令牌不匹配的判题结果 submission=%s node=%s", sid, conn.node_id)
+        _drop_inflight(conn, sid)
+        return None
+    _drop_inflight(conn, sid)
+    return allowed
+
+
+async def _apply_result(outcome: jobs.JudgeOutcome) -> None:
+    """后台落库：失败时把提交重置为 pending，避免等 5min 判死重派。"""
+    async with _RESULT_APPLY_SEMAPHORE:
+        try:
+            async with SessionLocal() as db:
+                applied = await jobs.apply_job_result(
+                    db, outcome, storage=get_storage(), defer_frozen_rebuild=True
+                )
+                if not applied:
+                    logger.warning("忽略过期判题结果 submission=%s", outcome.submission_id)
+        except Exception:  # noqa: BLE001 - 落库失败不能吞掉提交
+            logger.exception("判题结果落库失败 submission=%s，重置为 pending", outcome.submission_id)
+            try:
+                await _reset_to_pending(
+                    {outcome.submission_id}, reason="apply result failed", release_dispatch_lock=True
+                )
+            except Exception:  # noqa: BLE001 - 重置失败留给判死巡检兜底
+                logger.exception("结果落库失败后重置 pending 失败 submission=%s", outcome.submission_id)
+
+
+def _spawn_result_apply(outcome: jobs.JudgeOutcome) -> None:
+    task = asyncio.create_task(_apply_result(outcome))
+    _RESULT_APPLY_TASKS.add(task)
+    task.add_done_callback(_RESULT_APPLY_TASKS.discard)
+
+
+def _dispatch_result(result: judge_pb2.JudgeResult, conn: NodeConnection) -> None:
+    """上行泵入口：校验与容量释放同步完成，落库转后台任务后立即返回。"""
+    allowed = _consume_inflight(result, conn)
+    if allowed is None:
+        return
+    try:
+        outcome = _to_outcome(result, allowed_case_ids=allowed)
+    except Exception:  # noqa: BLE001 - 非法结果丢弃，避免污染上行泵
+        logger.exception("判题结果转换失败 submission=%s", result.submission_id)
+        return
+    _spawn_result_apply(outcome)
+
+
+async def _handle_result(result: judge_pb2.JudgeResult, conn: NodeConnection) -> None:
+    """同步落库入口（测试 / 内部直接调用）：保持调用方可见的串行语义。"""
+    allowed = _consume_inflight(result, conn)
+    if allowed is None:
         return
     outcome = _to_outcome(result, allowed_case_ids=allowed)
     storage = get_storage()
-    try:
-        async with SessionLocal() as db:
-            applied = await jobs.apply_job_result(db, outcome, storage=storage)
-            if not applied:
-                logger.warning("忽略过期判题结果 submission=%s", sid)
-    finally:
-        conn.inflight.discard(sid)
-        conn.inflight_meta.pop(sid, None)
-        conn.inflight_cases.pop(sid, None)
-        conn.inflight_tokens.pop(sid, None)
-        notify_capacity_released()
+    async with SessionLocal() as db:
+        applied = await jobs.apply_job_result(db, outcome, storage=storage)
+        if not applied:
+            logger.warning("忽略过期判题结果 submission=%s", result.submission_id)
 
 
 def _to_run_outcome(result: judge_pb2.RunCodeResult) -> jobs.RunCodeOutcome:
@@ -591,7 +637,7 @@ async def _pump_incoming(request_iterator, context: grpc.aio.ServicerContext, co
                     conn.memory_usage = max(_METRIC_PERCENT_MIN, min(_METRIC_PERCENT_MAX, msg.heartbeat.memory_usage))
                     await REGISTRY.redis_heartbeat(conn)
                 elif kind == "result":
-                    await _handle_result(msg.result, conn)
+                    _dispatch_result(msg.result, conn)
                 elif kind == "run_code_result":
                     await _handle_run_code_result(msg.run_code_result, conn)
             except Exception:  # noqa: BLE001 - 单条消息失败不终止流，保住连接活性
@@ -629,6 +675,9 @@ async def send_job(node_id: str, job: jobs.JobBundle | uuid.UUID) -> bool:
     """
     conn = REGISTRY.get(node_id)
     if conn is None:
+        return False
+    # 认领与入队之间可能被其他派发抢占容量：复核后再投递，避免堆进节点 semaphore 队列
+    if conn.task_count >= conn.capacity:
         return False
     sid_str = job.submission_id if isinstance(job, jobs.JobBundle) else str(job)
     # 残留簿记清理：重复派发的正确性由 build_job_bundle 的原子认领保证
@@ -801,6 +850,28 @@ async def maintenance_loop(interval: int | None = None) -> None:
             logger.exception("判题巡检循环异常")
 
 
+async def _release_dispatch_claim(submission_id: uuid.UUID) -> None:
+    """认领后投递失败（容量被抢占 / 节点断线）：立即回滚 pending，避免卡 5min。
+
+    不增加重派次数：本次并未真正下发执行，属于派发竞态而非执行失败。
+    """
+    async with SessionLocal() as db:
+        await db.execute(
+            update(Submission)
+            .where(
+                Submission.id == submission_id,
+                Submission.status == SubmissionStatus.JUDGING,
+            )
+            .values(
+                status=SubmissionStatus.PENDING,
+                dispatch_token=None,
+                updated_at=datetime.now(timezone.utc),
+            )
+        )
+        await db.commit()
+    notify_capacity_released()
+
+
 async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
     """单会话派发：加载上下文 → SPJ 能力过滤 → 最小负载节点 → 原子认领 → 投递。
 
@@ -825,7 +896,11 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
         bundle = await jobs.build_job_bundle(db, submission_id, context=context)
         if bundle is None:
             return None
-    return best.node_id if await send_job(best.node_id, bundle) else None
+    if not await send_job(best.node_id, bundle):
+        # 认领与入队之间容量被其他派发抢占 / 连接消失：回滚 pending 等下一次踢醒
+        await _release_dispatch_claim(submission_id)
+        return None
+    return best.node_id
 
 
 async def commit_and_dispatch(db: AsyncSession, submission: Submission) -> None:

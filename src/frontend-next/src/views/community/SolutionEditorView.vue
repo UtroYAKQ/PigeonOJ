@@ -20,6 +20,9 @@ const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
 const { problemId, solutionsBase } = useSolutionContext()
+const contestId = computed(() =>
+  route.params.cid ? String(route.params.cid) : undefined,
+)
 
 const solutionId = route.params.solutionId ? String(route.params.solutionId) : null
 const isEdit = computed(() => solutionId !== null)
@@ -32,7 +35,7 @@ async function loadExisting(): Promise<void> {
   if (!solutionId) return
   loading.value = true
   try {
-    const solution = await getSolution(solutionId)
+    const solution = await getSolution(solutionId, contestId.value)
     if (solution.author.id !== userStore.user?.id && !userStore.isAdmin) {
       message.error(t('problems.solutions.notOwner'))
       void router.replace(solutionsBase.value)

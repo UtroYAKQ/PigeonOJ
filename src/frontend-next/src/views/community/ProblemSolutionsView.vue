@@ -42,6 +42,9 @@ const { t } = useI18n()
 const userStore = useUserStore()
 const isTeamContext = computed(() => route.path.startsWith('/teams/'))
 const { problemId, solutionsBase } = useSolutionContext()
+const contestId = computed(() =>
+  route.params.cid ? String(route.params.cid) : undefined,
+)
 const activeTab = ref<'official' | 'share'>('official')
 
 const editorial = ref<EditorialView | null>(null)
@@ -56,7 +59,7 @@ const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = u
 async function loadEditorial(): Promise<void> {
   editorialLoading.value = true
   try {
-    editorial.value = await getEditorial(problemId.value)
+    editorial.value = await getEditorial(problemId.value, contestId.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
@@ -73,6 +76,7 @@ async function loadSolutions(): Promise<void> {
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
       mine: mineOnly.value || undefined,
+      contest_id: contestId.value,
     })
     if (!isCurrent(seq)) return
     solutions.value = result.items

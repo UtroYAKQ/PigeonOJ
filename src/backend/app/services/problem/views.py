@@ -50,20 +50,21 @@ class ProblemViewCases:
                 raw, _ = await storage.get_bytes(oss_id)
             return raw.decode("utf-8", errors="replace")
 
-        out: list[TestCaseOut] = []
-        for tc in rows:
+        async def _fetch_row(tc: TestCase) -> TestCaseOut:
             input_text, expected_text = await asyncio.gather(
                 _fetch(tc.input_oss_id), _fetch(tc.expected_output_oss_id)
             )
-            out.append(TestCaseOut(
+            return TestCaseOut(
                 id=str(tc.id),
                 name=tc.name,
                 sort_order=tc.sort_order,
                 input=input_text,
                 expected_output=expected_text,
                 staged=staged,
-            ))
-        return out
+            )
+
+        # 跨测试点并发：信号量限制总文件读取数，避免逐行串行累加存储 RTT
+        return list(await asyncio.gather(*(_fetch_row(tc) for tc in rows)))
 
     async def verification_flags(self, problem_ids: list[uuid.UUID]) -> dict[uuid.UUID, bool]:
         """返回 {problem_id: needs_reverification} 用于 scope=mine 列表。
