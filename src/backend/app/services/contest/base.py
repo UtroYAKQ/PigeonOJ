@@ -1,22 +1,37 @@
 """比赛域基座：端口装配、权限门控、可见性窗口与通用装配 helper。"""
 from __future__ import annotations
+
 import logging
 import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, RESOURCE_NOT_FOUND
-from app.enums import (
-    RegistrationStatus,
+
+from app.access import (
+    AccessDecision,
+    AccessRequest,
+    Action,
+    ContestPolicy,
+    ContestScopePolicy,
+    Environment,
+    PolicySet,
+    Scope,
+    require,
+    require_site_admin,
 )
-from app.access import Action, Actor, Environment
-from app.access import ContestPolicy, ContestScopePolicy
-from app.access import require
+from app.access.ports import TeamRolePort
+from app.core.exceptions import (
+    APIError,
+    RESOURCE_NOT_FOUND,
+    RESOURCE_STATE_CONFLICT,
+)
+from app.enums import RegistrationStatus
 from app.models.contest import Contest
 from app.models.user import User
 from app.repositories.contest import ContestRepository
+from app.repositories.contest_lifecycle import ContestLifecycleRepository
 from app.repositories.contest_ranking import ContestRankingRepository
 from app.repositories.contest_submission import ContestSubmissionQueryRepository
-from app.repositories.contest_lifecycle import ContestLifecycleRepository
-from app.access.ports import TeamRolePort
+from app.services.actor_scope import ActorScope
 from app.services.ports import (
     ContestSubmissionPort,
     ProblemDetailPort,
@@ -30,7 +45,7 @@ from app.utils.datetime import utcnow as _now
 logger = logging.getLogger(__name__)
 
 
-class ContestBase:
+class ContestBase(ActorScope):
     def __init__(
         self,
         db: AsyncSession,
@@ -48,9 +63,8 @@ class ContestBase:
         self.repo = ContestRepository(db)
         self.lifecycle = ContestLifecycleRepository(db)
         self._contest_policy = ContestPolicy()
-        self._actor: Actor | None = None
-        self._actor_user_id: uuid.UUID | None = None
         self._contest_scope = contest_scope or ContestScopePolicy()
+        self._contest_access = PolicySet(self._contest_policy, self._contest_scope)
         self.rankings = ContestRankingRepository(db)
         self.submissions = ContestSubmissionQueryRepository(db)
         self.config = config or ConfigService(db)
@@ -59,6 +73,10 @@ class ContestBase:
         self._problem_detail = problem_detail
         self._submission_detail = submission_detail
         self._team_roles = team_roles or RoleService(db)
+        self._init_actor_scope(
+            global_roles=self.role_service,
+            team_roles=self._team_roles,
+        )
 
     def _require_submitter(self) -> ContestSubmissionPort:
         if self._submitter is None:
@@ -80,21 +98,10 @@ class ContestBase:
             raise RuntimeError("ContestService 未装配 SubmissionDetailPort（请经 deps Provider 构造）")
         return self._submission_detail
 
-    async def _contest_actor(self, user: User | None) -> Actor:
-        """同一请求内复用 Actor（比赛管理权与团队角色都走 Actor 缓存）。"""
-        user_id = getattr(user, "id", None)
-        if self._actor is None or self._actor_user_id != user_id:
-            self._actor = await Actor.load(user, global_roles=self.role_service, team_roles=self._team_roles)
-            self._actor_user_id = user_id
-        return self._actor
 
-    async def _is_site_admin(self, user: User | None) -> bool:
-        """比赛管理角色门（创建入口 / 管理后台列表）：admin。"""
-        if user is None:
-            return False
-        return (await self._contest_actor(user)).is_admin
-
-    async def _contest_environment(self, contest: Contest, user: User | None) -> Environment:
+    async def _contest_environment(
+        self, contest: Contest, user: User | None
+    ) -> Environment:
         registered = await self._is_registered(contest, user) if user is not None else False
         return Environment.for_contest(
             contest.status,
@@ -103,37 +110,63 @@ class ContestBase:
             frozen=bool(contest.board_frozen),
         )
 
-    async def _contest_decision(self, user: User | None, contest: Contest, action: Action):
-        """比赛权限唯一执行入口：拒绝统一映射为既有错误码。"""
+    async def _contest_decision(
+        self, user: User | None, contest: Contest, action: Action
+    ) -> AccessDecision:
+        """比赛权限唯一执行入口：拒绝统一映射为既有错误码，作用域收紧自动应用。"""
         return await require(
-            self._contest_policy,
-            await self._contest_actor(user),
-            contest,
-
-            await self._contest_environment(contest, user),
-            action,
+            self._contest_access,
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=contest,
+                action=action,
+                scope=Scope.contest(contest.id),
+                environment=await self._contest_environment(contest, user),
+            ),
         )
+
+    async def assert_can_view_editorial(
+        self, user: User | None, contest_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> None:
+        """比赛上下文题解门：先过看题窗口，未结束比赛收起题解入口。"""
+        contest = await self._get_contest(contest_id)
+        contest_problem = await self.repo.get_contest_problem(contest.id, problem_id)
+        if contest_problem is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
+        decision = await self._contest_decision(
+            user, contest, Action.VIEW_PROBLEMS
+        )
+        if not decision.entry_visible(Action.VIEW_EDITORIAL):
+            raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中，赛后开放题解", 409)
 
     async def require_site_admin(self, user: User) -> None:
         """断言当前用户为比赛管理角色（管理后台列表入口用）。"""
-        if not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
+        await require_site_admin(await self._actor_for(user))
 
-
-    async def _can_manage(self, user: User | None, contest: Contest | None = None) -> bool:
+    async def _can_manage(
+        self, user: User | None, contest: Contest | None = None
+    ) -> bool:
         """单个比赛的管理权限：委托 ContestPolicy（admin / 团队管理员 / 创建人）。"""
         if user is None:
             return False
         return await self._contest_policy.can_manage(
-            await self._contest_actor(user), contest
+            await self._actor_for(user), contest
         )
 
     async def require_manage(self, user: User, contest_id: uuid.UUID) -> Contest:
         contest = await self.repo.get_by_id(contest_id)
         if contest is None:
             raise APIError(RESOURCE_NOT_FOUND, "比赛不存在", 404)
-        if not await self._can_manage(user, contest):
-            raise APIError(AUTH_FORBIDDEN, "无权限管理该比赛", 403)
+        await require(
+            self._contest_access,
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=contest,
+                action=Action.MANAGE,
+                scope=Scope.contest(contest.id),
+                environment=await self._contest_environment(contest, user),
+            ),
+        )
         return contest
 
     async def _get_contest(self, contest_id: uuid.UUID) -> Contest:
@@ -162,22 +195,21 @@ class ContestBase:
         """提交记录窗口：管理者随时可见；团队比赛限成员；赛后向所有登录用户开放。"""
         await self._contest_decision(user, contest, Action.LIST)
 
-    async def _ensure_problems_visible(self, contest: Contest, user: User) -> None:
+    async def _ensure_problems_visible(
+        self, contest: Contest, user: User
+    ) -> AccessDecision:
         """看题窗口（docs/contracts.md §9 第 2 条）：管理者随时可看；团队比赛限成员；
         赛前不开放，赛中仅报名者，赛后向所有登录用户开放（补题浏览）。"""
-        await self._contest_decision(user, contest, Action.VIEW_PROBLEMS)
-
-
-
-
-
-
-
+        return await self._contest_decision(
+            user, contest, Action.VIEW_PROBLEMS
+        )
 
     async def _has_team_role(
         self, user: User, team_id: uuid.UUID | None, *, level: str = "member"
     ) -> bool:
-        """团队角色检查（团队比赛可见性 / 报名 / 管理权共用）：匿名恒 False。委托 TeamService。"""
+        """团队角色检查（团队比赛可见性 / 报名 / 管理权共用）：匿名恒 False。委托 Actor。"""
         if user is None or team_id is None:
             return False
-        return await self._team_roles.has_team_roles(user, team_id, level=level)
+        return await (await self._actor_for(user)).has_team_roles(
+            team_id, level=level
+        )

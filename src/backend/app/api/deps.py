@@ -25,7 +25,8 @@ from app.core.dependency import (  # noqa: F401 —— re-export 供路由层导
 
 
 
-from app.core.exceptions import AUTH_FORBIDDEN, APIError
+from app.access import Actor, require_site_admin
+
 from app.models.user import User
 from app.utils.security import hash_token
 from app.schemas.admin import SitePublicConfig
@@ -128,8 +129,8 @@ async def get_current_admin(
     db: AsyncSession = Depends(get_db),
 ) -> User:
     """管理员依赖：非 admin 访问管理端点抛 2003（docs/contracts.md §12）。"""
-    if not await RoleService(db).is_admin(current_user):
-        raise APIError(AUTH_FORBIDDEN, "无权限：需要管理员角色", 403)
+    actor = await Actor.load(current_user, global_roles=RoleService(db))
+    await require_site_admin(actor)
     return current_user
 
 
@@ -306,9 +307,12 @@ def get_community_service(
     problems: ProblemServiceDep,
     config: ConfigServiceDep,
     roles: RoleServiceDep,
+    contests: ContestServiceDep,
 ) -> CommunityService:
-    """社区服务：题目可见性门控复用 ProblemService（community.md「数据所有权」）。"""
-    return CommunityService(db, problems, config, team_roles=roles)
+    """社区服务：题目可见性复用 ProblemService；题解入口门控经 ContestAccessPort。"""
+    return CommunityService(
+        db, problems, config, team_roles=roles, contest_access=contests
+    )
 
 
 CommunityServiceDep = Annotated[CommunityService, Depends(get_community_service)]

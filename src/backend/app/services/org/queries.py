@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import uuid
 
-from app.enums import OrgStatus, RoleCode, RoleLevel
+from app.access import org_level
+from app.enums import OrgStatus, RoleLevel
 from app.models.user import User
 from app.schemas.org import OrgDetail, OrgSummary
 
@@ -37,7 +38,7 @@ class OrgQueryCases:
         items = []
         for org in rows:
             codes = role_map.get(org.id, set())
-            my_role = RoleLevel.ADMIN if RoleCode.ORG_ADMIN in codes else RoleLevel.MEMBER
+            my_role = org_level(codes) or RoleLevel.MEMBER
             items.append(
                 self._to_summary(
                     org,

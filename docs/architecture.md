@@ -166,6 +166,7 @@ src/backend/
 
 - 表结构变更必须创建 Alembic 迁移（up/down）；迁移 SQL 是表结构唯一来源
 - 查询显式列出所需列，不用 `SELECT *`
+- 列表查询只投影摘要所需列，过滤 / 计数 / 分页下推 SQL；题面、运行输出等大字段仅详情读取或显式 `defer`
 - 所有用户数据查询必须带 `WHERE user_id = ?`
 
 ---
@@ -235,9 +236,12 @@ src/backend/
 - 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
-- 权限判定统一走 `app/access`（授权内核，资源策略 × 作用域策略）：题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`，业务服务经 `require(...)` 执行，不各自拼可见性条件；角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB），管理/角色判定不再留在 core；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
-- `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；资源策略与作用域策略组合，作用域策略只允许收紧（`tighten`），不得扩大权限
-- 上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数；`Actor` 在请求内缓存团队 / 组织角色查询结果
+- 权限判定统一走 `app/access`（授权内核）：`Actor × AccessRequest(Resource / Action / Scope / Environment) → AccessDecision`；题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy` 必须声明 `actions`，`PolicySet` 对未声明动作默认拒绝（fail-closed）；业务服务只经 `require(...)` / `PolicySet.decide(...)` 执行，不各自拼可见性条件
+- 多个策略经 `PolicySet(resource, *scope_policies)` 组合，`ScopePolicy` 按 `scope_kinds` 自动应用且只允许收紧（`tighten`），不得扩大权限；字段裁剪统一用 `AccessField`，入口可见性用 `AccessDecision.entry_visible`
+- 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
+- 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
+- 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
+- `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数
 
 ### 5.5 沙箱安全
 
@@ -253,6 +257,7 @@ src/backend/
 ### 5.6 凭证与密钥
 
 - 密码、会话 Token 哈希存储（bcrypt / argon2）；会话以 `user_sessions` 为权威，Redis 仅热点缓存且缓存故障时降级查库
+- 认证用户快照（`user:snapshot:<id>`，15s）仅用于只读路径；资料 / 改密 / 换绑 / 封禁 / 注销必须回源 DB，变更后主动失效
 - 修改密码保留当前会话、撤销其他设备会话；重置密码撤销全部会话；均同步清理 Redis 热点与节流缓存
 - 邮箱验证码、验题邀请链接存 Redis（短 TTL，不落库）
 - 不硬编码密钥 / token / 密码 / URL；不在日志记录敏感信息

@@ -10,7 +10,6 @@ from app.models.problem import (
 from app.schemas.problem import (
     ProblemDetail,
 )
-from app.access import Actor
 from app.services.problem.detail import to_problem_detail
 
 
@@ -20,8 +19,9 @@ class ProblemOrganizationCases:
 
         团队管理者若不隶属该组织，同样返回 False（不可见、不可引用组织题）。
         """
-        actor = await Actor.load(user, global_roles=self.role_service, org_roles=self._org_roles)
-        return await self._policy.can_manage_org(actor, org_id)
+        return await self._policy.can_manage_org(
+            await self._actor_for(user), org_id
+        )
 
     async def list_org_problems(
         self,

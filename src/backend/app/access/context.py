@@ -1,6 +1,6 @@
-"""权限上下文值对象：Subject(Actor) / Scope / Environment / Action / Capability。
+"""权限上下文值对象：Actor / Scope / Environment / Action / AccessRequest。
 
-这些是判定的输入，全部不可变（Actor 的角色缓存除外）；策略只读它们，不反向依赖业务服务。
+这些是判定的输入，全部不可变；策略只读它们，不反向依赖业务服务。
 """
 from __future__ import annotations
 
@@ -17,8 +17,28 @@ GATE_VISIBILITY = "visibility"
 GATE_ORG = "org_gate"
 
 
+def team_level(codes: set[str]) -> str | None:
+    """团队角色码 → 层级（creator ⊃ admin ⊃ member），供展示与门控共用。"""
+    if RoleCode.TEAM_CREATOR in codes:
+        return RoleLevel.CREATOR
+    if RoleCode.TEAM_ADMIN in codes:
+        return RoleLevel.ADMIN
+    if RoleCode.TEAM_MEMBER in codes:
+        return RoleLevel.MEMBER
+    return None
+
+
+def org_level(codes: set[str]) -> str | None:
+    """组织角色码 → 层级（admin ⊃ member），供展示与门控共用。"""
+    if RoleCode.ORG_ADMIN in codes:
+        return RoleLevel.ADMIN
+    if RoleCode.ORG_MEMBER in codes:
+        return RoleLevel.MEMBER
+    return None
+
+
 def team_role_allows(codes: set[str], level: str) -> bool:
-    """团队层级判定：creator ⊇ admin ⊇ member（ABAC 与角色端口共用的唯一口径）。"""
+    """团队层级判定：creator ⊇ admin ⊇ member（唯一口径）。"""
     if level == RoleLevel.CREATOR:
         return RoleCode.TEAM_CREATOR in codes
     if level == RoleLevel.ADMIN:
@@ -36,6 +56,8 @@ def org_role_allows(codes: set[str], level: str) -> bool:
 
 
 class Action(StrEnum):
+    """策略输入的请求级动作；VIEW_EDITORIAL 仅作入口可见性动作，不参与资源授权。"""
+
     VIEW = "view"
     LIST = "list"
     MANAGE = "manage"
@@ -45,22 +67,27 @@ class Action(StrEnum):
 
 
 class Capability(StrEnum):
+    """策略输出：Actor 在资源上的资格。"""
+
     MANAGE = "manage"
     SUBMIT = "submit"
+    VIEW_ALL_PROBLEMS = "view_all_problems"
+
+
+class AccessField(StrEnum):
+    """可被作用域策略裁剪的响应字段。"""
+
+    TAGS = "tags"
 
 
 class ScopeKind(StrEnum):
     GLOBAL = "global"
-    ORG = "org"
-    TEAM = "team"
     CONTEST = "contest"
-    PROBLEM_SET = "problem_set"
-    PERSONAL = "personal"
 
 
 @dataclass(frozen=True)
 class Scope:
-    """资源作用域（kind + id）；org / team / personal 工厂为模型预留，当前 site / contest 已落地。"""
+    """资源作用域（kind + id）；新增作用域时在此扩展工厂与 ScopePolicy。"""
 
     kind: ScopeKind = ScopeKind.GLOBAL
     id: uuid.UUID | None = None
@@ -70,24 +97,8 @@ class Scope:
         return cls(ScopeKind.GLOBAL)
 
     @classmethod
-    def org(cls, org_id: uuid.UUID) -> Scope:
-        return cls(ScopeKind.ORG, org_id)
-
-    @classmethod
-    def team(cls, team_id: uuid.UUID) -> Scope:
-        return cls(ScopeKind.TEAM, team_id)
-
-    @classmethod
     def contest(cls, contest_id: uuid.UUID) -> Scope:
         return cls(ScopeKind.CONTEST, contest_id)
-
-    @classmethod
-    def problem_set(cls, set_id: uuid.UUID) -> Scope:
-        return cls(ScopeKind.PROBLEM_SET, set_id)
-
-    @classmethod
-    def personal(cls, user_id: uuid.UUID) -> Scope:
-        return cls(ScopeKind.PERSONAL, user_id)
 
 
 @dataclass(frozen=True)
@@ -125,8 +136,11 @@ class Environment:
             ),
         )
 
+
 @dataclass(frozen=True, eq=False)
 class Actor:
+    """请求主体：角色关系只经端口查询，请求内按作用域缓存。"""
+
     user: object | None = None
     is_admin: bool = False
     global_roles: GlobalRolePort | None = field(default=None, repr=False)
@@ -143,29 +157,43 @@ class Actor:
     )
 
     @classmethod
+    def anonymous(cls) -> Actor:
+        """匿名主体：不装配任何端口，角色查询恒为否。"""
+        return cls()
+
+    @classmethod
     async def load(
         cls,
         user: object | None,
         *,
-        global_roles: GlobalRolePort | None = None,
+        global_roles: GlobalRolePort,
         team_roles: TeamRolePort | None = None,
         org_roles: OrgRolePort | None = None,
     ) -> Actor:
-        admin = False
-        if user is not None and global_roles is not None:
-            codes = set(await global_roles.global_role_codes(user.id))
-            admin = RoleCode.ADMIN in codes
+        """装配 Actor；global_roles 必填，team/org 端口按需提供。
+
+        未装配的端口一旦被查询会抛 RuntimeError，而不是静默降权。
+        """
+        if user is None:
+            return cls(
+                global_roles=global_roles,
+                team_roles=team_roles,
+                org_roles=org_roles,
+            )
+        codes = set(await global_roles.global_role_codes(user.id))
         return cls(
             user=user,
-            is_admin=admin,
+            is_admin=RoleCode.ADMIN in codes,
             global_roles=global_roles,
             team_roles=team_roles,
             org_roles=org_roles,
         )
 
     async def team_role_codes(self, team_id: uuid.UUID) -> frozenset[str]:
-        if self.user is None or self.team_roles is None:
+        if self.user is None:
             return frozenset()
+        if self.team_roles is None:
+            raise RuntimeError("Actor 未装配 TeamRolePort，无法查询团队角色")
         cached = self._team_cache.get(team_id)
         if cached is not None:
             return cached
@@ -176,24 +204,18 @@ class Actor:
         return codes
 
     async def has_team_roles(
-        self, team_id: uuid.UUID, *, level: str = "member"
+        self, team_id: uuid.UUID, *, level: str = RoleLevel.MEMBER
     ) -> bool:
-        if self.user is None or self.team_roles is None:
+        if self.user is None:
             return False
         codes = await self.team_role_codes(team_id)
         return team_role_allows(set(codes), level)
 
-    async def has_org_roles(
-        self, org_id: uuid.UUID, *, level: str = "member"
-    ) -> bool:
-        if self.user is None or self.org_roles is None:
-            return False
-        codes = await self.org_role_codes(org_id)
-        return org_role_allows(set(codes), level)
-
     async def org_role_codes(self, org_id: uuid.UUID) -> frozenset[str]:
-        if self.user is None or self.org_roles is None:
+        if self.user is None:
             return frozenset()
+        if self.org_roles is None:
+            raise RuntimeError("Actor 未装配 OrgRolePort，无法查询组织角色")
         cached = self._org_cache.get(org_id)
         if cached is not None:
             return cached
@@ -203,9 +225,26 @@ class Actor:
         self._org_cache[org_id] = codes
         return codes
 
+    async def has_org_roles(
+        self,
+        org_id: uuid.UUID,
+        *,
+        level: str = RoleLevel.MEMBER,
+        include_site_admin: bool = True,
+    ) -> bool:
+        """组织角色判定；站点 admin 默认视同拥有全部组织权限（docs/contracts.md §5.4）。"""
+        if include_site_admin and self.is_admin:
+            return True
+        if self.user is None:
+            return False
+        codes = await self.org_role_codes(org_id)
+        return org_role_allows(set(codes), level)
+
     async def org_ids_with_roles(self, codes: set[str]) -> frozenset[uuid.UUID]:
-        if self.user is None or self.org_roles is None:
+        if self.user is None:
             return frozenset()
+        if self.org_roles is None:
+            raise RuntimeError("Actor 未装配 OrgRolePort，无法批量查询组织角色")
         key = tuple(sorted(codes))
         cached = self._org_ids_cache.get(key)
         if cached is not None:
@@ -215,3 +254,14 @@ class Actor:
         )
         self._org_ids_cache[key] = org_ids
         return org_ids
+
+
+@dataclass(frozen=True)
+class AccessRequest:
+    """一次授权的完整输入：Subject × Resource × Action × Scope × Environment。"""
+
+    actor: Actor
+    resource: object
+    action: Action
+    scope: Scope = field(default_factory=Scope.site)
+    environment: Environment = field(default_factory=Environment.empty)

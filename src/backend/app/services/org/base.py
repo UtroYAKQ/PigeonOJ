@@ -1,17 +1,12 @@
 from __future__ import annotations
+
 import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.exceptions import (
-    APIError,
-    AUTH_FORBIDDEN,
-    RESOURCE_NOT_FOUND,
-    RESOURCE_STATE_CONFLICT,
-)
-from app.enums import (
-    OrgStatus,
-    RoleCode,
-    RoleLevel,
-)
+
+from app.access import require_org_role
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
+from app.enums import OrgStatus
 from app.models.org import Organization
 from app.models.user import User
 from app.repositories.org import OrgRepository
@@ -19,12 +14,12 @@ from app.repositories.problem import ProblemRepository
 from app.repositories.role import RoleRepository
 from app.repositories.team import TeamRepository
 from app.repositories.user import UserRepository
-
-from app.services.roles import RoleService
+from app.services.actor_scope import ActorScope
 from app.services.ports import ProblemDetailPort
+from app.services.roles import RoleService
 
 
-class OrgBase:
+class OrgBase(ActorScope):
     def __init__(self, db: AsyncSession, *, problems: ProblemDetailPort | None = None) -> None:
         self.db = db
         self.orgs = OrgRepository(db)
@@ -34,14 +29,16 @@ class OrgBase:
         self.users = UserRepository(db)
         self.problem_repo = ProblemRepository(db)
         self._problems = problems
+        self._init_actor_scope(
+            global_roles=self.role_service,
+            org_roles=self.role_service,
+        )
 
     def _require_problems(self) -> ProblemDetailPort:
         if self._problems is None:
             raise RuntimeError("OrgService 未装配 ProblemDetailPort（请经 deps Provider 构造）")
         return self._problems
 
-    async def _is_site_admin(self, user: User) -> bool:
-        return await self.role_service.is_admin(user)
 
     async def _org_or_404(self, org_id: uuid.UUID) -> Organization:
         org = await self.orgs.get_by_id(org_id)
@@ -57,29 +54,20 @@ class OrgBase:
 
     async def _require_org_roles(
         self, user: User, org_id: uuid.UUID, *, level: str = "admin"
-    ) -> set[str]:
+    ) -> None:
         """校验组织角色：level='admin' 组织管理员；'member' 任意组织角色。
 
         站点 admin 视同拥有全部组织管理权（docs/contracts.md §5）。
         """
-        if await self._is_site_admin(user):
-            return {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
-        codes = set(await self.role_service.org_role_codes(user.id, org_id))
-        if level == RoleLevel.ADMIN:
-            if RoleCode.ORG_ADMIN not in codes:
-                raise APIError(AUTH_FORBIDDEN, "仅组织管理员可执行该操作", 403)
-        else:
-            if not ({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes):
-                raise APIError(AUTH_FORBIDDEN, "非组织成员", 403)
-        return codes
+        await require_org_role(await self._actor_for(user), org_id, level=level)
 
     async def has_org_roles(
         self, user: User | None, org_id: uuid.UUID, *, level: str = "member"
     ) -> bool:
         """无异常版本的组织角色检查（其他模块判断组织题库可见性 / 管理权用）。"""
-        if user is None:
-            return False
-        return await self.role_service.has_org_roles(user, org_id, level=level)
+        return await (await self._actor_for(user)).has_org_roles(
+            org_id, level=level
+        )
 
     async def require_roles(
         self, user: User, org_id: uuid.UUID, *, level: str = "member"
@@ -88,8 +76,3 @@ class OrgBase:
         org = await self._active_org_or_error(org_id)
         await self._require_org_roles(user, org.id, level=level)
         return org
-
-
-
-
-    

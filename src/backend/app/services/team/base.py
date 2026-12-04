@@ -1,32 +1,32 @@
 from __future__ import annotations
+
 import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.exceptions import (
-    APIError,
-    AUTH_FORBIDDEN,
-    RESOURCE_NOT_FOUND,
-    RESOURCE_STATE_CONFLICT,
-)
-from app.enums import (
-    RoleLevel,
-    TeamStatus,
-)
+
+from app.access import require_team_role
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
+from app.enums import TeamStatus
 from app.models.team import Team
 from app.models.user import User
-from app.repositories.team import TeamRepository
 from app.repositories.role import RoleRepository
-from app.access import team_role_allows
+from app.repositories.team import TeamRepository
+from app.services.actor_scope import ActorScope
 from app.services.roles import RoleService
 from app.services.system_config import ConfigService
 
 
-class TeamBase:
+class TeamBase(ActorScope):
     def __init__(self, db: AsyncSession, *, config: ConfigService | None = None) -> None:
         self.db = db
         self.teams = TeamRepository(db)
         self.roles = RoleRepository(db)
         self.role_service = RoleService(db)
         self.config = config or ConfigService(db)
+        self._init_actor_scope(
+            global_roles=self.role_service,
+            team_roles=self.role_service,
+        )
 
     async def _team_or_404(self, team_id: uuid.UUID) -> Team:
         team = await self.teams.get_by_id(team_id)
@@ -46,16 +46,7 @@ class TeamBase:
 
     async def _require_team_roles(
         self, user: User, team_id: uuid.UUID, *, level: str = "admin"
-    ) -> set[str]:
+    ) -> None:
         """校验团队角色：level='creator' 仅创建者；'admin' 创建者 / 管理员；
         'member' 任意团队角色（creator ⊇ admin ⊇ member）。"""
-        codes = set(await self.role_service.team_role_codes(user.id, team_id))
-        if not team_role_allows(codes, level):
-            message = {
-                RoleLevel.CREATOR: "仅团队创建者可执行该操作",
-                RoleLevel.ADMIN: "无权限管理该团队",
-            }.get(level, "非团队成员")
-            raise APIError(AUTH_FORBIDDEN, message, 403)
-        return codes
-
-    
+        await require_team_role(await self._actor_for(user), team_id, level=level)

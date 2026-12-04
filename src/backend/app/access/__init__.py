@@ -1,11 +1,13 @@
-"""统一权限判定层：Subject / Scope / Environment / Action → Decision。
+"""统一权限判定层：Subject × Resource × Action × Scope × Environment → Decision。
 
-业务服务只调用 ResourcePolicy / ScopePolicy，不再各自拼可见性条件；
+业务服务只经 PolicySet / require / 作用域角色门执行；未声明的动作默认拒绝。
 新增业务权限时扩展 Action、Capability、Policy 或 Actor 能力即可。
 """
 from app.access.context import (
     GATE_ORG,
     GATE_VISIBILITY,
+    AccessField,
+    AccessRequest,
     Action,
     Actor,
     Capability,
@@ -13,20 +15,33 @@ from app.access.context import (
     Environment,
     Scope,
     ScopeKind,
+    org_level,
     org_role_allows,
+    team_level,
     team_role_allows,
 )
 from app.access.decision import AccessDecision
+from app.access.filters import ProblemVisibilityFilter
 from app.access.policies import (
     ContestPolicy,
     ContestScopePolicy,
     ProblemPolicy,
     ProblemSetPolicy,
 )
-from app.access.policy import ResourcePolicy, ScopePolicy, require
+from app.access.policy import (
+    PolicySet,
+    ResourcePolicy,
+    ScopePolicy,
+    require,
+    require_org_role,
+    require_site_admin,
+    require_team_role,
+)
 
 __all__ = [
     "AccessDecision",
+    "AccessField",
+    "AccessRequest",
     "Action",
     "Actor",
     "Capability",
@@ -36,13 +51,20 @@ __all__ = [
     "Environment",
     "GATE_ORG",
     "GATE_VISIBILITY",
+    "PolicySet",
     "ProblemPolicy",
     "ProblemSetPolicy",
+    "ProblemVisibilityFilter",
     "ResourcePolicy",
     "Scope",
     "ScopeKind",
     "ScopePolicy",
+    "org_level",
     "org_role_allows",
     "require",
+    "require_org_role",
+    "require_site_admin",
+    "require_team_role",
+    "team_level",
     "team_role_allows",
 ]

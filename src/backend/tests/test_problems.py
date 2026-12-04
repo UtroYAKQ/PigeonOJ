@@ -825,6 +825,7 @@ async def test_submission_lists_defer_large_fields(client, admin_headers, fake_s
 @pytest.mark.asyncio
 async def test_problem_list_projection_covers_summary_fields(client, admin_headers):
     """题库列表显式投影覆盖摘要与验题标记依赖列，且不加载题面大字段。"""
+    from app.access import ProblemVisibilityFilter
     from app.enums import ProblemScope
     from app.repositories.problem import ProblemRepository
     from app.schemas.problem import ProblemQuery, ProblemSummary
@@ -836,8 +837,9 @@ async def test_problem_list_projection_covers_summary_fields(client, admin_heade
         row.verified_at = datetime.now(timezone.utc)
         await db.commit()
         uid = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one().id
+        visible = ProblemVisibilityFilter(viewer_id=uid, see_all=True)
         rows, total = await ProblemRepository(db).list_published(
-            ProblemQuery(scope=ProblemScope.MINE), uid, see_all=True
+            ProblemQuery(scope=ProblemScope.MINE), visible=visible
         )
     assert total >= 1
     projected = next(row for row in rows if row.title == "投影题")

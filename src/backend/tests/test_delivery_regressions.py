@@ -19,15 +19,27 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.access.context import Action, Actor, Environment
-from app.access.policies.contest import ContestPolicy
-from app.access.policies.problem_set import ProblemSetPolicy
+from app.access import (
+    AccessRequest,
+    Action,
+    Actor,
+    ContestPolicy,
+    Environment,
+    ProblemSetPolicy,
+)
 from app.core import object_cleanup
 from app.core.database import SessionLocal
 from app.enums import ContestType, ProblemSetStatus, ProblemSetVisibility
 from app.models.contest import ContestProblem
 
 from tests.test_contests import _contest_payload, _seed_problem
+
+
+class _NoTeamRoles:
+    """空团队角色端口：显式表达「该用户不属于任何团队」。"""
+
+    async def team_role_codes(self, user_id, team_id):  # noqa: ANN001
+        return frozenset()
 
 
 async def test_admin_teams_list(client: httpx.AsyncClient, admin_headers: dict[str, str]) -> None:
@@ -66,6 +78,29 @@ async def test_contest_edit_keeps_score(
         ).scalar_one()
     assert before == 100
     assert after == 100
+
+
+async def test_contest_detail_uses_policy_capabilities(
+    client: httpx.AsyncClient, admin_headers: dict[str, str], user_headers: dict[str, str]
+) -> None:
+    pid = await _seed_problem("权益位题")
+    resp = await client.post(
+        "/api/v1/contests",
+        json=_contest_payload(problems=[{"problem_id": pid}]),
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    cid = resp.json()["data"]["id"]
+
+    # 未报名用户：can_submit 必须来自 ContestPolicy.Action.SUBMIT 的 Capability
+    resp = await client.get(f"/api/v1/contests/{cid}", headers=user_headers)
+    assert resp.json()["data"]["can_submit"] is False
+
+    # 进行中比赛：题解入口由 ContestScopePolicy 收起
+    resp = await client.get(
+        f"/api/v1/contests/{cid}/problems/{pid}", headers=admin_headers
+    )
+    assert resp.json()["data"]["can_view_editorial"] is False
 
 
 async def test_change_password_rejects_long_utf8(
@@ -149,7 +184,11 @@ async def test_object_cleanup_commit_boundary(monkeypatch) -> None:
 @pytest.mark.no_db
 async def test_team_contest_submit_requires_membership() -> None:
     now = datetime.now(timezone.utc)
-    actor = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=False)
+    actor = Actor(
+        user=SimpleNamespace(id=uuid.uuid4()),
+        is_admin=False,
+        team_roles=_NoTeamRoles(),
+    )
     contest = SimpleNamespace(
         contest_type=ContestType.TEAM,
         team_id=uuid.uuid4(),
@@ -158,14 +197,22 @@ async def test_team_contest_submit_requires_membership() -> None:
         end_time=now + timedelta(hours=1),
     )
     env = Environment.for_contest("running", now=now, registered=True)
-    decision = await ContestPolicy().authorize(actor, contest, env, Action.SUBMIT)
+    decision = await ContestPolicy().authorize(
+        AccessRequest(
+            actor=actor, resource=contest, action=Action.SUBMIT, environment=env
+        )
+    )
     assert decision.allowed is False
 
 
 @pytest.mark.no_db
 async def test_team_problem_set_owner_loses_access_without_membership() -> None:
     owner_id = uuid.uuid4()
-    actor = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
+    actor = Actor(
+        user=SimpleNamespace(id=owner_id),
+        is_admin=False,
+        team_roles=_NoTeamRoles(),
+    )
     problem_set = SimpleNamespace(
         team_id=uuid.uuid4(),
         owner_id=owner_id,
@@ -173,6 +220,11 @@ async def test_team_problem_set_owner_loses_access_without_membership() -> None:
         visibility=ProblemSetVisibility.TEAM_VISIBLE,
     )
     decision = await ProblemSetPolicy().authorize(
-        actor, problem_set, Environment.empty(), Action.VIEW
+        AccessRequest(
+            actor=actor,
+            resource=problem_set,
+            action=Action.VIEW,
+            environment=Environment.empty(),
+        )
     )
     assert decision.allowed is False

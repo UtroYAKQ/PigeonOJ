@@ -1,31 +1,24 @@
 from __future__ import annotations
-import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.enums import (
-    ProblemStatus,
-)
-from app.core.exceptions import (
-    APIError,
-    AUTH_FORBIDDEN,
-    RESOURCE_NOT_FOUND,
-    RESOURCE_STATE_CONFLICT,
-)
 
-from app.access import ProblemPolicy
+import uuid
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.access import AccessRequest, Action, PolicySet, ProblemPolicy, require
 from app.access.ports import OrgRolePort
-from app.services.roles import RoleService
-from app.models.problem import (
-    Problem,
-)
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
+from app.enums import ProblemStatus
+from app.models.problem import Problem
 from app.repositories.bookmark import BookmarkRepository
 from app.repositories.problem import ProblemRepository
 from app.repositories.tag import TagRepository
 from app.repositories.test_case import TestCaseRepository
 from app.repositories.verification import VerificationRepository
-from app.services.problem.permissions import can_manage_problem
+from app.services.actor_scope import ActorScope
+from app.services.roles import RoleService
 
 
-class ProblemBase:
+class ProblemBase(ActorScope):
     def __init__(self, db: AsyncSession, *, org_roles: OrgRolePort | None = None) -> None:
         self.db = db
         self.role_service = RoleService(db)
@@ -35,10 +28,13 @@ class ProblemBase:
         self.test_cases = TestCaseRepository(db)
         self._org_roles = org_roles or RoleService(db)
         self._policy = ProblemPolicy()
+        self._access = PolicySet(self._policy)
         self.bookmarks = BookmarkRepository(db)
+        self._init_actor_scope(
+            global_roles=self.role_service,
+            org_roles=self._org_roles,
+        )
 
-    async def _is_site_admin(self, user: object | None) -> bool:
-        return await self.role_service.is_admin(user)
 
     async def _require_editable(self, user: object, problem_id: uuid.UUID, *, action: str) -> Problem:
         """管理权 + 归档守卫：「归档题目不可{action}」为编辑类操作统一前置。"""
@@ -51,7 +47,12 @@ class ProblemBase:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-
-        if not await can_manage_problem(self.db, user, problem, org_roles=self._org_roles):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        await require(
+            self._access,
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.MANAGE,
+            ),
+        )
         return problem

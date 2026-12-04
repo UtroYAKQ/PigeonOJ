@@ -33,7 +33,7 @@ from app.schemas.problem import (
 )
 from app.utils.datetime import utcnow
 from app.services.problem.counters import bump_counters
-from app.services.problem.permissions import can_manage_problem
+
 from app.services.problem.verification_ops import VerifyInvitePayload, complete_verification
 
 
@@ -56,7 +56,7 @@ class ProblemVerificationCases:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if not await can_manage_problem(self.db, user, problem, org_roles=self._org_roles):
+        if not await self._policy.can_manage(await self._actor_for(user), problem):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         return await self._load_invite(problem_id)
 
@@ -81,14 +81,14 @@ class ProblemVerificationCases:
             if remaining is not None and remaining < 0:
                 raise APIError(AUTH_FORBIDDEN, "邀请链接无效或已过期", 403)
             return
-        if not await can_manage_problem(self.db, user, problem, org_roles=self._org_roles):
+        if not await self._policy.can_manage(await self._actor_for(user), problem):
             raise APIError(AUTH_FORBIDDEN, "无权限提交验题", 403)
 
     async def init_verification(self, user: object, problem_id: uuid.UUID, invite_expires_hours: int | None) -> VerificationInitOut:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if not await can_manage_problem(self.db, user, problem, org_roles=self._org_roles):
+        if not await self._policy.can_manage(await self._actor_for(user), problem):
             raise APIError(AUTH_FORBIDDEN, "无权限", 403)
         pending = await self.verifications.get_pending(problem_id)
 

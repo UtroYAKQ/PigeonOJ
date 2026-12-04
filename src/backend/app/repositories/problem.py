@@ -5,6 +5,7 @@ from sqlalchemy import false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.access.filters import ProblemVisibilityFilter
 from app.enums import (
     ProblemScope,
     ProblemStatus,
@@ -23,7 +24,7 @@ from app.models.problem import (
 from app.models.team import TeamProblemRef
 from app.schemas.problem import ProblemQuery
 
-_PROBLEM_LIST_COLUMNS = (
+PROBLEM_LIST_COLUMNS = (
     Problem.id,
     Problem.title,
     Problem.time_limit_ms,
@@ -38,6 +39,8 @@ _PROBLEM_LIST_COLUMNS = (
     Problem.difficulty,
     Problem.created_at,
 )
+# 兼容仓储内部既有引用；跨仓储请使用公开名 PROBLEM_LIST_COLUMNS
+_PROBLEM_LIST_COLUMNS = PROBLEM_LIST_COLUMNS
 
 class ProblemRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -195,21 +198,19 @@ class ProblemRepository:
     async def list_published(
         self,
         query: ProblemQuery,
-        viewer_id: uuid.UUID | None,
-        see_all: bool,
-        org_ids: list[uuid.UUID] | None = None,
+        visible: ProblemVisibilityFilter,
     ) -> tuple[list[Row], int]:
         """题库列表：scope=all 仅 published+public（组织题不进题库中心）；
         scope=mine 为管理视图（admin 见全量，其余用户见所在组织的组织题聚合 +
         本人创建的存量题，docs/contracts.md §7 / orgs.md）。"""
         conditions = []
         if query.scope == ProblemScope.MINE:
-            if not see_all and viewer_id is not None:
+            if not visible.see_all and visible.viewer_id is not None:
                 # 组织题库聚合（成员全员可见，按组织过滤而非创建人）∪ 本人创建
                 conditions.append(
                     or_(
-                        Problem.org_id.in_(org_ids or []),
-                        Problem.owner_id == viewer_id,
+                        Problem.org_id.in_(visible.org_ids),
+                        Problem.owner_id == visible.viewer_id,
                     )
                 )
             if query.status:
@@ -219,11 +220,11 @@ class ProblemRepository:
                 conditions.append(Problem.org_id.is_(None))
             elif query.ownership == "org":
                 conditions.append(Problem.org_id.is_not(None))
-        elif query.mine and viewer_id is not None:
+        elif query.mine and visible.viewer_id is not None:
             # 题库中心「我的」勾选：仅本人已发布的**全站题**（任意可见性，含私有已发布；
             # 组织 / 团队题目属封闭空间，即使是自己创建 / 引用的也不进题库中心）
             conditions.extend([
-                Problem.owner_id == viewer_id,
+                Problem.owner_id == visible.viewer_id,
                 Problem.status == ProblemStatus.PUBLISHED,
 
                 Problem.org_id.is_(None),
@@ -272,7 +273,7 @@ class ProblemRepository:
         page: int = 1,
         page_size: int = 20,
         admin_view: bool = False,
-    ) -> tuple[list[Problem], int]:
+    ) -> tuple[list[Row], int]:
         """团队题库列表（docs/contracts.md §6）：即该团队引用（team_problem_refs）的真实题
         （全站 / 组织），题目二元化后不再有团队壳行，成员与管理同看源题（已发布）。
         """
@@ -295,14 +296,14 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(Problem)
+                    select(*_PROBLEM_LIST_COLUMNS)
                     .join(TeamProblemRef, TeamProblemRef.problem_id == Problem.id)
                     .where(*conditions)
                     .order_by(TeamProblemRef.referenced_at.desc())
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
-            ).scalars()
+            ).all()
         )
         return rows, int(total)
 
@@ -311,7 +312,7 @@ class ProblemRepository:
         team_id: uuid.UUID,
         viewer_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
-    ) -> list[Problem]:
+    ) -> list[Row]:
         """团队上下文编排候选校验：已发布且（全站公开 或 已被本团队引用）。"""
         if not problem_ids:
             return []
@@ -319,7 +320,7 @@ class ProblemRepository:
         return list(
             (
                 await self.db.execute(
-                    select(Problem).where(
+                    select(Problem.id).where(
                         Problem.id.in_(problem_ids),
                         Problem.status == ProblemStatus.PUBLISHED,
                         or_(
@@ -328,7 +329,7 @@ class ProblemRepository:
                         ),
                     )
                 )
-            ).scalars()
+            ).all()
         )
 
     async def list_team_arrangeable_search(
@@ -339,7 +340,7 @@ class ProblemRepository:
         keyword: str | None,
         page: int,
         page_size: int,
-    ) -> tuple[list[Problem], int]:
+    ) -> tuple[list[Row], int]:
         """团队编排候选搜索（列表）：已发布且（已被本团队引用 ∪ 全站公开），标题模糊。"""
         ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
         conditions: list = [
@@ -357,13 +358,13 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(Problem)
+                    select(*_PROBLEM_LIST_COLUMNS)
                     .where(*conditions)
                     .order_by(Problem.created_at.desc())
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
-            ).scalars()
+            ).all()
         )
         return rows, int(total)
 
@@ -410,7 +411,7 @@ class ProblemRepository:
         keyword: str | None,
         page: int,
         page_size: int,
-    ) -> tuple[list[Problem], int]:
+    ) -> tuple[list[Row], int]:
         """团队题目引用候选（引用页列表）：已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）
         + 未被该团队引用过（同团队同源仅一份快照，docs/contracts.md §6.4）。
 
@@ -425,13 +426,13 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(Problem)
+                    select(*_PROBLEM_LIST_COLUMNS)
                     .where(*conditions)
                     .order_by(Problem.created_at.desc())
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
-            ).scalars()
+            ).all()
         )
         return rows, int(total)
 

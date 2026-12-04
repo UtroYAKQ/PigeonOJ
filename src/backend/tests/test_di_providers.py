@@ -51,7 +51,7 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
         roles = get_role_service(db)
         problems = get_problem_service(db, roles)
         dispatcher = get_dispatcher(db)
-        submissions = get_submission_service(db, problems, dispatcher)
+        submissions = get_submission_service(db, problems, dispatcher, config)
         teams = get_team_service(db, config)
         problem_sets = get_problem_set_service(db, problems, roles, submissions, dispatcher)
         contests = get_contest_service(db, config, submissions, problems, roles, dispatcher)

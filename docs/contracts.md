@@ -158,6 +158,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 全站内容创建入口仅 `admin`（`tutor` 已下线，公开内容收归 admin）
 - 一个用户的**全局角色恰好一个**（`admin` / `user` 互斥）
 - 组织 / 团队角色仅在对应上下文（`scope='org'/'team'` + `object_id`）叠加判定；一个用户可属多个组织 / 团队并持不同角色
+- 授权判定默认拒绝：Policy 必须声明支持的动作集合，未声明动作一律 `2003`；列表类可见性由 `ProblemPolicy.visibility_filter` 产出过滤规格，详情与列表共用同一策略口径
 - 越权一律 `2003`；资源不存在时同样按不可见处理，不泄漏存在性
 
 ### 3.2 可见性
@@ -580,7 +581,7 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 | POST/PUT | /admin/tags、/admin/tags/{id} | admin | 新增 / 改名改色 |
 | POST | /admin/tags/{id}/archive | admin | 归档 |
 | GET | /problems/{id} | public / owner | 题目详情（按可见性；**不含测试点**） |
-| GET | /problems/{id}/editorial | 题目可见者 | 官方题解（community 模块注册） |
+| GET | /problems/{id}/editorial | 题目可见者 | 官方题解（community 模块注册；带 contest_id 时比赛未结束返回 3002） |
 | GET | /problems/{id}/test-cases | 题目管理者 | 测试点列表（目标状态合并视图 + `updated_at`） |
 | POST | /problems | admin | 创建全站题（组织题走 `/orgs/{id}/problems`；团队题只来自引用） |
 | PUT | /problems/{id} | 题目管理者 | 编辑题目（`tags` 全量替换；`difficulty` 非负整数） |
@@ -746,7 +747,7 @@ CHECK (register_end_time <= end_time)
 
 - 封榜由 `contest_transition` 周期任务按配置的绝对 `freeze_time` 自动触发：置 `board_frozen=true`，`frozen_at` 记为 `freeze_time`，并按 `created_at < frozen_at` 从 submissions 生成**只读快照**（`contest_board_snapshots`）；调度延迟不改变 cutoff——封榜是「普通用户不看到封榜期结果」，不是停止统计
 - **实时榜 `contest_rankings` 始终随判题更新**（含封榜期提交）；封榜期新提交不改变普通用户快照，但管理真实榜（`reveal=true`）可见
-- 封榜前提交、封榜后才出终态的：到达时按 `frozen_at` cutoff 重建快照（提交时间在封榜前即计入）
+- 封榜前提交、封榜后才出终态的：到达时按 `frozen_at` cutoff 重建快照（提交时间在封榜前即计入）；重建在结果 commit 后异步执行（30s 去抖），不阻塞判题结果上行与节点容量释放，普通用户最多延迟一个去抖窗口看到快照更新
 - **解冻只能由管理角色手动触发且仅赛后可用**；解冻直接切回实时榜（实时榜已包含封榜期提交，无需回填），比赛结束**不自动解冻**
 
 **滚榜（赛后颁奖大屏）**：`GET /contests/{id}/scoreboard-show`，**仅 ACM**——IOI 是部分分制，没有「过 / 没过」的翻盘叙事，端点返回 `3002`。数据包两端都由 submissions 现算且同一聚合口径：`base_rows` 只取 `created_at < frozen_at`（`frozen_at` 缺失时回退 `freeze_time`，均缺则回退开赛时刻），`final_rows` 取全部，`steps` 即二者之差，按「最终名次从差到好」排列，使每支队伍结算后名次单调不变差（domjudge 式滚榜不变式）。`final_rows` 的每格带 `accepted_at`，供大屏算一血。
@@ -784,6 +785,8 @@ CHECK (register_end_time <= end_time)
 | created_at / updated_at | TIMESTAMPTZ | |
 
 索引：INDEX(`user_id`,`problem_id`,`created_at DESC`)、INDEX(`contest_id`,`created_at`)、INDEX(`verification_id`)、INDEX(`status`)、INDEX(`context_type`,`context_org_id`)、INDEX(`context_type`,`context_team_id`)。
+
+性能索引（0059）：`submissions(status, updated_at)`（维护巡检）、`submissions(user_id, created_at)`（个人提交分页）、`user_sessions(last_active_at) WHERE revoked_at IS NULL`（在线用户）、`problems.title gin_trgm_ops`（题库标题模糊搜索）。
 
 ```sql
 CHECK (
@@ -878,11 +881,13 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 提交 → 建 submissions(pending)（语言白名单 / 冷却 4001 / 并发 4002）
      → dispatch：只选 task_count < capacity 的活节点，任务数最少优先
        build_job_bundle 原子认领（UPDATE ... WHERE status='pending'）后沿双向流推 SubmitJob
+       投递前复核节点容量；认领后投递失败立即回滚 pending（不占 5min 判死窗口）
      → 满载 / 无在线节点：保持 pending；节点腾容量或注册 / 重连即踢醒巡检
 节点 → FetchProblemData 按 1MB 分块拉测试点到 /cache（未命中时，同题并发合并，网关全局 ≤4 路）；按比例换算有效限制
      → isolate 编译一次 + 逐点运行（ACM 串行短路；IOI/练习/验题默认 4 点并发）
-     → 回传 JudgeResult（不含逐点 stdout，仅状态 / 用量 / SPJ message）；服务端写 submission_test_case_results + submissions
-       + problem_counters（练习/比赛终态）或 verification 回写（验题）
+     → 回传 JudgeResult（不含逐点 stdout，仅状态 / 用量 / SPJ message）；网关校验令牌后即释放节点容量，
+       落库转后台受控并发（4）：写 submission_test_case_results + submissions
+       + problem_counters（练习/比赛终态）或 verification 回写（验题）；落库异常重置 pending
 ```
 
 **维护循环**（进程内 asyncio，与网关同生命周期，无 Celery）：
@@ -955,7 +960,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ### 11.3 比赛期题解与评论
 
-平台**不做**「题目被进行中比赛引用即全局隐藏」的门禁：题解与评论接口只校验题目可见性，`GET /problems/{pid}/editorial`、`/solutions`、`/comments` 在题库 / 题单 / 错题本 / 团队等入口一律正常返回。比赛上下文（`/contests/{cid}/...`、`/teams/{teamId}/contests/{cid}/...`）的题解路由带 `contestGate`，前端在比赛未结束时把用户挡回题目详情并提示「比赛结束后开放题解与评论」。是否复用已公开题目由办赛方自行保证。
+平台**不做**「题目被进行中比赛引用即全局隐藏」的门禁：题解与评论接口只校验题目可见性，`GET /problems/{pid}/editorial`、`/solutions`、`/comments` 在题库 / 题单 / 错题本 / 团队等非比赛入口一律正常返回。比赛上下文的题解请求必须携带 `contest_id`（`GET /problems/{pid}/editorial?contest_id=...`、`/solutions?contest_id=...`、`/solutions/{id}?contest_id=...`），后端在比赛未结束时返回 3002 并提示赛后开放；`ProblemDetail.can_view_editorial` 在比赛内为 false。前端 `contestGate` 继续保留作为入口守卫。是否复用已公开题目由办赛方自行保证。
 
 **错题本收藏**：收藏接口本身不设比赛期门禁；比赛页面的收藏入口在比赛未结束时隐藏（纯前端）。
 

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from types import SimpleNamespace
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import (
@@ -25,6 +27,7 @@ from app.core.exceptions import (
 from app.core.redis import JUDGE_COOLDOWN_KEY_PREFIX, JUDGE_SELFTEST_KEY_PREFIX, get_redis
 from app.models.judge import SandboxConfig, Submission
 from app.models.problem import Problem
+
 from app.repositories.sandbox_config import SandboxConfigRepository
 from app.repositories.submission import SubmissionRepository
 from app.repositories.test_case import TestCaseRepository
@@ -52,14 +55,22 @@ from app.schemas.judge import (
 from app.schemas.problem import VerificationInitOut
 from app.services.problem import (
     attach_verification_code,
-    can_manage_problem,
+
     get_pending_verification,
     get_problem,
     judged_case_ids,
 )
-from app.access import Action, Actor, Environment, require
-from app.access import ProblemPolicy
+from app.access import (
+    AccessRequest,
+    Action,
+
+    Environment,
+    PolicySet,
+    ProblemPolicy,
+    require,
+)
 from app.services.roles import RoleService
+from app.services.actor_scope import ActorScope
 from app.services.ports import (
     JudgeCapacityPort,
     ProblemVerificationPort,
@@ -88,7 +99,7 @@ class SelfTestOrder:
     max_concurrent: int
 
 
-class SelfTestService:
+class SelfTestService(ActorScope):
     """用户自测（轻量代码运行）：语言白名单、题目可见性、冷却与并发配置。"""
 
     def __init__(self, db: AsyncSession, *, config: ConfigService | None = None) -> None:
@@ -96,6 +107,10 @@ class SelfTestService:
         self.config_service = config or ConfigService(db)
         self.sandbox_configs = SandboxConfigRepository(db)
         self.org_roles = RoleService(db)
+        self._init_actor_scope(
+            global_roles=self.org_roles,
+            org_roles=self.org_roles,
+        )
 
     async def create_order(
         self,
@@ -112,11 +127,13 @@ class SelfTestService:
         problem = await get_problem(self.db, problem_id)
         # 可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文经各自门控后由 gates 放行。
         await require(
-            ProblemPolicy(),
-            await Actor.load(user, global_roles=self.org_roles, org_roles=self.org_roles),
-            problem,
-            Environment(gates=gates),
-            Action.VIEW,
+            PolicySet(ProblemPolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.VIEW,
+                environment=Environment(gates=gates),
+            ),
         )
         config = await self.sandbox_configs.get_by_language(body.language)
         if config is None or not config.is_enabled:
@@ -195,7 +212,7 @@ class GatewaySubmissionDispatcher:
         return has_judge_capacity(max_concurrent)
 
 
-class SubmissionService:
+class SubmissionService(ActorScope):
     def __init__(
         self,
         db: AsyncSession,
@@ -210,6 +227,11 @@ class SubmissionService:
         self.test_cases = TestCaseRepository(db)
         self.sandbox_configs = SandboxConfigRepository(db)
         self.org_roles = RoleService(db)
+        self._problem_policy = ProblemPolicy()
+        self._init_actor_scope(
+            global_roles=self.org_roles,
+            org_roles=self.org_roles,
+        )
         self._verification = verification
         self._dispatcher = dispatcher
         self._config = config
@@ -273,11 +295,13 @@ class SubmissionService:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
         # 题库直提门控：可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文由 gates 放行。
         await require(
-            ProblemPolicy(),
-            await Actor.load(user, global_roles=self.org_roles, org_roles=self.org_roles),
-            problem,
-            Environment(gates=gates),
-            Action.VIEW,
+            PolicySet(ProblemPolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.VIEW,
+                environment=Environment(gates=gates),
+            ),
         )
         # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）：调用方未显式给出时
         # 按题目归属推导（全站 / 组织）；团队空间 / 团队赛由调用方显式传 team context。
@@ -428,7 +452,9 @@ class SubmissionService:
         keyword 模糊匹配提交人昵称；language / submit_type 精确匹配。
         """
         problem = await get_problem(self.db, problem_id)
-        if not await can_manage_problem(self.db, user, problem):
+        if not await self._problem_policy.can_manage(
+            await self._actor_for(user), problem
+        ):
             raise APIError(AUTH_FORBIDDEN, "无权限查看该题目提交", 403)
         rows, total = await self.submissions.list_for_problem(
             problem_id, status, keyword, language, submit_type, page, page_size,
@@ -454,7 +480,9 @@ class SubmissionService:
     ) -> SubmissionDetailOut:
         """题目管理视角的提交详情（统一入口）：管理权限 + 归属校验后复用统一装配。"""
         problem = await get_problem(self.db, problem_id)
-        if not await can_manage_problem(self.db, user, problem):
+        if not await self._problem_policy.can_manage(
+            await self._actor_for(user), problem
+        ):
             raise APIError(AUTH_FORBIDDEN, "无权限查看该题目提交", 403)
         submission = await self.submissions.get_by_id(submission_id)
         if submission is None or submission.problem_id != problem_id:
@@ -503,10 +531,23 @@ class SubmissionService:
 
     async def _judged_case_position(self, submission: Submission) -> dict[uuid.UUID, int]:
         """测试点 id → 判定集内位置。验题提交暂存集优先、生效集兜底
-        （暂存晋升后 pending 清空，判题时的暂存点即现生效点）。"""
-        problem = await self.db.get(Problem, submission.problem_id)
-        if problem is None:
+        （暂存晋升后 pending 清空，判题时的暂存点即现生效点）。
+
+        只取两个集合列，避免详情请求加载整行题面（description / samples 等）。
+        """
+        row = (
+            await self.db.execute(
+                select(Problem.active_case_ids, Problem.pending_case_ids).where(
+                    Problem.id == submission.problem_id
+                )
+            )
+        ).first()
+        if row is None:
             return {}
+        problem = SimpleNamespace(
+            active_case_ids=row.active_case_ids,
+            pending_case_ids=row.pending_case_ids,
+        )
 
         if submission.submit_type == SubmitType.VERIFY:
             ids = judged_case_ids(problem, verify=True)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from app.access import Actor
+
 from app.core.exceptions import APIError, RESOURCE_STATE_CONFLICT
 from app.enums import TeamStatus
 from app.models.user import User
@@ -30,7 +30,7 @@ class TeamCrudCases:
     async def disband(self, user: User, team_id: uuid.UUID) -> None:
         """解散团队（软解散，创建者或站点 admin 兜底）：清理全部团队授权与成员状态（数据所有权节）。"""
         team = await self._team_or_404(team_id)
-        if not (await Actor.load(user, global_roles=self.role_service)).is_admin:
+        if not (await self._actor_for(user)).is_admin:
             await self._require_team_roles(user, team.id, level="creator")
         if team.status != TeamStatus.ACTIVE:
             raise APIError(RESOURCE_STATE_CONFLICT, "团队已解散", 409)

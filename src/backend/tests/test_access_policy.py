@@ -8,21 +8,29 @@ import pytest
 
 from app.core.exceptions import APIError
 from app.enums.contest import ContestStatus
+from app.enums import RoleCode, RoleLevel
 from app.access import (
     GATE_ORG,
     GATE_VISIBILITY,
     AccessDecision,
+    AccessField,
+    AccessRequest,
     Action,
     Actor,
     Capability,
-    Environment,
-    Scope,
-    require,
-)
-from app.access import (
+    ContestPolicy,
     ContestScopePolicy,
+    Environment,
+    PolicySet,
     ProblemPolicy,
     ProblemSetPolicy,
+    ProblemVisibilityFilter,
+    Scope,
+    org_level,
+    require,
+    require_org_role,
+    require_team_role,
+    team_level,
 )
 
 pytestmark = pytest.mark.no_db
@@ -36,7 +44,7 @@ class _OrgRoles:
         return frozenset({"org_member"}) if org_id in self._org_ids else frozenset()
 
     async def org_ids_with_roles(self, user_id, codes):  # noqa: ANN001
-        return self._org_ids
+        return frozenset(self._org_ids)
 
 
 class _TeamRoles:
@@ -47,9 +55,9 @@ class _TeamRoles:
     async def team_role_codes(self, user_id, team_id):  # noqa: ANN001
         codes: set[str] = set()
         if self._admin:
-            codes.add("team_admin")
+            codes.add(RoleCode.TEAM_ADMIN)
         if self._member:
-            codes.add("team_member")
+            codes.add(RoleCode.TEAM_MEMBER)
         return frozenset(codes)
 
 
@@ -64,22 +72,33 @@ def _problem(**overrides):
     return SimpleNamespace(**values)
 
 
-def _actor(*, admin: bool = False):
-    return Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=admin)
+def _actor(*, admin: bool = False, org_roles=None, team_roles=None):
+    return Actor(
+        user=SimpleNamespace(id=uuid.uuid4()),
+        is_admin=admin,
+        org_roles=org_roles,
+        team_roles=team_roles,
+    )
 
 
-async def _authorize_problem(*, actor=None, org_ids=(), environment=None, **problem_kwargs):
+def _request(actor: Actor, resource: object, action: Action | str, **kwargs) -> AccessRequest:
+    return AccessRequest(actor=actor, resource=resource, action=action, **kwargs)
+
+
+async def _authorize_problem(*, actor=None, org_ids=(), environment=None, action=Action.VIEW, **problem_kwargs):
     if actor is None:
         actor = Actor(
             user=SimpleNamespace(id=uuid.uuid4()),
             is_admin=False,
             org_roles=_OrgRoles(list(org_ids)),
         )
-    return await ProblemPolicy().authorize(
-        actor,
-        _problem(**problem_kwargs),
-        environment or Environment.empty(),
-        Action.VIEW,
+    return await PolicySet(ProblemPolicy()).decide(
+        _request(
+            actor,
+            _problem(**problem_kwargs),
+            action,
+            environment=environment or Environment.empty(),
+        )
     )
 
 
@@ -94,69 +113,103 @@ def _problem_set(**overrides):
     return SimpleNamespace(**values)
 
 
-async def _authorize_set(*, actor=None, member=False, admin=False, **set_kwargs):
+async def _authorize_set(*, actor=None, member=False, admin=False, action=Action.VIEW, **set_kwargs):
     if actor is None:
         actor = Actor(
             user=SimpleNamespace(id=uuid.uuid4()),
             is_admin=False,
             team_roles=_TeamRoles(member=member, admin=admin),
         )
-    return await ProblemSetPolicy().authorize(
-        actor,
-        _problem_set(**set_kwargs),
-        Environment.empty(),
-        Action.VIEW,
+    return await PolicySet(ProblemSetPolicy()).decide(
+        _request(actor, _problem_set(**set_kwargs), action)
     )
 
 
 async def test_running_contest_scope_hides_tags_and_editorial_entry() -> None:
-    decision = await ContestScopePolicy().apply(
-        AccessDecision(),
-        None,
+    request = _request(
+        Actor.anonymous(),
         object(),
-        Scope.contest(uuid.uuid4()),
-        Environment.for_contest(ContestStatus.RUNNING),
         Action.VIEW,
+        scope=Scope.contest(uuid.uuid4()),
+        environment=Environment.for_contest(ContestStatus.RUNNING),
     )
+    decision = await ContestScopePolicy().apply(AccessDecision(), request)
     assert decision.allowed is True
-    assert decision.hides("tags") is True
-    assert decision.allows(Action.VIEW_EDITORIAL) is False
+    assert decision.hides(AccessField.TAGS) is True
+    assert decision.entry_visible(Action.VIEW_EDITORIAL) is False
 
 
 async def test_finished_contest_scope_restores_tags_and_editorial() -> None:
-    decision = await ContestScopePolicy().apply(
-        AccessDecision(),
-        None,
+    request = _request(
+        Actor.anonymous(),
         object(),
-        Scope.contest(uuid.uuid4()),
-        Environment.for_contest(ContestStatus.FINISHED),
         Action.VIEW,
+        scope=Scope.contest(uuid.uuid4()),
+        environment=Environment.for_contest(ContestStatus.FINISHED),
     )
-    assert decision.hides("tags") is False
-    assert decision.allows(Action.VIEW_EDITORIAL) is True
+    decision = await ContestScopePolicy().apply(AccessDecision(), request)
+    assert decision.hides(AccessField.TAGS) is False
+    assert decision.entry_visible(Action.VIEW_EDITORIAL) is True
 
 
 async def test_other_scope_not_limited_by_contest_state() -> None:
-    decision = await ContestScopePolicy().apply(
-        AccessDecision(),
-        None,
+    request = _request(
+        Actor.anonymous(),
         object(),
-        Scope.site(),
-        Environment.empty(),
         Action.VIEW,
+        scope=Scope.site(),
+        environment=Environment.empty(),
     )
+    decision = await ContestScopePolicy().apply(AccessDecision(), request)
     assert decision.hidden_fields == frozenset()
     assert decision.allowed is True
 
 
+async def test_policy_set_applies_scope_policy_automatically() -> None:
+    class _AllowAll:
+        actions = frozenset({Action.VIEW})
+
+        async def authorize(self, request):
+            return AccessDecision()
+
+    request = _request(
+        Actor.anonymous(),
+        object(),
+        Action.VIEW,
+        scope=Scope.contest(uuid.uuid4()),
+        environment=Environment.for_contest(ContestStatus.RUNNING),
+    )
+    decision = await PolicySet(
+        _AllowAll(), ContestScopePolicy()
+    ).decide(request)
+    assert decision.allowed is True
+    assert decision.hides(AccessField.TAGS) is True
+    assert decision.entry_visible(Action.VIEW_EDITORIAL) is False
+
+
+async def test_unknown_action_is_denied_for_problem_policy() -> None:
+    assert (await _authorize_problem(action=Action.SUBMIT)).allowed is False
+    assert (await _authorize_problem(action="submit")).allowed is False
+    assert (await _authorize_problem(action=Action.LIST)).allowed is False
+
+
+async def test_unknown_action_is_denied_for_problem_set_policy() -> None:
+    assert (await _authorize_set(action=Action.SUBMIT)).allowed is False
+
+
+async def test_contest_policy_declares_supported_actions() -> None:
+    assert Action.SUBMIT in ContestPolicy.actions
+    assert Action.VIEW_EDITORIAL not in ContestPolicy.actions
+
+
 async def test_tighten_only_adds_restrictions() -> None:
-    base = AccessDecision(hidden_fields=frozenset({"tags"}))
+    base = AccessDecision(hidden_fields=frozenset({AccessField.TAGS}))
     tightened = base.tighten(
-        hidden_fields=frozenset({"solution"}),
+        hidden_fields=frozenset({AccessField.TAGS}),
         hidden_actions=frozenset({Action.VIEW_EDITORIAL}),
     )
-    assert tightened.hidden_fields == frozenset({"tags", "solution"})
-    assert tightened.allows(Action.VIEW_EDITORIAL) is False
+    assert tightened.hidden_fields == frozenset({AccessField.TAGS})
+    assert tightened.entry_visible(Action.VIEW_EDITORIAL) is False
 
 
 async def test_public_published_problem_is_readable() -> None:
@@ -174,7 +227,8 @@ async def test_private_problem_requires_visibility_gate() -> None:
     denied = await _authorize_problem(visibility="private")
     assert denied.allowed is False
     allowed = await _authorize_problem(
-        visibility="private", environment=Environment(gates=frozenset({GATE_VISIBILITY}))
+        visibility="private",
+        environment=Environment(gates=frozenset({GATE_VISIBILITY})),
     )
     assert allowed.allowed is True
 
@@ -197,6 +251,39 @@ async def test_admin_has_manage_capability() -> None:
     assert decision.can(Capability.MANAGE) is True
 
 
+async def test_site_admin_counts_as_org_member() -> None:
+    admin = _actor(admin=True, org_roles=_OrgRoles([]))
+    assert await admin.has_org_roles(uuid.uuid4()) is True
+    assert await admin.has_org_roles(
+        uuid.uuid4(), include_site_admin=False
+    ) is False
+
+
+async def test_actor_missing_role_port_raises() -> None:
+    actor = Actor(user=SimpleNamespace(id=uuid.uuid4()))
+    with pytest.raises(RuntimeError):
+        await actor.has_team_roles(uuid.uuid4())
+    with pytest.raises(RuntimeError):
+        await actor.has_org_roles(uuid.uuid4())
+
+
+async def test_visibility_filter_is_produced_by_policy() -> None:
+    org_id = uuid.uuid4()
+    member = Actor(
+        user=SimpleNamespace(id=uuid.uuid4()),
+        is_admin=False,
+        org_roles=_OrgRoles([org_id]),
+    )
+    policy = ProblemPolicy()
+    manage = await policy.visibility_filter(member, include_org=True)
+    assert manage.see_all is False
+    assert manage.org_ids == frozenset({org_id})
+    public = await policy.visibility_filter(member, include_org=False)
+    assert public.org_ids == frozenset()
+    admin = await policy.visibility_filter(_actor(admin=True), include_org=True)
+    assert admin == ProblemVisibilityFilter(viewer_id=admin.viewer_id, see_all=True)
+
+
 async def test_environment_snapshot_is_hashable() -> None:
     environment = Environment.for_contest(ContestStatus.RUNNING)
     assert isinstance(hash(environment), int)
@@ -213,13 +300,42 @@ async def test_tighten_can_remove_capabilities() -> None:
 
 async def test_require_maps_deny_to_existing_error_code() -> None:
     class _DenyPolicy:
-        async def authorize(self, actor, resource, environment, action):  # noqa: ANN001
+        actions = frozenset({Action.VIEW})
+
+        async def authorize(self, request):  # noqa: ANN001
             return AccessDecision.deny(code=3002, message="比赛进行中", http_status=409)
 
+    request = _request(Actor.anonymous(), object(), Action.VIEW)
     with pytest.raises(APIError) as exc:
-        await require(_DenyPolicy(), None, object(), Environment.empty(), Action.VIEW)
+        await require(PolicySet(_DenyPolicy()), request)
     assert exc.value.code == 3002
     assert exc.value.http_status == 409
+
+
+async def test_require_role_guards_unify_scope_checks() -> None:
+    team_id = uuid.uuid4()
+    org_id = uuid.uuid4()
+    actor = Actor(
+        user=SimpleNamespace(id=uuid.uuid4()),
+        team_roles=_TeamRoles(member=True),
+        org_roles=_OrgRoles([org_id]),
+    )
+    await require_team_role(actor, team_id, level=RoleLevel.MEMBER)
+    await require_org_role(actor, org_id, level=RoleLevel.MEMBER)
+    with pytest.raises(APIError):
+        await require_team_role(actor, team_id, level=RoleLevel.ADMIN)
+    with pytest.raises(APIError):
+        await require_org_role(actor, org_id, level=RoleLevel.ADMIN)
+
+
+async def test_role_level_projection_is_shared() -> None:
+    assert team_level({RoleCode.TEAM_CREATOR}) == RoleLevel.CREATOR
+    assert team_level({RoleCode.TEAM_ADMIN}) == RoleLevel.ADMIN
+    assert team_level({RoleCode.TEAM_MEMBER}) == RoleLevel.MEMBER
+    assert team_level(set()) is None
+    assert org_level({RoleCode.ORG_ADMIN}) == RoleLevel.ADMIN
+    assert org_level({RoleCode.ORG_MEMBER}) == RoleLevel.MEMBER
+    assert org_level(set()) is None
 
 
 async def test_public_active_problem_set_is_readable() -> None:
@@ -248,7 +364,11 @@ async def test_team_problem_set_requires_membership() -> None:
 async def test_team_problem_set_owner_loses_access_without_membership() -> None:
     """团队题单是封闭空间：owner 身份不能绕过团队成员门（退队后即失去访问权）。"""
     owner_id = uuid.uuid4()
-    owner = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
+    owner = Actor(
+        user=SimpleNamespace(id=owner_id),
+        is_admin=False,
+        team_roles=_TeamRoles(),
+    )
     decision = await _authorize_set(team_id=uuid.uuid4(), owner_id=owner_id, actor=owner)
     assert decision.allowed is False
 

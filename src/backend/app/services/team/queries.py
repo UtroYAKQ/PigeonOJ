@@ -4,7 +4,8 @@ from __future__ import annotations
 import uuid
 
 from app.core.exceptions import APIError, AUTH_FORBIDDEN, AUTH_NOT_LOGGED_IN
-from app.enums import RoleCode, RoleLevel, TeamStatus, TeamVisibility
+from app.access import team_level
+from app.enums import RoleLevel, TeamStatus, TeamVisibility
 from app.models.user import User
 from app.schemas.team import (
     TeamAdminDetail,
@@ -26,7 +27,7 @@ class TeamQueryCases:
         my_role = (
             RoleLevel.CREATOR
             if self._is_creator(team, user.id)
-            else RoleLevel.ADMIN if RoleCode.TEAM_ADMIN in codes else RoleLevel.MEMBER
+            else (team_level(codes) or RoleLevel.MEMBER)
         )
         count = await self.teams.count_active_members_by_team([team.id])
         return TeamDetail(

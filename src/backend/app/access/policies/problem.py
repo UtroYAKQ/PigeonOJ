@@ -3,20 +3,24 @@ from __future__ import annotations
 
 import uuid
 
-from app.enums import ProblemStatus, ProblemVisibility, RoleLevel
+from app.enums import ProblemStatus, ProblemVisibility, RoleCode, RoleLevel
 from app.access.context import (
     GATE_ORG,
     GATE_VISIBILITY,
+    AccessRequest,
     Action,
     Actor,
     Capability,
     Environment,
 )
 from app.access.decision import AccessDecision
+from app.access.filters import ProblemVisibilityFilter
 
 
 class ProblemPolicy:
     """题目资源策略；作用域门控由调用方经 `Environment.gates` 传入。"""
+
+    actions = frozenset({Action.VIEW, Action.MANAGE})
 
     async def can_manage(self, actor: Actor, problem: object | None) -> bool:
         if actor.is_admin:
@@ -29,27 +33,41 @@ class ProblemPolicy:
 
     async def can_manage_org(self, actor: Actor, org_id: uuid.UUID) -> bool:
         """组织题可见性门：站点 admin 或该组织成员（org_admin / org_member）。"""
-        if actor.is_admin:
-            return True
-        if actor.user is None:
+        if actor.user is None and not actor.is_admin:
             return False
         return await actor.has_org_roles(org_id, level=RoleLevel.MEMBER)
 
-    async def authorize(
-        self,
-        actor: Actor,
-        resource: object,
-        environment: Environment,
-        action: Action,
-    ) -> AccessDecision:
-        problem = resource
+    async def visibility_filter(
+        self, actor: Actor, *, include_org: bool
+    ) -> ProblemVisibilityFilter:
+        """列表可见性规格：管理视图按组织聚合 + 本人创建；公开视图由仓储固定公开条件。"""
+        viewer_id = getattr(actor.user, "id", None)
+        if actor.is_admin:
+            return ProblemVisibilityFilter(viewer_id=viewer_id, see_all=True)
+        org_ids: frozenset[uuid.UUID] = frozenset()
+        if include_org and viewer_id is not None:
+            org_ids = await actor.org_ids_with_roles(
+                {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
+            )
+        return ProblemVisibilityFilter(
+            viewer_id=viewer_id, org_ids=org_ids
+        )
+
+    async def authorize(self, request: AccessRequest) -> AccessDecision:
+        actor = request.actor
+        problem = request.resource
         manage = await self.can_manage(actor, problem)
-        if action is Action.MANAGE and not manage:
-            return AccessDecision.deny(message="无权限管理该题目")
+        if request.action is Action.MANAGE:
+            if not manage:
+                return AccessDecision.deny(message="无权限管理该题目")
+            return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+        if request.action is not Action.VIEW:
+            return AccessDecision.deny(message="未定义的操作")
         if manage:
             return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
         if problem.status != ProblemStatus.PUBLISHED:
             return AccessDecision.deny(message="无权限")
+        environment: Environment = request.environment
         if problem.org_id is not None and GATE_ORG not in environment.gates:
             return AccessDecision.deny(message="无权限")
         if (

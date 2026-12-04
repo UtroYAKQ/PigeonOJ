@@ -1,24 +1,34 @@
 """题单域基座：端口装配、可见性门、管理权与编排归属校验。"""
 from __future__ import annotations
+
 import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, RESOURCE_NOT_FOUND
+
+from app.access import (
+    AccessRequest,
+    Action,
+    PolicySet,
+    ProblemSetPolicy,
+    require,
+    require_site_admin,
+)
+from app.access.ports import TeamRolePort
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.models.problem_set import ProblemSet
 from app.models.user import User
 from app.repositories.problem import ProblemRepository
 from app.repositories.problem_set import ProblemSetRepository
-from app.access.ports import TeamRolePort
+from app.services.actor_scope import ActorScope
 from app.services.ports import (
     ProblemDetailPort,
     SubmissionCreatePort,
     SubmissionDispatchPort,
 )
-from app.access import Action, Actor, Environment, require
-from app.access import ProblemSetPolicy
 from app.services.roles import RoleService
 
-class ProblemSetBase:
 
+class ProblemSetBase(ActorScope):
     def __init__(
         self,
         db: AsyncSession,
@@ -33,10 +43,15 @@ class ProblemSetBase:
         self.repo = ProblemSetRepository(db)
         self.problems = ProblemRepository(db)
         self._problem_detail = problem_detail
-        self._team_roles = team_roles
+        self._team_roles = team_roles or RoleService(db)
         self._policy = ProblemSetPolicy()
+        self._access = PolicySet(self._policy)
         self._submission_creator = submission_creator
         self._dispatcher = dispatcher
+        self._init_actor_scope(
+            global_roles=self.role_service,
+            team_roles=self._team_roles,
+        )
 
     def _require_problem_detail(self) -> ProblemDetailPort:
         if self._problem_detail is None:
@@ -53,15 +68,11 @@ class ProblemSetBase:
             raise RuntimeError("ProblemSetService 未装配 SubmissionDispatchPort（请经 deps Provider 构造）")
         return self._dispatcher
 
-    async def _is_site_admin(self, user: User | None) -> bool:
-        """题单管理角色门（创建 / 管理后台入口）：admin。"""
-        return await self.role_service.is_admin(user)
 
     async def _can_manage(self, user: User | None, problem_set: ProblemSet | None) -> bool:
         """单个题单的管理权限：委托 ProblemSetPolicy（admin / 团队管理 / 创建人）。"""
         return await self._policy.can_manage(
-            await Actor.load(user, global_roles=self.role_service, team_roles=self._team_roles),
-            problem_set,
+            await self._actor_for(user), problem_set
         )
 
     async def _get_visible(self, set_id: uuid.UUID, viewer: User | None) -> ProblemSet:
@@ -70,11 +81,12 @@ class ProblemSetBase:
         if problem_set is None:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
         await require(
-            self._policy,
-            await Actor.load(viewer, global_roles=self.role_service, team_roles=self._team_roles),
-            problem_set,
-            Environment.empty(),
-            Action.VIEW,
+            self._access,
+            AccessRequest(
+                actor=await self._actor_for(viewer),
+                resource=problem_set,
+                action=Action.VIEW,
+            ),
         )
         return problem_set
 
@@ -83,14 +95,19 @@ class ProblemSetBase:
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
-        if not await self._can_manage(user, problem_set):
-            raise APIError(AUTH_FORBIDDEN, "无权限管理该题单", 403)
+        await require(
+            self._access,
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem_set,
+                action=Action.MANAGE,
+            ),
+        )
         return problem_set
 
     async def require_site_admin(self, user: User) -> None:
         """断言当前用户为题单管理角色（admin；管理后台列表入口用）。"""
-        if not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
+        await require_site_admin(await self._actor_for(user))
 
     async def ensure_set_problem(
         self, set_id: uuid.UUID, problem_id: uuid.UUID, viewer: User | None

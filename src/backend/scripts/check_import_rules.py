@@ -50,15 +50,9 @@ ROLE_PROVIDER_MODULES = {
     "app.services.org",
     "app.services.user",
 }
-# 规则 11：这些业务消费方不得自行查角色，必须经 Actor
-ROLE_CONSUMER_SERVICES = {
-    "app.services.problem",
-    "app.services.problem_set",
-    "app.services.contest",
-    "app.services.community",
-    "app.services.team",
-    "app.services.org",
-    "app.services.judge",
+# 规则 11：只有 ActorScope 可以装配 Actor（服务内其余位置必须复用 _actor_for）
+ACTOR_WIRING_MODULES = {
+    "app.services.actor_scope",
 }
 
 
@@ -191,20 +185,24 @@ def check_file(path: Path) -> list[str]:
             # 规则 9：角色查询只经 TeamRolePort / OrgRolePort / RoleService，业务服务不得直连 RoleRepository
             if (
                 dotted(path).startswith("app.services")
-                and target == "app.repositories.user.RoleRepository"
+                and (
+                    target == "app.repositories.role"
+                    or target.startswith("app.repositories.role.")
+                )
                 and not _matches_any(dotted(path), ROLE_PROVIDER_MODULES)
             ):
                 problems.append(
-                    f"{dotted(path)}:{line}: 业务服务禁止直连 RoleRepository（改注入 TeamRolePort / OrgRolePort）"
+                    f"{dotted(path)}:{line}: 业务服务禁止直连 RoleRepository（改注入 TeamRolePort / OrgRolePort）-> {target}"
                 )
                 continue
-            # 规则 11：角色判断只经 Actor（is_admin / 角色码查询属于 Subject 装配）
-            if _matches_any(dotted(path), ROLE_CONSUMER_SERVICES) and target in (
-                "app.core.dependency.is_admin",
-                "app.core.dependency.get_user_role_codes",
+            # 规则 11：业务服务不得直接构造 Actor（请求内统一经 ActorScope 缓存装配）
+            if (
+                dotted(path).startswith("app.services")
+                and target in ("app.access.Actor", "app.access.context.Actor")
+                and dotted(path) not in ACTOR_WIRING_MODULES
             ):
                 problems.append(
-                    f"{dotted(path)}:{line}: 业务服务禁止自行查角色（经 Actor.load 装配 Subject）-> {target}"
+                    f"{dotted(path)}:{line}: 业务服务禁止直接构造 Actor（经 ActorScope._actor_for 装配）-> {target}"
                 )
                 continue
 

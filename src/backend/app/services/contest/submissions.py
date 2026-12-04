@@ -8,7 +8,7 @@ from app.enums import (
 )
 from app.models.problem import Problem
 from app.models.user import User
-from app.access import Action
+from app.access import Action, Capability
 from app.schemas.judge import SubmissionCreatedResponse
 from app.utils.datetime import ensure_utc as _aware, utcnow as _now
 
@@ -33,7 +33,10 @@ class ContestSubmissionCases:
         await self._contest_decision(user, contest, Action.SUBMIT)
         if await self.repo.get_contest_problem(contest.id, problem_id) is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
-        if not await self._has_full_problem_access(contest, user):
+        problem_decision = await self._contest_decision(
+            user, contest, Action.VIEW_PROBLEMS
+        )
+        if not problem_decision.can(Capability.VIEW_ALL_PROBLEMS):
             problem = await self.db.get(Problem, problem_id)
             if problem is None or problem.visibility != ProblemVisibility.PUBLIC:
                 raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import uuid
 
-from app.enums import RoleCode, RoleLevel, TeamVisibility
+from app.access import team_level
+from app.enums import RoleLevel, TeamVisibility
 from app.models.team import Team
 from app.models.user import User
 from app.schemas.team import TeamSummary
@@ -29,11 +30,12 @@ def to_summaries(
         my_role: str | None = None
         if user is not None and (member_team_ids is None or team.id in member_team_ids):
             codes = role_map.get(team.id, set())
+            role = team_level(set(codes))
             if team.creator_id == user.id:
                 my_role = RoleLevel.CREATOR
-            elif RoleCode.TEAM_ADMIN in codes:
-                my_role = RoleLevel.ADMIN
-            elif RoleCode.TEAM_MEMBER in codes or default_member:
+            elif role is not None:
+                my_role = role
+            elif default_member:
                 my_role = RoleLevel.MEMBER
         items.append(
             TeamSummary(

@@ -4,7 +4,7 @@ from app.enums import (
     ProblemStatus,
     OrgStatus,
     ProblemVisibility,
-    RoleCode,
+
     TagStatus,
 )
 from app.core.exceptions import (
@@ -39,8 +39,7 @@ class ProblemCrudCases:
             org = await self.db.get(Organization, org_id)
             if org is None or org.status != OrgStatus.ACTIVE:
                 raise APIError(RESOURCE_NOT_FOUND, "组织不存在", 404)
-            codes = set(await self._org_roles.org_role_codes(user.id, org_id))
-            if not ({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes) and not await self._is_site_admin(user):
+            if not await (await self._actor_for(user)).has_org_roles(org_id):
                 raise APIError(AUTH_FORBIDDEN, "无权限在该组织创建题目", 403)
 
             visibility: str = ProblemVisibility.ORG_VISIBLE

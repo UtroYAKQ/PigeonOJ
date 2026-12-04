@@ -10,7 +10,7 @@ from app.services.problem.case_state import (
 from app.services.problem.cleanup import schedule_object_cleanup
 from app.services.problem.counters import bump_counters
 from app.services.problem.detail import ProblemDetailData, to_problem_detail
-from app.services.problem.permissions import can_manage_problem, get_problem
+from app.services.problem.reader import get_problem
 from app.services.problem.service import ProblemService
 from app.services.problem.verification_ops import (
     VerifyInvitePayload,
@@ -25,7 +25,7 @@ __all__ = [
     "VerifyInvitePayload",
     "attach_verification_code",
     "bump_counters",
-    "can_manage_problem",
+
     "complete_verification",
     "derive_case_status",
     "get_pending_verification",

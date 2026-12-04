@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from app.models.problem import Problem
 from app.schemas.problem import ProblemDetail, SampleOut, TagPublic
-from app.access import AccessDecision
+from app.access import AccessDecision, AccessField, Action
 
 
 @dataclass(frozen=True)
@@ -61,8 +61,17 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
         submission_count=detail.submission_count,
         accepted_count=detail.accepted_count,
         samples=detail.samples,
-        tags=[] if detail.decision and detail.decision.hides("tags") else detail.tags,
+        tags=(
+            []
+            if detail.decision and detail.decision.hides(AccessField.TAGS)
+            else detail.tags
+        ),
         can_manage=detail.can_manage,
+        can_view_editorial=(
+            detail.decision.entry_visible(Action.VIEW_EDITORIAL)
+            if detail.decision is not None
+            else True
+        ),
         needs_reverification=bool(detail.needs_reverification),
         case_status=content.case_status,
         samples_updated_at=content.samples_updated_at,

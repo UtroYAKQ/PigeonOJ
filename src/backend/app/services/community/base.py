@@ -3,8 +3,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import (
     APIError,
-    AUTH_FORBIDDEN,
-    RESOURCE_NOT_FOUND,
+
     RESOURCE_STATE_CONFLICT,
 )
 from app.enums import (
@@ -19,18 +18,20 @@ from app.repositories.community import (
 )
 from app.repositories.problem import ProblemRepository
 from app.repositories.user import UserRepository
-from app.access import Actor
+from app.access import require_team_role
 from app.access.ports import TeamRolePort
+from app.services.actor_scope import ActorScope
 from app.services.roles import RoleService
 from app.schemas.community import (
     AuthorBrief,
 )
+from app.services.ports import ContestAccessPort
 from app.services.problem import ProblemDetailData, ProblemService
 from app.services.system_config import ConfigService
 from app.services.community.constants import FEATURE_SWITCHES_KEY
 
 
-class CommunityBase:
+class CommunityBase(ActorScope):
     def __init__(
         self,
         db: AsyncSession,
@@ -38,11 +39,13 @@ class CommunityBase:
         config: ConfigService,
         *,
         team_roles: TeamRolePort | None = None,
+        contest_access: ContestAccessPort | None = None,
     ) -> None:
         self.db = db
         self.role_service = RoleService(db)
         self.problems = problems
         self.config = config
+        self._contest_access = contest_access
         self.solutions = SolutionRepository(db)
         self.comments = CommentRepository(db)
         self.code_shares = CodeShareRepository(db)
@@ -51,6 +54,15 @@ class CommunityBase:
         self.users = UserRepository(db)
         self._team_roles = team_roles or RoleService(db)
         self.problem_repo = ProblemRepository(db)
+        self._init_actor_scope(
+            global_roles=self.role_service,
+            team_roles=self._team_roles,
+        )
+
+    def _require_contest_access(self) -> ContestAccessPort:
+        if self._contest_access is None:
+            raise RuntimeError("CommunityService 未装配 ContestAccessPort（请经 deps Provider 构造）")
+        return self._contest_access
 
     async def _feature_enabled(self, name: str) -> bool:
         raw = await self.config.get_value("community", FEATURE_SWITCHES_KEY, {})
@@ -58,14 +70,12 @@ class CommunityBase:
             return bool(raw.get(name, True))
         return True
 
-    async def _is_site_admin(self, user: User | None) -> bool:
-        return await self.role_service.is_admin(user)
 
     async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
         """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""
-        actor = await Actor.load(user, global_roles=self.role_service, team_roles=self._team_roles)
-        if not await actor.has_team_roles(team_id, level=RoleLevel.MEMBER):
-            raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
+        await require_team_role(
+            await self._actor_for(user), team_id, level=RoleLevel.MEMBER
+        )
 
     async def _require_problem_readable(
         self,
@@ -82,11 +92,9 @@ class CommunityBase:
         团队薄引用题（team_id 非空）：只读场景（allow_team_source）经团队成员门控后
         回源到 source_problem_id 读取源题题解；写场景维持契约禁止（2003）。
         """
-        problem = await self.problem_repo.get_by_id(problem_id)
-        if problem is None:
-            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        detail = await self.problems.get_detail(problem_id, user)
-        return detail
+        # 详情装配内部已完成存在性与可见性校验，不再先 get_by_id 再 get_detail
+        # 重复加载题面（单请求两次大字段查询）。
+        return await self.problems.get_detail(problem_id, user)
 
     async def _require_solutions_enabled(self) -> None:
         if not await self._feature_enabled("solutions"):

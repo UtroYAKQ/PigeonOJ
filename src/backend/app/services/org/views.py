@@ -1,9 +1,9 @@
 """组织视图装配：组织摘要、计数与成员列表。"""
 from __future__ import annotations
 import uuid
+from app.access import org_level
 from app.enums import (
     OrgMemberStatus,
-    RoleCode,
     RoleLevel,
 )
 from app.models.org import Organization
@@ -37,7 +37,7 @@ class OrgViewCases:
         if member is None:
             return None
         codes = set(await self.role_service.org_role_codes(user_id, org.id))
-        return RoleLevel.ADMIN if RoleCode.ORG_ADMIN in codes else RoleLevel.MEMBER
+        return org_level(codes) or RoleLevel.MEMBER
 
     async def _assemble_members(
         self, org: Organization, status: str | None, page: int, page_size: int, keyword: str | None = None

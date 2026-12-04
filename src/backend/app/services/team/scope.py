@@ -5,15 +5,15 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import AUTH_FORBIDDEN, APIError
+from app.access import require_team_role
+from app.access.ports import TeamRolePort
 from app.enums import RoleLevel
 from app.models.user import User
-from app.access import Actor
-from app.access.ports import TeamRolePort
+from app.services.actor_scope import ActorScope
 from app.services.roles import RoleService
 
 
-class TeamScopedCases:
+class TeamScopedCases(ActorScope):
     """团队空间用例的公共基类：角色门 + 可选端口保护。
 
     子类在 __init__ 中调用 super().__init__，只保留自身业务协作对象。
@@ -32,30 +32,20 @@ class TeamScopedCases:
         self._global_roles = RoleService(db)
         self._self_test = self_test
         self._dispatcher = dispatcher
-        self._actor: Actor | None = None
-        self._actor_user_id: uuid.UUID | None = None
-
-    async def _actor_for(self, user: User) -> Actor:
-        """同一请求内复用 Actor（团队角色查询走 Actor 的按团队缓存）。"""
-        user_id = getattr(user, "id", None)
-        if self._actor is None or self._actor_user_id != user_id:
-            self._actor = await Actor.load(
-                user,
-                global_roles=self._global_roles,
-                team_roles=self._team_roles,
-            )
-            self._actor_user_id = user_id
-        return self._actor
+        self._init_actor_scope(
+            global_roles=self._global_roles,
+            team_roles=team_roles,
+        )
 
     async def require_member(self, user: User, team_id: uuid.UUID) -> None:
-        actor = await self._actor_for(user)
-        if not await actor.has_team_roles(team_id, level=RoleLevel.MEMBER):
-            raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
+        await require_team_role(
+            await self._actor_for(user), team_id, level=RoleLevel.MEMBER
+        )
 
     async def require_manager(self, user: User, team_id: uuid.UUID) -> None:
-        actor = await self._actor_for(user)
-        if not await actor.has_team_roles(team_id, level=RoleLevel.ADMIN):
-            raise APIError(AUTH_FORBIDDEN, "无权限管理该团队", 403)
+        await require_team_role(
+            await self._actor_for(user), team_id, level=RoleLevel.ADMIN
+        )
 
     async def is_manager(self, user: User, team_id: uuid.UUID) -> bool:
         actor = await self._actor_for(user)

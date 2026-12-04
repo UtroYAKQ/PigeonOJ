@@ -5,25 +5,19 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enums import RoleCode
+
 from app.repositories.role import RoleRepository
 from app.access import org_role_allows, team_role_allows
 
 
 class RoleService:
-    """GlobalRolePort / TeamRolePort / OrgRolePort 的公共实现（只读查询 + 管理角色门）。"""
+    """GlobalRolePort / TeamRolePort / OrgRolePort 的公共实现（只读查询）。"""
 
     def __init__(self, db: AsyncSession) -> None:
         self.roles = RoleRepository(db)
 
     async def global_role_codes(self, user_id: uuid.UUID) -> list[str]:
         return await self.roles.get_global_role_codes(user_id)
-
-    async def is_admin(self, user: object | None) -> bool:
-        if user is None:
-            return False
-        return RoleCode.ADMIN in set(await self.global_role_codes(user.id))
-
 
     async def team_role_codes(
         self, user_id: uuid.UUID, team_id: uuid.UUID

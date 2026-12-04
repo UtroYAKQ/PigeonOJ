@@ -2,14 +2,22 @@
 from __future__ import annotations
 import logging
 import uuid
-from dataclasses import replace
+
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.enums import (
     ContestType,
     ProblemVisibility,
     RegistrationStatus,
 )
-from app.access import AccessDecision, Action, GATE_VISIBILITY, Scope
+from app.access import (
+    AccessRequest,
+    Action,
+    Capability,
+    GATE_VISIBILITY,
+    PolicySet,
+    ProblemPolicy,
+    Scope,
+)
 from app.models.contest import Contest, ContestProblem
 from app.models.judge import Submission
 from app.models.problem import Problem
@@ -48,19 +56,47 @@ class ContestQueryCases:
         await self._ensure_team_view(contest, viewer)
         summary = await self._to_summary(self.repo, contest)
         now = _now()
-        start = _aware(contest.start_time)
-        end = _aware(contest.end_time)
         registration = (
             await self.repo.get_registration(contest.id, viewer.id) if viewer else None
         )
         my_status = registration.status if registration else None
         registered = my_status == RegistrationStatus.REGISTERED
-        can_manage = await self._can_manage(viewer, contest)
-        # 题目可见性：开赛后报名者 / 结束后所有人可见；比赛管理者赛前即可见（编排需要）
-        can_view_problems = (start <= now and (registered or now >= end)) or can_manage
+        actor = await self._actor_for(viewer)
+        environment = await self._contest_environment(contest, viewer)
+        scope = Scope.contest(contest.id)
+        manage_decision = await self._contest_access.decide(
+            AccessRequest(
+                actor=actor,
+                resource=contest,
+                action=Action.MANAGE,
+                scope=scope,
+                environment=environment,
+            )
+        )
+        can_manage = manage_decision.allowed
+        submit_decision = await self._contest_access.decide(
+            AccessRequest(
+                actor=actor,
+                resource=contest,
+                action=Action.SUBMIT,
+                scope=scope,
+                environment=environment,
+            )
+        )
+        problem_decision = await self._contest_access.decide(
+            AccessRequest(
+                actor=actor,
+                resource=contest,
+                action=Action.VIEW_PROBLEMS,
+                scope=scope,
+                environment=environment,
+            )
+        )
+        can_view_problems = problem_decision.allowed
+        full_access = problem_decision.can(Capability.VIEW_ALL_PROBLEMS)
         items: list[ContestProblemItemOut] = []
         if can_view_problems:
-            rows = await self._visible_problem_rows(contest, full_access=registered or can_manage)
+            rows = await self._visible_problem_rows(contest, full_access=full_access)
             solved_map = await self._contest_solve_map(contest.id, viewer, rows)
             stats_map = await self._problem_stats_map(
                 contest, viewer, [problem.id for _, problem in rows], can_manage=can_manage
@@ -89,7 +125,7 @@ class ContestQueryCases:
             can_register=in_register_window and not registered,
             can_view_problems=can_view_problems,
             # 交题窗口与 submit_problem 端点一致：赛中限报名者，赛后对所有登录用户开放补题
-            can_submit=start <= now and (registered or now > end),
+            can_submit=submit_decision.can(Capability.SUBMIT),
             can_manage=can_manage,
             announcement=contest.announcement,
             announcement_updated_at=contest.announcement_updated_at,
@@ -136,10 +172,13 @@ class ContestQueryCases:
     ) -> list[ContestProblemItemOut]:
         """比赛题目列表：赛中限报名者，赛后对所有登录用户开放（补题浏览）；带本场作答状态。"""
         contest = await self._get_contest(contest_id)
-        await self._ensure_problems_visible(contest, user)
-        registered = await self._is_registered(contest, user)
+        problem_decision = await self._ensure_problems_visible(contest, user)
+
         can_manage = await self._can_manage(user, contest)
-        rows = await self._visible_problem_rows(contest, full_access=registered or can_manage)
+        rows = await self._visible_problem_rows(
+            contest,
+            full_access=problem_decision.can(Capability.VIEW_ALL_PROBLEMS),
+        )
         solved_map = await self._contest_solve_map(contest.id, user, rows)
         stats_map = await self._problem_stats_map(
             contest, user, [problem.id for _, problem in rows], can_manage=can_manage
@@ -167,26 +206,21 @@ class ContestQueryCases:
         未报名者仅赛后可见，且限公开题（私有题编排不泄漏，按不存在处理 3001）。
         """
         contest = await self._get_contest(contest_id)
-        await self._ensure_problems_visible(contest, user)
+        problem_decision = await self._ensure_problems_visible(contest, user)
         if await self.repo.get_contest_problem(contest.id, problem_id) is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
-        if not await self._has_full_problem_access(contest, user):
+        if not problem_decision.can(Capability.VIEW_ALL_PROBLEMS):
             problem = await self.db.get(Problem, problem_id)
             if problem is None or problem.visibility != ProblemVisibility.PUBLIC:
                 raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
         detail = await self._require_problem_detail().get_detail(
-            problem_id, user, gates=frozenset({GATE_VISIBILITY})
+            problem_id,
+            user,
+            gates=frozenset({GATE_VISIBILITY}),
+            environment=await self._contest_environment(contest, user),
+            access=PolicySet(ProblemPolicy(), self._contest_scope),
+            scope=Scope.contest(contest.id),
         )
-        # 比赛作用域收紧（未结束隐藏标签/题解入口），资源判定已在 ProblemPolicy 完成
-        decision = await self._contest_scope.apply(
-            detail.decision or AccessDecision(),
-            None,
-            contest,
-            Scope.contest(contest.id),
-            await self._contest_environment(contest, user),
-            Action.VIEW,
-        )
-        detail = replace(detail, decision=decision)
         return to_problem_detail(detail)
 
     async def list_my_contests(
@@ -207,10 +241,6 @@ class ContestQueryCases:
         ]
         return items, total
 
-    async def _has_full_problem_access(self, contest: Contest, user: User) -> bool:
-        """报名者与管理者可见比赛全部题目；其余查看者（赛后未报名）仅见公开题
-        （私有题可被编排进比赛，不对未报名者泄漏）。"""
-        return await self._is_registered(contest, user) or await self._can_manage(user, contest)
 
     async def _visible_problem_rows(
         self, contest: Contest, *, full_access: bool

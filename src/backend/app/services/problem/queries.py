@@ -3,17 +3,19 @@ from __future__ import annotations
 import uuid
 from app.enums import (
     ProblemScope,
-    RoleCode,
+
 )
 from app.core.exceptions import (
     APIError,
     RESOURCE_NOT_FOUND,
 )
 from app.access import (
+    AccessRequest,
     Action,
-    Actor,
     Capability,
     Environment,
+    PolicySet,
+    Scope,
     require,
 )
 from app.models.problem import (
@@ -34,15 +36,13 @@ class ProblemQueryCases:
     async def list_published(
         self, query: ProblemQuery, viewer: object | None = None,
     ) -> tuple[list[Problem], int]:
-        viewer_id = getattr(viewer, "id", None)
+
         # scope=mine 全量视图仅 admin；其余用户见所在组织的组织题聚合 ∪ 本人创建的存量题
-        see_all = await self._is_site_admin(viewer)
-        org_ids: list[uuid.UUID] = []
-        if query.scope == ProblemScope.MINE and not see_all and viewer_id is not None:
-            org_ids = await self._org_roles.org_ids_with_roles(
-                viewer_id, {RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER}
-            )
-        return await self.problems.list_published(query, viewer_id, see_all, org_ids)
+        visible = await self._policy.visibility_filter(
+            await self._actor_for(viewer),
+            include_org=query.scope == ProblemScope.MINE,
+        )
+        return await self.problems.list_published(query, visible)
 
     async def list_published_page(
         self, query: ProblemQuery, viewer: object | None
@@ -66,20 +66,33 @@ class ProblemQueryCases:
 
     async def get_detail(
         self, problem_id: uuid.UUID, user: object | None, *,
-        gates: frozenset[str] = frozenset()
+        gates: frozenset[str] = frozenset(),
+        environment: Environment | None = None,
+        access: PolicySet | None = None,
+        scope: Scope | None = None,
     ) -> ProblemDetailData:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         # 私有题仅创建者 / admin 可见（docs/contracts.md §3.2）；题单 / 比赛等引用上下文
         # 经各自门控后由 Environment.gates 放行，可见性规则统一走 ProblemPolicy。
-        environment = Environment(gates=gates)
+        if environment is None:
+            environment = Environment(gates=gates)
+        elif gates:
+            environment = Environment(
+                now=environment.now,
+                contest=environment.contest,
+                gates=environment.gates | gates,
+            )
         decision = await require(
-            self._policy,
-            await Actor.load(user, global_roles=self.role_service, org_roles=self._org_roles),
-            problem,
-            environment,
-            Action.VIEW,
+            access or self._access,
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.VIEW,
+                scope=scope or Scope.site(),
+                environment=environment,
+            ),
         )
         can_manage = decision.can(Capability.MANAGE)
         content = problem
@@ -102,12 +115,25 @@ class ProblemQueryCases:
         )
 
     async def get_detail_view(
-        self, problem_id: uuid.UUID, user: object | None, *, gates: frozenset[str] = frozenset()
+        self, problem_id: uuid.UUID, user: object | None, *,
+        gates: frozenset[str] = frozenset(),
+        environment: Environment | None = None,
+        access: PolicySet | None = None,
+        scope: Scope | None = None,
     ) -> ProblemDetail:
         """路由侧装配：详情聚合 + 契约模型转换一步到位。
 
         路由层经 app/api/deps.py 注入本服务后无需再引用模块级装配函数。
         """
-        return to_problem_detail(await self.get_detail(problem_id, user, gates=gates))
+        return to_problem_detail(
+            await self.get_detail(
+                problem_id,
+                user,
+                gates=gates,
+                environment=environment,
+                access=access,
+                scope=scope,
+            )
+        )
 
     

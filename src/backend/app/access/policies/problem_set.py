@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from app.enums import ProblemSetStatus, ProblemSetVisibility, RoleLevel
-from app.access.context import Action, Actor, Capability, Environment
+from app.access.context import AccessRequest, Action, Actor, Capability
 from app.access.decision import AccessDecision
 
 
 class ProblemSetPolicy:
+    actions = frozenset({Action.VIEW, Action.MANAGE})
+
     async def can_manage(self, actor: Actor, problem_set: object | None) -> bool:
         if actor.is_admin:
             return True
@@ -25,17 +27,16 @@ class ProblemSetPolicy:
             problem_set.team_id, level=RoleLevel.MEMBER
         )
 
-    async def authorize(
-        self,
-        actor: Actor,
-        resource: object,
-        environment: Environment,
-        action: Action,
-    ) -> AccessDecision:
-        problem_set = resource
+    async def authorize(self, request: AccessRequest) -> AccessDecision:
+        actor = request.actor
+        problem_set = request.resource
         manage = await self.can_manage(actor, problem_set)
-        if action is Action.MANAGE and not manage:
-            return AccessDecision.deny(message="无权限管理该题单")
+        if request.action is Action.MANAGE:
+            if not manage:
+                return AccessDecision.deny(message="无权限管理该题单")
+            return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+        if request.action is not Action.VIEW:
+            return AccessDecision.deny(message="未定义的操作")
         if manage:
             return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
 
