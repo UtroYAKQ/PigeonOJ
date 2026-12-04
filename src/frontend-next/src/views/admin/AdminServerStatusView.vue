@@ -16,7 +16,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import { TONE_SOLID_CLASSES } from '@/components/common/tone'
 import { Card } from '@/components/ui/card'
 import MetricTile from '@/components/admin/MetricTile.vue'
-import SandboxNodeCard from '@/components/admin/SandboxNodeCard.vue'
+
 import { formatDateTime } from '@/utils/format'
 import { message } from '@/utils/feedback'
 import type { SystemDependency, SystemStatus } from '@/types'
@@ -369,17 +369,9 @@ const containerMemory = computed(() => {
       </section>
 
       <section class="space-y-2.5">
-        <div class="flex flex-wrap items-end justify-between gap-2">
-          <h2 class="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {{ t('admin.serverStatus.judge') }}
-          </h2>
-          <RouterLink
-            to="/admin/sandbox"
-            class="text-[12px] font-medium text-brand hover:underline"
-          >
-            {{ t('admin.serverStatus.viewNodes') }}
-          </RouterLink>
-        </div>
+        <h2 class="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {{ t('admin.serverStatus.judge') }}
+        </h2>
         <Card class="p-4">
           <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <MetricTile
@@ -415,19 +407,6 @@ const containerMemory = computed(() => {
           </div>
         </Card>
 
-        <div v-if="status.judge.nodes.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <RouterLink
-            v-for="node in status.judge.nodes"
-            :key="node.id"
-            to="/admin/sandbox"
-            class="block rounded-lg transition-opacity hover:opacity-90"
-          >
-            <SandboxNodeCard :node="node" />
-          </RouterLink>
-        </div>
-        <p v-else class="text-[12px] text-muted-foreground">
-          {{ t('admin.serverStatus.nodeEmpty') }}
-        </p>
       </section>
     </div>
   </PageShell>

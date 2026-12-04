@@ -70,6 +70,10 @@ class ProblemDetailPort(Protocol):
         self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
     ) -> object: ...
 
+    async def get_detail_view(
+        self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
+    ) -> object: ...
+
     async def get_org_problem_detail(
         self, org_id: uuid.UUID, problem_id: uuid.UUID, user: object | None
     ) -> object: ...

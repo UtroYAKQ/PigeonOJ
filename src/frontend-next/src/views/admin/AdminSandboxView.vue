@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 沙箱节点状态（/admin/sandbox）：读 Redis 热数据展示在线节点负载 / CPU / 内存 / 运行任务。
- * 刷新按钮手动拉取；节点卡片抽到 components/admin/SandboxNodeCard.vue 与服务器状态页共用。
+ * 刷新按钮手动拉取；节点卡片使用 components/admin/SandboxNodeCard.vue。
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

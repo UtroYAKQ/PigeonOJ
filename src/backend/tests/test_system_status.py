@@ -17,7 +17,7 @@ async def test_system_status_empty_snapshot() -> None:
     assert snapshot.meta.sampled_at is None
     assert snapshot.meta.app_version == "0.1.0"
     assert snapshot.requests.window_seconds == 300
-    assert snapshot.judge.nodes == []
+
     assert snapshot.judge.pending == 0
     assert uptime_seconds() >= 0
 

@@ -32,11 +32,21 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/** 时间区间：同一天只显示一次日期，避免移动端整段生硬换行 */
+function formatRange(start: string, end: string): string {
+  const startText = formatDateTime(start)
+  const endText = formatDateTime(end)
+  if (startText.slice(0, 10) === endText.slice(0, 10)) {
+    return `${startText} → ${endText.slice(11)}`
+  }
+  return `${startText} → ${endText}`
+}
 </script>
 
 <template>
   <Card class="shrink-0 border-border/60 px-4 py-4 md:px-5">
-    <div class="flex flex-wrap items-start gap-4">
+    <div class="flex flex-wrap items-start gap-3 sm:gap-4">
       <BaseAvatar
         kind="contest"
         :src="detail.logo"
@@ -45,15 +55,16 @@ const { t } = useI18n()
         :round="false"
         :radius="0"
         bordered
+        class="shrink-0"
       />
 
-      <div class="min-w-0 flex-1 space-y-1.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <h1 class="min-w-0 truncate text-[22px] font-semibold leading-tight tracking-tight">
-            {{ detail.title }}
-          </h1>
-          <ContestStatusBadge :status="detail.status" />
+      <div class="min-w-0 flex-1 space-y-2">
+        <h1 class="break-words text-[18px] font-semibold leading-snug tracking-tight sm:text-[22px] sm:leading-tight">
+          {{ detail.title }}
+        </h1>
 
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <ContestStatusBadge :status="detail.status" />
           <ToneBadge tone="default" :label="detail.rule_type" />
           <ToneBadge
             v-if="detail.my_registration === 'registered'"
@@ -67,29 +78,29 @@ const { t } = useI18n()
           />
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground sm:text-[12.5px]">
           <span class="inline-flex items-center gap-1.5">
-            <ListChecks class="size-3.5" />
+            <ListChecks class="size-3.5 shrink-0" />
             {{ t('contests.detail.problems') }}
             <strong class="font-semibold tabular-nums text-foreground">{{
               detail.problem_count
             }}</strong>
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <Users class="size-3.5" />
+            <Users class="size-3.5 shrink-0" />
             {{ t('contests.detail.registeredCount') }}
             <strong class="font-semibold tabular-nums text-foreground">{{
               detail.registered_count
             }}</strong>
           </span>
-          <span class="inline-flex items-center gap-1.5 tabular-nums">
-            <CalendarRange class="size-3.5" />
-            {{ formatDateTime(detail.start_time) }} → {{ formatDateTime(detail.end_time) }}
+          <span class="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
+            <CalendarRange class="size-3.5 shrink-0" />
+            <span class="break-words">{{ formatRange(detail.start_time, detail.end_time) }}</span>
           </span>
         </div>
       </div>
 
-      <div class="flex shrink-0 flex-wrap items-center gap-3">
+      <div class="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-3">
         <ContestCountdown
           :start-time="detail.start_time"
           :end-time="detail.end_time"

@@ -1,210 +1,198 @@
 <script setup lang="ts">
 /**
- * 个人主页（/user）：资料概览 + 设置入口 + 参加过的比赛（网格 / 名称筛选）。
- * 个人资料 / 安全设置 / 会话管理收敛为设置子页，从这里的按钮进入。
+ * 个人主页（/user）：左热力图、右标签分布 + 语言饼图。
+ * 最近提交已拆到独立 tab（/user/submissions）。
  */
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, inject, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Settings } from '@lucide/vue'
 
-import { listMyContests } from '@/api/contests'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
-import PageShell from '@/components/common/PageShell.vue'
-import PaginatedCardGrid from '@/components/common/PaginatedCardGrid.vue'
-import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
-import ContestCard from '@/components/contests/ContestCard.vue'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { useListQuery } from '@/composables/useListQuery'
-import { usePagination } from '@/composables/usePagination'
-import { useUserStore } from '@/stores/user'
-import { message } from '@/utils/feedback'
-import { formatDateTime } from '@/utils/format'
-import type { ContestSummary, MyContestItem } from '@/types'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import ActivityHeatmap from '@/views/user/components/ActivityHeatmap.vue'
+import type { UserStats, UserTagStat } from '@/types'
 
-type ContestWithTeam = ContestSummary & { team_id?: string | null }
-
-const router = useRouter()
 const { t } = useI18n()
-const userStore = useUserStore()
 
-const user = computed(() => userStore.user)
+const stats = inject<Ref<UserStats | null>>('userStats', ref(null))
 
-const loading = ref(false)
-const rows = ref<MyContestItem[]>([])
-const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isCurrent } =
-  usePagination()
+const summary = computed(() => stats.value?.summary ?? null)
+const activity = computed(() => stats.value?.activity ?? [])
+const tagStats = computed(() => stats.value?.tag_stats ?? [])
+const languageStats = computed(() => stats.value?.language_stats ?? [])
 
-const keyword = ref('')
+const PIE_COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#06b6d4']
 
-const role = computed(() => {
-  const roles = user.value?.roles ?? []
-  if (roles.includes('admin')) return 'admin'
-  if (roles.includes('user')) return 'user'
-  return null
+const languageSegments = computed(() => {
+  const total = languageStats.value.reduce((sum, item) => sum + item.count, 0)
+  let acc = 0
+  return languageStats.value.map((item, index) => {
+    const percent = total ? (item.count / total) * 100 : 0
+    const segment = {
+      language: item.language,
+      count: item.count,
+      percent,
+      color: PIE_COLORS[index % PIE_COLORS.length],
+      start: acc,
+      end: acc + percent,
+    }
+    acc += percent
+    return segment
+  })
 })
 
-
-async function load(): Promise<void> {
-  const seq = beginLoad()
-  loading.value = true
-  try {
-    const result = await listMyContests({
-      page: page.value,
-      page_size: pageSize.value,
-      keyword: keyword.value || undefined,
-    })
-    if (!isCurrent(seq)) return
-    rows.value = result.items
-    total.value = result.total
-  } catch (error) {
-    if (!isCurrent(seq)) return
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
-  } finally {
-    if (isCurrent(seq)) loading.value = false
-  }
-}
-
-const { sync } = useListQuery(
-  [
-    { key: 'page', ref: page, type: 'number', defaultValue: 1 },
-    { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
-    { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
-  ],
-  { onChange: () => void load() },
+const languageTotal = computed(() =>
+  languageStats.value.reduce((sum, item) => sum + item.count, 0),
 )
 
-function onSearch(): void {
-  resetPage()
-  sync()
-  void load()
-}
+const languagePieStyle = computed(() => {
+  if (!languageSegments.value.length) return { background: 'var(--muted)' }
+  const stops = languageSegments.value
+    .map((segment) => `${segment.color} ${segment.start}% ${segment.end}%`)
+    .join(', ')
+  return { background: `conic-gradient(${stops})` }
+})
 
-function onPageChange(value: number): void {
-  if (value === page.value) return
-  changePage(value)
-  sync()
-  void load()
-}
+const statCards = computed(() => [
+  {
+    key: 'solved',
+    label: t('userStats.solved'),
+    value: summary.value ? String(summary.value.solved_problems) : '—',
+  },
+  {
+    key: 'submissions',
+    label: t('userStats.submissions'),
+    value: summary.value ? String(summary.value.total_submissions) : '—',
+  },
+  {
+    key: 'passRate',
+    label: t('userStats.passRate'),
+    value: summary.value ? `${summary.value.pass_rate}%` : '—',
+  },
+  {
+    key: 'activeDays',
+    label: t('userStats.activeDays'),
+    value: summary.value ? String(summary.value.active_days) : '—',
+  },
+])
 
-function onPageSizeChange(value: number): void {
-  changeSize(value)
-  sync()
-  void load()
+function tagPercent(tag: UserTagStat): number {
+  if (!tag.attempted) return 0
+  return Math.min(100, Math.round((tag.solved / tag.attempted) * 100))
 }
-
-/** 团队赛回到团队上下文，公开赛走比赛中心上下文 */
-function openContest(item: ContestWithTeam): void {
-  const teamId = item.team_id
-  const path =
-    item.contest_type === 'team' && teamId
-      ? `/teams/${teamId}/contests/${item.id}`
-      : `/contests/${item.id}`
-  void router.push(path)
-}
-
-function go(path: string): void {
-  void router.push(path)
-}
-
-onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="t('user.home')" fill>
-    <Card v-if="user" class="relative shrink-0 p-5 pr-14">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        class="absolute right-2.5 top-2.5 text-muted-foreground"
-        :title="t('user.settings')"
-        :aria-label="t('user.settings')"
-        @click="go('/user/profile')"
-      >
-        <Settings class="size-4" />
-      </Button>
-      <div class="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <BaseAvatar
-          :src="user.avatar_url"
-          :name="user.nickname"
-          :size="96"
-          class="shrink-0 self-start"
-        />
+  <div class="flex min-h-0 flex-1 flex-col gap-4">
+    <div class="grid shrink-0 grid-cols-2 gap-4 xl:grid-cols-4">
+      <Card v-for="card in statCards" :key="card.key">
+        <CardHeader class="gap-1 p-5">
+          <CardDescription>{{ card.label }}</CardDescription>
+          <CardTitle class="text-2xl tabular-nums">{{ card.value }}</CardTitle>
+        </CardHeader>
+      </Card>
+    </div>
 
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 class="truncate text-lg font-semibold leading-tight">{{ user.nickname }}</h2>
-            <ToneBadge v-if="role" tone="info" :label="t(`user.role.${role}`)" />
-
-          </div>
-          <p class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-            {{ user.signature || t('userHome.noSignature') }}
+    <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <Card class="flex min-h-0 flex-col">
+        <CardHeader class="flex-row items-center justify-between gap-2 p-5 pb-3">
+          <CardTitle class="text-sm">{{ t('userStats.activity') }}</CardTitle>
+          <CardDescription>{{ t('userStats.activityHint') }}</CardDescription>
+        </CardHeader>
+        <CardContent class="flex flex-1 items-center px-5 pb-5">
+          <ActivityHeatmap v-if="activity.length" :activity="activity" />
+          <p v-else class="mx-auto py-6 text-sm text-muted-foreground">
+            {{ t('userStats.noActivity') }}
           </p>
+        </CardContent>
+      </Card>
 
-          <dl class="mt-4 grid gap-x-8 gap-y-2.5 text-[12.5px] sm:grid-cols-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <dt class="shrink-0 text-muted-foreground">{{ t('userHome.email') }}</dt>
-              <dd class="flex min-w-0 items-center gap-1.5">
-                <span class="truncate">{{ user.email }}</span>
-                <ToneBadge
-                  :tone="user.email_verified ? 'success' : 'warning'"
-                  :label="user.email_verified ? t('profile.verified') : t('profile.unverified')"
+      <div class="grid min-h-0 grid-rows-2 gap-4">
+        <Card class="flex min-h-0 flex-col">
+          <CardHeader class="p-5 pb-3">
+            <CardTitle class="text-sm">{{ t('userStats.tagStats') }}</CardTitle>
+          </CardHeader>
+          <CardContent class="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-0">
+            <div v-for="tag in tagStats" :key="tag.tag" class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2 text-[12px]">
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    class="size-2 shrink-0 rounded-full"
+                    :style="{ backgroundColor: tag.color || 'var(--primary)' }"
+                  />
+                  <span class="truncate">{{ tag.tag }}</span>
+                </span>
+                <span class="shrink-0 text-muted-foreground tabular-nums">
+                  {{
+                    t('userStats.solvedOfAttempted', {
+                      solved: tag.solved,
+                      attempted: tag.attempted,
+                    })
+                  }}
+                </span>
+              </div>
+              <div class="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div
+                  class="h-full rounded-full bg-primary"
+                  :style="{ width: `${tagPercent(tag)}%` }"
                 />
-              </dd>
+              </div>
             </div>
-            <div class="flex min-w-0 items-center gap-2">
-              <dt class="shrink-0 text-muted-foreground">{{ t('userHome.createdAt') }}</dt>
-              <dd class="truncate tabular-nums">{{ formatDateTime(user.created_at) }}</dd>
-            </div>
-            <div class="flex min-w-0 items-center gap-2">
-              <dt class="shrink-0 text-muted-foreground">{{ t('userHome.lastLoginAt') }}</dt>
-              <dd class="truncate tabular-nums">
-                {{ user.last_login_at ? formatDateTime(user.last_login_at) : t('userHome.never') }}
-              </dd>
-            </div>
-            <div class="flex min-w-0 items-center gap-2">
-              <dt class="shrink-0 text-muted-foreground">{{ t('userHome.contests') }}</dt>
-              <dd class="truncate tabular-nums">
-                {{ t('userHome.contestCount', { count: total }) }}
-              </dd>
-            </div>
-          </dl>
-        </div>
+            <p v-if="!tagStats.length" class="py-6 text-center text-sm text-muted-foreground">
+              {{ t('userStats.noTagStats') }}
+            </p>
+          </CardContent>
+        </Card>
 
+        <Card class="flex min-h-0 flex-col">
+          <CardHeader class="p-5 pb-3">
+            <CardTitle class="text-sm">{{ t('userStats.languageStats') }}</CardTitle>
+          </CardHeader>
+          <CardContent class="flex min-h-0 flex-1 items-center gap-4 px-5 pb-5 pt-0">
+            <div v-if="languageSegments.length" class="relative size-28 shrink-0 rounded-full" :style="languagePieStyle">
+              <div class="absolute inset-[26%] rounded-full bg-card" />
+              <div class="absolute inset-0 grid place-items-center text-center">
+                <div>
+                  <p class="text-lg font-semibold leading-none tabular-nums">
+                    {{ languageTotal }}
+                  </p>
+                  <p class="mt-0.5 text-[10px] text-muted-foreground">
+                    {{ t('userStats.total') }}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <ul class="min-w-0 flex-1 space-y-2">
+              <li
+                v-for="segment in languageSegments"
+                :key="segment.language"
+                class="flex items-center justify-between gap-2 text-[12px]"
+              >
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    class="size-2 shrink-0 rounded-full"
+                    :style="{ backgroundColor: segment.color }"
+                  />
+                  <span class="truncate">{{ segment.language }}</span>
+                </span>
+                <span class="shrink-0 text-muted-foreground tabular-nums">
+                  {{ segment.count }} · {{ Math.round(segment.percent) }}%
+                </span>
+              </li>
+            </ul>
+            <p
+              v-if="!languageSegments.length"
+              class="mx-auto py-6 text-sm text-muted-foreground"
+            >
+              {{ t('userStats.noLanguageStats') }}
+            </p>
+          </CardContent>
+        </Card>
       </div>
-    </Card>
-
-    <section class="mt-5 flex min-h-0 w-full flex-1 flex-col gap-3">
-      <h2 class="text-[15px] font-semibold">{{ t('userHome.contests') }}</h2>
-      <SearchFilterBar
-        fill
-        :keyword="keyword"
-        :placeholder="t('userHome.searchContest')"
-        @update:keyword="keyword = $event"
-        @search="onSearch"
-        @reset="onSearch"
-      />
-
-      <PaginatedCardGrid
-        :items="rows"
-        :loading="loading"
-        :total="total"
-        :page="page"
-        :page-size="pageSize"
-
-        :empty-text="t('userHome.contestsEmpty')"
-        @update:page="onPageChange"
-        @update:page-size="onPageSizeChange"
-      >
-        <template #default="{ item }">
-          <ContestCard :contest="item" @open="openContest" />
-        </template>
-        <template #pager-left>
-          <span class="tabular-nums">{{ t('userHome.contestsTotal', { count: total }) }}</span>
-        </template>
-      </PaginatedCardGrid>
-    </section>
-  </PageShell>
+    </div>
+  </div>
 </template>

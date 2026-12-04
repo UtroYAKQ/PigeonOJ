@@ -81,3 +81,53 @@ export interface ProfilePatch {
   editor_font_family?: string
   editor_theme?: string
 }
+/** 热力图单日数据（date 为 Asia/Shanghai 本地日 YYYY-MM-DD） */
+export interface UserActivityDay {
+  date: string
+  submissions: number
+  accepted: number
+}
+
+export interface UserRecentSubmission {
+  id: string
+  problem_id: string
+  problem_title: string
+  status: string
+  language: string
+  created_at: string
+
+}
+
+export interface UserTagStat {
+  tag: string
+  color: string | null
+  attempted: number
+  solved: number
+}
+
+export interface UserLanguageStat {
+  language: string
+  count: number
+}
+
+export interface UserStatsSummary {
+  solved_problems: number
+  total_submissions: number
+  accepted_submissions: number
+  pass_rate: number
+  active_days: number
+  bookmark_count: number
+  contest_count: number
+}
+
+export interface UserStats {
+  summary: UserStatsSummary
+  activity: UserActivityDay[]
+  tag_stats: UserTagStat[]
+  language_stats: UserLanguageStat[]
+}
+
+export interface UserSubmissionQuery {
+  page?: number
+  page_size?: number
+}

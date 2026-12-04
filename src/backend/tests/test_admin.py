@@ -822,7 +822,7 @@ async def test_admin_system_status(
     assert data["services"]["minio"]["status"] == "up"
     assert data["judge"]["pending"] == 0
     assert data["judge"]["judging"] == 0
-    assert data["judge"]["nodes"] == []
+
     assert data["requests"]["window_seconds"] == 300
     assert data["requests"]["total"] >= 0
     assert data["process"]["uptime_seconds"] >= 0

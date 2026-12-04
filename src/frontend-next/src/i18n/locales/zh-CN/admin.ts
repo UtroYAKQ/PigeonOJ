@@ -125,8 +125,7 @@
       pending: '待判',
       judging: '判题中',
       oldestPending: '最久等待',
-      viewNodes: '查看节点明细',
-      nodeEmpty: '暂无在线判题节点',
+
     },
     online: {
       summary: '当前在线 {count}',

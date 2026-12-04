@@ -197,7 +197,7 @@ export interface SystemJudgeMetrics {
   pending: number
   judging: number
   oldest_pending_seconds: number | null
-  nodes: SandboxNode[]
+
 }
 
 export interface SystemRequestMetrics {

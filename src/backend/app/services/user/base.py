@@ -11,15 +11,27 @@ from app.core.exceptions import (
     APIError,
 )
 from app.core.dependency import invalidate_user_snapshot
+from app.services.ports import ProblemDetailPort
 from app.services.user.constants import logger
 
 
 class UserBase:
-    def __init__(self, db: AsyncSession) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        *,
+        problem_detail: ProblemDetailPort | None = None,
+    ) -> None:
         self.db = db
         self.users = UserRepository(db)
         self.sessions = SessionRepository(db)
         self.roles = RoleRepository(db)
+        self._problem_detail = problem_detail
+
+    def _require_problem_detail(self) -> ProblemDetailPort:
+        if self._problem_detail is None:
+            raise RuntimeError("UserService 未装配 ProblemDetailPort（请经 deps Provider 构造）")
+        return self._problem_detail
 
     async def _set_status(self, user_id: uuid.UUID, status: UserStatus, action_label: str) -> None:
         target = await self.users.get_by_id(user_id)

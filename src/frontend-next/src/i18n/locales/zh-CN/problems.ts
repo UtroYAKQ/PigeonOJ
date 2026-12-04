@@ -251,7 +251,7 @@ export default {
     preview: {
       title: '题目预览',
       description: '按前台展示样式预览题面；此处不会提交代码，也不会修改题目。',
-      backToList: '返回题目管理',
+      backToList: '返回我的题目',
       needsReverification: '测试点已变更，需重新验题',
     },
     submission: {

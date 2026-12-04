@@ -214,7 +214,7 @@ class SystemJudgeOut(BaseModel):
     pending: int
     judging: int
     oldest_pending_seconds: int | None = None
-    nodes: list[SandboxNodeOut] = []
+
 
 
 class SystemRequestsOut(BaseModel):

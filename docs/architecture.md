@@ -246,6 +246,7 @@ src/backend/
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
 - 权限拒绝统一出口：资源授权经 `require(...)` / `PolicySet.decide(...)`，站点级门经 `require_site_admin`，团队 / 组织门经 `require_team_role` / `require_org_role`。`_is_site_admin` / `has_team_roles` / `has_org_roles` 只用于布尔分支（展示 / owner-or-admin 组合），不得再自行 `raise APIError(AUTH_FORBIDDEN)`；`check_import_rules.py` 规则 14 强制「`AUTH_FORBIDDEN` 必须同函数经 require 出口」，业务不变量（不能移除自己 / 创建者、邀请过期、状态冲突）逐条登记在 `ACCESS_RAISE_ALLOWLIST`
 - `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数
+- 个人中心「错题本 / 最近提交」的题目详情统一经 `GET /users/me/problems/{problem_id}` 豁免入口：仅当本人对该题有提交或收藏时放行，经 `Environment.gates` 豁免可见性；无交互记录 404，不得用于读取他人题目
 
 ### 5.5 沙箱安全
 

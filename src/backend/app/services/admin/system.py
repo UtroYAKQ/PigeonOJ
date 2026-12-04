@@ -28,7 +28,7 @@ from app.core.redis import get_redis
 from app.enums import SubmissionStatus
 from app.models.judge import Submission
 from app.schemas.admin import (
-    SandboxNodeOut,
+
     SystemDependencyOut,
     SystemJudgeOut,
     SystemMetaOut,
@@ -103,7 +103,7 @@ class SystemStatusService:
         if database.status != "up":
             degraded.append("queue")
 
-        nodes = await self._node_status(degraded)
+        nodes_online = await self._count_online_nodes(degraded)
         capacity, running_tasks, free_slots = self._judge_counters()
 
         host_cpu, host_cpu_available = self._sample_host_cpu()
@@ -160,14 +160,13 @@ class SystemStatusService:
                 minio=minio,
             ),
             judge=SystemJudgeOut(
-                nodes_online=len(nodes),
+                nodes_online=nodes_online,
                 capacity=capacity,
                 running_tasks=running_tasks,
                 free_slots=free_slots,
                 pending=pending,
                 judging=judging,
                 oldest_pending_seconds=oldest_pending_seconds,
-                nodes=nodes,
             ),
             requests=SystemRequestsOut(
                 window_seconds=_REQUEST_WINDOW_SECONDS,
@@ -291,13 +290,13 @@ class SystemStatusService:
             oldest_seconds = max(0, int((utcnow() - ensure_utc(oldest)).total_seconds()))
         return pending, judging, oldest_seconds
 
-    async def _node_status(self, degraded: list[str]) -> list[SandboxNodeOut]:
+    async def _count_online_nodes(self, degraded: list[str]) -> int:
         try:
-            return await self._sandbox.status()
-        except Exception:  # noqa: BLE001 - Redis 不可用时节点列表为空
+            return len(await self._sandbox.status())
+        except Exception:  # noqa: BLE001 - Redis 不可用时视为 0 个在线节点
             logger.exception("判题节点快照读取失败")
             degraded.append("judge")
-            return []
+            return 0
 
     def _judge_counters(self) -> tuple[int, int, int]:
         try:

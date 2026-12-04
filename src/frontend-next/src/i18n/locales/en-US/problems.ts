@@ -334,7 +334,7 @@ list: {
       title: 'Problem preview',
       description:
         'Preview the statement as learners see it. Nothing here submits code or changes the problem.',
-      backToList: 'Back to problem management',
+      backToList: 'Back to my problems',
       needsReverification: 'Test cases changed; re-verification required',
     },
     verify: {

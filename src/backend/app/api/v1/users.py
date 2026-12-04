@@ -7,16 +7,18 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import (
     AuthServiceDep,
+    UserEntryServiceDep,
     UserServiceDep,
     get_bearer_token,
     get_current_token_hash,
     get_current_user,
 )
 from app.models.user import User
+from app.schemas.problem import ProblemDetail
 from app.schemas.user import (
     ChangeEmailRequest,
     ChangePasswordRequest,
@@ -27,9 +29,12 @@ from app.schemas.user import (
     ProfileUpdate,
     RegisterRequest,
     ResetPasswordRequest,
+    RecentSubmissionOut,
     SessionOut,
     UserPublic,
+    UserStatsOut,
 )
+from app.utils.pagination import PaginatedResponse
 from app.utils.request_meta import resolve_client_ip
 from app.utils.response import ApiResponse, ok
 
@@ -132,6 +137,37 @@ async def get_me(
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[UserPublic]:
     return ok(await service.get_me(current_user))
+
+
+@_users.get("/me/stats", response_model=ApiResponse[UserStatsOut])
+async def get_my_stats(
+    service: UserServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[UserStatsOut]:
+    """个人做题统计：汇总 + 近一年每日活跃（热力图）。"""
+    return ok(await service.get_stats(current_user))
+
+
+@_users.get("/me/problems/{problem_id}", response_model=ApiResponse[ProblemDetail])
+async def get_my_entered_problem(
+    problem_id: uuid.UUID,
+    service: UserEntryServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemDetail]:
+    """个人中心题目豁免入口：本人提交过或收藏过的题目详情（错题本 / 最近提交共用）。"""
+    return ok(await service.get_entered_problem_detail(current_user, problem_id))
+
+
+@_users.get("/me/submissions", response_model=ApiResponse[PaginatedResponse[RecentSubmissionOut]])
+async def list_my_submissions(
+    service: UserServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[RecentSubmissionOut]]:
+    """本人最近提交（分页，排除验题）。"""
+    items, total = await service.list_my_submissions(current_user, page=page, page_size=page_size)
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
 @_users.put("/me", response_model=ApiResponse[UserPublic])

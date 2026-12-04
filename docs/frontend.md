@@ -145,7 +145,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
 - 团队详情的内容分区（成员 / 题目 / 题单 / 比赛 / 邀请 / 设置）同样同步 `?tab=`：默认成员 tab 不写 query，切换用 `router.push`；邀请 tab 对非管理者不可见，回落成员 tab 用 `router.replace`；深链不可见 tab 在团队加载完成后校正；团队信息区块仅团队管理者可见，设置 tab 对普通成员保留退出入口
 - 榜单顶部固定「我的成绩」附加行（`BoardOut.me`，后端按当前用户单独附加、不写入共享缓存）：展示本人排名、各题提交次数 / 得分 / 罚时，并以克制的「我」标签与浅色行底标识，不与原榜行合并、不参与分页计数；封榜前展示真实排名，封榜后与共享榜单同源、只展示封榜时刻的成绩，**不暴露封榜期真实成绩**；普通榜封榜后读只读快照并停止轮询，后台真实榜（`reveal`）进行中 / 封榜期继续 15s 轮询实时榜；后台工具页「榜单操作」与后台比赛列表提供「真实榜单」入口，打开后台独立页 `/admin/contests/:id/board`（团队赛 `/teams/:teamId/contests/:cid/board`），不跳前台比赛详情；前台团队赛详情的管理菜单也提供「真实榜单」入口，打开团队独立榜页；后台比赛列表对团队赛同提供真实榜单入口，走全站端点；均为管理角色专用，后端二次校验
-- 个人中心 `/user`（`hidden`，入口在侧栏底部账户菜单）：仿 `/admin` 用「无组件父路由 + children」做路由分组，进入 `/user` 区后 `AppLayout` 把左侧栏切换为「个人中心」独立导航（个人主页 / 个人资料 / 安全设置 / 会话管理），底部「返回前台」回到 `/`，切换不再靠 Tabs。个人主页是默认子页：资料概览卡片（头像 / 昵称 / 签名 / 邮箱验证 / 注册时间 / 上次登录 / 角色；不展示「正常」等状态标签），右上角单个设置图标进入 `/user/profile`；`PageShell fill` 让「参加的比赛」区占满剩余高度，搜索栏全宽、`PaginatedCardGrid` 网格与分页器贴底，按名称搜索（`GET /contests/me?keyword=`），团队赛点击回团队上下文；子页面包屑经 `breadcrumbParent` 回个人主页 `/user`
+- 个人中心 `/user`（`hidden`，入口在侧栏底部账户菜单）：**布局、tab、主页内容与点击跳转全部以 §6.3 为准（契约级，违反即回归）**；旧「进入 /user 切换独立侧边栏 / 资料概览卡 / PageShell fill 参加的比赛」规则已作废，不得再按旧版实现
 - 浏览器标签「页面标题 · 站点名」；`public/` 根目录提供 `favicon.ico`、`favicon.png`、`apple-touch-icon.png`，并在 `index.html` 用绝对路径声明，后台配置 `site.logo` 时再动态覆盖
 - `nginx.conf` 对这三个图标路径做精确匹配与短缓存，缺失文件直接 404，不能回退到 `index.html`；`.ico` → `image/x-icon`
 
@@ -156,7 +156,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 列表搜索、筛选与分页状态统一通过 `composables/useListQuery.ts` 写入 URL query（键名稳定且与列表语义一致，到 API 参数的映射由页面负责）：用户主动查询 / 切换筛选 / 翻页用 `router.push` 记录历史，浏览器前进 / 后退回填状态并重拉受影响的列表；默认值从 URL 省略，保留 `tab` 等无关 query，弹窗与勾选态不写入 URL。
 
 - **缓存**：各列表 / 工作台（题库、题单、比赛、团队、组织、代码广场、管理后台列表与在线用户）
-- **不缓存**：所有详情页、编辑页、上下文写题页、评测结果页、题目预览、邀请页、个人主页 / 设置页
+- **不缓存**：所有详情页、编辑页、上下文写题页、评测结果页、题目预览、邀请页、个人中心子页内容（主页 / 设置 / 提交详情等）。`/user` 的外层壳例外：`AppLayout` 固定 `viewKey='/user'` 并纳入 keep-alive，切 tab 不得重建外层壳（见 §6.3）
 - 评测结果页每次进入重新请求，不依赖 KeepAlive；在线用户列表的轮询仍须在 `onDeactivated` 暂停、`onActivated` 恢复
 - 写题代码不依赖页面缓存：按「用户 + 题目 + 语言」经 `useCodeDraft` 持久化到 localStorage
 - 新增页面默认不缓存，仅列表 / 工作台可声明 `meta.keepAlive`
@@ -173,6 +173,35 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 4. **配套后端上下文端点**：上下文内读写调用本上下文的专属端点，不跨模块直调（见 `contracts.md` §3.4）
 5. **面包屑真实层级**：`breadcrumbParent` 支持函数动态解析路径与数组多级父链，中间级必须可点击回跳；比赛 / 团队顶级列表与详情平级，声明 `meta.breadcrumbSkip` 不进入面包屑。比赛题目页的「比赛详情」回跳必须带 `?tab=problems`（提交结果带 `?tab=submissions`），回到当前比赛上下文而不是公共列表
 6. **管理端只读隔离**：管理后台浏览页点击资源仅打开只读预览，管理操作收敛在 `/admin`
+
+### 6.3 个人中心（/user）布局与跳转契约（契约级）
+
+个人中心是全站唯一允许的「左资料 + 右内容」两栏工作台。改动前必须逐条对照本节；违反任一条视为回归，不得以「临时调整/美观优化」为由绕过。
+
+**壳与布局**
+
+1. `/user` 必须左右两栏：左栏**整列撑满**工作台高度（`WorkbenchShell` 视口锁定，不是浮起小卡片），右栏为内容区。**禁止**上下布局、顶部横排资料，或在内容区再套第二根左侧导航。
+2. 页面顶部**不显示**「个人主页」等重复标题；`WorkbenchShell` 不传 `title`。
+3. tab 位于右栏顶部并**贴左**（`justify-start`），必须用 `ui/tabs` 的 `Tabs / TabsList / TabsTrigger`，禁止手写 tab / 按钮组。顺序固定：主页 → 最近提交 → 比赛记录 → 错题本 → 资料 → 安全 → 登录设备。
+4. 左栏只放资料，不承担导航：头像（点击换头像）、昵称、角色 `Badge`、签名、6 项指标行（已通过 / 总提交 / 通过率 / 活跃天数 / 错题本 / 参赛）、底部邮箱与加入时间。
+5. 一律使用 shadcn-vue 标准组件（`Card / CardContent / CardFooter / CardHeader / CardTitle / CardDescription`、`Tabs`、`Avatar`、`Badge`、`Separator`），禁止用原生 `div/header/button` 手拼卡片头与按钮样式。
+
+**主页内容**
+
+6. 主页为「左热力图 + 右（上标签分布、下语言饼图）」两栏；热力图必须 CSS Grid 自绘（53 周拆上下两段放大），不引 ECharts；语言分布用 `conic-gradient` 饼图。
+7. 「最近提交」必须是独立 tab `/user/submissions`，用 `PaginatedTable` 分页（默认 20，可选 20/50/100，页码与页大小同步 URL query），不得塞回主页。
+8. 「比赛记录」必须是独立 tab `/user/contests`，复用比赛卡片网格与搜索分页。
+
+**点击与跳转（不得跳题库 / 顶层）**
+
+9. 最近提交：**题目名点击进入 `/user/problems/:problemId` 写题子路由**（由 `buildProblemContextRoutes` 生成，含评测/题解子树，提交后落在 `/user/problems/:problemId/submissions/:id`）；**整行点击进入 `/user/submissions/:id` 提交详情子路由**（`SubmissionView`，面包屑回「最近提交」）。两者都必须留在 `/user` 路由树下，**禁止跳 `/problems/:id`、`/teams/...`、`/orgs/...`、`/contests/...` 顶层**。题目详情统一经后端豁免入口 `GET /users/me/problems/{problemId}`（本人有提交或收藏才放行，错题本同用），不得直连题库裸路径。
+10. 比赛记录：全站赛 → `/user/contests/public/:id`；团队赛 → `/user/contests/team/:teamId/:cid`。两者都挂在 `/user` 路由树下、声明 `contextPage` 全屏，面包屑回 `/user/contests`；禁止直接跳 `/contests/:id` 或 `/teams/:teamId/contests/:cid` 顶层。
+11. 资料设置 `/user/profile` 必须是单列表单：**不得**再放左侧头像卡片（头像编辑只在主页左栏），邮箱 / 是否验证 / 注册时间作为表单顶部一行。
+
+**状态与缓存**
+
+12. `AppLayout` 对 `/user` 子路由固定 `viewKey='/user'` 并纳入 keep-alive，切 tab 不得重建外层壳；`/users/me/stats` 结果按用户内存缓存，切 tab 或短暂重建不得出现左栏指标「先空后填」的闪烁。
+13. 统计口径：`GET /users/me/stats` 排除验题、按 `Asia/Shanghai` 切日；数据只能来自现有表（submissions / 题目标签关系 / 错题本 / 比赛报名），禁止为展示造 mock 数据。
 
 ## 7. 组织与社区
 

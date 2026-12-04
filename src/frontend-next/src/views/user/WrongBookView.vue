@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { listBookmarks } from '@/api/problems'
-import PageShell from '@/components/common/PageShell.vue'
+
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
@@ -133,35 +133,33 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="t('wrongBook.title')" fill>
-    <section class="flex min-h-0 w-full flex-1 flex-col gap-3">
-      <SearchFilterBar
-        fill
-        :keyword="keyword"
-        :placeholder="t('wrongBook.search')"
-        @update:keyword="keyword = $event"
-        @search="onSearch"
-        @reset="onSearch"
-      />
+  <section class="flex min-h-0 w-full flex-1 flex-col gap-3">
+    <SearchFilterBar
+      fill
+      :keyword="keyword"
+      :placeholder="t('wrongBook.search')"
+      @update:keyword="keyword = $event"
+      @search="onSearch"
+      @reset="onSearch"
+    />
 
-      <PaginatedTable
-        :columns="columns"
-        :data="rows"
-        :loading="loading"
-        :total="total"
-        :page="page"
-        :page-size="pageSize"
-        :page-sizes="[20, 50, 100]"
-        min-width="720px"
-        :empty-text="t('wrongBook.empty')"
-        :row-click="(row: ProblemSummary) => router.push(`/user/wrong-book/${row.id}`)"
-        @update:page="onPageChange"
-        @update:page-size="onPageSizeChange"
-      >
-        <template #pager-left>
-          <span class="tabular-nums">{{ t('wrongBook.total', { count: total }) }}</span>
-        </template>
-      </PaginatedTable>
-    </section>
-  </PageShell>
+    <PaginatedTable
+      :columns="columns"
+      :data="rows"
+      :loading="loading"
+      :total="total"
+      :page="page"
+      :page-size="pageSize"
+      :page-sizes="[20, 50, 100]"
+      min-width="720px"
+      :empty-text="t('wrongBook.empty')"
+      :row-click="(row: ProblemSummary) => router.push(`/user/wrong-book/${row.id}`)"
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
+    >
+      <template #pager-left>
+        <span class="tabular-nums">{{ t('wrongBook.total', { count: total }) }}</span>
+      </template>
+    </PaginatedTable>
+  </section>
 </template>

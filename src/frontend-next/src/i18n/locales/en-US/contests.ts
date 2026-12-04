@@ -44,7 +44,7 @@
       logo: 'Contest logo',
       logoHint: 'JPG / PNG / WEBP / GIF, up to 5MB',
       noLogo: 'No logo',
-      backToList: 'Back to contest management',
+      backToList: 'Back to contests',
       backToTeam: 'Back to team',
       saved: 'Saved',
     },
@@ -74,7 +74,7 @@
       notVisible:
         'Problems are visible to registrants once the contest starts, and open to all signed-in users after it ends',
       submitDisabled: 'Contest not started',
-      manage: 'Pre-contest setup',
+      manage: 'Contest settings',
       unfreeze: 'Unfreeze board',
       unfreezeConfirm:
         'Unfreezing recomputes the scoreboard from submissions and fills in results made during the freeze. Continue?',
@@ -139,7 +139,7 @@
       openContest: 'Open contest',
       openBoard: 'View scoreboard',
       openSubmissions: 'Submissions',
-      editContest: 'Pre-contest setup',
+      editContest: 'Contest settings',
       editDisabled: 'After the contest starts, use contest tools instead',
       copyLink: 'Copy contest link',
       schedule: 'Schedule',

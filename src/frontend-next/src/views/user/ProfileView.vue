@@ -5,10 +5,8 @@
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ImagePlus, Loader2, Moon, Sun } from '@lucide/vue'
+import { Loader2, Moon, Sun } from '@lucide/vue'
 
-import { uploadAvatar } from '@/api/files'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -50,8 +48,7 @@ function onEditorThemeChange(value: unknown): void {
 }
 
 const saving = ref(false)
-const uploadingAvatar = ref(false)
-const avatarInput = ref<HTMLInputElement>()
+
 
 watch(
   () => userStore.user,
@@ -97,27 +94,6 @@ function onThemeChange(value: unknown): void {
   appStore.setTheme(next)
 }
 
-async function onAvatarChosen(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
-  if (!allowed.includes(file.type) || file.size > 2 * 1024 * 1024) {
-    message.warning(t('profile.invalidAvatar'))
-    return
-  }
-  uploadingAvatar.value = true
-  try {
-    const result = await uploadAvatar(file)
-    form.avatar_url = result.url
-    message.success(t('profile.uploadSuccess'))
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : t('profile.uploadFailed'))
-  } finally {
-    uploadingAvatar.value = false
-  }
-}
 
 async function onSave(): Promise<void> {
   if (!form.nickname.trim()) {
@@ -147,56 +123,7 @@ async function onSave(): Promise<void> {
 
 <template>
   <UserSettingsShell>
-    <div class="grid gap-4 md:grid-cols-[minmax(0,280px)_minmax(0,1fr)] md:items-start">
-      <Card class="p-5">
-        <div class="flex flex-col items-center text-center">
-          <BaseAvatar :src="form.avatar_url || null" :name="form.nickname" :size="96" />
-          <Button
-            variant="outline"
-            size="sm"
-            class="mt-3 h-8"
-            :disabled="uploadingAvatar"
-            @click="avatarInput?.click()"
-          >
-            <Loader2 v-if="uploadingAvatar" class="size-3.5 animate-spin" />
-            <ImagePlus v-else class="size-3.5" />
-            {{ form.avatar_url ? t('action.change') : t('action.upload') }}
-          </Button>
-          <input
-            ref="avatarInput"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            class="hidden"
-            @change="onAvatarChosen"
-          />
-          <p class="mt-3 truncate text-[15px] font-semibold">{{ form.nickname || '—' }}</p>
-          <p class="w-full truncate text-[12.5px] text-muted-foreground">
-            {{ userStore.user?.email }}
-          </p>
-        </div>
-
-        <dl class="mt-5 space-y-3 border-t border-border pt-4">
-          <div class="flex items-center justify-between gap-3">
-            <dt class="shrink-0 text-[12px] text-muted-foreground">{{ t('profile.email') }}</dt>
-            <dd class="flex min-w-0 items-center gap-1.5 text-[12.5px]">
-              <span class="truncate">{{ userStore.user?.email }}</span>
-              <ToneBadge
-                v-if="userStore.user?.email_verified"
-                tone="success"
-                :label="t('profile.verified')"
-              />
-              <ToneBadge v-else tone="warning" :label="t('profile.unverified')" />
-            </dd>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <dt class="shrink-0 text-[12px] text-muted-foreground">{{ t('profile.createdAt') }}</dt>
-            <dd class="text-[12.5px] tabular-nums">
-              {{ formatDateTime(userStore.user?.created_at) }}
-            </dd>
-          </div>
-        </dl>
-      </Card>
-
+    <div class="space-y-4">
       <Card>
         <header
           class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5"
@@ -210,6 +137,21 @@ async function onSave(): Promise<void> {
             </Button>
           </div>
         </header>
+
+        <div
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-5 py-2.5 text-[12px] text-muted-foreground"
+        >
+          <span>{{ t('profile.email') }}：{{ userStore.user?.email }}</span>
+          <ToneBadge
+            v-if="userStore.user?.email_verified"
+            tone="success"
+            :label="t('profile.verified')"
+          />
+          <ToneBadge v-else tone="warning" :label="t('profile.unverified')" />
+          <span>
+            {{ t('profile.createdAt') }}：{{ formatDateTime(userStore.user?.created_at) }}
+          </span>
+        </div>
 
         <form class="space-y-4 px-5 py-4" @submit.prevent="onSave">
           <div class="grid gap-1.5">

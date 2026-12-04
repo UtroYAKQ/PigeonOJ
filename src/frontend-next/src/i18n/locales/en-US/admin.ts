@@ -130,8 +130,7 @@
       pending: 'Pending',
       judging: 'Judging',
       oldestPending: 'Oldest wait',
-      viewNodes: 'View node details',
-      nodeEmpty: 'No online judge nodes',
+
     },
     online: {
       summary: '{count} online now',

@@ -6,6 +6,7 @@ import { Loader2 } from '@lucide/vue'
 
 import { createSubmission } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
+import { getUserEnteredProblem } from '@/api/users'
 import { getProblem } from '@/api/problems'
 import { createProblemSetSubmission, getProblemSetProblem } from '@/api/problemSets'
 import { createContestSubmission, getContest, getContestProblem } from '@/api/contests'
@@ -80,6 +81,9 @@ const teamContextId = computed(() =>
   context.value === 'team-sets' || context.value === 'teams' ? String(route.params.teamId) : '',
 )
 const submissionsBase = computed(() => {
+  if (route.path.startsWith('/user/problems/')) {
+    return `/user/problems/${problemId.value}`
+  }
   if (context.value === 'wrong-book') {
     return `/user/wrong-book/${problemId.value}`
   }
@@ -168,7 +172,9 @@ async function load(): Promise<void> {
   problemLoading.value = true
   try {
     problem.value =
-      context.value === 'orgs'
+      route.path.startsWith('/user/problems/') || context.value === 'wrong-book'
+        ? await getUserEnteredProblem(problemId.value)
+        : context.value === 'orgs'
         ? await getOrgProblem(orgId.value!, problemId.value)
         : context.value === 'team-contests'
         ? await getTeamContestProblem(String(route.params.teamId), contextId.value, problemId.value)

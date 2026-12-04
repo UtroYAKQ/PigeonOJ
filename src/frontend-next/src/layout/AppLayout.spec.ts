@@ -117,15 +117,13 @@ describe('AppLayout', () => {
     unmount()
   })
 
-  it('进入个人中心区时侧栏切换为独立导航', async () => {
+  it('进入个人中心区保持前台导航，不再切换独立侧栏', async () => {
     currentPath = '/user/profile'
     const { host, unmount } = mountLayout()
     await nextTick()
 
-    for (const key of ['/user', '/user/profile', '/user/security', '/user/sessions']) {
-      expect(host.querySelector(`[data-nav="${key}"]`)).not.toBeNull()
-    }
-    expect(host.querySelector('[data-nav="/problems"]')).toBeNull()
+    expect(host.querySelector('[data-nav="/problems"]')).not.toBeNull()
+    expect(host.querySelector('[data-nav="/user/profile"]')).toBeNull()
 
     unmount()
   })

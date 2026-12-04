@@ -98,6 +98,63 @@ class SessionOut(BaseModel):
         return str(v) if v is not None else None
 
 
+class ActivityDayOut(BaseModel):
+    """热力图单日数据（日期按 Asia/Shanghai 本地日切分）。"""
+
+    date: str
+    submissions: int
+    accepted: int
+
+
+class RecentSubmissionOut(BaseModel):
+    """个人最近提交摘要。"""
+
+    id: str
+    problem_id: str
+    problem_title: str
+    status: str
+    language: str
+    created_at: str
+
+
+class TagStatOut(BaseModel):
+    """标签维度做题分布。"""
+
+    tag: str
+    color: str | None = None
+    attempted: int
+    solved: int
+
+
+class LanguageStatOut(BaseModel):
+    """语言维度提交分布。"""
+
+    language: str
+    count: int
+
+
+class UserStatsSummaryOut(BaseModel):
+    """个人主页汇总（历史累计，提交口径排除验题）。"""
+
+    solved_problems: int
+    total_submissions: int
+    accepted_submissions: int
+    pass_rate: float
+    active_days: int
+    bookmark_count: int
+    contest_count: int
+
+
+class UserStatsOut(BaseModel):
+    """个人做题统计：汇总 + 近一年每日活跃 + 最近提交 / 标签 / 语言分布。"""
+
+    summary: UserStatsSummaryOut
+    activity: list[ActivityDayOut] = []
+
+    tag_stats: list[TagStatOut] = []
+    language_stats: list[LanguageStatOut] = []
+
+
 # ---- 认证（原 auth 模块，docs/contracts.md §4 /auth* 端点） ----
 
 

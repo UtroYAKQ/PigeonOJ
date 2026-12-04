@@ -274,6 +274,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | POST | /auth/change-password | auth | 修改密码 | old_password, new_password |
 | POST | /auth/change-email | auth | 换绑邮箱 | new_email, code |
 | GET | /users/me | auth | 当前用户 | - |
+| GET | /users/me/stats | auth | 个人做题统计（历史汇总 + 近一年每日提交/通过；排除验题，按 Asia/Shanghai 切日） | - |
+| GET | /users/me/problems/{problem_id} | auth（仅本人提交或收藏过该题） | 个人中心题目豁免入口（错题本 / 最近提交共用）：本人有提交或收藏时放行题目详情，经 `Environment.gates` 豁免可见性；无提交且无收藏按 404 | - |
 | PUT | /users/me | auth | 更新资料（昵称 / 签名 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
 | DELETE | /users/me | auth | 注销（软注销，需密码） | password |
 | GET | /users/me/sessions | auth | 会话列表（带 `current` / `online`——5 分钟活跃窗口） | - |

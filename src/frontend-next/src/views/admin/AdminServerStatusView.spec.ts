@@ -27,9 +27,7 @@ vi.mock('@/components/common/ToneBadge.vue', () => ({
 vi.mock('@/components/common/EmptyState.vue', () => ({
   default: { props: ['text'], template: '<div>{{ text }}</div>' },
 }))
-vi.mock('@/components/admin/SandboxNodeCard.vue', () => ({
-  default: { template: '<div class="node-card" />' },
-}))
+
 vi.mock('@/components/ui/card', () => ({
   Card: { template: '<div><slot /></div>' },
 }))
@@ -71,19 +69,7 @@ const snapshot: SystemStatus = {
     pending: 2,
     judging: 1,
     oldest_pending_seconds: 65,
-    nodes: [
-      {
-        id: 'n1',
-        name: 'node-1',
-        status: 'online',
-        load: 0.25,
-        cpu_usage: 10,
-        memory_usage: 20,
-        running_tasks: 2,
-        last_heartbeat_at: '2026-12-04T12:00:00Z',
-        version: '0.1.0',
-      },
-    ],
+
   },
   requests: { window_seconds: 300, total: 42, server_errors: 1 },
   meta: {
@@ -104,11 +90,10 @@ describe('AdminServerStatusView', () => {
     vi.clearAllMocks()
   })
 
-  it('渲染依赖健康、资源与判题队列，并复用节点卡片', async () => {
+  it('渲染依赖健康、资源与判题队列', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const app = createApp(AdminServerStatusView)
-    app.component('RouterLink', { template: '<a><slot /></a>' })
     app.mount(host)
 
     await vi.waitFor(() =>
@@ -119,7 +104,7 @@ describe('AdminServerStatusView', () => {
     expect(host.textContent).toContain('13%')
     expect(host.textContent).toContain('42')
     expect(host.textContent).toContain('1m')
-    expect(host.querySelector('.node-card')).toBeTruthy()
+
 
     app.unmount()
     host.remove()

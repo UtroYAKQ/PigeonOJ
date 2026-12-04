@@ -10,6 +10,7 @@ import { buildProblemContextRoutes } from './problemContextRoutes'
 export const userRoutes: RouteRecordRaw[] = [
   {
     path: 'user',
+    component: () => import('@/views/user/UserCenterLayout.vue'),
     meta: {
       requiresAuth: true,
       hidden: true,
@@ -24,6 +25,74 @@ export const userRoutes: RouteRecordRaw[] = [
           titleKey: 'user.home',
           icon: 'Home',
           requiresAuth: true,
+        },
+      },
+      {
+        path: 'submissions',
+        name: 'user-submissions',
+        component: () => import('@/views/user/UserSubmissionsView.vue'),
+        meta: {
+          title: '最近提交',
+          titleKey: 'userStats.recentSubmissions',
+          icon: 'History',
+          requiresAuth: true,
+          keepAlive: true,
+          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
+        },
+      },
+      {
+        // 最近提交详情：个人中心单一子路由，不跳题库上下文
+        path: 'submissions/:id',
+        name: 'user-submission-detail',
+        component: () => import('@/views/problems/SubmissionView.vue'),
+        meta: {
+          title: '评测结果',
+          titleKey: 'problems.submission.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: { titleKey: 'userStats.recentSubmissions', path: '/user/submissions' },
+        },
+      },
+      {
+        path: 'contests',
+        name: 'user-contests',
+        component: () => import('@/views/user/UserContestsView.vue'),
+        meta: {
+          title: '参加的比赛',
+          titleKey: 'userHome.contests',
+          icon: 'Trophy',
+          requiresAuth: true,
+          keepAlive: true,
+          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
+        },
+      },
+      {
+        // 个人中心的比赛详情：保留在 /user 路由树下，详情页全屏工作台
+        path: 'contests/public/:id',
+        name: 'user-contest-public',
+        component: () => import('@/views/contests/ContestDetailView.vue'),
+        meta: {
+          title: '比赛详情',
+          titleKey: 'contests.detail.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: { titleKey: 'userHome.contests', path: '/user/contests' },
+        },
+      },
+      {
+        // 团队比赛详情：沿用团队上下文参数（teamId + cid），仍挂在 /user 路由树下
+        path: 'contests/team/:teamId/:cid',
+        name: 'user-contest-team',
+        component: () => import('@/views/contests/ContestDetailView.vue'),
+        meta: {
+          title: '比赛详情',
+          titleKey: 'contests.detail.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: { titleKey: 'userHome.contests', path: '/user/contests' },
         },
       },
       {
@@ -60,6 +129,18 @@ export const userRoutes: RouteRecordRaw[] = [
         contextParents: [
           { titleKey: 'user.home', path: '/user' },
           { titleKey: 'wrongBook.title', path: '/user/wrong-book' },
+        ],
+      }),
+      // 最近提交的题目：写题 / 评测同样走 /user 子路由，不跳题库
+      buildProblemContextRoutes({
+        groupPath: 'problems/:problemId',
+        problemName: 'user-problem',
+        submissionName: 'user-problem-submission',
+        solutionPrefix: 'user-problem',
+        problemRoutePath: (route) => `/user/problems/${String(route.params.problemId)}`,
+        contextParents: [
+          { titleKey: 'user.home', path: '/user' },
+          { titleKey: 'userStats.recentSubmissions', path: '/user/submissions' },
         ],
       }),
       {

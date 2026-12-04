@@ -142,6 +142,16 @@ def get_problem_service(db: SessionDep, roles: RoleServiceDep) -> ProblemService
 ProblemServiceDep = Annotated[ProblemService, Depends(get_problem_service)]
 
 
+def get_user_entry_service(
+    db: SessionDep, problems: ProblemServiceDep
+) -> UserService:
+    """用户域「题目豁免入口」装配：注入题目详情端口（错题本 / 最近提交共用）。"""
+    return UserService(db, problem_detail=problems)
+
+
+UserEntryServiceDep = Annotated[UserService, Depends(get_user_entry_service)]
+
+
 def get_problem_import_service(db: SessionDep) -> ProblemImportService:
     return ProblemImportService(db)
 
