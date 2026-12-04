@@ -12,8 +12,10 @@ from app.models.user import User
 from app.schemas.community import (
     ReportCreate,
 )
-from app.services.community.constants import REPORT_CREATE_COOLDOWN_SECONDS
-from app.services.community.cooldown import _claim_cooldown
+from app.services.community.support import (
+    REPORT_CREATE_COOLDOWN_SECONDS,
+    _claim_cooldown,
+)
 
 
 class ReportCases:

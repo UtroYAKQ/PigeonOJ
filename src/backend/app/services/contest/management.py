@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timedelta
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, PARAM_FORMAT_INVALID, RESOURCE_STATE_CONFLICT
+from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ContestStatus,
     ContestType,
@@ -62,8 +62,7 @@ class ContestManagementCases:
         return await self._to_summary(self.repo, contest)
 
     async def create(self, user: User, body: ContestCreate) -> ContestSummary:
-        if not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
+        await self.require_site_admin(user)
         return await self._create_contest(user, body)
 
     async def update(

@@ -2,11 +2,11 @@ from __future__ import annotations
 import uuid
 from app.core.exceptions import (
     APIError,
-    AUTH_FORBIDDEN,
     AUTH_NOT_LOGGED_IN,
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
+from app.access import AccessRequest, Action, CodeSharePolicy, PolicySet, require
 from app.enums import (
     CodeShareLanguage,
     CodeShareStatus,
@@ -21,12 +21,12 @@ from app.schemas.community import (
     CodeShareUpdate,
 )
 from app.utils.datetime import utcnow
-from app.services.community.constants import (
+from app.services.community.support import (
     CODE_SHARE_CREATE_COOLDOWN_SECONDS,
     _UNKNOWN_AUTHOR_NICKNAME,
+    _claim_cooldown,
+    _code_share_excerpt,
 )
-from app.services.community.cooldown import _claim_cooldown
-from app.services.community.presenters import _code_share_excerpt
 
 
 class CodeShareCases:
@@ -40,9 +40,14 @@ class CodeShareCases:
         """published 对所有人可见；removed 仅作者与 admin（404 不泄漏存在性）。"""
         if row.status == CodeShareStatus.PUBLISHED:
             return
-        is_owner = user is not None and row.user_id == user.id
-        if not is_owner and not await self._is_site_admin(user):
-            raise APIError(RESOURCE_NOT_FOUND, "代码分享不存在", 404)
+        await require(
+            PolicySet(CodeSharePolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.VIEW,
+            ),
+        )
 
     async def _code_share_detail_out(self, row: CodeShare, author: AuthorBrief) -> CodeShareDetail:
         return CodeShareDetail(
@@ -124,8 +129,14 @@ class CodeShareCases:
         """owner 编辑；admin 不经此端点改内容（治理走 admin status 端点）。"""
         await self._require_codes_enabled()
         row = await self._require_code_share(share_id)
-        if row.user_id != user.id:
-            raise APIError(AUTH_FORBIDDEN, "无权限操作他人分享", 403)
+        await require(
+            PolicySet(CodeSharePolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.MANAGE,
+            ),
+        )
         if row.status == CodeShareStatus.REMOVED:
             raise APIError(RESOURCE_STATE_CONFLICT, "分享已下架，不可编辑", 409)
         if body.title is not None:
@@ -144,9 +155,14 @@ class CodeShareCases:
         """下架（owner / admin；幂等；恢复仅经 admin 端点）。"""
         await self._require_codes_enabled()
         row = await self._require_code_share(share_id)
-        is_owner = row.user_id == user.id
-        if not is_owner and not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限操作他人分享", 403)
+        await require(
+            PolicySet(CodeSharePolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.MODERATE,
+            ),
+        )
         if row.status != CodeShareStatus.REMOVED:
             row.status = CodeShareStatus.REMOVED
             row.updated_at = utcnow()

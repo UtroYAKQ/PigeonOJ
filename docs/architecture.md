@@ -236,11 +236,15 @@ src/backend/
 - 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
-- 权限判定统一走 `app/access`（授权内核）：`Actor × AccessRequest(Resource / Action / Scope / Environment) → AccessDecision`；题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy` 必须声明 `actions`，`PolicySet` 对未声明动作默认拒绝（fail-closed）；业务服务只经 `require(...)` / `PolicySet.decide(...)` 执行，不各自拼可见性条件
+- 权限判定统一走 `app/access`（授权内核）：`Actor × AccessRequest(Resource / Action / Scope / Environment) → AccessDecision`；题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`、团队 `TeamPolicy`、内容 `ContentPolicy` 派生策略必须声明 `actions`，`PolicySet` 对未声明动作默认拒绝（fail-closed）；业务服务只经 `require(...)` / `PolicySet.decide(...)` 执行，不各自拼可见性条件
 - 多个策略经 `PolicySet(resource, *scope_policies)` 组合，`ScopePolicy` 按 `scope_kinds` 自动应用且只允许收紧（`tighten`），不得扩大权限；字段裁剪统一用 `AccessField`，入口可见性用 `AccessDecision.entry_visible`
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
+- 内容类资源（题解 / 评论 / 代码分享）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `CodeSharePolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
+- 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
+- 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
+- 权限拒绝统一出口：资源授权经 `require(...)` / `PolicySet.decide(...)`，站点级门经 `require_site_admin`，团队 / 组织门经 `require_team_role` / `require_org_role`。`_is_site_admin` / `has_team_roles` / `has_org_roles` 只用于布尔分支（展示 / owner-or-admin 组合），不得再自行 `raise APIError(AUTH_FORBIDDEN)`；`check_import_rules.py` 规则 14 强制「`AUTH_FORBIDDEN` 必须同函数经 require 出口」，业务不变量（不能移除自己 / 创建者、邀请过期、状态冲突）逐条登记在 `ACCESS_RAISE_ALLOWLIST`
 - `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数
 
 ### 5.5 沙箱安全

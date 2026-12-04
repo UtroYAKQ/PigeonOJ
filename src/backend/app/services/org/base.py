@@ -4,7 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import require_org_role
+from app.access import require_org_role, require_site_admin
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import OrgStatus
 from app.models.org import Organization
@@ -45,6 +45,10 @@ class OrgBase(ActorScope):
         if org is None:
             raise APIError(RESOURCE_NOT_FOUND, "组织不存在", 404)
         return org
+
+    async def require_site_admin(self, user: User) -> None:
+        """断言站点管理员（创建 / 解散组织等全站级操作）。"""
+        await require_site_admin(await self._actor_for(user))
 
     async def _active_org_or_error(self, org_id: uuid.UUID) -> Organization:
         org = await self._org_or_404(org_id)

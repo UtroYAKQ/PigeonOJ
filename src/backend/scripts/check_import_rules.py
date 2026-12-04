@@ -27,6 +27,10 @@
    （提交由 Service 经 SubmissionDispatcher 端口完成，沙箱状态经 SandboxService Provider）
 8. 服务方法体禁止自构协作者（app/services/**，__init__ 与自有聚合仓储除外）：
    禁止 XxxService(...) / XxxRepository(...)（跨上下文依赖一律构造注入 / Protocol 端口）
+9-13. 角色查询 / Actor 装配 / 授权内核边界 / core 依赖方向（见下方实现）
+14. 权限拒绝必须经统一出口：
+    `_is_site_admin` 只作布尔查询，禁止 `if not _is_site_admin(...): raise ...`；
+    `APIError(AUTH_FORBIDDEN)` 仅限业务不变量白名单，否则须同函数调用 require(...) / require_*
 
 用法：
     python scripts/check_import_rules.py
@@ -53,6 +57,14 @@ ROLE_PROVIDER_MODULES = {
 # 规则 11：只有 ActorScope 可以装配 Actor（服务内其余位置必须复用 _actor_for）
 ACTOR_WIRING_MODULES = {
     "app.services.actor_scope",
+}
+# 规则 14 白名单：这些方法内的 AUTH_FORBIDDEN 属业务不变量 / 资源状态，不是资源授权判定。
+# 授权拒绝必须经 require(...) / require_* 出口；新增例外需在此显式登记。
+ACCESS_RAISE_ALLOWLIST = {
+    "app.services.judge:SubmissionService.create_contest_submission",
+    "app.services.org.cases:OrgMemberCases.remove_member",
+    "app.services.team.cases:TeamMemberCases.kick",
+    "app.services.team.cases:TeamMemberCases.exit",
 }
 
 
@@ -211,6 +223,7 @@ def check_file(path: Path) -> list[str]:
         problems.extend(check_api_boundary(module, tree))
     if module.startswith("app.services"):
         problems.extend(check_service_method_construction(module, tree))
+        problems.extend(check_permission_exits(module, tree))
     return problems
 
 
@@ -262,6 +275,99 @@ def check_service_method_construction(module: str, tree: ast.AST) -> list[str]:
                     problems.append(
                         f"{module}:{line}: 服务方法体禁止自构协作者 {name}(...)（改为构造注入 / Protocol 端口）"
                     )
+    return problems
+
+
+def _calls_named(node: ast.AST, name: str) -> bool:
+    """节点子树内是否存在 `xxx.<name>(...)` 调用。"""
+    return any(
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == name
+        for call in ast.walk(node)
+    )
+
+
+def _has_require_call(node: ast.AST) -> bool:
+    """函数体内是否经统一授权出口（require / require_* / PolicySet）。"""
+    for call in ast.walk(node):
+        if not isinstance(call, ast.Call):
+            continue
+        func = call.func
+        name = (
+            func.id
+            if isinstance(func, ast.Name)
+            else func.attr
+            if isinstance(func, ast.Attribute)
+            else ""
+        )
+        printable = name.lstrip("_")
+        if printable == "PolicySet" or printable.startswith("require"):
+            return True
+    return False
+
+
+def _raises_auth_forbidden(node: ast.AST) -> bool:
+    """函数体内是否直接 raise APIError(AUTH_FORBIDDEN, ...)。"""
+    for call in ast.walk(node):
+        if not isinstance(call, ast.Call):
+            continue
+        func = call.func
+        name = (
+            func.id
+            if isinstance(func, ast.Name)
+            else func.attr
+            if isinstance(func, ast.Attribute)
+            else ""
+        )
+        if name != "APIError" or not call.args:
+            continue
+        first = call.args[0]
+        if isinstance(first, ast.Name) and first.id == "AUTH_FORBIDDEN":
+            return True
+    return False
+
+
+def check_permission_exits(module: str, tree: ast.AST) -> list[str]:
+    """规则 14：权限拒绝必须经统一出口。
+
+    - `_is_site_admin` 只允许作布尔查询（展示 / owner-or-admin 组合），
+      禁止 `if not _is_site_admin(...): raise ...` 自拼站点门；
+    - `APIError(AUTH_FORBIDDEN)` 只能出现在业务不变量白名单，
+      否则必须同函数内调用 require(...) / require_* / PolicySet。
+    """
+    problems: list[str] = []
+    for fn in (
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ):
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.If):
+                continue
+            test = node.test
+            if not (isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)):
+                continue
+            if not _calls_named(test, "_is_site_admin"):
+                continue
+            if not any(isinstance(stmt, ast.Raise) for stmt in node.body):
+                continue
+            problems.append(
+                f"{module}:{node.lineno}: 站点管理员拒绝须经 require_site_admin（禁止 if not _is_site_admin(...): raise）"
+            )
+
+    for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+        for fn in cls.body:
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            key = f"{module}:{cls.name}.{fn.name}"
+            if key in ACCESS_RAISE_ALLOWLIST:
+                continue
+            if _raises_auth_forbidden(fn) and not _has_require_call(fn):
+                problems.append(
+                    f"{module}:{fn.lineno}: 权限拒绝须经 require(...) / require_* 出口"
+                    f"（{cls.name}.{fn.name}；业务不变量请登记 ACCESS_RAISE_ALLOWLIST）"
+                )
     return problems
 
 

@@ -12,6 +12,7 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
+from app.access import AccessRequest, Action, PolicySet, require
 from app.core.redis import (
     VERIFY_INVITE_KEY_PREFIX,
     VERIFY_INVITE_PROBLEM_PREFIX,
@@ -32,7 +33,7 @@ from app.schemas.problem import (
     VerificationInviteOut,
 )
 from app.utils.datetime import utcnow
-from app.services.problem.counters import bump_counters
+from app.services.problem.support import bump_counters
 
 from app.services.problem.verification_ops import VerifyInvitePayload, complete_verification
 
@@ -56,8 +57,14 @@ class ProblemVerificationCases:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if not await self._policy.can_manage(await self._actor_for(user), problem):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        await require(
+            PolicySet(self._policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.MANAGE,
+            ),
+        )
         return await self._load_invite(problem_id)
 
     async def authorize_verify_submission(
@@ -81,15 +88,27 @@ class ProblemVerificationCases:
             if remaining is not None and remaining < 0:
                 raise APIError(AUTH_FORBIDDEN, "邀请链接无效或已过期", 403)
             return
-        if not await self._policy.can_manage(await self._actor_for(user), problem):
-            raise APIError(AUTH_FORBIDDEN, "无权限提交验题", 403)
+        await require(
+            PolicySet(self._policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.MANAGE,
+            ),
+        )
 
     async def init_verification(self, user: object, problem_id: uuid.UUID, invite_expires_hours: int | None) -> VerificationInitOut:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        if not await self._policy.can_manage(await self._actor_for(user), problem):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        await require(
+            PolicySet(self._policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.MANAGE,
+            ),
+        )
         pending = await self.verifications.get_pending(problem_id)
 
         # 自行验题：复用进行中的验题记录（若有），否则新建空白记录

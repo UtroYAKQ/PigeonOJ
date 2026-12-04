@@ -9,11 +9,11 @@ from app.enums import (
 )
 from app.core.exceptions import (
     APIError,
-    AUTH_FORBIDDEN,
     PARAM_FORMAT_INVALID,
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
+from app.access import require_org_role
 from app.models.problem import (
     Problem,
 )
@@ -39,13 +39,11 @@ class ProblemCrudCases:
             org = await self.db.get(Organization, org_id)
             if org is None or org.status != OrgStatus.ACTIVE:
                 raise APIError(RESOURCE_NOT_FOUND, "组织不存在", 404)
-            if not await (await self._actor_for(user)).has_org_roles(org_id):
-                raise APIError(AUTH_FORBIDDEN, "无权限在该组织创建题目", 403)
+            await require_org_role(await self._actor_for(user), org_id)
 
             visibility: str = ProblemVisibility.ORG_VISIBLE
         else:
-            if not await self._is_site_admin(user):
-                raise APIError(AUTH_FORBIDDEN, "无权限创建全站题目", 403)
+            await self.require_site_admin(user)
             if body.visibility not in (ProblemVisibility.PRIVATE, ProblemVisibility.PUBLIC):
                 raise APIError(PARAM_FORMAT_INVALID, "全站题目可见性须为 private/public", 400)
             visibility = body.visibility

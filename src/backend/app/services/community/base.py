@@ -28,7 +28,7 @@ from app.schemas.community import (
 from app.services.ports import ContestAccessPort
 from app.services.problem import ProblemDetailData, ProblemService
 from app.services.system_config import ConfigService
-from app.services.community.constants import FEATURE_SWITCHES_KEY
+from app.services.community.support import FEATURE_SWITCHES_KEY
 
 
 class CommunityBase(ActorScope):

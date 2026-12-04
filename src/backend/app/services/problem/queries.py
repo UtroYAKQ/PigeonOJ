@@ -28,7 +28,7 @@ from app.schemas.problem import (
     ProblemSummary,
     TagPublic,
 )
-from app.services.problem.verification_rules import needs_reverification
+from app.services.problem.case_state import needs_reverification
 from app.services.problem.detail import ProblemDetailData, to_problem_detail
 
 class ProblemQueryCases:

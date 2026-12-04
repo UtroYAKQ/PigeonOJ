@@ -2,10 +2,17 @@ from __future__ import annotations
 import uuid
 from app.core.exceptions import (
     APIError,
-    AUTH_FORBIDDEN,
     PARAM_FORMAT_INVALID,
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
+)
+from app.access import (
+    AccessRequest,
+    Action,
+    CommentPolicy,
+    PolicySet,
+    require,
+    require_site_admin,
 )
 from app.enums import (
     CommentTargetType,
@@ -18,12 +25,12 @@ from app.schemas.community import (
     CommentOut,
 )
 from app.utils.datetime import utcnow
-from app.services.community.constants import (
+from app.services.community.support import (
     COMMENT_CREATE_COOLDOWN_SECONDS,
     COMMENT_REPLY_PREVIEW_LIMIT,
+    _claim_cooldown,
+    _comment_out,
 )
-from app.services.community.cooldown import _claim_cooldown
-from app.services.community.presenters import _comment_out
 
 
 class CommentCases:
@@ -57,8 +64,8 @@ class CommentCases:
         parent_id: uuid.UUID | None,
         include_deleted: bool,
     ) -> tuple[list[CommentOut], int]:
-        if include_deleted and not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限", 403)
+        if include_deleted:
+            await require_site_admin(await self._actor_for(user))
         await self._require_comment_target(target_type, target_id, user)
         if parent_id is not None:
             parent = await self.comments.get_by_id(parent_id)
@@ -134,9 +141,14 @@ class CommentCases:
         if row is None:
             raise APIError(RESOURCE_NOT_FOUND, "评论不存在", 404)
         await self._require_comment_target(row.target_type, row.target_id, user)
-        is_owner = row.user_id == user.id
-        if not is_owner and not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限操作他人评论", 403)
+        await require(
+            PolicySet(CommentPolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.MODERATE,
+            ),
+        )
         if not row.is_deleted:
             row.is_deleted = True
             row.updated_at = utcnow()

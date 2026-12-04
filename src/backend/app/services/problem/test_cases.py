@@ -24,7 +24,7 @@ from app.schemas.problem import (
 )
 from app.utils.datetime import utcnow
 from app.services.problem.case_state import derive_case_status, staged_target
-from app.services.problem.cleanup import _discard_uploaded, schedule_object_cleanup
+from app.services.problem.support import _discard_uploaded, schedule_object_cleanup
 
 
 class ProblemTestCases:

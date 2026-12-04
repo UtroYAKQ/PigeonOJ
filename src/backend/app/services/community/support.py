@@ -1,14 +1,35 @@
-"""社区视图装配：题解摘要、评论输出占位、代码分享摘要。"""
+"""社区支撑：频控窗口 / 摘要常量、冷却槽与视图装配。"""
 from __future__ import annotations
 
 import uuid
 
+from app.core.exceptions import APIError, RATE_LIMITED
+from app.core.redis import get_redis
 from app.models.community import CodeShare, Comment, Solution
 from app.schemas.community import AuthorBrief, CommentOut, SolutionSummary
-from app.services.community.constants import (
-    EXCERPT_MAX_CHARS,
-    _UNKNOWN_AUTHOR_NICKNAME,
-)
+
+SOLUTION_CREATE_COOLDOWN_SECONDS = 60
+COMMENT_CREATE_COOLDOWN_SECONDS = 3
+REPORT_CREATE_COOLDOWN_SECONDS = 60
+CODE_SHARE_CREATE_COOLDOWN_SECONDS = 60
+EXCERPT_MAX_CHARS = 200
+COMMENT_REPLY_PREVIEW_LIMIT = 2
+FEATURE_SWITCHES_KEY = "community.feature_switches"
+COOLDOWN_KEY_PREFIX = "community:cooldown:"
+_UNKNOWN_AUTHOR_NICKNAME = "未知用户"
+
+
+async def _claim_cooldown(
+    kind: str, user_id: uuid.UUID, window_seconds: int, scope: str = ""
+) -> None:
+    """认领冷却槽（SETNX + TTL）；冷却中抛 4002（窗口内重复请求不重置 TTL）。
+
+    scope 用于把冷却隔离到具体目标（如同一题解 / 同一父评论），避免跨场景误伤。
+    """
+    key = f"{COOLDOWN_KEY_PREFIX}{kind}:{user_id}{scope}"
+    claimed = await get_redis().set(key, "1", nx=True, ex=max(1, window_seconds))
+    if not claimed:
+        raise APIError(RATE_LIMITED, "操作过于频繁，请稍后再试", 429)
 
 
 def _solution_summary(

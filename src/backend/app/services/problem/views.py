@@ -9,8 +9,10 @@ from app.models.problem import Problem, TestCase
 from app.schemas.problem import ProblemSummary, SampleOut, TagPublic, TestCaseOut
 
 from app.core.storage import get_storage
-from app.services.problem.case_state import _CASE_FETCH_CONCURRENCY
-from app.services.problem.verification_rules import needs_reverification
+from app.services.problem.case_state import (
+    _CASE_FETCH_CONCURRENCY,
+    needs_reverification,
+)
 
 
 class ProblemViewCases:

@@ -4,11 +4,19 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import AccessRequest, Action, PolicySet, ProblemPolicy, require
+from app.access import (
+    AccessRequest,
+    Action,
+    PolicySet,
+    ProblemPolicy,
+    require,
+    require_site_admin,
+)
 from app.access.ports import OrgRolePort
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import ProblemStatus
 from app.models.problem import Problem
+from app.models.user import User
 from app.repositories.bookmark import BookmarkRepository
 from app.repositories.problem import ProblemRepository
 from app.repositories.tag import TagRepository
@@ -56,3 +64,6 @@ class ProblemBase(ActorScope):
             ),
         )
         return problem
+    async def require_site_admin(self, user: User) -> None:
+        """断言站点管理员（创建全站题等全站级操作）。"""
+        await require_site_admin(await self._actor_for(user))

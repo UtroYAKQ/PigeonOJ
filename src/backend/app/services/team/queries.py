@@ -1,16 +1,18 @@
-"""团队域查询：列表 / 详情 / 管理视图装配。"""
+"""团队域查询与视图装配：列表 / 详情 / 成员 / 管理视图。"""
 from __future__ import annotations
 
 import uuid
 
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, AUTH_NOT_LOGGED_IN
 from app.access import team_level
-from app.enums import RoleLevel, TeamStatus, TeamVisibility
+from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN
+from app.enums import RoleLevel, TeamMemberStatus, TeamStatus, TeamVisibility
+from app.models.team import Team
 from app.models.user import User
 from app.schemas.team import (
     TeamAdminDetail,
     TeamAdminSummary,
     TeamDetail,
+    TeamMemberOut,
     TeamSummary,
 )
 from app.services.team.summary import to_summaries
@@ -20,9 +22,7 @@ class TeamQueryCases:
     async def get_detail(self, user: User, team_id: uuid.UUID) -> TeamDetail:
         """团队详情（成员可见；非在册成员 2003）。"""
         team = await self._team_or_404(team_id)
-        member = await self.teams.get_active_member(team.id, user.id)
-        if member is None:
-            raise APIError(AUTH_FORBIDDEN, "非团队成员，无权查看", 403)
+        await self._require_team_roles(user, team.id, level="member")
         codes = set(await self.roles.get_team_role_codes(user.id, team.id))
         my_role = (
             RoleLevel.CREATOR
@@ -131,3 +131,36 @@ class TeamQueryCases:
             disbanded_at=team.disbanded_at,
             creator_nickname=creator.nickname if creator else None,
         )
+
+
+class TeamViewCases:
+    @staticmethod
+    def _is_creator(team: Team, user_id: uuid.UUID) -> bool:
+        return team.creator_id == user_id
+
+    async def _summarize_member_rows(self, rows: list[Team], user: User) -> list[TeamSummary]:
+        """在册成员视角的团队卡片汇总（成员数 + 我的角色）。"""
+        team_ids = [t.id for t in rows]
+        counts = await self.teams.count_active_members_by_team(team_ids)
+        role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
+        return to_summaries(rows, counts, role_map, user=user, default_member=True)
+
+    async def _assemble_members(
+        self, team: Team, status: str | None, page: int, page_size: int, keyword: str | None = None
+    ) -> tuple[list[TeamMemberOut], int]:
+        """成员列表装配（成员 / 管理端视图共用）。"""
+        rows, total = await self.teams.list_members(team.id, status, page, page_size, keyword)
+        admin_ids = await self.roles.get_team_admin_ids(team.id)
+        return [
+            TeamMemberOut(
+                user_id=member.user_id,
+                nickname=member_user.nickname,
+                avatar_url=member_user.avatar_url,
+                status=TeamMemberStatus(member.status),
+                joined_at=member.joined_at,
+                is_creator=self._is_creator(team, member.user_id),
+                is_admin=member.user_id in admin_ids,
+                note=member.note,
+            )
+            for member, member_user in rows
+        ], total

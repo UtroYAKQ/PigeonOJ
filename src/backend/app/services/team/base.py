@@ -4,7 +4,14 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import require_team_role
+from app.access import (
+    AccessRequest,
+    Action,
+    PolicySet,
+    TeamPolicy,
+    require,
+    require_team_role,
+)
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import TeamStatus
 from app.models.team import Team
@@ -23,6 +30,7 @@ class TeamBase(ActorScope):
         self.roles = RoleRepository(db)
         self.role_service = RoleService(db)
         self.config = config or ConfigService(db)
+        self._policy = TeamPolicy()
         self._init_actor_scope(
             global_roles=self.role_service,
             team_roles=self.role_service,
@@ -50,3 +58,24 @@ class TeamBase(ActorScope):
         """校验团队角色：level='creator' 仅创建者；'admin' 创建者 / 管理员；
         'member' 任意团队角色（creator ⊇ admin ⊇ member）。"""
         await require_team_role(await self._actor_for(user), team_id, level=level)
+    async def _require_team_control(self, user: User, team: Team) -> None:
+        """团队所有者级控制门（创建者或站点 admin）：解散团队、分配管理员。"""
+        await require(
+            PolicySet(self._policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=team,
+                action=Action.CONTROL,
+            ),
+        )
+
+    async def _require_team_apply(self, user: User, team: Team) -> None:
+        """加入申请可见性门：公开团队放行，私有团队要求邀请链接。"""
+        await require(
+            PolicySet(self._policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=team,
+                action=Action.APPLY,
+            ),
+        )

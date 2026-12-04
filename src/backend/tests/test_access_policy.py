@@ -18,6 +18,8 @@ from app.access import (
     Action,
     Actor,
     Capability,
+    CodeSharePolicy,
+    CommentPolicy,
     ContestPolicy,
     ContestScopePolicy,
     Environment,
@@ -26,6 +28,8 @@ from app.access import (
     ProblemSetPolicy,
     ProblemVisibilityFilter,
     Scope,
+    SolutionPolicy,
+    TeamPolicy,
     org_level,
     require,
     require_org_role,
@@ -377,3 +381,124 @@ async def test_admin_has_manage_capability_on_problem_set() -> None:
     decision = await _authorize_set(actor=_actor(admin=True), status="archived")
     assert decision.allowed is True
     assert decision.can(Capability.MANAGE) is True
+
+# ---- 内容类资源（题解 / 评论 / 代码分享）----
+
+
+async def _decide(
+    policy, actor, resource, action, *, gates=frozenset()
+) -> AccessDecision:
+    return await PolicySet(policy).decide(
+        AccessRequest(
+            actor=actor,
+            resource=resource,
+            action=action,
+            environment=Environment(gates=gates),
+        )
+    )
+
+
+async def test_content_manage_is_owner_only() -> None:
+    """编辑只归作者：站点 admin 治理走独立端点，不能经 MANAGE 改他人内容。"""
+    owner_id = uuid.uuid4()
+    resource = SimpleNamespace(user_id=owner_id)
+    owner = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
+    admin = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=True)
+    assert (await _decide(SolutionPolicy(), owner, resource, Action.MANAGE)).allowed
+    assert not (await _decide(SolutionPolicy(), admin, resource, Action.MANAGE)).allowed
+
+
+async def test_content_moderate_allows_owner_and_admin() -> None:
+    owner_id = uuid.uuid4()
+    resource = SimpleNamespace(user_id=owner_id)
+    owner = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
+    admin = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=True)
+    stranger = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=False)
+    assert (await _decide(CodeSharePolicy(), owner, resource, Action.MODERATE)).allowed
+    assert (await _decide(CodeSharePolicy(), admin, resource, Action.MODERATE)).allowed
+    denied = await _decide(CodeSharePolicy(), stranger, resource, Action.MODERATE)
+    assert denied.allowed is False
+    assert denied.http_status == 403
+
+
+async def test_content_hidden_view_denies_as_not_found() -> None:
+    """未公开内容对非作者 / 非 admin 按 404 拒绝，不泄漏存在性。"""
+    resource = SimpleNamespace(user_id=uuid.uuid4())
+    denied = await _decide(
+        SolutionPolicy(), Actor(user=SimpleNamespace(id=uuid.uuid4())), resource, Action.VIEW
+    )
+    assert denied.allowed is False
+    assert denied.code == 3001
+    assert denied.http_status == 404
+    assert denied.message == "题解不存在"
+
+
+async def test_content_view_allows_admin() -> None:
+    resource = SimpleNamespace(user_id=uuid.uuid4())
+    admin = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=True)
+    assert (await _decide(CodeSharePolicy(), admin, resource, Action.VIEW)).allowed
+
+
+async def test_comment_policy_declares_no_manage_action() -> None:
+    """评论只有下架（MODERATE），未声明的 MANAGE fail-closed。"""
+    owner_id = uuid.uuid4()
+    resource = SimpleNamespace(user_id=owner_id)
+    owner = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
+    denied = await _decide(CommentPolicy(), owner, resource, Action.MANAGE)
+    assert denied.allowed is False
+    assert denied.message == "未定义的操作"
+
+# ---- 团队控制 / 加入申请 / 题目引用来源池 ----
+
+
+async def test_team_control_allows_creator_and_admin_only() -> None:
+    creator_id = uuid.uuid4()
+    team = SimpleNamespace(creator_id=creator_id, visibility="public")
+    creator = Actor(user=SimpleNamespace(id=creator_id), is_admin=False)
+    admin = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=True)
+    manager = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=False)
+    assert (await _decide(TeamPolicy(), creator, team, Action.CONTROL)).allowed
+    assert (await _decide(TeamPolicy(), admin, team, Action.CONTROL)).allowed
+    assert not (await _decide(TeamPolicy(), manager, team, Action.CONTROL)).allowed
+
+
+async def test_team_apply_public_allows_private_requires_invite() -> None:
+    anon = Actor(user=None)
+    public = SimpleNamespace(creator_id=uuid.uuid4(), visibility="public")
+    private = SimpleNamespace(creator_id=uuid.uuid4(), visibility="private")
+    assert (await _decide(TeamPolicy(), anon, public, Action.APPLY)).allowed
+    denied = await _decide(TeamPolicy(), anon, private, Action.APPLY)
+    assert denied.allowed is False
+    assert denied.http_status == 403
+
+
+async def test_problem_reference_allows_public_and_org_member() -> None:
+    anon = Actor(user=None)
+    public_problem = SimpleNamespace(
+        owner_id=uuid.uuid4(), org_id=None, visibility="public", status="published"
+    )
+    assert (
+        await _decide(ProblemPolicy(), anon, public_problem, Action.REFERENCE)
+    ).allowed
+
+    org_problem = SimpleNamespace(
+        owner_id=uuid.uuid4(),
+        org_id=uuid.uuid4(),
+        visibility="org_visible",
+        status="published",
+    )
+    assert not (
+        await _decide(ProblemPolicy(), anon, org_problem, Action.REFERENCE)
+    ).allowed
+    assert (
+        await _decide(
+            ProblemPolicy(), anon, org_problem, Action.REFERENCE, gates=frozenset({GATE_ORG})
+        )
+    ).allowed
+
+    private_problem = SimpleNamespace(
+        owner_id=uuid.uuid4(), org_id=None, visibility="private", status="published"
+    )
+    assert not (
+        await _decide(ProblemPolicy(), anon, private_problem, Action.REFERENCE)
+    ).allowed

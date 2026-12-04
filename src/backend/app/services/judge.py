@@ -452,10 +452,14 @@ class SubmissionService(ActorScope):
         keyword 模糊匹配提交人昵称；language / submit_type 精确匹配。
         """
         problem = await get_problem(self.db, problem_id)
-        if not await self._problem_policy.can_manage(
-            await self._actor_for(user), problem
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限查看该题目提交", 403)
+        await require(
+            PolicySet(self._problem_policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.MANAGE,
+            ),
+        )
         rows, total = await self.submissions.list_for_problem(
             problem_id, status, keyword, language, submit_type, page, page_size,
         )
@@ -480,10 +484,14 @@ class SubmissionService(ActorScope):
     ) -> SubmissionDetailOut:
         """题目管理视角的提交详情（统一入口）：管理权限 + 归属校验后复用统一装配。"""
         problem = await get_problem(self.db, problem_id)
-        if not await self._problem_policy.can_manage(
-            await self._actor_for(user), problem
-        ):
-            raise APIError(AUTH_FORBIDDEN, "无权限查看该题目提交", 403)
+        await require(
+            PolicySet(self._problem_policy),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.MANAGE,
+            ),
+        )
         submission = await self.submissions.get_by_id(submission_id)
         if submission is None or submission.problem_id != problem_id:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)

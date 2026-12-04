@@ -20,7 +20,7 @@ from app.access.filters import ProblemVisibilityFilter
 class ProblemPolicy:
     """题目资源策略；作用域门控由调用方经 `Environment.gates` 传入。"""
 
-    actions = frozenset({Action.VIEW, Action.MANAGE})
+    actions = frozenset({Action.VIEW, Action.MANAGE, Action.REFERENCE})
 
     async def can_manage(self, actor: Actor, problem: object | None) -> bool:
         if actor.is_admin:
@@ -57,6 +57,17 @@ class ProblemPolicy:
         actor = request.actor
         problem = request.resource
         manage = await self.can_manage(actor, problem)
+        if request.action is Action.REFERENCE:
+            # 团队题库引用来源池：全站公开题，或本组织组织题
+            # （GATE_ORG 由调用方确认组织成员资格后置位）。
+            if problem.org_id is not None:
+                if GATE_ORG in request.environment.gates:
+                    return AccessDecision()
+            elif problem.visibility == ProblemVisibility.PUBLIC:
+                return AccessDecision()
+            return AccessDecision.deny(
+                message="仅可引用本组织题库或全站公开题目"
+            )
         if request.action is Action.MANAGE:
             if not manage:
                 return AccessDecision.deny(message="无权限管理该题目")

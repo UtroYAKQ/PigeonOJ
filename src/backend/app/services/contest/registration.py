@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import uuid
 from app.core.exceptions import APIError, AUTH_FORBIDDEN, RESOURCE_DUPLICATE, RESOURCE_STATE_CONFLICT
+from app.access import require_team_role
 from app.enums import (
     ContestType,
     RegistrationStatus,
@@ -18,8 +19,9 @@ class ContestRegistrationCases:
         contest = await self._get_contest(contest_id)
         if contest.contest_type == ContestType.TEAM:
             # 团队比赛：仅团队成员可报名（docs/contracts.md §3.1）
-            if contest.team_id is None or not await self._has_team_role(user, contest.team_id):
+            if contest.team_id is None:
                 raise APIError(AUTH_FORBIDDEN, "仅团队成员可报名团队比赛", 403)
+            await require_team_role(await self._actor_for(user), contest.team_id)
         now = _now()
         if now < _aware(contest.register_start_time):
             raise APIError(RESOURCE_STATE_CONFLICT, "报名尚未开始", 409)

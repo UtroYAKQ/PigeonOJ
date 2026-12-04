@@ -1,7 +1,7 @@
 """题单域写：创建、编辑、题目编排与下线。"""
 from __future__ import annotations
 import uuid
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, PARAM_FORMAT_INVALID, RESOURCE_DUPLICATE
+from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_DUPLICATE
 from app.enums import ProblemSetStatus, ProblemSetVisibility
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.user import User
@@ -17,8 +17,7 @@ class ProblemSetCrudCases:
 
     async def create(self, user: User, body: ProblemSetCreate) -> ProblemSetSummary:
         """创建题单：全站题单（team_id 为空）由 admin 创建（角色门，创建后按所有权管理）。"""
-        if not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
+        await self.require_site_admin(user)
         problem_set = await self.repo.create(
             ProblemSet(
                 title=body.title.strip(),

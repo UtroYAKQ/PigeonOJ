@@ -23,10 +23,15 @@ from app.access.context import (
 from app.access.decision import AccessDecision
 from app.access.filters import ProblemVisibilityFilter
 from app.access.policies import (
+    CodeSharePolicy,
+    CommentPolicy,
+    ContentPolicy,
     ContestPolicy,
     ContestScopePolicy,
     ProblemPolicy,
     ProblemSetPolicy,
+    SolutionPolicy,
+    TeamPolicy,
 )
 from app.access.policy import (
     PolicySet,
@@ -45,6 +50,9 @@ __all__ = [
     "Action",
     "Actor",
     "Capability",
+    "CodeSharePolicy",
+    "CommentPolicy",
+    "ContentPolicy",
     "ContestPolicy",
     "ContestScopePolicy",
     "ContestState",
@@ -59,6 +67,8 @@ __all__ = [
     "Scope",
     "ScopeKind",
     "ScopePolicy",
+    "SolutionPolicy",
+    "TeamPolicy",
     "org_level",
     "org_role_allows",
     "require",

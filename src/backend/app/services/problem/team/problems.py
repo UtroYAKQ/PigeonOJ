@@ -15,7 +15,16 @@ from app.models.problem import Problem
 from app.models.team import Team
 from app.models.user import User
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
-from app.access import GATE_ORG, GATE_VISIBILITY
+from app.access import (
+    GATE_ORG,
+    GATE_VISIBILITY,
+    AccessRequest,
+    Action,
+    Environment,
+    PolicySet,
+    ProblemPolicy,
+    require,
+)
 from app.schemas.problem import (
     ProblemDetail,
     ProblemUpdate,
@@ -207,7 +216,18 @@ class TeamProblemCases(TeamScopedCases):
             team.id, team.org_id, include_org=include_org, problem_id=source.id
         )
         if referenceable is None:
-            raise APIError(AUTH_FORBIDDEN, "仅可引用本组织题库或全站公开题目", 403)
+            await require(
+                PolicySet(ProblemPolicy()),
+                AccessRequest(
+                    actor=await self._actor_for(user),
+                    resource=source,
+                    action=Action.REFERENCE,
+                    environment=Environment(
+                        gates=frozenset({GATE_ORG}) if include_org else frozenset()
+                    ),
+                ),
+            )
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在可引用来源池中", 404)
 
         await self.problem_repo.add_team_ref(team.id, source.id, user.id)
         item = TeamProblemSummary.model_validate(source)

@@ -2,11 +2,11 @@ from __future__ import annotations
 import uuid
 from app.core.exceptions import (
     APIError,
-    AUTH_FORBIDDEN,
     AUTH_NOT_LOGGED_IN,
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
+from app.access import AccessRequest, Action, PolicySet, SolutionPolicy, require
 from app.enums import (
     SolutionStatus,
 )
@@ -21,12 +21,12 @@ from app.schemas.community import (
     SolutionUpdate,
 )
 from app.utils.datetime import utcnow
-from app.services.community.constants import (
+from app.services.community.support import (
     SOLUTION_CREATE_COOLDOWN_SECONDS,
     _UNKNOWN_AUTHOR_NICKNAME,
+    _claim_cooldown,
+    _solution_summary,
 )
-from app.services.community.cooldown import _claim_cooldown
-from app.services.community.presenters import _solution_summary
 
 
 class SolutionCases:
@@ -98,9 +98,14 @@ class SolutionCases:
         """published 对题目可见者开放；draft / removed 仅作者与 admin 可读（404 不泄漏存在性）。"""
         if row.status == SolutionStatus.PUBLISHED:
             return
-        is_owner = user is not None and row.user_id == user.id
-        if not is_owner and not await self._is_site_admin(user):
-            raise APIError(RESOURCE_NOT_FOUND, "题解不存在", 404)
+        await require(
+            PolicySet(SolutionPolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.VIEW,
+            ),
+        )
 
     def _solution_detail_out(
         self, row: Solution, comment_count: int, author: AuthorBrief
@@ -155,8 +160,14 @@ class SolutionCases:
         """owner 编辑；admin 不经此端点改内容（治理走 admin status 端点）。"""
         await self._require_solutions_enabled()
         row = await self._require_solution(solution_id)
-        if row.user_id != user.id:
-            raise APIError(AUTH_FORBIDDEN, "无权限操作他人题解", 403)
+        await require(
+            PolicySet(SolutionPolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.MANAGE,
+            ),
+        )
         if row.status == SolutionStatus.REMOVED:
             raise APIError(RESOURCE_STATE_CONFLICT, "题解已下架，不可编辑", 409)
         if body.title is not None:
@@ -172,9 +183,14 @@ class SolutionCases:
         """下架（owner / admin；幂等；恢复仅经 admin 端点）。"""
         await self._require_solutions_enabled()
         row = await self._require_solution(solution_id)
-        is_owner = row.user_id == user.id
-        if not is_owner and not await self._is_site_admin(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限操作他人题解", 403)
+        await require(
+            PolicySet(SolutionPolicy()),
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=row,
+                action=Action.MODERATE,
+            ),
+        )
         if row.status != SolutionStatus.REMOVED:
             row.status = SolutionStatus.REMOVED
             row.updated_at = utcnow()

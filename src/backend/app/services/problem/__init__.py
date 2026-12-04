@@ -7,11 +7,13 @@ from app.services.problem.case_state import (
     list_judged_cases,
     staged_target,
 )
-from app.services.problem.cleanup import schedule_object_cleanup
-from app.services.problem.counters import bump_counters
-from app.services.problem.detail import ProblemDetailData, to_problem_detail
-from app.services.problem.reader import get_problem
+from app.services.problem.detail import (
+    ProblemDetailData,
+    get_problem,
+    to_problem_detail,
+)
 from app.services.problem.service import ProblemService
+from app.services.problem.support import bump_counters, schedule_object_cleanup
 from app.services.problem.verification_ops import (
     VerifyInvitePayload,
     attach_verification_code,

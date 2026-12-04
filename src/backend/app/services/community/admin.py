@@ -18,11 +18,11 @@ from app.schemas.community import (
     ProblemBrief,
 )
 from app.utils.datetime import utcnow
-from app.services.community.constants import (
+from app.services.community.support import (
     EXCERPT_MAX_CHARS,
     _UNKNOWN_AUTHOR_NICKNAME,
+    _code_share_excerpt,
 )
-from app.services.community.presenters import _code_share_excerpt
 
 
 class CommunityAdminCases:

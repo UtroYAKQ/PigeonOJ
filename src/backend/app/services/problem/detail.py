@@ -1,9 +1,14 @@
 """题目详情装配：ProblemDetailData → ProblemDetail 响应契约。"""
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.models.problem import Problem
+from app.repositories.problem import ProblemRepository
 from app.schemas.problem import ProblemDetail, SampleOut, TagPublic
 from app.access import AccessDecision, AccessField, Action
 
@@ -77,3 +82,10 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
         samples_updated_at=content.samples_updated_at,
         has_spj=bool(content.spj_oss_id),
     )
+
+async def get_problem(db: AsyncSession, problem_id: uuid.UUID) -> Problem:
+    """跨模块题目取数入口：不存在抛 3001。"""
+    problem = await ProblemRepository(db).get_by_id(problem_id)
+    if problem is None:
+        raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+    return problem
