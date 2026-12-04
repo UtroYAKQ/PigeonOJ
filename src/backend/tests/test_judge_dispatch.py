@@ -502,6 +502,30 @@ async def test_failed_dispatch_lock_only_short_cooldown(client, admin_headers, f
 
 
 @pytest.mark.asyncio
+async def test_failed_dispatch_schedules_retry_kick(client, admin_headers, fake_storage, monkeypatch):
+    """回归（P0 派发积压）：派发失败 / 认领回滚后 1s 内自动踢醒重试，
+    不再等 30s 巡检周期（压测表现为提交卡满一个扫描周期才被重派）。"""
+    from app.rpc import judge_gateway as gw
+
+    pid = await _seed_problem_with_case(fake_storage)
+    sid = await _submit(client, admin_headers, pid)
+    await _set_updated_at(sid, minutes_ago=10)
+    gw._MAINTENANCE_KICK.clear()
+    _add_node("retry-kick-node")
+
+    async def _fail_dispatch(_sid):
+        return False
+
+    monkeypatch.setattr(gw, "dispatch_submission", _fail_dispatch)
+    await maintenance_once(30)
+
+    assert await get_redis().exists(f"judge:requeue:{sid}") == 1
+    assert gw._MAINTENANCE_KICK.is_set() is False
+    await asyncio.sleep(1.2)
+    assert gw._MAINTENANCE_KICK.is_set() is True
+
+
+@pytest.mark.asyncio
 async def test_reset_exhausted_marks_system_error(client, admin_headers, fake_storage):
     """回收重派满 3 次后转 system_error，不再 pending 空转。"""
     pid = await _seed_problem_with_case(fake_storage)

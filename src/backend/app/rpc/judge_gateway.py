@@ -60,9 +60,9 @@ _NODE_STATUS_ONLINE = "online"
 _CHANNEL_GATEWAY = "gateway"
 # 维护循环重派互斥锁键前缀（docs/operations.md Redis 约定）
 # 重派锁 TTL：派发成功后在途保护（与 judging 判死阈值一致，防长作业被频繁重置）；
-# 派发失败仅短 TTL 冷却（秒级），节点腾出容量后的踢醒可立即重试，不冻结积压
+# 派发失败仅保留 1s 冷却：容量释放 / 回滚后立即重试，不冻结积压
 _REQUEUE_LOCK_TTL_SECONDS = _JUDGING_STALE_SECONDS
-_REQUEUE_RETRY_TTL_SECONDS = 5
+_REQUEUE_RETRY_TTL_SECONDS = 1
 # 回收重派次数上限（断线 / judging 超时）；超过转 system_error（契约「超过阈值转 system_error」）
 _MAX_REQUEUE_ATTEMPTS = 3
 _ATTEMPT_TTL_SECONDS = 3600
@@ -97,6 +97,19 @@ def notify_capacity_released() -> None:
     释放即消化积压，巡检周期只作兜底。
     """
     _MAINTENANCE_KICK.set()
+
+
+def _schedule_kick(delay: float = 1.0) -> None:
+    """安排一次延迟踢醒：派发失败 / 认领回滚后不必等 30s 巡检周期。
+
+    失败路径可能高频出现（容量竞争），因此只安排轻量回调、不做全局去重：
+    每次回调仅 set 一个 Event，代价可忽略；去重用的全局标志反而会在事件
+    循环切换（测试）时残留，导致后续踢醒永久失效。
+    """
+    try:
+        asyncio.get_running_loop().call_later(delay, _MAINTENANCE_KICK.set)
+    except RuntimeError:
+        return
 
 
 async def active_judge_count() -> int:
@@ -800,15 +813,17 @@ async def maintenance_once(scan_interval: int, now: datetime | None = None) -> N
             ).scalars().all()
         )
 
-    async def _recover(submission_id: uuid.UUID) -> None:
+    async def _recover(submission_id: uuid.UUID) -> bool:
         lock_key = f"{JUDGE_REQUEUE_KEY_PREFIX}{submission_id}"
-        # 先以短 TTL 上锁防同轮 / 并发轮次重复处理；派发成功后再升级为在途保护窗。
-        # 失败（无在线节点、满载）只冷却数秒，容量释放踢醒后即可立即重试。
+        # 先以极短 TTL 上锁防同轮 / 并发轮次重复处理；派发成功后再升级为在途保护窗。
+        # 失败（无在线节点、满载、认领竞态）不冻结积压：1s 后由调用方统一安排踢醒重试。
         if not await r.set(lock_key, "1", nx=True, ex=_REQUEUE_RETRY_TTL_SECONDS):
-            return
+            return False
         if await dispatch_submission(submission_id):
             logger.info("巡检重派提交 %s", submission_id)
             await r.set(lock_key, "1", ex=_REQUEUE_LOCK_TTL_SECONDS)
+            return True
+        return False
 
     # 判死回收优先：每个复位条目重派时也占用一个空闲槽位。
     for sid in stale_ids:
@@ -825,9 +840,19 @@ async def maintenance_once(scan_interval: int, now: datetime | None = None) -> N
 
     if free_slots <= 0:
         return
-    # 缓冲少量候选，抵消锁冲突 / 校验失败导致的空转；dispatch_submission 自身仍按容量选节点。
-    for sid in pending_ids[:free_slots + 4]:
-        await _recover(sid)
+    # 候选循环：遍历 pending 直到填满空闲槽位，锁冲突 / 派发失败的条目跳过继续，
+    # 避免队首被锁住的条目把整轮预算吃光（旧实现固定只试前 free_slots+4 条）。
+    dispatched = 0
+    need_retry = False
+    for sid in pending_ids:
+        if dispatched >= free_slots:
+            break
+        if await _recover(sid):
+            dispatched += 1
+        else:
+            need_retry = True
+    if need_retry:
+        _schedule_kick(1.0)
 
 
 async def maintenance_loop(interval: int | None = None) -> None:
@@ -870,6 +895,8 @@ async def _release_dispatch_claim(submission_id: uuid.UUID) -> None:
         )
         await db.commit()
     notify_capacity_released()
+    # 认领回滚说明本轮派发未落地：1s 后重试，避免等 30s 巡检周期
+    _schedule_kick(1.0)
 
 
 async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
@@ -892,15 +919,17 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
                 if not any(n.supports_spj for n in _live_nodes()):
                     await jobs.fail_no_spj_node(submission_id)
                 return None
-        best = min(nodes, key=lambda n: (n.task_count, n.node_id))
         bundle = await jobs.build_job_bundle(db, submission_id, context=context)
         if bundle is None:
             return None
-    if not await send_job(best.node_id, bundle):
-        # 认领与入队之间容量被其他派发抢占 / 连接消失：回滚 pending 等下一次踢醒
-        await _release_dispatch_claim(submission_id)
-        return None
-    return best.node_id
+        ordered = sorted(nodes, key=lambda n: (n.task_count, n.node_id))
+    # 按负载顺序逐个尝试：认领与入队之间容量可能被其他派发抢占，
+    # 多节点部署时换下一个节点；全部失败才回滚 pending。
+    for node in ordered:
+        if await send_job(node.node_id, bundle):
+            return node.node_id
+    await _release_dispatch_claim(submission_id)
+    return None
 
 
 async def commit_and_dispatch(db: AsyncSession, submission: Submission) -> None:
