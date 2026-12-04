@@ -137,7 +137,7 @@ class ProblemVerificationCases:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        tags = await self.verifications.tags_for(problem.id)
+        tags = await self.tags.tags_for(problem.id)
         return VerificationInviteOut(
             problem_id=str(problem.id),
             problem_title=problem.title,

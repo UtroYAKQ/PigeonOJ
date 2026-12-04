@@ -1,0 +1,178 @@
+"""交付质量回归：P0/P1 已修复缺陷的守护用例。
+
+覆盖：
+- 管理后台团队列表（TeamProblemSetCases 缺失方法导致 500）
+- 比赛编辑 IOI 分值保持
+- 密码 UTF-8 字节上限（bcrypt 72 字节）
+- 提交语言白名单 + user+problem 冷却
+- 改密撤销其他会话
+- 对象清理事务边界
+- 团队比赛交题 / 团队题单的团队成员门
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.access.context import Action, Actor, Environment
+from app.access.policies.contest import ContestPolicy
+from app.access.policies.problem_set import ProblemSetPolicy
+from app.core import object_cleanup
+from app.core.database import SessionLocal
+from app.enums import ContestType, ProblemSetStatus, ProblemSetVisibility
+from app.models.contest import ContestProblem
+
+from tests.test_contests import _contest_payload, _seed_problem
+
+
+async def test_admin_teams_list(client: httpx.AsyncClient, admin_headers: dict[str, str]) -> None:
+    resp = await client.get("/api/v1/admin/teams", headers=admin_headers)
+    assert resp.status_code == 200, resp.text
+
+
+async def test_contest_edit_keeps_score(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    pid = await _seed_problem("编辑保分题")
+    payload = _contest_payload(
+        problems=[{"problem_id": pid, "score": 100}],
+        rule="IOI",
+        start_offset=3600,
+        end_offset=7200,
+        reg_start_offset=-7200,
+        reg_end_offset=1800,
+    )
+    resp = await client.post("/api/v1/contests", json=payload, headers=admin_headers)
+    assert resp.status_code == 200, resp.text
+    cid = resp.json()["data"]["id"]
+    async with SessionLocal() as db:
+        before = (
+            await db.execute(select(ContestProblem.score).where(ContestProblem.contest_id == cid))
+        ).scalar_one()
+    resp = await client.put(
+        f"/api/v1/contests/{cid}",
+        json={"problems": [{"problem_id": pid, "score": 100}]},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    async with SessionLocal() as db:
+        after = (
+            await db.execute(select(ContestProblem.score).where(ContestProblem.contest_id == cid))
+        ).scalar_one()
+    assert before == 100
+    assert after == 100
+
+
+async def test_change_password_rejects_long_utf8(
+    client: httpx.AsyncClient, user_headers: dict[str, str]
+) -> None:
+    resp = await client.post(
+        "/api/v1/auth/change-password",
+        json={"old_password": "User@123", "new_password": "中" * 25},
+        headers=user_headers,
+    )
+    assert resp.status_code == 400, resp.text
+
+
+async def test_change_password_revokes_other_sessions(client: httpx.AsyncClient) -> None:
+    login = {"email": "user@pigeonoj.dev", "password": "User@123"}
+    r1 = await client.post("/api/v1/auth/login", json=login, headers={"User-Agent": "Device-A"})
+    r2 = await client.post("/api/v1/auth/login", json=login, headers={"User-Agent": "Device-B"})
+    headers1 = {"Authorization": f"Bearer {r1.json()['data']['token']}"}
+    headers2 = {"Authorization": f"Bearer {r2.json()['data']['token']}"}
+
+    resp = await client.post(
+        "/api/v1/auth/change-password",
+        json={"old_password": "User@123", "new_password": "NewPass@456"},
+        headers=headers1,
+    )
+    assert resp.status_code == 200, resp.text
+    assert (await client.get("/api/v1/users/me", headers=headers1)).status_code == 200
+    assert (await client.get("/api/v1/users/me", headers=headers2)).status_code == 401
+
+
+async def test_submission_language_and_cooldown(
+    client: httpx.AsyncClient, user_headers: dict[str, str], monkeypatch
+) -> None:
+    from app.services.system_config import ConfigService
+
+    original_get_value = ConfigService.get_value
+
+    async def _get_value(self, category, key, default):
+        if key == "sandbox.cooldown_seconds":
+            return 2
+        return await original_get_value(self, category, key, default)
+
+    monkeypatch.setattr(ConfigService, "get_value", _get_value)
+    pid = await _seed_problem("提交频控题")
+    body = {"problem_id": pid, "language": "cpp17", "code": "int main(){return 0;}"}
+    first = await client.post("/api/v1/submissions", json=body, headers=user_headers)
+    second = await client.post("/api/v1/submissions", json=body, headers=user_headers)
+    bad = await client.post(
+        "/api/v1/submissions",
+        json={"problem_id": pid, "language": "no-such-lang", "code": "x"},
+        headers=user_headers,
+    )
+    assert first.status_code == 200, first.text
+    assert second.status_code == 429, second.text
+    assert bad.status_code == 400, bad.text
+
+
+@pytest.mark.no_db
+async def test_object_cleanup_commit_boundary(monkeypatch) -> None:
+    import app.core.storage as storage_mod
+
+    deleted: list[str] = []
+
+    class FakeStorage:
+        async def delete(self, key: str) -> None:
+            deleted.append(key)
+
+    monkeypatch.setattr(storage_mod, "get_storage", lambda: FakeStorage())
+    object_cleanup.begin_object_cleanup()
+    object_cleanup.schedule_object_cleanup(["keep-on-rollback"])
+    object_cleanup.discard_object_cleanup()
+    await object_cleanup.flush_object_cleanup()
+    assert deleted == []
+
+    object_cleanup.begin_object_cleanup()
+    object_cleanup.schedule_object_cleanup(["drop-after-commit"])
+    await object_cleanup.flush_object_cleanup()
+    assert deleted == ["drop-after-commit"]
+
+
+@pytest.mark.no_db
+async def test_team_contest_submit_requires_membership() -> None:
+    now = datetime.now(timezone.utc)
+    actor = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=False)
+    contest = SimpleNamespace(
+        contest_type=ContestType.TEAM,
+        team_id=uuid.uuid4(),
+        owner_id=uuid.uuid4(),
+        start_time=now - timedelta(hours=1),
+        end_time=now + timedelta(hours=1),
+    )
+    env = Environment.for_contest("running", now=now, registered=True)
+    decision = await ContestPolicy().authorize(actor, contest, env, Action.SUBMIT)
+    assert decision.allowed is False
+
+
+@pytest.mark.no_db
+async def test_team_problem_set_owner_loses_access_without_membership() -> None:
+    owner_id = uuid.uuid4()
+    actor = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
+    problem_set = SimpleNamespace(
+        team_id=uuid.uuid4(),
+        owner_id=owner_id,
+        status=ProblemSetStatus.ACTIVE,
+        visibility=ProblemSetVisibility.TEAM_VISIBLE,
+    )
+    decision = await ProblemSetPolicy().authorize(
+        actor, problem_set, Environment.empty(), Action.VIEW
+    )
+    assert decision.allowed is False

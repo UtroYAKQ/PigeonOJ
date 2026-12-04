@@ -82,8 +82,8 @@ class ProblemQueryCases:
             Action.VIEW,
         )
         can_manage = decision.can(Capability.MANAGE)
-        content = await self.resolve_content(problem)
-        tags = await self.verifications.tags_for(content.id)
+        content = problem
+        tags = await self.tags.tags_for(content.id)
         tag_list = [TagPublic.model_validate(t) for t in tags]
         samples = self._samples_view(content)
         counter = await self.db.get(ProblemCounter, problem_id)
@@ -110,6 +110,4 @@ class ProblemQueryCases:
         """
         return to_problem_detail(await self.get_detail(problem_id, user, gates=gates))
 
-    async def resolve_content(self, problem: Problem) -> Problem:
-        """内容源解析：题目二元化后无壳行，problem 即真实题，直接返回。"""
-        return problem
+    

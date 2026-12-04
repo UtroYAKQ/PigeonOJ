@@ -282,7 +282,9 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 ### 4.7 关键行为
 
 1. **注册**：`email-code`（purpose=register）→ `register` 通过后建用户（`email_verified=true`），验证码删除。`site.register_enabled=false` 返回 `2005` 且不消耗验证码；`email.verify_enabled=false` 时免验证码。
-2. **登录**：校验密码 + 写 `user_sessions` + Redis 热点；失败超次触发短时冻结（同时清零失败计数）。
+2. **登录**：校验密码 + 写 `user_sessions` + Redis 热点（缓存不可用时降级查库）；失败超次触发短时冻结（同时清零失败计数）。
+   **密码规则**：长度 ≥6 字符且 UTF-8 字节 ≤72（bcrypt 上限，中文等多字节字符按字节计算）。
+   **会话撤销**：修改密码保留当前会话、撤销其他设备会话；重置密码撤销全部会话；均清理 Redis 热点与节流缓存。
 3. **同设备去重**：同 `user_id + device_info` 的旧有效会话在新登录时失效（revoked + 清缓存）。顺序为**先建新会话、后清理同设备旧会话（排除新 token）**——并发登录下收敛为一设备一会话；UA 无法识别的会话不参与去重。
 4. **会话活跃回写**：Redis `session:active:<token_hash>`（TTL 5 分钟）做节流阀，窗口到期才回写 `last_active_at`；「在线中」= 最近 5 分钟有活动。
 
@@ -651,7 +653,8 @@ CHECK (
 | PUT | /problem-sets/{id}/items | admin | 编排（全量替换；候选见 §3.3；重复 3003） |
 | POST | /problem-sets/{id}/archive | admin | 下线 |
 
-> 团队题单的创建 / 编排 / 下线 / 列表 / 详情走 `/teams/{tid}/problem-sets*`（§6.5），不走本模块统一入口。
+> 团队题单的创建 / 编排 / 下线 / 列表 / 详情走 `/teams/{tid}/problem-sets*`（§6.5），不走本模块统一入口；
+> 全局 `GET /problem-sets/{id}` 不返回团队题单（owner 身份也不例外），团队题单仅团队成员可见。
 
 ### 8.3 错误码
 
@@ -859,7 +862,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET | /sandbox/health | admin | 沙箱节点健康 |
 | GET | /admin/submissions | admin | 全站提交面板（提交类型 / 用户 / 题目 / 状态 / 语言 / `problem_scope` 来源筛选） |
 
-**提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。
+**提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。练习 / 比赛 / 题单 / 团队提交统一在 `SubmissionService` 前置校验。
 **越权**：`submit_type=contest` 的 `contest_id` 由服务端推导；`submit_type=verify` 校验 `verification.verifier_id` 与当前用户一致。
 
 ### 10.8 用户自测

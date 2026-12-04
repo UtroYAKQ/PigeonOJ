@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import queue
+import re
 import threading
 import time
 import traceback
@@ -316,9 +317,7 @@ class RequestLoggingMiddleware:
         finally:
             try:
                 duration_ms = int((time.perf_counter() - start) * 1000)
-                path = scope.get("path", "")
-                if len(path) > 512:
-                    path = path[:512]
+                path = _mask_request_path(scope.get("path", ""))[:512]
                 # 认证依赖（_load_user）成功时写入 request.state；匿名请求无此属性 → None
                 state = scope.get("state") or {}
                 log_user_id = state.get(REQUEST_STATE_USER_ID)
@@ -341,6 +340,14 @@ class RequestLoggingMiddleware:
                     )
             except Exception:  # noqa: BLE001 - 日志 enqueue 失败不影响主流程
                 logger.exception("request_log 入队失败")
+
+
+_SENSITIVE_PATH_RE = re.compile(r"(/(?:verify-invites|teams/invites)/)[^/?#]+")
+
+
+def _mask_request_path(path: str) -> str:
+    """日志路径脱敏：验题 / 团队邀请 token 是 bearer 凭证，不得明文落库。"""
+    return _SENSITIVE_PATH_RE.sub(r"\1***", path)
 
 
 def _header_of(scope, name: str) -> str | None:

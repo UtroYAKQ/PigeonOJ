@@ -13,6 +13,7 @@ from app.api.deps import (
     AuthServiceDep,
     UserServiceDep,
     get_bearer_token,
+    get_current_token_hash,
     get_current_user,
 )
 from app.models.user import User
@@ -31,7 +32,7 @@ from app.schemas.user import (
 )
 from app.utils.request_meta import resolve_client_ip
 from app.utils.response import ApiResponse, ok
-from app.utils.security import hash_token
+
 
 router = APIRouter()
 _auth = APIRouter(prefix="/auth", tags=["auth"])
@@ -103,9 +104,10 @@ async def reset_password(
 async def change_password(
     body: ChangePasswordRequest,
     service: AuthServiceDep,
+    current_token_hash: str = Depends(get_current_token_hash),
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
-    await service.change_password(current_user, body)
+    await service.change_password(current_user, body, current_token_hash or None)
     return ok(None)
 
 
@@ -154,38 +156,32 @@ async def delete_me(
 
 @_users.get("/me/sessions", response_model=ApiResponse[list[SessionOut]])
 async def list_sessions(
-    request: Request,
     service: UserServiceDep,
+    current_token_hash: str = Depends(get_current_token_hash),
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[list[SessionOut]]:
-    raw_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-    current_hash = hash_token(raw_token) if raw_token else ""
-    return ok(await service.list_sessions(current_user, current_hash))
+    return ok(await service.list_sessions(current_user, current_token_hash))
 
 
 @_users.delete("/me/sessions/{session_id}", response_model=ApiResponse[None])
 async def revoke_session(
     session_id: uuid.UUID,
-    request: Request,
     service: UserServiceDep,
+    current_token_hash: str = Depends(get_current_token_hash),
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
-    raw_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-    current_hash = hash_token(raw_token) if raw_token else ""
-    await service.revoke_session(current_user, session_id, current_hash)
+    await service.revoke_session(current_user, session_id, current_token_hash)
     return ok(None)
 
 
 @_users.delete("/me/sessions", response_model=ApiResponse[None])
 async def revoke_other_sessions(
-    request: Request,
     service: UserServiceDep,
+    current_token_hash: str = Depends(get_current_token_hash),
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
     """下线其他设备：**物理删除**除当前会话外的全部会话行（与登出同语义），保留当前登录。"""
-    raw_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-    current_hash = hash_token(raw_token) if raw_token else ""
-    await service.revoke_other_sessions(current_user, current_hash)
+    await service.revoke_other_sessions(current_user, current_token_hash)
     return ok(None)
 
 

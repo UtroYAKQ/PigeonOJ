@@ -5,12 +5,9 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import AUTH_FORBIDDEN, APIError
 from app.enums import RoleCode
 from app.repositories.role import RoleRepository
 from app.access import org_role_allows, team_role_allows
-
-MANAGER_ROLE_CODES: set[str] = {RoleCode.ADMIN, RoleCode.TEAM_CREATOR}
 
 
 class RoleService:
@@ -27,19 +24,6 @@ class RoleService:
             return False
         return RoleCode.ADMIN in set(await self.global_role_codes(user.id))
 
-    async def is_manager(self, user: object | None) -> bool:
-        """题目管理角色：全局 admin / team_creator，或任意团队的 team_admin。"""
-        if user is None:
-            return False
-        codes = set(await self.global_role_codes(user.id))
-        if MANAGER_ROLE_CODES.intersection(codes):
-            return True
-        return bool(await self.roles.has_team_manager_role(user.id))
-
-    async def require_manager(self, user: object | None) -> None:
-        """要求题目管理角色，否则抛 2003。"""
-        if not await self.is_manager(user):
-            raise APIError(AUTH_FORBIDDEN, "无权限：需要管理角色", 403)
 
     async def team_role_codes(
         self, user_id: uuid.UUID, team_id: uuid.UUID

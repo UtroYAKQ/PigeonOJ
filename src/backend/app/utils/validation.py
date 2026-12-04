@@ -45,8 +45,11 @@ def validate_email(email: str) -> str:
 
 
 def validate_password(password: str) -> None:
-    if not (6 <= len(password) <= 72):
-        raise APIError(PARAM_FORMAT_INVALID, "密码长度需为 6~72 位", 400)
+    if len(password) < 6:
+        raise APIError(PARAM_FORMAT_INVALID, "密码长度至少 6 个字符", 400)
+    # bcrypt 按字节截断上限 72；中文等多字节字符必须按 UTF-8 字节数校验
+    if len(password.encode("utf-8")) > 72:
+        raise APIError(PARAM_FORMAT_INVALID, "密码不能超过 72 字节（约 72 个英文字符）", 400)
 
 
 def validate_nickname(nickname: str) -> None:

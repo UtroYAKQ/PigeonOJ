@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from app.enums import LoginAction, RoleCode, UserStatus
 from app.models.user import User
@@ -30,6 +31,7 @@ from app.core.redis import (
     EMAIL_CODE_KEY_PREFIX,
     EMAIL_RESEND_KEY_PREFIX,
     LOGIN_FAIL_KEY_PREFIX,
+    SESSION_ACTIVE_KEY_PREFIX,
     SESSION_KEY_PREFIX,
     redis_delete,
     redis_get,
@@ -37,7 +39,13 @@ from app.core.redis import (
     redis_set,
     redis_set_model,
 )
-from app.utils.security import generate_token, hash_password, hash_token, verify_password
+from app.utils.security import (
+    DUMMY_PASSWORD_HASH,
+    generate_token,
+    hash_password,
+    hash_token,
+    verify_password,
+)
 from app.utils.validation import normalize_email, validate_email, validate_nickname, validate_password
 from app.services.user.auth_base import EmailCodePayload
 from app.services.user.constants import (
@@ -109,7 +117,12 @@ class AuthCases:
             user.frozen_until = None
             await self.db.flush()
 
-        if user is None or not await asyncio.to_thread(verify_password, req.password, user.password):
+        password_ok = await asyncio.to_thread(
+            verify_password,
+            req.password,
+            user.password if user is not None else DUMMY_PASSWORD_HASH,
+        )
+        if user is None or not password_ok:
             fails = await redis_incr(fail_key, LOGIN_FAIL_WINDOW_SECONDS)
             if fails >= LOGIN_FAIL_MAX:
                 # 安全策略：失败超次 → 短时冻结落库（status=frozen + frozen_until，
@@ -188,6 +201,18 @@ class AuthCases:
         await write_login_log(self.db, LoginAction.LOGOUT, True, user_id=user.id, email=user.email,
                               ip_address=ip, user_agent=user_agent)
 
+    async def _revoke_sessions(self, user_id: uuid.UUID, keep_token: str | None = None) -> None:
+        """改密 / 重置后撤销会话：keep_token 为空表示全部撤销，并清理 Redis 热点与节流缓存。"""
+        sessions = await self.sessions.list_active_by_user(user_id)
+        revoked = [s.token for s in sessions if not keep_token or s.token != keep_token]
+        if keep_token:
+            await self.sessions.delete_others_by_user(user_id, keep_token)
+        else:
+            await self.sessions.revoke_all_by_user(user_id, datetime.now(timezone.utc))
+        for token_hash in revoked:
+            await redis_delete(f"{SESSION_KEY_PREFIX}{token_hash}")
+            await redis_delete(f"{SESSION_ACTIVE_KEY_PREFIX}{token_hash}")
+
     async def reset_password(self, req: ResetPasswordRequest, ip: str | None, user_agent: str | None) -> None:
         email = validate_email(req.email)
         validate_password(req.new_password)
@@ -199,15 +224,20 @@ class AuthCases:
             raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         user.password = await asyncio.to_thread(hash_password, req.new_password)
         await self.db.flush()
+        await self._revoke_sessions(user.id)
         await write_login_log(self.db, LoginAction.RESET_PASSWORD, True, user_id=user.id, email=email,
                               ip_address=ip, user_agent=user_agent)
 
-    async def change_password(self, user: User, req: ChangePasswordRequest) -> None:
+    async def change_password(
+        self, user: User, req: ChangePasswordRequest, current_token_hash: str | None = None
+    ) -> None:
         if not await asyncio.to_thread(verify_password, req.old_password, user.password):
             raise APIError(AUTH_INVALID_CREDENTIAL, "原密码错误", 401)
         validate_password(req.new_password)
         user.password = await asyncio.to_thread(hash_password, req.new_password)
         await self.db.flush()
+        # 保留当前会话，撤销其他设备；拿不到当前 token 时按全部撤销处理（安全优先）
+        await self._revoke_sessions(user.id, keep_token=current_token_hash or None)
 
     async def change_email(self, user: User, req: ChangeEmailRequest, ip: str | None, user_agent: str | None) -> None:
         new_email = validate_email(req.new_email)

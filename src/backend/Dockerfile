@@ -1,21 +1,33 @@
-# 后端镜像：python:3.12-slim + uvicorn
+# 后端镜像：多阶段构建 + 非 root 运行
 # 构建上下文为 src/backend（见 docker/docker-compose.yml）
+FROM python:3.12-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /build
+COPY requirements.txt .
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+RUN groupadd --system app && useradd --system --gid app --home-dir /app app
+
 WORKDIR /app
+COPY --from=builder /wheels /wheels
+RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
 
-# 先拷贝依赖清单安装，利用 Docker 层缓存
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# 拷贝应用代码
-COPY . .
+COPY --chown=app:app . .
 RUN chmod +x docker-entrypoint.sh
 
+USER app
 EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
 
 # 生产默认启动命令（判题 gRPC 网关随应用 lifespan 启动）；
 # ENTRYPOINT 先执行数据库迁移（fail fast），再 exec 本 CMD

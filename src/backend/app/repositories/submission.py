@@ -3,9 +3,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.models.judge import Submission, SubmissionTestCaseResult
+from app.schemas.judge import CaseResultRow
 from app.models.org import Organization
 from app.models.problem import Problem
 from app.models.team import Team
@@ -47,6 +49,44 @@ class SubmissionRepository:
                 )
             ).scalars()
         )
+
+    async def write_case_results(self, rows: list[CaseResultRow]) -> None:
+        """批量写入逐测试点结果：PG INSERT ... ON CONFLICT DO UPDATE 单次往返。"""
+        if not rows:
+            return
+        stmt = pg_insert(SubmissionTestCaseResult).values(
+            [row.model_dump() for row in rows]
+        )
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_submission_case",
+            set_={
+                "status": stmt.excluded.status,
+                "time_used_ms": stmt.excluded.time_used_ms,
+                "memory_used_kb": stmt.excluded.memory_used_kb,
+                "score": stmt.excluded.score,
+                "output": stmt.excluded.output,
+                "message": stmt.excluded.message,
+            },
+        )
+        await self.db.execute(stmt)
+
+    async def finish_submission(
+        self,
+        submission: Submission,
+        *,
+        status: str,
+        score: int,
+        time_used_ms: int | None,
+        memory_used_kb: int | None,
+        error_message: str | None = None,
+    ) -> None:
+        """提交收口：终态 / 分值 / 耗时 / 内存 / 错误信息统一写入口。"""
+        submission.status = status
+        submission.score = score
+        submission.time_used_ms = time_used_ms
+        submission.memory_used_kb = memory_used_kb
+        submission.error_message = error_message
+        await self.db.flush()
 
     async def create(self, submission: Submission) -> Submission:
         self.db.add(submission)

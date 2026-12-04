@@ -12,7 +12,8 @@ from app.enums import (
     ProblemStatus,
     ProblemVisibility,
 )
-from app.models.problem import Problem, TeamProblemRef
+from app.models.problem import Problem
+from app.models.team import TeamProblemRef
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.schemas.problem_set import ProblemSetSummary
 

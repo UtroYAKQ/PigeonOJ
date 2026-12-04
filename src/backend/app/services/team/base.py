@@ -58,15 +58,4 @@ class TeamBase:
             raise APIError(AUTH_FORBIDDEN, message, 403)
         return codes
 
-    async def has_team_roles(
-        self, user: User | None, team_id: uuid.UUID, *, level: str = "member"
-    ) -> bool:
-        """无异常版本的角色检查（其他模块判断团队可见性 / 管理权用）：匿名恒 False。"""
-        if user is None:
-            return False
-        return await self.role_service.has_team_roles(user, team_id, level=level)
-
-    async def team_role_codes(
-        self, user_id: uuid.UUID, team_id: uuid.UUID
-    ) -> list[str]:
-        return await self.role_service.team_role_codes(user_id, team_id)
+    

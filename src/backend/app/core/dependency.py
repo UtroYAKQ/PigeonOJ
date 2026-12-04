@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.repositories.session import SessionRepository
 from app.repositories.user import UserRepository
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.exceptions import (
     AUTH_FORBIDDEN,
     AUTH_NOT_LOGGED_IN,
@@ -59,12 +59,13 @@ def get_bearer_token(request: Request) -> str | None:
     return None
 
 
-async def _touch_session_activity(token_hash: str, db: AsyncSession) -> None:
+async def _touch_session_activity(token_hash: str) -> None:
     """节流回写会话活跃时间：Redis 活跃标记（TTL = 节流窗口）做节流阀，
     窗口内重复请求零成本；窗口到期才回写 DB 一次 + 重置标记。
 
     last_active_at 驱动会话管理页「在线中」判定（5 分钟内有活动视为在线）。
-    Redis 异常静默降级（仅失去节流，不影响认证）。
+    Redis 异常静默降级（仅失去节流，不影响认证）；DB 回写使用独立短会话，
+    失败不会把请求级事务置为 aborted 状态。
     """
     throttle_key = f"{SESSION_ACTIVE_KEY_PREFIX}{token_hash}"
     try:
@@ -77,7 +78,9 @@ async def _touch_session_activity(token_hash: str, db: AsyncSession) -> None:
     except Exception:
         logger.debug("会话活跃节流 Redis 写入失败", exc_info=True)
     try:
-        await SessionRepository(db).touch_activity(token_hash, utcnow())
+        async with SessionLocal() as activity_db:
+            await SessionRepository(activity_db).touch_activity(token_hash, utcnow())
+            await activity_db.commit()
     except Exception:
         logger.warning("会话活跃回写失败（不影响本次请求）", exc_info=True)
 
@@ -90,9 +93,13 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
     """
     token_hash = hash_token(raw_token)
 
-    # 1) Redis 热点缓存命中
+    # 1) Redis 热点缓存命中（缓存不可用时回退数据库，避免 Redis 抖动导致全站鉴权 500）
     cache_key = f"{SESSION_KEY_PREFIX}{token_hash}"
-    cached_user_id = await redis_get(cache_key)
+    try:
+        cached_user_id = await redis_get(cache_key)
+    except Exception:
+        logger.warning("会话热点缓存读取失败，回退数据库校验", exc_info=True)
+        cached_user_id = None
     if cached_user_id:
         user_id = uuid.UUID(cached_user_id)
     else:
@@ -105,10 +112,13 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
         # 历史行 / 驱动差异可能出现 naive，统一按 UTC 归一后再作差（naive - aware 直接 TypeError）
         expires_at = ensure_utc(session.expires_at)
         ttl = int((expires_at - utcnow()).total_seconds()) + _SESSION_CACHE_TTL_BUFFER
-        await redis_set(cache_key, str(user_id), max(ttl, 1))
+        try:
+            await redis_set(cache_key, str(user_id), max(ttl, 1))
+        except Exception:
+            logger.warning("会话热点缓存写入失败，忽略", exc_info=True)
 
-    # 会话活跃节流回写（失败不影响认证；get_db 统一 commit）
-    await _touch_session_activity(token_hash, db)
+    # 会话活跃节流回写（失败不影响认证；独立短会话提交）
+    await _touch_session_activity(token_hash)
 
     user = await UserRepository(db).get_by_id(user_id)
     if user is None:

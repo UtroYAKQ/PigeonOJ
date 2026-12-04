@@ -21,14 +21,18 @@ from app.models.problem import (  # noqa: F401
     ProblemTag,
     ProblemTagRelation,
     ProblemVerification,
-    TeamProblemRef,
-    TeamUserProblemStat,
     TestCase,
     UserProblemBookmark,
 )
 from app.models.system_config import SystemConfig  # noqa: F401
 from app.models.problem_set import ProblemSet, ProblemSetItem  # noqa: F401
-from app.models.team import Team, TeamMember, TeamMemberApplication  # noqa: F401
+from app.models.team import (  # noqa: F401
+    Team,
+    TeamMember,
+    TeamMemberApplication,
+    TeamProblemRef,
+    TeamUserProblemStat,
+)
 from app.models.user import Role, User, UserRole, UserSession  # noqa: F401
 
 __all__ = [

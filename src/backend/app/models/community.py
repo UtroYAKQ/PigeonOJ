@@ -28,7 +28,7 @@ from app.enums import CodeShareStatus, SolutionStatus
 class Solution(Base):
     """用户题解（docs/contracts.md §11 solutions）。
 
-    可见性继承题目：读写先过题目访问检查（services/community.py 复用 ProblemService 门控）。
+    可见性继承题目：读写先过题目访问检查（services/community/ 复用 ProblemService 门控）。
     """
 
     __tablename__ = "solutions"

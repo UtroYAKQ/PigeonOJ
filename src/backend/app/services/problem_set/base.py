@@ -55,9 +55,7 @@ class ProblemSetBase:
 
     async def _is_site_admin(self, user: User | None) -> bool:
         """题单管理角色门（创建 / 管理后台入口）：admin。"""
-        if user is None:
-            return False
-        return (await Actor.load(user, global_roles=self.role_service)).is_admin
+        return await self.role_service.is_admin(user)
 
     async def _can_manage(self, user: User | None, problem_set: ProblemSet | None) -> bool:
         """单个题单的管理权限：委托 ProblemSetPolicy（admin / 团队管理 / 创建人）。"""
@@ -80,7 +78,7 @@ class ProblemSetBase:
         )
         return problem_set
 
-    async def require_manage(self, set_id: uuid.UUID, user: User) -> ProblemSet:
+    async def require_manage(self, user: User, set_id: uuid.UUID) -> ProblemSet:
         """取题单并断言管理权限（编辑 / 编排 / 下线共用）。"""
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None:

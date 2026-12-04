@@ -5,17 +5,20 @@ import uuid
 from dataclasses import replace
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.enums import (
+    ContestType,
     ProblemVisibility,
     RegistrationStatus,
 )
 from app.access import AccessDecision, Action, GATE_VISIBILITY, Scope
 from app.models.contest import Contest, ContestProblem
+from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.user import User
 from app.repositories.contest import ContestRepository
 from app.schemas.contest import (
     ContestDetail,
     ContestProblemItemOut,
+    ContestSubmissionItem,
     ContestSummary,
     MyContestItem,
 )
@@ -254,3 +257,155 @@ class ContestQueryCases:
         counts = await repo.count_registrations([contest.id])
         problems = await repo.count_problems([contest.id])
         return ContestQueryCases._build_summary(contest, counts, problems)
+    # ---------------- 管理 / 提交读视图 ----------------
+
+    async def search_arrangeable_problems(
+        self,
+        user: User,
+        *,
+        contest_id: uuid.UUID,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[ContestProblemItemOut], int]:
+        """编排页题目搜索：已发布全站公开题（不含私有），标题模糊。
+
+        团队比赛编排额外放开本团队题目；仅比赛管理角色可调（编排是管理动作）。
+        """
+        contest = await self.require_manage(user, contest_id)
+        rows, total = await self.repo.search_arrangeable(
+            user.id,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+            team_id=contest.team_id if contest.contest_type == ContestType.TEAM else None,
+        )
+        return [
+            ContestProblemItemOut(
+                problem_id=row.id,
+                letter=None,
+                score=0,
+                sort_order=0,
+                title=row.title,
+                difficulty=row.difficulty,
+            )
+            for row in rows
+        ], total
+
+    async def list_team_contests(
+        self,
+        team_id: uuid.UUID,
+        *,
+        page: int,
+        page_size: int,
+        status: str | None,
+        keyword: str | None = None,
+    ) -> tuple[list[ContestSummary], int]:
+        """团队比赛列表（团队空间端点用；成员校验由各域团队用例前置完成）。"""
+        rows, total = await self.repo.list_team(
+            team_id, page=page, page_size=page_size, status=status, keyword=keyword
+        )
+        return await self._to_summaries(self.repo, rows), total
+
+    async def list_manage(
+        self,
+        *,
+        page: int,
+        page_size: int,
+        status: str | None,
+        keyword: str | None = None,
+        contest_type: ContestType | None = None,
+    ) -> tuple[list[ContestSummary], int]:
+        """管理视图：admin 全量比赛（contest_type 缺省 = 公开 + 团队全量），全部状态。"""
+        rows, total = await self.repo.list_manage(
+            page=page,
+            page_size=page_size,
+            status=status,
+            keyword=keyword,
+            owner_id=None,
+            contest_type=contest_type,
+        )
+        return await self._to_summaries(self.repo, rows), total
+
+    async def list_submissions(
+        self, user: User, contest_id: uuid.UUID, *, page: int, page_size: int,
+        keyword: str | None = None, language: str | None = None,
+        status: str | None = None, problem_id: uuid.UUID | None = None,
+    ) -> tuple[list[ContestSubmissionItem], int]:
+        """比赛提交记录列表（管理角色随时可见；赛后向所有登录用户开放）。"""
+        contest = await self._get_contest(contest_id)
+        await self._ensure_submissions_visible(contest, user)
+        rows, total = await self.submissions.list_records_with_users(
+            contest.id, page=page, page_size=page_size,
+            keyword=keyword, language=language, status=status, problem_id=problem_id,
+        )
+        letters = {
+            cp.problem_id: cp.letter
+            for cp, _problem in await self.repo.list_contest_problems(contest.id)
+        }
+        return [
+            ContestSubmissionItem(
+                id=submission.id,
+                problem_id=submission.problem_id,
+                letter=letters.get(submission.problem_id),
+                language=submission.language,
+                status=submission.status,
+                score=submission.score,
+                time_used_ms=submission.time_used_ms,
+                memory_used_kb=submission.memory_used_kb,
+                rule_type=submission.rule_type,
+                nickname=user_row.nickname,
+                created_at=submission.created_at,
+            )
+            for submission, user_row in rows
+        ], total
+
+    async def get_visible_submission(
+        self, user: User, contest_id: uuid.UUID, submission_id: uuid.UUID
+    ) -> Submission:
+        """比赛提交详情访问校验（窗口与归属），返回提交实体。"""
+        contest = await self._get_contest(contest_id)
+        await self._ensure_submissions_visible(contest, user)
+        submission = await self.submissions.get_contest_submission(contest.id, submission_id)
+        if submission is None:
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        return submission
+
+    async def get_submission_detail(
+        self, user: User, contest_id: uuid.UUID, submission_id: uuid.UUID
+    ) -> object:
+        """比赛提交详情（统一入口）：窗口 / 归属校验后复用判题详情装配。"""
+        submission = await self.get_visible_submission(user, contest_id, submission_id)
+        return await self._require_submission_detail().build_detail(submission)
+
+    async def cell_submissions(
+        self, user: User, contest_id: uuid.UUID, cell_user_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> list[ContestSubmissionItem]:
+        """榜单单格成功提交：该 (选手, 题目) 比赛内的 AC 提交（不含补题）。"""
+        contest = await self._get_contest(contest_id)
+        await self._ensure_submissions_visible(contest, user)
+        contest_problem = await self.repo.get_contest_problem(contest.id, problem_id)
+        if contest_problem is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
+        target = await self.db.get(User, cell_user_id)
+        if target is None:
+            return []
+        rows = await self.submissions.list_accepted_submissions(
+            contest.id, cell_user_id, problem_id
+        )
+        return [
+            ContestSubmissionItem(
+                id=submission.id,
+                problem_id=submission.problem_id,
+                letter=contest_problem.letter,
+                language=submission.language,
+                status=submission.status,
+                score=submission.score,
+                time_used_ms=submission.time_used_ms,
+                memory_used_kb=submission.memory_used_kb,
+                rule_type=submission.rule_type,
+                nickname=target.nickname,
+                created_at=submission.created_at,
+            )
+            for submission in rows
+        ]

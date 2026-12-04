@@ -24,6 +24,7 @@ from app.schemas.contest import (
     ContestDelayStart,
     ContestDetail,
     ContestExtend,
+    ContestProblemItemOut,
     ContestSubmissionItem,
     ContestSummary,
     ContestUpdate,
@@ -169,18 +170,24 @@ async def register_contest(
     return ok(None)
 
 
-@router.get("/{contest_id}/problems", response_model=ApiResponse[list])
+@router.get(
+    "/{contest_id}/problems",
+    response_model=ApiResponse[list[ContestProblemItemOut]],
+)
 async def list_contest_problems(
     contest_id: uuid.UUID,
     service: ContestServiceDep,
     user: User = Depends(get_current_user),
-) -> ApiResponse[list]:
+) -> ApiResponse[list[ContestProblemItemOut]]:
     """比赛题目列表（赛中报名者可见，赛后所有登录用户可见；letter / 分值随行）。"""
     items = await service.list_problems(user, contest_id)
     return ok(items)
 
 
-@router.get("/{contest_id}/problems/search", response_model=ApiResponse[PaginatedResponse])
+@router.get(
+    "/{contest_id}/problems/search",
+    response_model=ApiResponse[PaginatedResponse[ContestProblemItemOut]],
+)
 async def search_contest_problems(
     contest_id: uuid.UUID,
     service: ContestServiceDep,
@@ -188,7 +195,7 @@ async def search_contest_problems(
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
     user: User = Depends(get_current_user),
-) -> ApiResponse[PaginatedResponse]:
+) -> ApiResponse[PaginatedResponse[ContestProblemItemOut]]:
     """编排页题目搜索（统一入口）：已发布且（全站公开 或 本人私有），标题模糊。
 
     仅比赛管理角色可调（require_manage），供编排步骤从题库挑选题目。

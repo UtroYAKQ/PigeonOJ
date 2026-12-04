@@ -21,6 +21,7 @@ from app.core.redis import (
     redis_delete,
     redis_get_model,
     redis_set_model,
+    redis_ttl,
 )
 from pydantic import BaseModel
 
@@ -102,6 +103,10 @@ class AuthBase:
             raise APIError(RATE_LIMITED, "验证码错误次数过多，请重新获取", 429)
         if data.code != code:
             data.attempts += 1
-            await redis_set_model(code_key, data, None)  # 保持原 TTL
+            ttl = await redis_ttl(code_key)
+            if ttl > 0:
+                await redis_set_model(code_key, data, ttl)  # 保留原 TTL，错误不改有效期
+            else:
+                await redis_delete(code_key)
             raise APIError(AUTH_INVALID_CREDENTIAL, "验证码错误", 401)
         await redis_delete(code_key)  # 一次性使用

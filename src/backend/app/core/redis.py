@@ -43,6 +43,7 @@ LOGIN_FAIL_KEY_PREFIX = "login:fail:"
 UPLOAD_RATE_KEY_PREFIX = "upload:rate:"
 TEAM_INVITE_KEY_PREFIX = "team:invite:"
 JUDGE_SELFTEST_KEY_PREFIX = "judge:selftest:"
+JUDGE_COOLDOWN_KEY_PREFIX = "judge:cooldown:"
 JUDGE_REQUEUE_KEY_PREFIX = "judge:requeue:"
 JUDGE_ATTEMPTS_KEY_PREFIX = "judge:attempts:"
 VERIFY_INVITE_KEY_PREFIX = "verify_invite:"
@@ -84,6 +85,11 @@ async def redis_set(key: str, value: str, ttl_seconds: int | None = None) -> Non
 
 async def redis_delete(key: str) -> None:
     await get_redis().delete(key)
+
+
+async def redis_ttl(key: str) -> int:
+    """剩余 TTL（秒）：-2 不存在 / -1 无过期；调用方按 >0 判断可保留的原 TTL。"""
+    return int(await get_redis().ttl(key))
 
 
 async def redis_get_json(key: str) -> Any | None:

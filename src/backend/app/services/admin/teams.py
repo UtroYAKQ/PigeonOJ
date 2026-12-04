@@ -1,6 +1,9 @@
 """管理后台团队视图：团队基础信息与各域资源计数。"""
 from __future__ import annotations
 import uuid
+from app.services.contest.team import TeamContestCases
+from app.services.problem.team import TeamProblemCases
+from app.services.problem_set.team import TeamProblemSetCases
 from app.services.team import TeamService
 from app.schemas.team import TeamAdminDetail, TeamAdminSummary
 
@@ -10,9 +13,9 @@ class TeamAdminService:
     def __init__(
         self,
         teams: TeamService,
-        problem_team: object,
-        set_team: object,
-        contest_team: object,
+        problem_team: TeamProblemCases,
+        set_team: TeamProblemSetCases,
+        contest_team: TeamContestCases,
     ) -> None:
         self.teams = teams
         self.problem_team = problem_team

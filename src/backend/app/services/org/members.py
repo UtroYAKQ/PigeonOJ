@@ -95,6 +95,8 @@ class OrgMemberCases:
         member = await self.orgs.get_active_member(org.id, target_uid)
         if member is None:
             raise APIError(RESOURCE_NOT_FOUND, "成员不存在", 404)
+        # 行锁组织：最后一名管理员 / 成员判定与撤销必须串行，避免并发互删留下空组织
+        await self.orgs.get_by_id_for_update(org.id)
         codes = set(await self.roles.get_org_role_codes(target_uid, org.id))
         if RoleCode.ORG_ADMIN in codes and await self.roles.count_org_admins(org.id, exclude_user_id=target_uid) == 0:
             raise APIError(ORG_LAST_ADMIN, "组织至少保留一名管理员", 409)
@@ -120,6 +122,8 @@ class OrgMemberCases:
             raise APIError(RESOURCE_NOT_FOUND, "成员不存在", 404)
         if target_uid == user.id and not await self._is_site_admin(user):
             raise APIError(AUTH_FORBIDDEN, "不能撤销自己的组织管理员身份", 403)
+        # 行锁组织：撤销最后一名管理员的判定与撤销必须串行
+        await self.orgs.get_by_id_for_update(org.id)
         if body.is_admin:
             await self.roles.grant_org_role(target_uid, org.id, RoleCode.ORG_ADMIN)
         else:

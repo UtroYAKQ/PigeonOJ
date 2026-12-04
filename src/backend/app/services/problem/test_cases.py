@@ -119,7 +119,7 @@ class ProblemTestCases:
                 raise
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "测试点上传失败", 502) from exc
         # 行不可变：旧行退役留档（历史判题结果外键恒有效），目标状态整体写入暂存集
-        await self.problems.add_test_cases(created)
+        await self.test_cases.add_test_cases(created)
         problem.pending_case_ids = [str(row.id) for row in created]
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
         problem.case_status = derive_case_status(problem)

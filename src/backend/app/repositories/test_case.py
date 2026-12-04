@@ -59,6 +59,10 @@ class TestCaseRepository:
         }
         return [rows[cid] for cid in case_ids if cid in rows]
 
+    async def add_test_cases(self, rows: list[TestCase]) -> None:
+        self.db.add_all(rows)
+        await self.db.flush()
+
     async def add_test_case(self, row: TestCase) -> None:
         self.db.add(row)
         await self.db.flush()

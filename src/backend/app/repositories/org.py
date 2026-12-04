@@ -21,6 +21,12 @@ class OrgRepository:
     async def get_by_id(self, org_id: uuid.UUID) -> Organization | None:
         return await self.db.get(Organization, org_id)
 
+    async def get_by_id_for_update(self, org_id: uuid.UUID) -> Organization | None:
+        """行锁组织（跨行不变式：最后一名管理员 / 成员保护）。"""
+        return await self.db.scalar(
+            select(Organization).where(Organization.id == org_id).with_for_update()
+        )
+
     async def get_by_name(self, name: str) -> Organization | None:
         stmt = select(Organization).where(Organization.name == name)
         return (await self.db.execute(stmt)).scalar_one_or_none()

@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pigeonoj
+          POSTGRES_PASSWORD: pigeonoj
+          POSTGRES_DB: pigeonoj_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pigeonoj -d pigeonoj_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://pigeonoj:pigeonoj@localhost:5432/pigeonoj_test
+      REDIS_URL: redis://localhost:6379/15
+      ENVIRONMENT: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r src/backend/requirements.txt -r src/backend/requirements-dev.txt
+      - name: Ruff
+        run: ruff check src/backend/app src/backend/tests
+      - name: Import rules
+        run: python src/backend/scripts/check_import_rules.py
+      - name: Pytest
+        run: pytest src/backend/tests -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend-next
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: src/frontend-next/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint:check
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

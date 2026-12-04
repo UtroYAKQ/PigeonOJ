@@ -70,6 +70,31 @@ class TeamProblemSetCases(TeamScopedCases):
         counts = await self.set_repo.count_items([row.id for row in rows])
         return [set_to_summary(row, counts.get(row.id, 0)) for row in rows], total
 
+    async def admin_list_problem_sets(
+        self,
+        team_id: uuid.UUID,
+        *,
+        keyword: str | None,
+        status: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[ProblemSetSummary], int]:
+        """团队题单管理视图（admin 全量，含已下线；免成员门）。"""
+        rows, total = await self.set_repo.list_team(
+            team_id,
+            keyword=keyword,
+            status=status,
+            page=page,
+            page_size=page_size,
+            admin_view=True,
+        )
+        counts = await self.set_repo.count_items([row.id for row in rows])
+        return [set_to_summary(row, counts.get(row.id, 0)) for row in rows], total
+
+    async def count_by_teams(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """批量统计各团队题单数（管理后台团队列表装配用）。"""
+        return await self.set_repo.count_by_teams(team_ids)
+
     async def create_problem_set(
         self, user: User, team_id: uuid.UUID, body: TeamProblemSetCreate
     ) -> ProblemSetSummary:

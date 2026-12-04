@@ -10,8 +10,10 @@ from types import MappingProxyType
 from sqlalchemy import delete, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import APIError, PARAM_FORMAT_INVALID
 from app.models.audit import ExceptionLog, LoginLog, RequestLog
 from app.models.user import User
+from app.utils.datetime import ensure_utc
 from app.utils.geolocation import lookup_location_async
 from app.utils.request_meta import parse_user_agent
 
@@ -240,10 +242,13 @@ class LogRepository:
     @staticmethod
     def _range_filter(column, start: str | None, end: str | None):
         conditions = []
-        if start:
-            conditions.append(column >= datetime.fromisoformat(start))
-        if end:
-            conditions.append(column <= datetime.fromisoformat(end))
+        try:
+            if start:
+                conditions.append(column >= ensure_utc(datetime.fromisoformat(start)))
+            if end:
+                conditions.append(column <= ensure_utc(datetime.fromisoformat(end)))
+        except ValueError as exc:
+            raise APIError(PARAM_FORMAT_INVALID, "时间范围格式不合法", 400) from exc
         return conditions
 
     async def _user_ids_by_nickname(self, nickname: str) -> list[uuid.UUID]:

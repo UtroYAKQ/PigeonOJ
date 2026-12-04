@@ -41,7 +41,8 @@ class ProblemSetPolicy:
 
         is_owner = actor.user is not None and actor.user.id == problem_set.owner_id
         if problem_set.team_id is not None:
-            if is_owner or await self._is_member(actor, problem_set):
+            # 团队题单是封闭空间：owner 身份不能绕开团队成员门（退队后即失去访问权）
+            if await self._is_member(actor, problem_set):
                 return AccessDecision()
             return AccessDecision.deny(message="无权限：题单不可见")
 

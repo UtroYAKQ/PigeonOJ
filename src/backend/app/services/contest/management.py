@@ -16,7 +16,7 @@ from app.schemas.contest import (
     ContestCreate,
     ContestDelayStart,
     ContestExtend,
-    ContestProblemItemOut,
+    
     ContestSummary,
     ContestUpdate,
     FreezeTimeUpdate,
@@ -30,38 +30,6 @@ ANNOUNCEMENT_EDITABLE_FIELDS: set[str] = {"announcement"}
 logger = logging.getLogger(__name__)
 
 class ContestManagementCases:
-    async def search_arrangeable_problems(
-        self,
-        user: User,
-        *,
-        contest_id: uuid.UUID,
-        keyword: str | None,
-        page: int,
-        page_size: int,
-    ) -> tuple[list[ContestProblemItemOut], int]:
-        """编排页题目搜索（统一入口）：公开题 + 本人私有题（已发布），标题模糊。
-
-        团队比赛编排额外放开本团队题目；仅比赛管理角色可调（编排是管理动作）。
-        """
-        contest = await self.require_manage(contest_id, user)
-        rows, total = await self.repo.search_arrangeable(
-            user.id,
-            keyword=keyword,
-            page=page,
-            page_size=page_size,
-            team_id=contest.team_id if contest.contest_type == ContestType.TEAM else None,
-        )
-        return [
-            ContestProblemItemOut(
-                problem_id=row.id,
-                letter=None,
-                score=0,
-                sort_order=0,
-                title=row.title,
-                difficulty=row.difficulty,
-            )
-            for row in rows
-        ], total
 
     async def _create_contest(
         self, user: User, body: ContestCreate, *, team_id: uuid.UUID | None = None
@@ -101,7 +69,7 @@ class ContestManagementCases:
     async def update(
         self, contest_id: uuid.UUID, user: User, body: ContestUpdate
     ) -> ContestSummary:
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         # 赛时守卫：比赛开始后结构性信息冻结（docs/contracts.md §9 状态守卫节）——
         # 影响比赛公平 / 结构的字段一律拒绝；赛中调整走受控端点（公告 / 延时 / 封榜时间）。
         # 守卫字段从 ContestUpdate 模型定义推导（杜绝与 schema 脱节的「魔法字段清单」）：
@@ -156,8 +124,12 @@ class ContestManagementCases:
         contest.register_end_time = reg_end
         contest.freeze_time = freeze_at
         if body.problems is not None:
-            await self._validate_problem_ids(user, [p.problem_id for p in body.problems])
-            await self._replace_problems(contest.id, body.problems, rule_type=body.rule_type)
+            await self._validate_problem_ids(
+                user, [p.problem_id for p in body.problems], team_id=contest.team_id
+            )
+            await self._replace_problems(
+                contest.id, body.problems, rule_type=body.rule_type or contest.rule_type
+            )
         await self.db.flush()
         return await self._to_summary(self.repo, contest)
 
@@ -190,20 +162,6 @@ class ContestManagementCases:
         ]
         await self.repo.replace_problems(contest_id, rows)
 
-    async def list_team_contests(
-        self,
-        team_id: uuid.UUID,
-        *,
-        page: int,
-        page_size: int,
-        status: str | None,
-        keyword: str | None = None,
-    ) -> tuple[list[ContestSummary], int]:
-        """团队比赛列表（团队空间端点用；成员校验由各域团队用例前置完成）。"""
-        rows, total = await self.repo.list_team(
-            team_id, page=page, page_size=page_size, status=status, keyword=keyword
-        )
-        return await self._to_summaries(self.repo, rows), total
 
     async def create_team_contest(
         self, user: User, team_id: uuid.UUID, body: object
@@ -220,7 +178,7 @@ class ContestManagementCases:
         仅赛后可执行（running 时返回 3002）——封榜是赛时公平性机制，
         赛中解冻会提前泄露封榜期提交结果；比赛结束前榜单保持冻结快照。
         """
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         if contest.status == ContestStatus.RUNNING:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中不可解冻榜单", 409)
         if not contest.board_frozen:
@@ -239,7 +197,7 @@ class ContestManagementCases:
 
         空字符串 = 清空公告（详情页公告条随之隐藏）。
         """
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         content = body.announcement.strip()
         contest.announcement = content or None
         contest.announcement_updated_at = _now()
@@ -253,7 +211,7 @@ class ContestManagementCases:
 
         仅 scheduled 可执行（赛中延长结束请用 extend，已结束不可）；报名窗口不随之平移。
         """
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         if contest.status != ContestStatus.SCHEDULED:
             raise APIError(RESOURCE_STATE_CONFLICT, "仅未开始的比赛可延迟开赛", 409)
         delta = timedelta(minutes=body.minutes)
@@ -273,7 +231,7 @@ class ContestManagementCases:
         赛前请走 PUT 编辑；结束后不可延时——补题已按快照标记，重开会与计分 / 封榜口径冲突。
         新结束时间必须晚于当前结束时间且晚于现在。
         """
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         if contest.status == ContestStatus.SCHEDULED:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛未开始，请使用赛前管理修改时间", 409)
         if contest.status == ContestStatus.FINISHED:
@@ -299,7 +257,7 @@ class ContestManagementCases:
 
         已封榜或已结束不可改。若新封榜时刻已到且比赛进行中，立即封榜。
         """
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         if contest.status == ContestStatus.FINISHED:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛已结束，不可调整封榜时间", 409)
         if contest.board_frozen:
@@ -356,18 +314,6 @@ class ContestManagementCases:
         if freezing:
             await self._invalidate_board_caches([c.id for c in freezing])
 
-    async def list_manage(
-        self, *, user: User, page: int, page_size: int, status: str | None,
-        keyword: str | None = None,
-        contest_type: ContestType | None = None,
-    ) -> tuple[list[ContestSummary], int]:
-        """管理视图：admin 全量比赛（contest_type 缺省 = 公开 + 团队全量），全部状态。"""
-        owner_id = None if await self._is_site_admin(user) else user.id
-        rows, total = await self.repo.list_manage(
-            page=page, page_size=page_size, status=status, keyword=keyword, owner_id=owner_id,
-            contest_type=contest_type,
-        )
-        return await self._to_summaries(self.repo, rows), total
 
     @staticmethod
     def _validate_times(start: datetime, end: datetime, reg_start: datetime, reg_end: datetime) -> None:

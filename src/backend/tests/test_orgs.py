@@ -165,7 +165,7 @@ async def test_member_lifecycle_and_last_admin_guard(client: httpx.AsyncClient) 
     )
     assert resp.json()["code"] == 0, resp.text
     resp = await client.get(f"/api/v1/orgs/{org_id}/members", headers=a)
-    assert resp.json()["data"]["total"] == 4
+    assert resp.json()["data"]["total"] == 3
 
     # 重复拉人幂等（已在册跳过）
     resp = await client.post(
@@ -173,7 +173,7 @@ async def test_member_lifecycle_and_last_admin_guard(client: httpx.AsyncClient) 
     )
     assert resp.json()["code"] == 0, resp.text
     resp = await client.get(f"/api/v1/orgs/{org_id}/members", headers=mentor)
-    assert resp.json()["data"]["total"] == 4
+    assert resp.json()["data"]["total"] == 3
 
     # 普通组织成员不可拉人 / 授管理员
     resp = await client.post(
@@ -275,17 +275,7 @@ async def test_last_member_guard(client: httpx.AsyncClient) -> None:
         )
         member = row.scalar_one()
         member.status = "removed"
-        # 站点 admin 是组织创建者（自动成为成员行），一并置为非在册，
-        # 使 mentor 成为唯一在册成员
-        site_user = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one()
-        site_row = await db.execute(
-            select(OrgMember).where(
-                OrgMember.org_id == uuid_mod.UUID(org_id),
-                OrgMember.user_id == site_user.id,
-            )
-        )
-        site_member = site_row.scalar_one()
-        site_member.status = "removed"
+        # 系统管理员创建组织不写入 org_members；mentor 已是唯一在册成员
         await db.commit()
 
     # 只剩 mentor 一名在册成员：executor 移出他 → 3005
@@ -455,7 +445,7 @@ async def test_org_problem_library(client: httpx.AsyncClient) -> None:
     resp = await client.get("/api/v1/admin/orgs", headers=admin)
     assert resp.json()["data"]["total"] == 1
     resp = await client.get(f"/api/v1/admin/orgs/{org_id}/members", headers=admin)
-    assert resp.json()["data"]["total"] == 3
+    assert resp.json()["data"]["total"] == 2  # mentor + member（站点 admin 不自动加入）
 
 
 async def test_disband_org(client: httpx.AsyncClient) -> None:

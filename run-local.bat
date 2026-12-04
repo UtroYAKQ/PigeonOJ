@@ -95,7 +95,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-cd /d "%~dp0src\frontend"
+cd /d "%~dp0src\frontend-next"
 if not exist "node_modules\" (
     echo Frontend node_modules missing, running "npm install"...
     call npm install
@@ -197,7 +197,7 @@ rem ---------- 8. Start frontend ----------
 echo [8/8] Starting frontend...
 
 call :kill_port 5173
-cd /d "%~dp0src\frontend"
+cd /d "%~dp0src\frontend-next"
 start "PigeonOJ Frontend" cmd /k "npm run dev"
 
 timeout /t 6 /nobreak >nul

@@ -1,35 +1,13 @@
-"""MinIO 对象清理：事务后延迟清理与失败回滚清理。"""
+"""题目域对象清理：失败回滚清理 + 事务提交后清理的统一入口。
+
+旧对象清理统一走 app.core.object_cleanup（get_db 在 commit 成功后执行），
+避免「对象已删、事务回滚」导致 DB 引用悬空。
+"""
 from __future__ import annotations
 
-import asyncio
-import logging
+from app.core.object_cleanup import schedule_object_cleanup
 
-from app.core.storage import get_storage
-
-logger = logging.getLogger(__name__)
-_cleanup_tasks: set[asyncio.Task] = set()
-
-
-def schedule_object_cleanup(stale_keys: list[str]) -> None:
-    """事务提交后异步清理 MinIO 旧对象（fire-and-forget，docs/contracts.md §7）。"""
-    if not stale_keys:
-        return
-
-    async def _cleanup(keys: list[str]) -> None:
-        storage = get_storage()
-        for key in keys:
-            try:
-                await storage.delete(key)
-            except Exception:
-                logger.exception("MinIO object cleanup failed: key=%s", key)
-
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    task = loop.create_task(_cleanup(stale_keys))
-    _cleanup_tasks.add(task)
-    task.add_done_callback(_cleanup_tasks.discard)
+__all__ = ["schedule_object_cleanup"]
 
 
 async def _discard_uploaded(storage: object, keys: list[str]) -> None:

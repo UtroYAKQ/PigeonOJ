@@ -19,6 +19,7 @@ from app.schemas.contest import (
     ContestDelayStart,
     ContestDetail,
     ContestExtend,
+    ContestProblemItemOut,
     ContestSubmissionItem,
     ContestSummary,
     ContestUpdate,
@@ -103,18 +104,21 @@ async def register_team_contest(
     await contest_team.register_contest(user, team_id, contest_id)
     return ok(None)
 
-@router.get("/{team_id}/contests/{contest_id}/problems", response_model=ApiResponse[list])
+@router.get(
+    "/{team_id}/contests/{contest_id}/problems",
+    response_model=ApiResponse[list[ContestProblemItemOut]],
+)
 async def list_team_contest_problems(
     team_id: uuid.UUID,
     contest_id: uuid.UUID,
     contest_team: ContestTeamCasesDep,
     user: User = Depends(get_current_user),
-) -> ApiResponse[list]:
+) -> ApiResponse[list[ContestProblemItemOut]]:
     return ok(await contest_team.list_contest_problems(user, team_id, contest_id))
 
 @router.get(
     "/{team_id}/contests/{contest_id}/problems/search",
-    response_model=ApiResponse[PaginatedResponse],
+    response_model=ApiResponse[PaginatedResponse[ContestProblemItemOut]],
 )
 async def search_team_contest_problems(
     team_id: uuid.UUID,

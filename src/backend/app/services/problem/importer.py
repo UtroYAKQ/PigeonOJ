@@ -444,7 +444,7 @@ async def import_one(db: AsyncSession, storage, owner_id,
         memory_limit_mb=parsed.memory_limit_mb,
         owner_id=owner_id,
         visibility=ProblemVisibility.PUBLIC,
-        team_id=None,
+
         status=status,
         difficulty=parsed.difficulty,
     )

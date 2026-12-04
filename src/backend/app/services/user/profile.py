@@ -24,18 +24,15 @@ from app.core.redis import (
 )
 from app.utils.security import verify_password
 from app.utils.validation import validate_email, validate_nickname
-from app.core.storage import get_storage
-from app.services.user.constants import SESSION_ACTIVE_THROTTLE_SECONDS, logger
+from app.core.object_cleanup import schedule_object_cleanup
+from app.services.user.constants import SESSION_ACTIVE_THROTTLE_SECONDS
 from app.utils.datetime import ensure_utc as _aware
 
 
-async def _delete_site_avatar(avatar_url: str) -> None:
-    """删除被替换的站内旧头像对象（best-effort：存储失败只记日志，不影响资料更新）。"""
+def _delete_site_avatar(avatar_url: str) -> None:
+    """登记被替换的站内旧头像：事务 commit 成功后再删除（回滚则保留）。"""
     object_key = avatar_url.removeprefix("/api/v1/files/")
-    try:
-        await get_storage().delete(object_key)
-    except Exception:  # noqa: BLE001 - 清理失败（含 MinIO 瞬断）不影响资料更新
-        logger.warning("旧头像对象清理失败（忽略）：%s", object_key)
+    schedule_object_cleanup([object_key])
 
 
 class UserProfileCases:
@@ -85,7 +82,7 @@ class UserProfileCases:
             user.avatar_url = patch.avatar_url
             # 换头像时清理被替换的站内旧头像对象，防孤儿对象无限累积
             if old_avatar and old_avatar != patch.avatar_url and old_avatar.startswith(site_prefix):
-                await _delete_site_avatar(old_avatar)
+                _delete_site_avatar(old_avatar)
         if patch.theme is not None:
             # theme 已由 schema 枚举校验（Theme），service 层不重复校验
             user.theme = patch.theme

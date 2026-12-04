@@ -155,7 +155,18 @@ async def test_run_code_dispatch_and_result_roundtrip(client, admin_headers):
 
 
 @pytest.mark.asyncio
-async def test_run_code_cooldown_blocks_second_request(client, admin_headers):
+async def test_run_code_cooldown_blocks_second_request(client, admin_headers, monkeypatch):
+    # 测试默认关闭提交冷却；本题显式打开，复用生产配置键
+    from app.services.system_config import ConfigService
+
+    original_get_value = ConfigService.get_value
+
+    async def _get_value(self, category, key, default):
+        if key == "sandbox.cooldown_seconds":
+            return 2
+        return await original_get_value(self, category, key, default)
+
+    monkeypatch.setattr(ConfigService, "get_value", _get_value)
     conn = _add_node("st-2")
     pid = await _seed_problem()
 

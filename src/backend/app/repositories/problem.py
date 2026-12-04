@@ -18,9 +18,9 @@ from app.models.problem import (
     ProblemCounter,
     ProblemTag,
     ProblemTagRelation,
-    TeamProblemRef,
-    TestCase,
+
 )
+from app.models.team import TeamProblemRef
 from app.schemas.problem import ProblemQuery
 
 _PROBLEM_LIST_COLUMNS = (
@@ -367,9 +367,6 @@ class ProblemRepository:
         )
         return rows, int(total)
 
-    async def add_test_cases(self, cases: list[TestCase]) -> None:
-        self.db.add_all(cases)
-        await self.db.flush()
 
     @staticmethod
     def _referenceable_conditions(

@@ -23,7 +23,7 @@ async def test_replace_cases_uploads_only_official_content(monkeypatch):
             self.deletes.append(key)
 
     storage = FakeStorage()
-    monkeypatch.setattr("app.services.problem.get_storage", lambda: storage)
+    monkeypatch.setattr("app.services.problem.test_cases.get_storage", lambda: storage)
     from app.core.database import SessionLocal
 
     async with SessionLocal() as db:

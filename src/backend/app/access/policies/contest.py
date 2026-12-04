@@ -99,6 +99,10 @@ class ContestPolicy:
             return AccessDecision()
 
         if action is Action.SUBMIT:
+            # 团队比赛封闭空间：交题也必须是团队成员（退队/被踢后报名记录残留不再可交）
+            denied = await self._team_gate(actor, contest)
+            if denied is not None:
+                return denied
             if now is not None and now < start:
                 return AccessDecision.deny(message="比赛尚未开始，不可提交")
             if now is not None and now <= end and not registered:

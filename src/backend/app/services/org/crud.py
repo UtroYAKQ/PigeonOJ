@@ -1,6 +1,9 @@
+"""组织域写操作：创建、编辑、解散。"""
 from __future__ import annotations
+
 import uuid
 from datetime import datetime, timezone
+
 from app.core.exceptions import (
     APIError,
     AUTH_FORBIDDEN,
@@ -8,21 +11,10 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
-from app.enums import (
-    OrgStatus,
-    RoleCode,
-    RoleLevel,
-    TeamStatus,
-    UserStatus,
-)
+from app.enums import OrgStatus, RoleCode, TeamStatus, UserStatus
 from app.models.org import Organization
 from app.models.user import User
-from app.schemas.org import (
-    OrgCreate,
-    OrgDetail,
-    OrgSummary,
-    OrgUpdate,
-)
+from app.schemas.org import OrgCreate, OrgDetail, OrgUpdate
 
 
 class OrgCrudCases:
@@ -52,24 +44,6 @@ class OrgCrudCases:
             await self.orgs.upsert_member(org.id, uid, added_by=user.id)
             await self.roles.grant_org_role(uid, org.id, RoleCode.ORG_ADMIN)
         return await self.admin_get_detail(org.id)
-
-    async def get_detail(self, user: User, org_id: uuid.UUID) -> OrgDetail:
-        """组织详情（组织成员可见，非成员 2003；站点 admin 免成员校验）。"""
-        org = await self._org_or_404(org_id)
-        if not await self.has_org_roles(user, org.id, level="member"):
-            raise APIError(AUTH_FORBIDDEN, "非组织成员，无权查看", 403)
-        member_counts, team_counts = await self._counts([org.id])
-        return OrgDetail(
-            **self._to_summary(
-                org,
-                member_counts.get(org.id, 0),
-                team_counts.get(org.id, 0),
-                await self._my_role(org, user.id),
-            ).model_dump(),
-            created_by=org.created_by,
-            status=OrgStatus(org.status),
-            disbanded_at=org.disbanded_at,
-        )
 
     async def update(self, user: User, org_id: uuid.UUID, patch: OrgUpdate) -> OrgDetail:
         """编辑组织信息（org_admin；缺省不动）。"""
@@ -108,25 +82,3 @@ class OrgCrudCases:
             await self.roles.revoke_all_team_roles(team.id)
         await self.teams.exit_active_members([t.id for t in team_rows], org.disbanded_at)
         await self.db.flush()
-
-    async def list_mine(
-        self, user: User, page: int, page_size: int, keyword: str | None = None
-    ) -> tuple[list[OrgSummary], int]:
-        """我的组织列表（在册成员；带成员数 / 团队数 / 我的角色）。"""
-        rows, total = await self.orgs.list_orgs_of_user(user.id, page, page_size, keyword)
-        member_counts = await self.orgs.count_active_members_by_org([o.id for o in rows])
-        team_counts = await self.orgs.count_active_teams_by_org([o.id for o in rows])
-        role_map = await self.roles.get_org_roles_for_orgs(user.id, [o.id for o in rows])
-        items = []
-        for org in rows:
-            codes = role_map.get(org.id, set())
-            my_role = RoleLevel.ADMIN if RoleCode.ORG_ADMIN in codes else RoleLevel.MEMBER
-            items.append(
-                self._to_summary(
-                    org,
-                    member_counts.get(org.id, 0),
-                    team_counts.get(org.id, 0),
-                    my_role,
-                )
-            )
-        return items, total

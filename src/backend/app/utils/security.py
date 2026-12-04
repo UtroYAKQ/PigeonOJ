@@ -9,6 +9,11 @@ import secrets
 
 import bcrypt
 
+# 不存在的账号也执行一次 bcrypt，消除「账号是否存在」的时间侧信道
+DUMMY_PASSWORD_HASH = bcrypt.hashpw(
+    b"pigeonoj-dummy-password", bcrypt.gensalt()
+).decode("utf-8")
+
 
 def hash_password(password: str) -> str:
     """bcrypt 哈希密码（自动加盐）。"""

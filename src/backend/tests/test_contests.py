@@ -23,17 +23,6 @@ from app.rpc.judge_jobs import CaseOutcome, JudgeOutcome, apply_job_result
 from .conftest import api_login, register_user
 
 
-async def _seed_problem(title: str) -> str:
-    async with SessionLocal() as db:
-        uid = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one().id
-        problem = Problem(
-            title=title, description="D", owner_id=uid, status="published",
-            visibility="public", verified_at=datetime.now(),
-        )
-        db.add(problem)
-        await db.commit()
-        return str(problem.id)
-
 
 async def _manager_headers(client: httpx.AsyncClient) -> dict[str, str]:
     """全站比赛管理角色请求头（tutor 已下线，公开赛创建 / 管理收敛为 admin）。"""
@@ -682,15 +671,8 @@ async def test_acm_ranking_and_manual_unfreeze(client: httpx.AsyncClient, user_h
         uid = (await db.execute(select(User).where(User.email == "user@pigeonoj.dev"))).scalar_one().id
         db.add(ContestRegistration(contest_id=cid, user_id=uid))
         await db.commit()
-    # 已进入封榜窗口（结束前 1h < 10min? 否）——直接驱动一次 transition 触发不了；手动置冻结
-    async with SessionLocal() as db:
-        row = await db.get(Contest, cid)
-        row.end_time = datetime.now(timezone.utc) + timedelta(seconds=300)
-        row.freeze_time = datetime.now(timezone.utc)  # 封榜时间同步（约束 + 立即入封榜窗口）
-        await db.commit()
-
     service_headers = user_headers
-    # 两次错误提交
+    # 两次错误提交（必须先于封榜 cutoff，才能进入封榜快照）
     for _ in range(2):
         resp = await client.post(
             f"/api/v1/contests/{cid}/problems/{p1}/submissions",
@@ -698,6 +680,13 @@ async def test_acm_ranking_and_manual_unfreeze(client: httpx.AsyncClient, user_h
             headers=service_headers,
         )
         assert resp.json()["code"] == 0
+
+    # 提交已发生在 cutoff 之前；手动置冻结，封榜快照应包含这两条
+    async with SessionLocal() as db:
+        row = await db.get(Contest, cid)
+        row.end_time = datetime.now(timezone.utc) + timedelta(seconds=300)
+        row.freeze_time = datetime.now(timezone.utc)  # 封榜时间同步（约束 + 立即入封榜窗口）
+        await db.commit()
 
     # 模拟判题终态：错误 → attempts=2；再 AC → penalty = 分钟差 + 2×20
     async with SessionLocal() as db:

@@ -61,7 +61,7 @@ class ContestBoardCases:
         contest = await self._get_contest(contest_id)
         await self._ensure_team_view(contest, viewer)
         if reveal:
-            await self.require_manage(contest_id, viewer)
+            await self.require_manage(viewer, contest_id)
             return await self._attach_me(await self._live_board(contest), viewer)
         if contest.board_frozen:
             return await self._attach_me(await self._frozen_board(contest), viewer)
@@ -193,24 +193,6 @@ class ContestBoardCases:
         if board.me is not None:
             board.me.nickname = nicknames.get(board.me.user_id, board.me.nickname)
 
-    async def _build_truth_board(self, contest: Contest) -> BoardOut:
-        contest_problems = await self.repo.list_contest_problems(contest.id)
-        subs = await self.submissions.list_contest_submissions(contest.id)
-        nickname_of = await self.submissions.list_team_nicknames(contest.id)
-        factor = int(
-            await self.config.get_value(
-                "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES
-            )
-        )
-        rows, _cell_state = _aggregate_final_rows(
-            contest, subs, contest_problems, factor, nickname_of
-        )
-        return BoardOut(
-            contest_id=contest.id,
-            rule_type=contest.rule_type,
-            board_frozen=contest.board_frozen,
-            rows=rows,
-        )
 
     async def _load_board_cache(self, cache_key: str) -> BoardOut | None:
         try:
@@ -240,9 +222,6 @@ class ContestBoardCases:
                 exc_info=True,
             )
 
-    async def invalidate_board_cache(self, contest_id: uuid.UUID) -> None:
-        """公开失效端口：全量失效（保留给非判题写路径调用）。"""
-        await self._invalidate_board_cache(contest_id)
 
     async def invalidate_live_board_cache(self, contest_id: uuid.UUID) -> None:
         """判题回写 commit 后失效实时榜缓存。"""
@@ -522,7 +501,7 @@ class ContestBoardCases:
         的提交，终点取全部，二者之差即揭晓序列。封榜时刻以 frozen_at 为界，
         历史数据缺失时回退封榜配置 freeze_time。
         """
-        contest = await self.require_manage(contest_id, user)
+        contest = await self.require_manage(user, contest_id)
         if contest.rule_type != RuleType.ACM:
             raise APIError(RESOURCE_STATE_CONFLICT, "滚榜仅支持 ACM 赛制", 409)
         contest_problems = await self.repo.list_contest_problems(contest.id)

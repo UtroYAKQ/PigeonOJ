@@ -19,7 +19,7 @@ from app.repositories.problem import ProblemRepository
 from app.repositories.role import RoleRepository
 from app.repositories.team import TeamRepository
 from app.repositories.user import UserRepository
-from app.access import Actor
+
 from app.services.roles import RoleService
 from app.services.ports import ProblemDetailPort
 
@@ -41,7 +41,7 @@ class OrgBase:
         return self._problems
 
     async def _is_site_admin(self, user: User) -> bool:
-        return (await Actor.load(user, global_roles=self.role_service)).is_admin
+        return await self.role_service.is_admin(user)
 
     async def _org_or_404(self, org_id: uuid.UUID) -> Organization:
         org = await self.orgs.get_by_id(org_id)

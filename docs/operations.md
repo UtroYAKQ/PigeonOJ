@@ -231,6 +231,8 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 - `tests/conftest.py` 默认连 `pigeonoj_test` 库（自动 `drop_all` / `create_all`）+ Redis db 15
 - ⚠️ 不要在跑 pytest 时把 `DATABASE_URL` 指向开发库；可用 `TEST_DATABASE_URL` 覆盖
 - pytest async 测试共享会话级事件循环
+- 业务测试默认 FakeStorage；真实对象存储冒烟默认跳过，启动本地 rustfs/MinIO 后执行：
+  `STORAGE_SMOKE=1 MINIO_ACCESS_KEY=<key> MINIO_SECRET_KEY=<secret> .venv/Scripts/python -m pytest src/backend/tests/test_storage_smoke.py`
 
 ### 判题节点测试覆盖
 

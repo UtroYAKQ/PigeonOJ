@@ -85,7 +85,8 @@ CONFIG_SEEDS = [
     ("contest", "contest.freeze_default_seconds", 3600, "封榜默认时长（秒）"),
     ("contest", "contest.penalty_factor_minutes", 20, "罚时系数（分钟）"),
     ("sandbox", "sandbox.judge_concurrency", 8, "全局判题并发上限"),
-    ("sandbox", "sandbox.cooldown_seconds", 2, "提交冷却时长（秒）"),
+    # 测试默认关闭提交冷却；需要验证频控的用例自行把配置改为目标值
+    ("sandbox", "sandbox.cooldown_seconds", 0, "提交冷却时长（秒）"),
     ("log", "log.retention_days", 30, "日志保留天数"),
     ("log", "log.record_get_logs", True, "是否记录 GET 请求日志（关闭后仅记录写操作）"),
     ("community", "community.feature_switches", {"solutions": True, "comments": True, "codes": True}, "社区功能开关"),
@@ -191,9 +192,12 @@ def fake_storage(monkeypatch) -> FakeStorage:
     for target in (
         "app.services.file.get_storage",
         "app.services.user.get_storage",
+        "app.core.storage.get_storage",
 
         "app.services.problem.get_storage",
         "app.services.problem.importer.get_storage",
+        "app.services.problem.test_cases.get_storage",
+        "app.services.problem.views.get_storage",
         "app.services.judge.get_storage",
         "app.rpc.judge_jobs.get_storage",
         "app.rpc.judge_gateway.get_storage",

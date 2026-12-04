@@ -1,0 +1,21 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^src/backend/
+
+  - repo: local
+    hooks:
+      - id: import-rules
+        name: backend import rules
+        entry: python src/backend/scripts/check_import_rules.py
+        language: system
+        pass_filenames: false
+      - id: frontend-lint
+        name: frontend lint
+        entry: npm --prefix src/frontend-next run lint:check
+        language: system
+        pass_filenames: false
+        files: ^src/frontend-next/

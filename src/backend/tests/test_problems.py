@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import select, text
 
 from app.models.judge import Submission, SubmissionTestCaseResult
@@ -16,6 +17,12 @@ from app.core.database import SessionLocal
 from app.core.exceptions import AUTH_FORBIDDEN
 
 from .conftest import api_login, create_org, register_user
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _auto_fake_storage(fake_storage):
+    """题库测试统一使用内存对象存储，避免依赖本地 MinIO。"""
+    return fake_storage
 
 
 async def _create_problem(client, admin_headers, **overrides) -> dict:
@@ -804,12 +811,12 @@ async def test_submission_lists_defer_large_fields(client, admin_headers, fake_s
         repo = SubmissionRepository(db)
         mine, _ = await repo.list_for_user(uid, None, None, 1, 20)
         by_problem, _ = await repo.list_for_problem(pid, None, None, None, None, 1, 20)
-        admin_rows, _, _ = await repo.list_all_for_admin(
+        admin_rows, _ = await repo.list_all_for_admin(
             submit_type=None, user_id=None, problem_id=None, status=None,
             language=None, keyword=None, page=1, page_size=20,
         )
     assert mine and by_problem and admin_rows
-    for submission in (mine[0], by_problem[0][0], admin_rows[0][0]):
+    for submission in (mine[0], by_problem[0][0], admin_rows[0].submission):
         unloaded = inspect(submission).unloaded
         assert "code" in unloaded
         assert "error_message" in unloaded

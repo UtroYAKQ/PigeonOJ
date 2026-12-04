@@ -100,17 +100,18 @@ src/backend/
     services/admin/           # 管理域：config / logs / sandbox / reports / teams
     services/contest/         # 比赛域：service + scoring + base / queries / submissions / registration / management / board + team/
     services/problem/         # 题目域：service + verification + importer + detail / case_state / counters / permissions / verification_ops / cleanup / views / bookmarks + base / crud / cases / organization / verify_cases + team/
-    services/problem_set/     # 题单域：service + team/（团队题单用例）
-    services/community/       # 社区域：service + base / solutions / comments / code_shares / reports / admin
-    services/team/            # 团队域：service + base / scope / crud / invites / applications / members
-    services/org/             # 组织域：service + base / crud / members / teams / problems / admin
-    services/user/            # 用户域：service + base / profile / admin + auth_base / auth_cases
-    repositories/             # <resource>.py + role.py + contest_lifecycle.py + audit 写入助手
+    services/problem_set/     # 题单域：service + base / crud / queries / submissions + team/（团队题单用例）
+    services/community/       # 社区域：service + base / solutions / comments / code_shares / reports / admin / presenters / cooldown / constants
+    services/team/            # 团队域：service + base / scope / crud / queries / views / summary / invites / applications / members
+    services/org/             # 组织域：service + base / crud / queries / views / members / teams / problems / admin
+    services/user/            # 用户域：service + base / profile / admin + auth_base / auth_cases / constants / email
+    services/ports.py         # 跨上下文 Protocol 端口（*Port）集中定义
+    repositories/             # 聚合仓储 + 查询仓储（role / contest_lifecycle / contest_ranking / contest_submission / audit / ...）
     rpc/                      # judge_gateway.py judge_jobs.py + gen/（生成代码，勿手改）
     enums/                    # user.py problem.py judge.py contest.py team.py org.py ...
     models/                   # __init__.py 聚合注册全部表
-    schemas/                  # Pydantic 契约（含 common.py）
-    core/                     # database / redis / storage / exceptions / dependency / middlewares / i18n + locales/
+    schemas/                  # Pydantic 契约
+    core/                     # database / redis / storage / object_cleanup / exceptions / dependency / middlewares / i18n + locales/
     utils/                    # security / response / pagination / validation / datetime
 ```
 
@@ -230,6 +231,8 @@ src/backend/
 - 团队资源查询必须带 `WHERE team_id = ?`；全站比赛详情 / 榜单的团队门对全局 admin 放行只读兜底，团队前缀端点仍仅按团队角色判定
 - 提交 `contest_id` 由服务端从请求上下文推导，不信任客户端传入
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
+- 团队比赛交题必须过 `ContestPolicy.SUBMIT` 的团队成员门；退队 / 被踢后即使报名记录残留也不再具备交题能力
+- 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
 - 权限判定统一走 `app/access`（授权内核，资源策略 × 作用域策略）：题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`，业务服务经 `require(...)` 执行，不各自拼可见性条件；角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB），管理/角色判定不再留在 core；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
@@ -249,7 +252,8 @@ src/backend/
 
 ### 5.6 凭证与密钥
 
-- 密码、会话 Token 哈希存储（bcrypt / argon2）
+- 密码、会话 Token 哈希存储（bcrypt / argon2）；会话以 `user_sessions` 为权威，Redis 仅热点缓存且缓存故障时降级查库
+- 修改密码保留当前会话、撤销其他设备会话；重置密码撤销全部会话；均同步清理 Redis 热点与节流缓存
 - 邮箱验证码、验题邀请链接存 Redis（短 TTL，不落库）
 - 不硬编码密钥 / token / 密码 / URL；不在日志记录敏感信息
 - 配置值（如 `*.password`）管理接口一律掩码返回，提交掩码值视为未修改
@@ -260,12 +264,13 @@ src/backend/
 - 类型白名单 + 大小上限（头像 ≤2MB、测试点 ≤8MB、插图 ≤5MB、FPS 导入 ZIP ≤64MB 仅 admin）
 - 图片解码预算 40MP（宽×高，头部校验先于 `img.load()`），上传与按需缩略图共用 2 路解码信号量；超限拒绝（防 5MB 压缩包构造的像素炸弹）
 - 上传频控按用户 Redis 固定窗口（头像 / Logo ≤10 次/小时、公共图片 ≤30 次/小时，超次 4002）；校验失败不计配额
-- 换头像时删除被替换的旧头像对象（best-effort）
+- 换头像 / SPJ / 测试点替换的旧对象清理与事务提交绑定：业务只登记 key，`get_db` 在 commit 成功后删除；回滚时丢弃，避免 DB 引用悬空
 - 测试点文件仅判题服务内部可读，不向前端暴露下载 / 预签名 URL
 
 ### 5.8 提交与频控
 
-- 提交限频：user + problem 冷却（Redis）+ 全局判题并发上限；代码 ≤64KB（UTF-8 字节）
+- 提交统一在 `SubmissionService` 前置校验：语言白名单（`sandbox_configs`）→ user + problem 冷却（4001，`judge:cooldown:`）→ 全局判题并发上限（4002）；练习 / 比赛 / 题单 / 团队入口同口径；代码 ≤64KB（UTF-8 字节）
+- 密码按 UTF-8 字节校验 ≤72（bcrypt 上限），避免多字节字符触发 500
 - 登录失败超次触发短时冻结（`frozen` + `frozen_until = now + 15 分钟`，到期自动恢复；冻结期拒绝一切登录），区别于管理员封禁 `banned`
 
 ### 5.9 AI 安全

@@ -94,6 +94,52 @@ class TeamProblemCases(TeamScopedCases):
         await self.problems.attach_solve_status(items, user)
         return items, total
 
+    async def list_arrangeable_problems(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        *,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[TeamProblemSummary], int]:
+        """团队编排候选搜索：已发布且（本团队题目 ∪ 全站公开），标题模糊；仅团队管理可调。"""
+        await self.require_manager(user, team_id)
+        rows, total = await self.problem_repo.list_team_arrangeable_search(
+            team_id, user.id, keyword=keyword, page=page, page_size=page_size
+        )
+        return [TeamProblemSummary.model_validate(row) for row in rows], total
+
+    async def list_referenceable_problems(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        *,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[TeamProblemSummary], int]:
+        """团队题目引用候选搜索（引用页列表用）：已发布 + 非团队题 +
+        （本组织组织题 ∪ 全站公开）+ 未被该团队引用过；仅团队管理可调；
+        组织题候选只对同时具备该组织成员资格的管理者返回。"""
+        await self.require_manager(user, team_id)
+        team = await self.teams.get_team_or_404(team_id)
+        include_org = False
+        if team.org_id is not None:
+            include_org = await self.problems.can_manage_org(user, team.org_id)
+        rows, total = await self.problem_repo.list_referenceable(
+            team_id,
+            team.org_id,
+            include_org=include_org,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
+        items = [TeamProblemSummary.model_validate(row) for row in rows]
+        await self.problems.attach_counters(items)
+        await self.problems.attach_tags(items)
+        return items, total
+
     async def reference_problem(
         self, user: User, team_id: uuid.UUID, body: TeamProblemReferenceCreate
     ) -> TeamProblemSummary:

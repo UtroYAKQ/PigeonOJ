@@ -22,7 +22,7 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     SYSTEM_UPSTREAM_FAILURE,
 )
-from app.core.redis import get_redis, JUDGE_SELFTEST_KEY_PREFIX
+from app.core.redis import JUDGE_COOLDOWN_KEY_PREFIX, JUDGE_SELFTEST_KEY_PREFIX, get_redis
 from app.models.judge import SandboxConfig, Submission
 from app.models.problem import Problem
 from app.repositories.sandbox_config import SandboxConfigRepository
@@ -34,6 +34,7 @@ from app.rpc.judge_gateway import (
     GatewayUnavailableError,
     commit_and_dispatch,
     dispatch_run_code,
+    has_judge_capacity,
 )
 from app.schemas.judge import (
     AdminSubmissionItem,
@@ -59,7 +60,11 @@ from app.services.problem import (
 from app.access import Action, Actor, Environment, require
 from app.access import ProblemPolicy
 from app.services.roles import RoleService
-from app.services.ports import ProblemVerificationPort, SubmissionDispatchPort
+from app.services.ports import (
+    JudgeCapacityPort,
+    ProblemVerificationPort,
+    SubmissionDispatchPort,
+)
 from app.services.system_config import ConfigService
 
 # 自测冷却 Redis Key（docs/operations.md Redis 约定；存在即冷却中）
@@ -185,6 +190,10 @@ class GatewaySubmissionDispatcher:
     async def dispatch(self, submission: Submission) -> None:
         await commit_and_dispatch(self.db, submission)
 
+    def has_capacity(self, max_concurrent: int) -> bool:
+        """全局判题并发门（JudgeCapacityPort）：无在线节点时保持 pending 不拒单。"""
+        return has_judge_capacity(max_concurrent)
+
 
 class SubmissionService:
     def __init__(
@@ -193,13 +202,18 @@ class SubmissionService:
         *,
         verification: ProblemVerificationPort | None = None,
         dispatcher: SubmissionDispatchPort | None = None,
+        config: ConfigService | None = None,
+        capacity: JudgeCapacityPort | None = None,
     ) -> None:
         self.db = db
         self.submissions = SubmissionRepository(db)
         self.test_cases = TestCaseRepository(db)
+        self.sandbox_configs = SandboxConfigRepository(db)
         self.org_roles = RoleService(db)
         self._verification = verification
         self._dispatcher = dispatcher
+        self._config = config
+        self._capacity = capacity
 
     def _require_dispatcher(self) -> SubmissionDispatchPort:
         if self._dispatcher is None:
@@ -211,12 +225,49 @@ class SubmissionService:
             raise RuntimeError("SubmissionService 未装配 ProblemVerificationPort（请经 deps Provider 构造）")
         return self._verification
 
+    async def _validate_language(self, language: str) -> None:
+        """语言白名单 + 启用状态（docs/contracts.md §10.7 提交校验）。"""
+        if not language or len(language) > 32:
+            raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
+        config = await self.sandbox_configs.get_by_language(language)
+        if config is None or not config.is_enabled:
+            raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
+
+    async def _acquire_slot(self, user: object, problem_id: uuid.UUID) -> str | None:
+        """提交前置频控：全局并发上限（4002）→ user+problem 冷却（4001）。
+
+        未装配配置 / 容量端口的直接构造场景跳过（测试与脚本），生产由 deps 注入。
+        """
+        if self._config is None:
+            return None
+        if self._capacity is not None:
+            max_concurrent = int(
+                await self._config.get_value("sandbox", "sandbox.judge_concurrency", 8)
+            )
+            if not self._capacity.has_capacity(max_concurrent):
+                raise APIError(RATE_LIMITED, "全局判题并发已达上限，请稍后重试", 429)
+        cooldown = int(
+            await self._config.get_value("sandbox", "sandbox.cooldown_seconds", 2)
+        )
+        if cooldown <= 0:
+            return None
+        key = f"{JUDGE_COOLDOWN_KEY_PREFIX}{getattr(user, 'id', None)}:{problem_id}"
+        if not await get_redis().set(key, "1", nx=True, ex=max(1, cooldown)):
+            raise APIError(RATE_SEND_TOO_FREQUENT, "提交过于频繁，请稍后再试", 429)
+        return key
+
+    async def _release_slot(self, key: str | None) -> None:
+        """创建失败时释放冷却槽，避免用户为失败请求买单。"""
+        if key:
+            await get_redis().delete(key)
+
     async def create(
         self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset(),
         context_type: str | None = None,
         context_org_id: uuid.UUID | None = None,
         context_team_id: uuid.UUID | None = None,
     ) -> Submission:
+        await self._validate_language(body.language)
         problem = await get_problem(self.db, body.problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
@@ -236,18 +287,23 @@ class SubmissionService:
                 context_org_id = problem.org_id
             else:
                 context_type = SubmissionContextType.GLOBAL
-        submission = Submission(
-            user_id=user.id,
-            problem_id=body.problem_id,
-            language=body.language,
-            code=body.code,
-            submit_type=SubmitType.PRACTICE,
-            status=SubmissionStatus.PENDING,
-            context_type=context_type,
-            context_org_id=context_org_id,
-            context_team_id=context_team_id,
-        )
-        return await self.submissions.create(submission)
+        slot = await self._acquire_slot(user, body.problem_id)
+        try:
+            submission = Submission(
+                user_id=user.id,
+                problem_id=body.problem_id,
+                language=body.language,
+                code=body.code,
+                submit_type=SubmitType.PRACTICE,
+                status=SubmissionStatus.PENDING,
+                context_type=context_type,
+                context_org_id=context_org_id,
+                context_team_id=context_team_id,
+            )
+            return await self.submissions.create(submission)
+        except Exception:
+            await self._release_slot(slot)
+            raise
 
     async def create_and_dispatch(
         self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset()
@@ -294,24 +350,30 @@ class SubmissionService:
         判题上下文不回查比赛模型（docs/architecture.md 上下文协作）。
         提交来源上下文随比赛归属传入（团队赛 → team，公开赛 → global）。
         """
+        await self._validate_language(language)
         problem = await get_problem(self.db, problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
-        submission = Submission(
-            user_id=user.id,
-            problem_id=problem_id,
-            language=language,
-            code=code,
-            submit_type=SubmitType.CONTEST,
-            contest_id=contest_id,
-            rule_type=rule_type,
-            is_after_contest=after_contest,
-            status=SubmissionStatus.PENDING,
-            context_type=context_type,
-            context_org_id=context_org_id,
-            context_team_id=context_team_id,
-        )
-        return await self.submissions.create(submission)
+        slot = await self._acquire_slot(user, problem_id)
+        try:
+            submission = Submission(
+                user_id=user.id,
+                problem_id=problem_id,
+                language=language,
+                code=code,
+                submit_type=SubmitType.CONTEST,
+                contest_id=contest_id,
+                rule_type=rule_type,
+                is_after_contest=after_contest,
+                status=SubmissionStatus.PENDING,
+                context_type=context_type,
+                context_org_id=context_org_id,
+                context_team_id=context_team_id,
+            )
+            return await self.submissions.create(submission)
+        except Exception:
+            await self._release_slot(slot)
+            raise
 
     async def list_for_user(self, user: object, query: SubmissionQuery) -> tuple[list[Submission], int]:
         return await self.submissions.list_for_user(
@@ -455,6 +517,7 @@ class SubmissionService:
         return {cid: idx for idx, cid in enumerate(ids)}
 
     async def create_verify_submission(self, user: object, problem_id: uuid.UUID, body: object) -> Submission:
+        await self._validate_language(getattr(body, "language", "") or "")
         verification = await get_pending_verification(self.db, problem_id)
         if verification is None:
             raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)

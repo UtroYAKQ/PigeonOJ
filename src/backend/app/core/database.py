@@ -7,6 +7,11 @@ from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
+from app.core.object_cleanup import (
+    begin_object_cleanup,
+    discard_object_cleanup,
+    flush_object_cleanup,
+)
 from app.settings.config import get_settings
 
 
@@ -27,11 +32,19 @@ SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI 依赖：请求级数据库会话；成功提交、异常回滚（Route → Service → Repository 共用）。"""
+    """FastAPI 依赖：请求级数据库会话；成功提交、异常回滚（Route → Service → Repository 共用）。
+
+    对象清理与提交绑定：仅 commit 成功后删除事务内登记的旧 MinIO 对象，
+    回滚时丢弃，避免 DB 引用悬空（docs/architecture.md §5.7）。
+    """
+    begin_object_cleanup()
     async with SessionLocal() as session:
         try:
             yield session
             await session.commit()
         except Exception:
             await session.rollback()
+            discard_object_cleanup()
             raise
+        else:
+            await flush_object_cleanup()

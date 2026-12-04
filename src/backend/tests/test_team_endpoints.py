@@ -14,8 +14,8 @@ import httpx
 from sqlalchemy import func, select
 
 from app.core.database import SessionLocal
-from app.models.problem import Problem, TeamProblemRef, TestCase
-from app.models.team import Team
+from app.models.problem import Problem, TestCase
+from app.models.team import Team, TeamProblemRef
 from app.models.user import User
 
 from .conftest import api_login, create_org, register_user

@@ -32,7 +32,7 @@ async def list_tags(
     rows, total = await service.list_all_page(keyword, page, page_size)
     return ok(
         PaginatedResponse(
-            items=[TagOut.model_validate(row) for row in rows],
+            items=rows,
             total=total, page=page, page_size=page_size,
         )
     )
@@ -44,7 +44,7 @@ async def create_tag(
     admin: User = _admin,
 ) -> ApiResponse[TagOut]:
     tag = await service.create(body)
-    return ok(TagOut.model_validate(tag))
+    return ok(tag)
 
 @router.put("/tags/{tag_id}", response_model=ApiResponse[TagOut])
 async def update_tag(
@@ -54,7 +54,7 @@ async def update_tag(
     admin: User = _admin,
 ) -> ApiResponse[TagOut]:
     tag = await service.update(tag_id, body)
-    return ok(TagOut.model_validate(tag))
+    return ok(tag)
 
 @router.post("/tags/{tag_id}/archive", response_model=ApiResponse[TagOut])
 async def archive_tag(
@@ -63,4 +63,4 @@ async def archive_tag(
     admin: User = _admin,
 ) -> ApiResponse[TagOut]:
     tag = await service.archive(tag_id)
-    return ok(TagOut.model_validate(tag))
+    return ok(tag)

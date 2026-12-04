@@ -128,7 +128,7 @@ class ContestBase:
             await self._contest_actor(user), contest
         )
 
-    async def require_manage(self, contest_id: uuid.UUID, user: User) -> Contest:
+    async def require_manage(self, user: User, contest_id: uuid.UUID) -> Contest:
         contest = await self.repo.get_by_id(contest_id)
         if contest is None:
             raise APIError(RESOURCE_NOT_FOUND, "比赛不存在", 404)

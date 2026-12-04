@@ -32,7 +32,7 @@ class ProblemSetCrudCases:
 
     async def update(self, set_id: uuid.UUID, user: User, body: ProblemSetUpdate) -> ProblemSetSummary:
         """编辑题单元信息（title / description / visibility 缺省不动）。"""
-        problem_set = await self.require_manage(set_id, user)
+        problem_set = await self.require_manage(user, set_id)
         if body.title is not None:
             problem_set.title = body.title.strip()
         if body.description is not None:
@@ -55,7 +55,7 @@ class ProblemSetCrudCases:
     ) -> None:
         """全量替换题单内题目：题目须为已发布，且（全站公开 或 创建者本人的私有题；
         admin 同权）；团队题单额外放开本团队题目；同一题单内不得重复。"""
-        problem_set = await self.require_manage(set_id, user)
+        problem_set = await self.require_manage(user, set_id)
 
         seen: set[uuid.UUID] = set()
         for item in body.items:
@@ -88,7 +88,7 @@ class ProblemSetCrudCases:
 
     async def archive(self, set_id: uuid.UUID, user: User) -> ProblemSetSummary:
         """下线题单：status='archived'，退出题单中心；不做物理删除。"""
-        problem_set = await self.require_manage(set_id, user)
+        problem_set = await self.require_manage(user, set_id)
         problem_set.status = ProblemSetStatus.ARCHIVED
         await self.db.flush()
         count = await self.repo.count_items([problem_set.id])

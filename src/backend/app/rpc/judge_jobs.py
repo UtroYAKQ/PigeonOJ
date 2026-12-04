@@ -26,8 +26,9 @@ from sqlalchemy.orm import defer
 from app.core.database import SessionLocal
 from app.enums import RuleType, SubmissionContextType, SubmissionStatus, SubmitType
 from app.models.judge import SandboxConfig, Submission
-from app.models.problem import Problem, TeamUserProblemStat, TestCase
-from app.repositories.judge import JudgeRepository
+from app.models.problem import Problem, TestCase
+from app.models.team import TeamUserProblemStat
+from app.repositories.submission import SubmissionRepository
 from app.schemas.judge import CaseResultRow
 from app.services import problem as problems
 from app.services.problem import ProblemService
@@ -320,7 +321,7 @@ async def build_job_bundle(
     context 由派发入口一次会话预加载；缺省时自行加载，保持旧调用方 / 测试兼容。
     返回 None 表示提交不存在 / 已被其他执行方认领 / 前置校验失败（校验失败会直接落 system_error）。
     """
-    repository = JudgeRepository()
+    repository = SubmissionRepository(db)
     if context is None:
         context = await load_dispatch_context(db, submission_id)
     if context is None:
@@ -403,9 +404,9 @@ async def _claim_submission(
     return bool(claimed)
 
 
-async def _finish_with_error(db, repository: JudgeRepository, submission: Submission, message: str) -> None:
+async def _finish_with_error(db, repository: SubmissionRepository, submission: Submission, message: str) -> None:
     await repository.finish_submission(
-        db, submission, status=SubmissionStatus.SYSTEM_ERROR, score=0, time_used_ms=0, memory_used_kb=None, error_message=message
+        submission, status=SubmissionStatus.SYSTEM_ERROR, score=0, time_used_ms=0, memory_used_kb=None, error_message=message
     )
     # 终态回写（验题状态机推进 / 通过率计数豁免）经题目上下文端口
     await ProblemService(db).on_submission_finalized(submission, SubmissionStatus.SYSTEM_ERROR)
@@ -455,7 +456,7 @@ def _derive_scores(
 
 async def _persist_result(
     db,
-    repository: JudgeRepository,
+    repository: SubmissionRepository,
     submission: Submission,
     outcome: JudgeOutcome,
     scored: list[tuple[CaseOutcome, object, int]],
@@ -489,9 +490,9 @@ async def _persist_result(
             message=message,
         ))
     # 结果行单次批量 upsert（替代逐点 SELECT + INSERT/UPDATE + flush）
-    await repository.write_case_results(db, result_rows)
+    await repository.write_case_results(result_rows)
     await repository.finish_submission(
-        db, submission,
+        submission,
         status=outcome.status or SubmissionStatus.SYSTEM_ERROR,
         score=total_score,
         time_used_ms=max_time,
@@ -550,7 +551,7 @@ async def apply_job_result(db, outcome: JudgeOutcome, *, storage) -> bool:
     编排：赛制满分基准 → 计分推导（纯函数 _derive_scores）→ 持久化与副作用
     （_persist_result，含 MinIO 上传 / 落库 / 双上下文回调 / 缓存失效）。
     """
-    repository = JudgeRepository()
+    repository = SubmissionRepository(db)
     sid = uuid.UUID(outcome.submission_id)
     token = outcome.dispatch_token
     if not token:
@@ -723,7 +724,7 @@ async def fail_no_spj_node(submission_id: uuid.UUID) -> None:
             return
         submission = await db.get(Submission, submission_id)
         await _finish_with_error(
-            db, JudgeRepository(), submission, "no judge node supports special judge (spj)"
+            db, SubmissionRepository(db), submission, "no judge node supports special judge (spj)"
         )
 
 
@@ -735,4 +736,4 @@ async def fail_retry_exhausted(submission_id: uuid.UUID) -> None:
         ):
             return
         submission = await db.get(Submission, submission_id)
-        await _finish_with_error(db, JudgeRepository(), submission, "judge retry exhausted")
+        await _finish_with_error(db, SubmissionRepository(db), submission, "judge retry exhausted")

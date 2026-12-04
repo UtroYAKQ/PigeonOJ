@@ -10,9 +10,7 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
-from app.access import (
-    Actor,
-)
+
 from app.access import ProblemPolicy
 from app.access.ports import OrgRolePort
 from app.services.roles import RoleService
@@ -40,9 +38,7 @@ class ProblemBase:
         self.bookmarks = BookmarkRepository(db)
 
     async def _is_site_admin(self, user: object | None) -> bool:
-        if user is None:
-            return False
-        return (await Actor.load(user, global_roles=self.role_service)).is_admin
+        return await self.role_service.is_admin(user)
 
     async def _require_editable(self, user: object, problem_id: uuid.UUID, *, action: str) -> Problem:
         """管理权 + 归档守卫：「归档题目不可{action}」为编辑类操作统一前置。"""

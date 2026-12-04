@@ -113,7 +113,7 @@ class ProblemViewCases:
         ids = {item.id for item in summaries}
         if not ids:
             return
-        tags_map = await self.verifications.tags_for_problems(list(ids))
+        tags_map = await self.tags.tags_for_problems(list(ids))
         for item in summaries:
             tags = tags_map.get(item.id, [])
             item.tags = [TagPublic.model_validate(t) for t in tags]

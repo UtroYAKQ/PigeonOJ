@@ -9,7 +9,7 @@ from pathlib import Path
 
 import tomllib
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -95,6 +95,19 @@ class Settings(BaseSettings):
     def _strip_url_whitespace(cls, v: object) -> object:
         """去除连接串首尾空白：cmd 中 `set VAR=...` 行尾误带空格会污染值（如 database "pigeonoj "）。"""
         return v.strip() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _reject_weak_production_defaults(self) -> "Settings":
+        """生产环境弱默认值 fail-fast（backend.toml 的开发占位不得直接上线）。"""
+        if self.environment != "production":
+            return self
+        if len(self.secret_key) < 32 or self.secret_key == "change-me-to-a-random-string":
+            raise ValueError("生产环境 secret_key 必须为至少 32 位随机字符串")
+        if "*" in self.cors_origins:
+            raise ValueError("生产环境 cors_origins 不能为 *")
+        if self.minio_access_key == "pigeonoj" or self.minio_secret_key == "pigeonoj-minio-secret":
+            raise ValueError("生产环境 MinIO 凭证必须覆盖默认值")
+        return self
 
     model_config = SettingsConfigDict(
         # .env 候选路径：文档约定为仓库根目录；../ 与 ./ 兼容历史 CWD 约定

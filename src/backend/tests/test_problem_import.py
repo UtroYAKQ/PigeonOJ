@@ -102,6 +102,7 @@ async def test_import_zip_creates_published_and_draft(client, admin_headers, fak
     )
     assert resp.json()["code"] == 0, resp.text
     data = resp.json()["data"]
+
     assert data["total_parsed"] == 2
     assert data["imported"] == 2
     assert data["truncated"] is False

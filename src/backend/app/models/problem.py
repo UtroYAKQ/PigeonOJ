@@ -30,7 +30,7 @@ from app.enums import CaseStatus, ProblemStatus, ProblemVisibility, TagStatus, V
 
 
 class Problem(Base):
-    """题目（docs/contracts.md §7）：team_id 非空为团队题目（teams 模块，0022 起落库）。"""
+    """题目（docs/contracts.md §7）：全站 / 组织题目；团队题库经 team_problem_refs 引用真实题。"""
 
     __tablename__ = "problems"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -116,58 +116,6 @@ class ProblemCounter(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-
-class TeamProblemRef(Base):
-    """团队题库引用（docs/contracts.md §6）：团队对全站 / 组织真实题的引用关系。
-
-    题目二元化后，团队不再持有独立题目实体，仅以此关系把已有真实题纳入团队题库；
-    团队口径统计见 TeamUserProblemStat，题目内容 / 测试点一律取源题。
-    """
-
-    __tablename__ = "team_problem_refs"
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    team_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), nullable=False
-    )
-    problem_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False
-    )
-    referenced_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
-    )
-    referenced_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-    __table_args__ = (
-        UniqueConstraint("team_id", "problem_id", name="uq_team_problem_ref"),
-        Index("ix_team_problem_ref_team", "team_id"),
-        Index("ix_team_problem_ref_problem", "problem_id"),
-    )
-
-
-class TeamUserProblemStat(Base):
-    """团队 × 成员 × 题 统计（团队限界上下文自持，docs/contracts.md §6）。
-
-    仅累计 context_type=team 的提交；与题目本体统计（problem_counters）互不影响。
-    """
-
-    __tablename__ = "team_user_problem_stats"
-    team_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True
-    )
-    problem_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("problems.id", ondelete="CASCADE"), primary_key=True
-    )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    submission_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    accepted_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    first_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_submitted_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-    __table_args__ = (Index("ix_team_user_problem_stat_team", "team_id"),)
 
 
 class ProblemTag(Base):

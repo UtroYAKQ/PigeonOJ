@@ -19,7 +19,8 @@ from app.models.contest import (
     ContestRegistration,
 )
 from app.models.judge import Submission
-from app.models.problem import Problem, TeamProblemRef
+from app.models.problem import Problem
+from app.models.team import TeamProblemRef
 
 
 class ContestRepository:

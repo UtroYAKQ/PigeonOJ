@@ -59,9 +59,7 @@ class CommunityBase:
         return True
 
     async def _is_site_admin(self, user: User | None) -> bool:
-        if user is None:
-            return False
-        return (await Actor.load(user, global_roles=self.role_service)).is_admin
+        return await self.role_service.is_admin(user)
 
     async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
         """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""

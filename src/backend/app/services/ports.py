@@ -9,6 +9,8 @@ from __future__ import annotations
 import uuid
 from typing import Protocol
 
+from app.enums import RuleType, SubmissionContextType
+
 
 class SubmissionDispatchPort(Protocol):
     """提交收尾端口：先提交事务持久化，再派发判题作业（顺序不可调换）。"""
@@ -42,12 +44,19 @@ class ContestSubmissionPort(Protocol):
         language: str,
         code: str,
         after_contest: bool,
-        rule_type: str,
+        rule_type: RuleType,
+        context_type: str = SubmissionContextType.GLOBAL,
+        context_org_id: uuid.UUID | None = None,
+        context_team_id: uuid.UUID | None = None,
     ) -> object: ...
 
 
 class ProblemDetailPort(Protocol):
     """题库只读装配端口（详情 / 组织视图 / 列表计数器与标签回填）。"""
+
+    async def create(
+        self, user: object, body: object, *, org_id: uuid.UUID | None = None
+    ) -> object: ...
 
     async def get_detail(
         self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
@@ -93,6 +102,12 @@ class UserViewPort(Protocol):
     """用户公开视图装配端口（认证上下文组装登录返回）。"""
 
     async def to_public(self, user: object) -> object: ...
+
+
+class JudgeCapacityPort(Protocol):
+    """判题容量门（提交创建前查询全局 in-flight 是否已达上限）。"""
+
+    def has_capacity(self, max_concurrent: int) -> bool: ...
 
 
 class SelfTestPort(Protocol):

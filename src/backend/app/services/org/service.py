@@ -4,6 +4,7 @@ from app.services.org.base import OrgBase
 from app.services.org.crud import OrgCrudCases
 from app.services.org.members import OrgMemberCases
 from app.services.org.problems import OrgProblemCases
+from app.services.org.queries import OrgQueryCases
 from app.services.org.teams import OrgTeamCases
 from app.services.org.views import OrgViewCases
 
@@ -11,6 +12,7 @@ from app.services.org.views import OrgViewCases
 class OrgService(
     OrgBase,
     OrgViewCases,
+    OrgQueryCases,
     OrgCrudCases,
     OrgMemberCases,
     OrgTeamCases,

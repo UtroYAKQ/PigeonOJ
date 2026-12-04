@@ -1,15 +1,18 @@
 """题单域查询：题单中心、管理列表、详情与团队详情。"""
 from __future__ import annotations
 import uuid
+from app.access import GATE_VISIBILITY
 from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN
 from app.models.problem_set import ProblemSet
 from app.models.user import User
 from app.repositories.problem_set import to_summary
+from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import (
     ProblemSetDetail,
     ProblemSetItemOut,
     ProblemSetSummary,
 )
+from app.services.problem import to_problem_detail
 
 class ProblemSetQueryCases:
 
@@ -28,15 +31,14 @@ class ProblemSetQueryCases:
         return [to_summary(row, counts.get(row.id, 0)) for row in rows], total
 
     async def list_manage(
-        self, *, user: User, page: int, page_size: int, keyword: str | None,
+        self, *, page: int, page_size: int, keyword: str | None,
         status: str | None, ownership: str | None = None,
     ) -> tuple[list[ProblemSetSummary], int]:
         """管理视图：admin 全量题单（单一所有权模型），含私有与已下线；
         ownership 过滤来源（solo=全站题单 / team=团队题单）。"""
-        owner_id = None if await self._is_site_admin(user) else user.id
         rows, total = await self.repo.list_all(
             page=page, page_size=page_size, keyword=keyword, status=status,
-            owner_id=owner_id, ownership=ownership,
+            owner_id=None, ownership=ownership,
         )
         counts = await self.repo.count_items([row.id for row in rows])
         return [to_summary(row, counts.get(row.id, 0)) for row in rows], total
@@ -77,3 +79,13 @@ class ProblemSetQueryCases:
             can_manage=await self._can_manage(viewer, problem_set),
             owner_name=owner.nickname if owner else "",
         )
+    async def get_problem_detail(
+        self, set_id: uuid.UUID, problem_id: uuid.UUID, viewer: User | None
+    ) -> ProblemDetail:
+        """题单内题目详情（统一入口）：归属校验通过后复用题库详情装配。"""
+        await self.ensure_set_problem(set_id, problem_id, viewer)
+        # 私有题豁免：题单可见 + 归属校验即题目访问门（Environment.gates）
+        detail = await self._require_problem_detail().get_detail(
+            problem_id, viewer, gates=frozenset({GATE_VISIBILITY})
+        )
+        return to_problem_detail(detail)

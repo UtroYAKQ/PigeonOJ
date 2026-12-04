@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -22,8 +22,12 @@ from app.core.dependency import (  # noqa: F401 —— re-export 供路由层导
     get_current_user,
     get_optional_user,
 )
+
+
+
 from app.core.exceptions import AUTH_FORBIDDEN, APIError
 from app.models.user import User
+from app.utils.security import hash_token
 from app.schemas.admin import SitePublicConfig
 from app.repositories.problem import ProblemRepository
 from app.repositories.problem_set import ProblemSetRepository
@@ -57,6 +61,11 @@ from app.services.user import AuthService, UserService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 """请求级数据库会话（仅供 Provider 构造 / 系统基础端点使用，路由不提交事务）。"""
+
+
+def get_current_token_hash(request: Request) -> str:
+    """当前请求 Bearer token 哈希（会话管理路由用，路由不再手工解析凭证）。"""
+    return hash_token(get_bearer_token(request) or "")
 
 
 # ---- 基础设施 Provider ----
@@ -142,9 +151,16 @@ def get_submission_service(
     db: SessionDep,
     problems: ProblemServiceDep,
     dispatcher: SubmissionDispatcherDep,
+    config: ConfigServiceDep,
 ) -> SubmissionService:
-    """判题服务：验题端口（ProblemVerificationPort）与派发端口构造注入。"""
-    return SubmissionService(db, verification=problems, dispatcher=dispatcher)
+    """判题服务：验题 / 派发 / 容量端口与配置服务构造注入。"""
+    return SubmissionService(
+        db,
+        verification=problems,
+        dispatcher=dispatcher,
+        config=config,
+        capacity=dispatcher,
+    )
 
 
 SubmissionServiceDep = Annotated[SubmissionService, Depends(get_submission_service)]

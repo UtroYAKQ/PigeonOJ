@@ -1,7 +1,6 @@
 """题单模型：problem_sets / problem_set_items。表结构对应 docs/contracts.md §8。
 
-团队题单（team_id 非空）随 teams 模块开放：列与 CHECK 约束先按契约落齐，
-teams 表建立后由其迁移补 FK 约束，当前应用层拒绝创建团队题单。
+团队题单（team_id 非空）由团队空间创建，恒 team_visible，仅团队端点可见。
 """
 from __future__ import annotations
 

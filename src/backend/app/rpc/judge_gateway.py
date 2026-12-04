@@ -114,6 +114,18 @@ def _available_nodes(nodes: list[NodeConnection] | None = None) -> list[NodeConn
     return [conn for conn in pool if conn.task_count < conn.capacity]
 
 
+def has_judge_capacity(max_concurrent: int) -> bool:
+    """全局判题并发门：活节点 in-flight 之和达到上限即拒绝新提交。
+
+    无在线节点时返回 True：提交保持 pending，由节点上线 / 重连踢醒派发，
+    与现有「无节点不拒单」行为一致（docs/contracts.md §10.9）。
+    """
+    nodes = _live_nodes()
+    if not nodes:
+        return True
+    return sum(conn.task_count for conn in nodes) < max(1, max_concurrent)
+
+
 def _iter_rpc_chunks(path: str, content: bytes):
     if not content:
         yield judge_pb2.FileChunk(path=path, content=b"")
