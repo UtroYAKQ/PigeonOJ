@@ -134,7 +134,7 @@ class LanguageStatOut(BaseModel):
 
 
 class UserStatsSummaryOut(BaseModel):
-    """个人主页汇总（历史累计，提交口径排除验题）。"""
+    """个人主页汇总（历史累计，提交口径排除验题；active_days 为近 365 天活跃天数）。"""
 
     solved_problems: int
     total_submissions: int

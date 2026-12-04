@@ -194,7 +194,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 **点击与跳转（不得跳题库 / 顶层）**
 
-9. 最近提交：**题目名点击进入 `/user/problems/:problemId` 写题子路由**（由 `buildProblemContextRoutes` 生成，含评测/题解子树，提交后落在 `/user/problems/:problemId/submissions/:id`）；**整行点击进入 `/user/submissions/:id` 提交详情子路由**（`SubmissionView`，面包屑回「最近提交」）。两者都必须留在 `/user` 路由树下，**禁止跳 `/problems/:id`、`/teams/...`、`/orgs/...`、`/contests/...` 顶层**。题目详情统一经后端豁免入口 `GET /users/me/problems/{problemId}`（本人有提交或收藏才放行，错题本同用），不得直连题库裸路径。
+9. 最近提交：**题目名点击进入 `/user/problems/:problemId` 写题子路由**（由 `buildProblemContextRoutes` 生成，含评测/题解子树，提交后落在 `/user/problems/:problemId/submissions/:id`）；**整行点击进入 `/user/submissions/:id` 提交详情子路由**（`SubmissionView`，面包屑回「最近提交」）。两者都必须留在 `/user` 路由树下，**禁止跳 `/problems/:id`、`/teams/...`、`/orgs/...`、`/contests/...` 顶层**。题目详情统一经后端豁免入口 `GET /users/me/problems/{problemId}`（本人有提交或错题本记录才放行），不得直连题库裸路径。
 10. 比赛记录：全站赛 → `/user/contests/public/:id`；团队赛 → `/user/contests/team/:teamId/:cid`。两者都挂在 `/user` 路由树下、声明 `contextPage` 全屏，面包屑回 `/user/contests`；禁止直接跳 `/contests/:id` 或 `/teams/:teamId/contests/:cid` 顶层。
 11. 资料设置 `/user/profile` 必须是单列表单：**不得**再放左侧头像卡片（头像编辑只在主页左栏），邮箱 / 是否验证 / 注册时间作为表单顶部一行。
 
@@ -215,7 +215,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 | 组件 | 用途 |
 | --- | --- |
-| `BaseAvatar` | 头像 / Logo：空值或加载失败回退默认图（user/team/contest）；团队 / 比赛 Logo 固定浅色底 `#f4f4f5`，不随主题改色 |
+| `BaseAvatar` | 头像 / Logo：空值或加载失败回退默认图（user/team/contest）；团队 / 比赛 Logo 固定浅色底 `#f4f4f5`、固定描边 `#e4e4e7`，不随主题改色。站点品牌 `BrandMark` 同样固定浅色底，禁止使用 `dark:invert` 等主题反色 |
 | `LineList` | 自由插槽无框横线列表壳：表头 / 分隔线 / 骨架 / `.list-empty` 空态 / 可选分页，支持 `#item` |
 | `ColumnLineList` + `table-types.ts` | 列驱动 shadcn 表格（由 `AppTableColumn` 生成表头 / 行 / 勾选） |
 | `PaginatedTable` | `ColumnLineList` + 分页开关 |

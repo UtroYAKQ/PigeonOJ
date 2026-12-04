@@ -76,7 +76,14 @@ const columns = computed<AppTableColumn<TeamSummary>[]>(() => [
     title: t('teams.list.name'),
     cell: (row) =>
       h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
-        h(BaseAvatar, { src: row.avatar_url, name: row.name, size: 30, round: false, radius: 8 }),
+        h(BaseAvatar, {
+          src: row.avatar_url,
+          name: row.name,
+          size: 30,
+          kind: 'team',
+          round: false,
+          radius: 8,
+        }),
         h('span', { class: 'truncate font-medium', title: row.name }, row.name),
         row.visibility === 'private'
           ? h(ToneBadge, { tone: 'danger', label: t('teams.settings.visibilityPrivate') })

@@ -46,6 +46,15 @@ const DEFAULT_AVATARS: Record<AvatarKind, string> = {
 const radiusStyle = computed(() => (props.round ? undefined : `${props.radius}px`))
 /** 实体 logo（团队 / 比赛）固定浅色底：不随站点深浅主题改变色调 */
 const logoBackdrop = computed(() => props.kind === 'team' || props.kind === 'contest')
+/** 实体 logo 的底与描边都用固定色，避免亮暗主题切换时整块视觉变化 */
+const logoBackdropClass = computed(() =>
+  logoBackdrop.value
+    ? {
+        'bg-[#f4f4f5]': true,
+        'border border-[#e4e4e7]': props.bordered,
+      }
+    : { 'border border-border': props.bordered },
+)
 /** 站内头像按显示尺寸取缩略图，避免列表里 36px 头像下载 512px 原图 */
 const imageSrc = computed(() => avatarImageUrl(props.src, props.size))
 </script>
@@ -54,7 +63,7 @@ const imageSrc = computed(() => avatarImageUrl(props.src, props.size))
   <Avatar
     :shape="round ? 'circle' : 'square'"
     class="align-middle"
-    :class="{ 'border border-border': bordered, 'bg-[#f4f4f5]': logoBackdrop }"
+    :class="logoBackdropClass"
     :style="{ width: `${size}px`, height: `${size}px`, borderRadius: radiusStyle }"
     :aria-hidden="name ? undefined : 'true'"
   >

@@ -59,7 +59,7 @@ from app.services.team import TeamService
 from app.services.contest.team import TeamContestCases
 from app.services.problem.team import TeamProblemCases
 from app.services.problem_set.team import TeamProblemSetCases
-from app.services.user import AuthService, UserService
+from app.services.user import AuthService, UserEntryService, UserService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 """请求级数据库会话（仅供 Provider 构造 / 系统基础端点使用，路由不提交事务）。"""
@@ -144,12 +144,12 @@ ProblemServiceDep = Annotated[ProblemService, Depends(get_problem_service)]
 
 def get_user_entry_service(
     db: SessionDep, problems: ProblemServiceDep
-) -> UserService:
+) -> UserEntryService:
     """用户域「题目豁免入口」装配：注入题目详情端口（错题本 / 最近提交共用）。"""
-    return UserService(db, problem_detail=problems)
+    return UserEntryService(db, problem_detail=problems)
 
 
-UserEntryServiceDep = Annotated[UserService, Depends(get_user_entry_service)]
+UserEntryServiceDep = Annotated[UserEntryService, Depends(get_user_entry_service)]
 
 
 def get_problem_import_service(db: SessionDep) -> ProblemImportService:

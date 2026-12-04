@@ -207,7 +207,7 @@ list: {
       submitFailed: 'Submission failed',
       submit: 'Submit code',
       bookmark: 'Add to wrong book',
-      bookmarked: 'Saved',
+      bookmarked: 'In wrong book',
       bookmarkAdded: 'Added to wrong book',
       bookmarkRemoved: 'Removed from wrong book',
       submitConfirm: 'Submit the current code for judging?',

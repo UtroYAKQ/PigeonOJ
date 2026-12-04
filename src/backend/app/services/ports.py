@@ -10,6 +10,7 @@ import uuid
 from typing import Protocol
 
 from app.enums import RuleType, SubmissionContextType
+from app.schemas.problem import ProblemDetail
 
 
 class SubmissionDispatchPort(Protocol):
@@ -72,7 +73,7 @@ class ProblemDetailPort(Protocol):
 
     async def get_detail_view(
         self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
-    ) -> object: ...
+    ) -> ProblemDetail: ...
 
     async def get_org_problem_detail(
         self, org_id: uuid.UUID, problem_id: uuid.UUID, user: object | None

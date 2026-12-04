@@ -3,14 +3,18 @@
 口径：
 - 只统计当前用户，排除验题提交（submit_type=verify）
 - 日期按 Asia/Shanghai 本地日切分，避免东八区跨日错位
-- 汇总为历史累计；activity 为近 365 天，供热力图直接消费
+- summary 为历史累计；activity 为近 365 天，供热力图直接消费
+- summary 的 active_days 为近 365 天活跃天数（与热力图口径一致）
+- 统计结果 Redis 缓存 30s，允许个人中心短暂最终一致；新提交最多延迟 30s 体现
 """
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, distinct, func, select
 
+from app.core.redis import get_redis
 from app.enums import SubmissionStatus, SubmitType
 from app.models.contest import ContestRegistration
 from app.models.judge import Submission
@@ -24,37 +28,60 @@ from app.schemas.user import (
     UserStatsOut,
     UserStatsSummaryOut,
 )
+from app.services.user.constants import logger
 
 _STATS_LOCAL_ZONE = "Asia/Shanghai"
 _ACTIVITY_DAYS = 365
-
 _TAG_LIMIT = 8
+_STATS_CACHE_TTL_SECONDS = 30
+
+
+def stats_cache_key(user_id: uuid.UUID) -> str:
+    """个人统计缓存 key（提交/收藏后最多容忍 30s 旧值）。"""
+    return f"user:stats:{user_id}"
 
 
 class UserStatsCases:
     async def get_stats(self, user: User) -> UserStatsOut:
+        cache_key = stats_cache_key(user.id)
+        try:
+            raw = await get_redis().get(cache_key)
+            if raw:
+                try:
+                    return UserStatsOut.model_validate_json(raw)
+                except Exception:  # noqa: BLE001 - 缓存损坏时回源，不阻断页面
+                    logger.warning("个人统计缓存载荷损坏，回源重算 key=%s", cache_key)
+        except Exception:  # noqa: BLE001 - Redis 不可用时直接回源
+            logger.warning("个人统计缓存读取失败，回源重算 key=%s", cache_key)
+
+        result = await self._compute_stats(user)
+        try:
+            await get_redis().set(
+                cache_key, result.model_dump_json(), ex=_STATS_CACHE_TTL_SECONDS
+            )
+        except Exception:  # noqa: BLE001 - 缓存写失败不影响结果
+            logger.warning("个人统计缓存写入失败 key=%s", cache_key)
+        return result
+
+    async def _compute_stats(self, user: User) -> UserStatsOut:
         base = (
             Submission.user_id == user.id,
             Submission.submit_type != SubmitType.VERIFY,
         )
         accepted_cond = Submission.status == SubmissionStatus.ACCEPTED
 
-        total, accepted = (
+        # 汇总一次聚合：总提交 / AC 提交 / AC 题目数
+        total, accepted, solved = (
             await self.db.execute(
                 select(
                     func.count(),
                     func.count().filter(accepted_cond),
+                    func.count(
+                        distinct(case((accepted_cond, Submission.problem_id), else_=None))
+                    ),
                 ).where(*base)
             )
         ).one()
-
-        solved = (
-            await self.db.execute(
-                select(func.count(distinct(Submission.problem_id))).where(
-                    *base, accepted_cond
-                )
-            )
-        ).scalar() or 0
 
         local_date = func.date(func.timezone(_STATS_LOCAL_ZONE, Submission.created_at))
         cutoff = datetime.now(timezone.utc) - timedelta(days=_ACTIVITY_DAYS)
@@ -87,7 +114,6 @@ class UserStatsCases:
             )
         ).scalar() or 0
 
-
         attempted_count = func.count(distinct(Submission.problem_id))
         solved_count = func.count(
             distinct(case((accepted_cond, Submission.problem_id), else_=None))
@@ -101,7 +127,10 @@ class UserStatsCases:
                     solved_count.label("solved"),
                 )
                 .select_from(Submission)
-                .join(ProblemTagRelation, ProblemTagRelation.problem_id == Submission.problem_id)
+                .join(
+                    ProblemTagRelation,
+                    ProblemTagRelation.problem_id == Submission.problem_id,
+                )
                 .join(ProblemTag, ProblemTag.id == ProblemTagRelation.tag_id)
                 .where(*base)
                 .group_by(ProblemTag.id, ProblemTag.name, ProblemTag.color)
@@ -120,7 +149,9 @@ class UserStatsCases:
         ).all()
 
         activity = [
-            ActivityDayOut(date=row[0].isoformat(), submissions=int(row[1]), accepted=int(row[2]))
+            ActivityDayOut(
+                date=row[0].isoformat(), submissions=int(row[1]), accepted=int(row[2])
+            )
             for row in rows
         ]
         total = int(total)
@@ -136,7 +167,6 @@ class UserStatsCases:
                 contest_count=int(contest_count),
             ),
             activity=activity,
-
             tag_stats=[
                 TagStatOut(
                     tag=row[0],
@@ -147,9 +177,11 @@ class UserStatsCases:
                 for row in tag_rows
             ],
             language_stats=[
-                LanguageStatOut(language=row[0], count=int(row[1])) for row in language_rows
+                LanguageStatOut(language=row[0], count=int(row[1]))
+                for row in language_rows
             ],
         )
+
     async def list_my_submissions(
         self, user: User, *, page: int = 1, page_size: int = 20
     ) -> tuple[list[RecentSubmissionOut], int]:
@@ -186,7 +218,6 @@ class UserStatsCases:
                 status=row[3],
                 language=row[4],
                 created_at=row[5].isoformat(),
-
             )
             for row in rows
         ], int(total)
