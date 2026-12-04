@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import SessionLocal
 from app.core.init_app import lifespan, register_exceptions, register_routers
+from app.core.metrics import APP_VERSION
 from app.core.middlewares import RequestLoggingMiddleware
 from app.core.log import setup_logging
 from app.services.system_config import ConfigService
@@ -27,7 +28,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     setup_logging(settings.log_level)
 
-    _app = FastAPI(title="PigeonOJ API", version="0.1.0", lifespan=lifespan)
+    _app = FastAPI(title="PigeonOJ API", version=APP_VERSION, lifespan=lifespan)
 
     # CORS：开发默认全放行；生产按环境收紧（见 .env.example 与 docs/operations.md）
     _app.add_middleware(

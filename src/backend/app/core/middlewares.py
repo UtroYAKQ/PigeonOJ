@@ -36,6 +36,7 @@ from app.repositories.audit import (
 )
 from app.core.database import SessionLocal
 from app.core.dependency import REQUEST_STATE_USER_ID
+from app.core.metrics import record_request
 
 from app.utils.request_meta import parse_user_agent, resolve_client_ip
 
@@ -317,6 +318,7 @@ class RequestLoggingMiddleware:
         finally:
             try:
                 duration_ms = int((time.perf_counter() - start) * 1000)
+                record_request(status_code)
                 path = _mask_request_path(scope.get("path", ""))[:512]
                 # 认证依赖（_load_user）成功时写入 request.state；匿名请求无此属性 → None
                 state = scope.get("state") or {}

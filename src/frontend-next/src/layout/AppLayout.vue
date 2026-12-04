@@ -86,6 +86,7 @@ const adminGroups = computed<NavGroup[]>(() => {
       items: [
         { key: '/admin/home', label: t('nav.homeConfig'), icon: resolveIcon('Picture') },
         { key: '/admin/configs', label: t('nav.configs'), icon: resolveIcon('Setting') },
+        { key: '/admin/server-status', label: t('nav.serverStatus'), icon: resolveIcon('Server') },
         { key: '/admin/sandbox', label: t('nav.sandbox'), icon: resolveIcon('Odometer') },
       ],
     })

@@ -27,7 +27,7 @@ USER app
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
 
 # 生产默认启动命令（判题 gRPC 网关随应用 lifespan 启动）；
 # ENTRYPOINT 先执行数据库迁移（fail fast），再 exec 本 CMD

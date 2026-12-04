@@ -1,6 +1,7 @@
 """管理 / 运维模块集成测试（docs/contracts.md §12）：权限 / 用户管理 / 配置 / 日志 / 举报。"""
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -39,6 +40,7 @@ async def test_admin_requires_admin_role(client: httpx.AsyncClient, user_headers
     assert resp.json()["code"] == 2003
     resp = await client.get("/api/v1/admin/users")
     assert resp.json()["code"] == 2001
+
 
 
 async def test_admin_list_users(client: httpx.AsyncClient, admin_headers: dict[str, str]) -> None:
@@ -722,6 +724,7 @@ async def test_admin_submissions_no_cross_join(
 ) -> None:
     """全站提交面板（docs/contracts.md §12 /admin/submissions）：多题目场景行数不放大
     （回归：rows_stmt 缺 Problem join 退化为笛卡尔积，同一提交重复多行）。"""
+    from app.models.judge import Submission
     from app.models.problem import Problem
 
     # 种子两个已发布题目（跨题场景是放大的必要条件：题目数 ≥ 2）
@@ -784,3 +787,45 @@ async def test_admin_submissions_no_cross_join(
     # 非管理角色 → 2003
     resp = await client.get("/api/v1/admin/submissions", headers=user_headers)
     assert resp.json()["code"] == 2003
+
+
+async def test_admin_system_status(
+    client: httpx.AsyncClient,
+    admin_headers: dict[str, str],
+    user_headers: dict[str, str],
+    monkeypatch,
+) -> None:
+    """服务器状态快照：admin 只读；依赖探测 / 队列聚合 / 采样元信息结构完整。"""
+    from app.schemas.admin import SystemDependencyOut
+    from app.services.admin import SandboxService, SystemStatusService
+
+    async def _fake_minio(self) -> SystemDependencyOut:
+        return SystemDependencyOut(status="up", latency_ms=1.0)
+
+    # 单测不依赖本机 MinIO；其余依赖（PG / Redis）走真实探测
+    monkeypatch.setattr(SystemStatusService, "_probe_minio", _fake_minio)
+
+    resp = await client.get("/api/v1/admin/system/status", headers=user_headers)
+    assert resp.json()["code"] == 2003
+
+    async with SessionLocal() as db:
+        await SystemStatusService(SandboxService()).collect(db)
+
+    resp = await client.get("/api/v1/admin/system/status", headers=admin_headers)
+    body = resp.json()
+    assert body["code"] == 0, body
+    data = body["data"]
+    assert data["meta"]["sampler_ok"] is True
+    assert data["meta"]["sampled_at"]
+    assert data["meta"]["app_version"] == "0.1.0"
+    assert data["services"]["database"]["status"] == "up"
+    assert data["services"]["redis"]["status"] == "up"
+    assert data["services"]["minio"]["status"] == "up"
+    assert data["judge"]["pending"] == 0
+    assert data["judge"]["judging"] == 0
+    assert data["judge"]["nodes"] == []
+    assert data["requests"]["window_seconds"] == 300
+    assert data["requests"]["total"] >= 0
+    assert data["process"]["uptime_seconds"] >= 0
+    for field in ("cpu_percent", "memory_used_bytes", "load_1"):
+        assert field in data["server"]

@@ -198,6 +198,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 - `request_logs`：全量请求（含 `request_id` 追踪），有界队列批量落库（100 条 / 200ms，关闭时 drain）；沙箱执行日志作为子记录归入 `extra`
 - `login_logs`：登录 / 登出 / 注册 / 换绑
 - `exception_logs`：level（`error` / `warning` / `fatal`）+ traceback + request_id
+- 服务器状态采样：lifespan 内 15s 协程读取宿主 `/proc`、cgroup v2、PG / Redis（协议 ping）与 MinIO（TCP 端口探活，避免 SDK 同步超时不可控）探活（2s 超时）与 `submissions` 队列聚合，快照只存进程内存；`GET /admin/system/status` 只读快照，**不在请求路径探测**（MinIO SDK 同步，现场探测会阻塞事件循环）。请求窗口为进程内 5 分钟滑动计数：当前单 uvicorn worker 即全站量，多 worker 时各进程独立
 
 ## 9. 测试
 

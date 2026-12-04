@@ -1044,6 +1044,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /files/{object_key} | 公开文件读取（仅 `users/` 与 `site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
+| GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口；进程内 15s 采样，端点只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
 | GET / PUT | /admin/solutions*、/admin/codes*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | FPS 导入 / 导出 |

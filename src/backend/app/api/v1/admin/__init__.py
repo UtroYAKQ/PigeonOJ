@@ -10,6 +10,7 @@ _SUBMODULES = (
     "configs",
     "logs",
     "sandbox",
+    "system",
     "reports",
     "community",
     "tags",

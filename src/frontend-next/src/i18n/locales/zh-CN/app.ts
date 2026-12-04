@@ -68,6 +68,7 @@ export default {
     configs: '系统配置',
     logs: '日志',
     sandbox: '沙箱状态',
+    serverStatus: '服务器状态',
     reports: '举报管理',
     orgs: '组织',
     codePlaza: '代码广场',

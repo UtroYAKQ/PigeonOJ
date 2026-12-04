@@ -68,6 +68,7 @@ export default {
     configs: 'Configuration',
     logs: 'Logs',
     sandbox: 'Sandbox status',
+    serverStatus: 'Server status',
     reports: 'Reports',
     orgs: 'Organizations',
     codePlaza: 'Code Plaza',

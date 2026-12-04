@@ -26,6 +26,7 @@ import type {
   ReportStatus,
   SandboxNode,
   SystemConfigItem,
+  SystemStatus,
   TeamAdminDetail,
   TeamAdminSummary,
   TeamMemberItem,
@@ -216,6 +217,13 @@ export function adminClearLogs(type: LogType) {
 /** GET /admin/sandbox/status — 沙箱节点状态（读 Redis 热数据） */
 export function adminSandboxStatus() {
   return apiRequest<SandboxNode[]>('GET', '/admin/sandbox/status')
+}
+
+// ---------------- 服务器状态 ----------------
+
+/** GET /admin/system/status — 服务器状态采样快照（进程内 15s 采样，接口只读缓存） */
+export function adminSystemStatus() {
+  return apiRequest<SystemStatus>('GET', '/admin/system/status')
 }
 
 // ---------------- 举报 ----------------

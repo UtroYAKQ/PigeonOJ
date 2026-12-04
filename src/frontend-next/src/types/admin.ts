@@ -153,3 +153,72 @@ export interface Report {
   handled_at: string | null
   created_at: string
 }
+// ---------------- 服务器状态 ----------------
+
+export type SystemDependencyStatus = 'up' | 'down'
+
+export interface SystemDependency {
+  status: SystemDependencyStatus
+  latency_ms: number | null
+}
+
+export interface SystemServerMetrics {
+  cpu_percent: number | null
+  memory_used_bytes: number | null
+  memory_total_bytes: number | null
+  memory_percent: number | null
+  load_1: number | null
+  load_5: number | null
+  load_15: number | null
+}
+
+export interface SystemProcessMetrics {
+  pid: number
+  version: string
+  uptime_seconds: number
+  container_cpu_percent: number | null
+  container_memory_bytes: number | null
+  container_memory_limit_bytes: number | null
+  rss_bytes: number | null
+  threads: number | null
+}
+
+export interface SystemServicesMetrics {
+  database: SystemDependency
+  redis: SystemDependency
+  minio: SystemDependency
+}
+
+export interface SystemJudgeMetrics {
+  nodes_online: number
+  capacity: number
+  running_tasks: number
+  free_slots: number
+  pending: number
+  judging: number
+  oldest_pending_seconds: number | null
+  nodes: SandboxNode[]
+}
+
+export interface SystemRequestMetrics {
+  window_seconds: number
+  total: number
+  server_errors: number
+}
+
+export interface SystemStatusMeta {
+  sampled_at: string | null
+  sampler_ok: boolean
+  environment: string
+  app_version: string
+  degraded_sources: string[]
+}
+
+export interface SystemStatus {
+  server: SystemServerMetrics
+  process: SystemProcessMetrics
+  services: SystemServicesMetrics
+  judge: SystemJudgeMetrics
+  requests: SystemRequestMetrics
+  meta: SystemStatusMeta
+}

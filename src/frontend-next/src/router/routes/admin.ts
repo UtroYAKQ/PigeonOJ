@@ -139,6 +139,7 @@ export const adminRoutes: RouteRecordRaw[] = [
               requiresAuth: true,
               hidden: true,
               contextPage: true,
+              keepAlive: true,
               breadcrumbParent: {
                 titleKey: 'problems.submissionsManage.title',
                 path: (route) => `/admin/problems/${String(route.params.id)}/submissions`,
@@ -565,6 +566,19 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '沙箱状态', titleKey: 'nav.sandbox', icon: 'Odometer', roles: ['admin'] },
       },
       {
+        path: 'server-status',
+        name: 'admin-server-status',
+        component: () => import('@/views/admin/AdminServerStatusView.vue'),
+        meta: {
+          title: '服务器状态',
+          titleKey: 'nav.serverStatus',
+          icon: 'Server',
+          roles: ['admin'],
+          keepAlive: true,
+        },
+      },
+      {
+
         path: 'reports',
         name: 'admin-reports',
         component: () => import('@/views/admin/AdminReportsView.vue'),

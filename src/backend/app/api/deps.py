@@ -37,6 +37,7 @@ from app.services.admin import (
     LogService,
     ReportService,
     SandboxService,
+    SystemStatusService,
     TeamAdminService,
 )
 from app.services.community import CommunityService
@@ -348,6 +349,14 @@ def get_sandbox_service() -> SandboxService:
 
 
 SandboxServiceDep = Annotated[SandboxService, Depends(get_sandbox_service)]
+
+
+def get_system_status_service() -> SystemStatusService:
+    """服务器状态服务只读进程内采样快照，不持有 db 会话。"""
+    return SystemStatusService(SandboxService())
+
+
+SystemStatusServiceDep = Annotated[SystemStatusService, Depends(get_system_status_service)]
 
 
 def get_team_admin_service(

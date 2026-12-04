@@ -164,6 +164,88 @@ class SandboxNodeOut(BaseModel):
     last_heartbeat_at: str
 
 
+class SystemDependencyOut(BaseModel):
+    """依赖服务探测结果（status=up 时 latency_ms 为一次往返耗时）。"""
+
+    status: Literal["up", "down"]
+    latency_ms: float | None = None
+
+
+class SystemServerOut(BaseModel):
+    """宿主机资源（容器共享宿主 /proc 视角；非 Linux 全部为 None）。"""
+
+    cpu_percent: float | None = None
+    memory_used_bytes: int | None = None
+    memory_total_bytes: int | None = None
+    memory_percent: float | None = None
+    load_1: float | None = None
+    load_5: float | None = None
+    load_15: float | None = None
+
+
+class SystemProcessOut(BaseModel):
+    """后端进程 / 容器自身指标（容器口径来自 cgroup v2）。"""
+
+    pid: int
+    version: str
+    uptime_seconds: int
+    container_cpu_percent: float | None = None
+    container_memory_bytes: int | None = None
+    container_memory_limit_bytes: int | None = None
+    rss_bytes: int | None = None
+    threads: int | None = None
+
+
+class SystemServicesOut(BaseModel):
+    """依赖服务健康。"""
+
+    database: SystemDependencyOut
+    redis: SystemDependencyOut
+    minio: SystemDependencyOut
+
+
+class SystemJudgeOut(BaseModel):
+    """判题集群与提交队列概览。"""
+
+    nodes_online: int
+    capacity: int
+    running_tasks: int
+    free_slots: int
+    pending: int
+    judging: int
+    oldest_pending_seconds: int | None = None
+    nodes: list[SandboxNodeOut] = []
+
+
+class SystemRequestsOut(BaseModel):
+    """进程内请求滑动窗口（当前部署单 worker，即全站请求量）。"""
+
+    window_seconds: int
+    total: int
+    server_errors: int
+
+
+class SystemMetaOut(BaseModel):
+    """采样元信息：sampled_at 为空表示尚未完成首轮采样。"""
+
+    sampled_at: str | None = None
+    sampler_ok: bool
+    environment: str
+    app_version: str
+    degraded_sources: list[str] = []
+
+
+class SystemStatusOut(BaseModel):
+    """服务器状态聚合快照（GET /admin/system/status）。"""
+
+    server: SystemServerOut
+    process: SystemProcessOut
+    services: SystemServicesOut
+    judge: SystemJudgeOut
+    requests: SystemRequestsOut
+    meta: SystemMetaOut
+
+
 class SiteBanner(BaseModel):
     """首页轮播海报项（site.banners 配置项元素；image 必填，title / link 可选）。"""
 

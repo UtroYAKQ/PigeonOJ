@@ -21,6 +21,7 @@ async def lifespan(_: FastAPI):
     await audit_log_writer.start()
     maint_task = asyncio.create_task(judge_gateway.maintenance_loop())
     contest_task = asyncio.create_task(contest_transition_loop())
+    status_task = asyncio.create_task(system_status_loop())
     try:
         yield
     finally:
@@ -32,6 +33,11 @@ async def lifespan(_: FastAPI):
         contest_task.cancel()
         try:
             await contest_task
+        except asyncio.CancelledError:
+            pass
+        status_task.cancel()
+        try:
+            await status_task
         except asyncio.CancelledError:
             pass
         if grpc_server is not None:
@@ -56,6 +62,24 @@ async def contest_transition_loop(interval: int = 30) -> None:
             import logging
 
             logging.getLogger(__name__).exception("比赛状态推进循环异常")
+
+
+async def system_status_loop(interval: int = 15) -> None:
+    """服务器状态采样循环：首轮立即执行，之后按 interval 刷新进程内快照。"""
+    from app.services.admin import SandboxService, SystemStatusService
+
+    service = SystemStatusService(SandboxService())
+    while True:
+        try:
+            async with SessionLocal() as db:
+                await service.collect(db)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - 单轮采样失败不影响服务
+            import logging
+
+            logging.getLogger(__name__).exception("服务器状态采样循环异常")
+        await asyncio.sleep(interval)
 
 
 def register_exceptions(app: FastAPI) -> None:
