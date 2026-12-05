@@ -8,8 +8,8 @@ WORKDIR /app
 # 不传则用默认值。经 compose build args 或 --build-arg 注入，不在镜像内写死。
 ARG NODE_OPTIONS=""
 ENV NODE_OPTIONS=${NODE_OPTIONS}
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 RUN npm run build
 
