@@ -49,7 +49,7 @@ async def _seed_problem(
     *,
     owner_email: str,
     org_id: str | None = None,
-    visibility: str = "public",
+    visibility: str | None = None,
     status: str = "published",
 ) -> str:
     """直插题目（published 带 verified_at；组织题 visibility=org_visible）。"""
@@ -65,7 +65,7 @@ async def _seed_problem(
             output_description="O",
             owner_id=owner_id,
             org_id=uuid_mod.UUID(org_id) if org_id else None,
-            visibility=visibility,
+            visibility=visibility or ("org_visible" if org_id else "public"),
             status=status,
             verified_at=datetime.now(timezone.utc) if status == "published" else None,
         )

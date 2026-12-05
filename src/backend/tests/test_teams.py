@@ -476,7 +476,7 @@ async def test_kick_exit_disband(client: httpx.AsyncClient) -> None:
     resp = await client.get("/api/v1/teams/mine", headers=mentor)
     assert resp.json()["data"]["total"] == 0
     resp = await client.delete(f"/api/v1/teams/{team_id}", headers=mentor)
-    assert resp.json()["code"] == 409 or resp.json()["code"] == 2003  # 幂等：再次解散拒绝
+    assert resp.json()["code"] in (2003, 3002)  # 幂等：再次解散拒绝（3002=团队已解散）
 
 
 async def test_admin_disband_escape_hatch(client: httpx.AsyncClient) -> None:

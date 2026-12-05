@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 
 from app.access import team_level
-from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN
+from app.core.exceptions import APIError, AUTH_FORBIDDEN, AUTH_NOT_LOGGED_IN
 from app.enums import RoleLevel, TeamMemberStatus, TeamStatus, TeamVisibility
 from app.models.org import Organization
 from app.models.team import Team
@@ -36,7 +36,9 @@ class TeamQueryCases:
     async def get_detail(self, user: User, team_id: uuid.UUID) -> TeamDetail:
         """团队详情（成员可见；非在册成员 2003）。"""
         team = await self._team_or_404(team_id)
-        await self._require_team_roles(user, team.id, level="member")
+        # 成员判定以 team_members.active 为唯一口径，user_roles 残留不得越权查看
+        if not await self.is_active_member(team.id, user.id):
+            raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
         codes = set(await self.roles.get_team_role_codes(user.id, team.id))
         my_role = (
             RoleLevel.CREATOR
