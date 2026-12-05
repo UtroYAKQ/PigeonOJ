@@ -65,6 +65,7 @@ ACCESS_RAISE_ALLOWLIST = {
     "app.services.org.cases:OrgMemberCases.remove_member",
     "app.services.team.cases:TeamMemberCases.kick",
     "app.services.team.cases:TeamMemberCases.exit",
+    "app.services.team.queries:TeamQueryCases.get_detail",
 }
 
 
