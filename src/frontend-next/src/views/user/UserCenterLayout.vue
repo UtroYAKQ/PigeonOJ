@@ -27,15 +27,11 @@ import {
 
 import { uploadAvatar } from '@/api/files'
 import { getMyStats } from '@/api/users'
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
@@ -55,7 +51,7 @@ const role = computed(() => {
   if (roles.includes('user')) return 'user'
   return null
 })
-const initials = computed(() => (user.value?.nickname ?? '?').slice(0, 1).toUpperCase())
+
 
 /** 个人统计由壳层统一拉取，provide 给主页复用；按用户缓存，切换 tab 重建时不再先闪空 */
 let statsCache: { userId: string; data: UserStats } | null = null
@@ -174,10 +170,7 @@ function go(value: string | number): void {
               :aria-label="t('action.change')"
               @click="avatarInput?.click()"
             >
-              <Avatar class="size-16" shape="circle">
-                <AvatarImage v-if="user.avatar_url" :src="user.avatar_url" :alt="user.nickname" />
-                <AvatarFallback>{{ initials }}</AvatarFallback>
-              </Avatar>
+              <BaseAvatar :src="user.avatar_url" :name="user.nickname" :size="64" />
               <span
                 class="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
               >

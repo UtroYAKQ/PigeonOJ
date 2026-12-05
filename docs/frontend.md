@@ -187,7 +187,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 1. `/user` 必须左右两栏：左栏**整列撑满**工作台高度（`WorkbenchShell` 视口锁定，不是浮起小卡片），右栏为内容区。**禁止**上下布局、顶部横排资料，或在内容区再套第二根左侧导航。
 2. 页面顶部**不显示**「个人主页」等重复标题；`WorkbenchShell` 不传 `title`。
 3. tab 位于右栏顶部并**贴左**（`justify-start`），必须用 `ui/tabs` 的 `Tabs / TabsList / TabsTrigger`，禁止手写 tab / 按钮组。顺序固定：主页 → 最近提交 → 比赛记录 → 错题本 → 资料 → 安全 → 登录设备。
-4. 左栏只放资料，不承担导航：头像（点击换头像）、昵称、角色 `Badge`、签名、6 项指标行（已通过 / 总提交 / 通过率 / 活跃天数 / 错题本 / 参赛）、底部邮箱与加入时间。
+4. 左栏只放资料，不承担导航：头像（点击换头像；未上传时用 `BaseAvatar` 默认用户图，**不得用昵称 / 邮箱首字母生成**）、昵称、角色 `Badge`、签名、6 项指标行（已通过 / 总提交 / 通过率 / 活跃天数 / 错题本 / 参赛）、底部邮箱与加入时间。
 5. 一律使用 shadcn-vue 标准组件（`Card / CardContent / CardFooter / CardHeader / CardTitle / CardDescription`、`Tabs`、`Avatar`、`Badge`、`Separator`），禁止用原生 `div/header/button` 手拼卡片头与按钮样式。
 
 **主页内容**
