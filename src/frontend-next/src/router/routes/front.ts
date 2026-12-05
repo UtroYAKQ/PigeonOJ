@@ -395,6 +395,31 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         },
       },
+      {
+        // 团队题单提交记录的评测结果（仅团队管理者可从提交记录进入）
+        path: ':teamId/sets/:setId/submissions/:sid',
+        name: 'team-set-submission-detail',
+        component: () => import('@/views/problemsets/TeamSetSubmissionView.vue'),
+        meta: {
+          title: '评测结果',
+          titleKey: 'problems.submission.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: [
+            {
+              titleKey: 'teams.detail.title',
+              path: (route) => `/teams/${String(route.params.teamId)}`,
+            },
+            {
+              titleKey: 'problemSets.detail.title',
+              // 提交详情只从提交记录进入；面包屑返回带 tab=submissions，避免回到信息 tab
+              path: (route) =>
+                `/teams/${String(route.params.teamId)}/sets/${String(route.params.setId)}?tab=submissions`,
+            },
+          ],
+        },
+      },
       buildProblemContextRoutes({
         groupPath: ':teamId/sets/:setId/problems/:problemId',
         problemName: 'team-set-problem',

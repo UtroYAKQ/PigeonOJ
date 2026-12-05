@@ -32,6 +32,9 @@ import type {
   TeamProblemSummary,
   TeamSetCreatePayload,
   TeamSetListQuery,
+  TeamSetBoard,
+  TeamSetSubmissionItem,
+  TeamSetSubmissionQuery,
   TeamSummary,
   TeamContestListQuery,
   TeamUpsertPayload,
@@ -212,6 +215,39 @@ export function listTeamProblemSets(
 /** 团队题单详情（团队上下文统一入口；不走 /problem-sets/{id}） */
 export function getTeamProblemSet(teamId: string, setId: string): Promise<ProblemSetDetail> {
   return apiRequest('GET', `/teams/${teamId}/problem-sets/${setId}`)
+}
+
+/** 团队题单排行榜（团队成员可见；成员按总分排行 + 各题最高分，分页） */
+export function getTeamProblemSetBoard(
+  teamId: string,
+  setId: string,
+  query: { page?: number; page_size?: number } = {},
+): Promise<TeamSetBoard> {
+  return apiRequest('GET', `/teams/${teamId}/problem-sets/${setId}/board${buildQuery(query)}`)
+}
+
+/** 团队题单提交记录（仅团队管理者可见；分页 + 昵称 / 语言 / 状态 / 题目筛选） */
+export function listTeamProblemSetSubmissions(
+  teamId: string,
+  setId: string,
+  query: TeamSetSubmissionQuery = {},
+): Promise<PageResult<TeamSetSubmissionItem>> {
+  return apiRequest(
+    'GET',
+    `/teams/${teamId}/problem-sets/${setId}/submissions${buildQuery(query)}`,
+  )
+}
+
+/** 团队题单提交详情（仅团队管理者可见；含代码与逐测试点结果） */
+export function getTeamProblemSetSubmission(
+  teamId: string,
+  setId: string,
+  submissionId: string,
+): Promise<Submission> {
+  return apiRequest(
+    'GET',
+    `/teams/${teamId}/problem-sets/${setId}/submissions/${submissionId}`,
+  )
 }
 
 /** 团队题单内题目详情（团队上下文统一入口） */

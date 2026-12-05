@@ -10,11 +10,14 @@ from app.api.deps import (
     get_current_user,
 )
 from app.api.v1.teams import router
+from app.core.exceptions import APIError
+from app.enums import SubmissionStatus
 from app.models.user import User
 from app.schemas.judge import (
     SelfTestRequest,
     SelfTestResultOut,
     SubmissionCreatedResponse,
+    SubmissionDetailOut,
 )
 from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import (
@@ -22,6 +25,8 @@ from app.schemas.problem_set import (
     ProblemSetItemsUpdate,
     ProblemSetSubmissionCreate,
     ProblemSetSummary,
+    TeamSetBoardOut,
+    TeamSetSubmissionItem,
 )
 from app.schemas.team import (
     TeamProblemSetCreate,
@@ -94,6 +99,77 @@ async def get_team_problem_set(
 ) -> ApiResponse[ProblemSetDetail]:
     """团队题单详情（团队上下文统一入口）：成员门 + 归属校验后复用题单详情装配。"""
     return ok(await set_team.get_set_detail(user, team_id, set_id))
+
+@router.get(
+    "/{team_id}/problem-sets/{set_id}/board",
+    response_model=ApiResponse[TeamSetBoardOut],
+)
+async def get_team_problem_set_board(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    set_team: SetTeamCasesDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[TeamSetBoardOut]:
+    """团队题单排行榜：团队成员可见（成员按总分排行 + 各题最高分，分页）。"""
+    return ok(
+        await set_team.get_set_board(
+            user, team_id, set_id, page=page, page_size=page_size
+        )
+    )
+
+@router.get(
+    "/{team_id}/problem-sets/{set_id}/submissions",
+    response_model=ApiResponse[PaginatedResponse[TeamSetSubmissionItem]],
+)
+async def list_team_problem_set_submissions(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    set_team: SetTeamCasesDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=64),
+    language: str | None = Query(default=None, max_length=32),
+    status: str | None = Query(default=None),
+    problem_id: uuid.UUID | None = Query(default=None),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[TeamSetSubmissionItem]]:
+    """团队题单提交记录：仅团队管理者可见（题单题目 × 在册成员 × 练习提交）。"""
+    try:
+        status_value = SubmissionStatus(status) if status else None
+    except ValueError as exc:
+        raise APIError.bad_query(exc) from exc
+    items, total = await set_team.list_set_submissions(
+        user,
+        team_id,
+        set_id,
+        status=status_value,
+        language=language,
+        problem_id=problem_id,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+@router.get(
+    "/{team_id}/problem-sets/{set_id}/submissions/{submission_id}",
+    response_model=ApiResponse[SubmissionDetailOut],
+)
+async def get_team_problem_set_submission(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    submission_id: uuid.UUID,
+    set_team: SetTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[SubmissionDetailOut]:
+    """团队题单提交详情：仅团队管理者可见（含代码与逐测试点结果）。"""
+    return ok(
+        await set_team.get_set_submission_detail(
+            user, team_id, set_id, submission_id
+        )
+    )
 
 @router.get(
     "/{team_id}/problem-sets/{set_id}/problems/{problem_id}",

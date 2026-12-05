@@ -44,11 +44,13 @@ from app.schemas.judge import (
     ProblemSubmissionItem,
     SelfTestRequest,
     SelfTestResultOut,
+    SubmissionBrief,
     SubmissionCreate,
     SubmissionCreatedResponse,
     SubmissionDetailOut,
     SubmissionQuery,
     SubmissionSummary,
+    TeamSetSubmissionRow,
     TestCaseResult,
     VerifyRequest,
 )
@@ -254,6 +256,86 @@ class SubmissionService(ActorScope):
         config = await self.sandbox_configs.get_by_language(language)
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
+
+    async def validate_language_filter(self, language: str | None) -> None:
+        """列表筛选语言校验：与交题共用白名单 / 启用状态口径。"""
+        if language:
+            await self._validate_language(language)
+
+    async def get_submission_brief(self, submission_id: uuid.UUID) -> SubmissionBrief | None:
+        """跨域只读：提交最小信息（归属 / 类型鉴权用，不加载代码与结果）。"""
+        submission = await self.submissions.get_by_id(submission_id)
+        if submission is None:
+            return None
+        return SubmissionBrief(
+            id=submission.id,
+            user_id=submission.user_id,
+            problem_id=submission.problem_id,
+            submit_type=SubmitType(submission.submit_type),
+            contest_id=submission.contest_id,
+        )
+
+    async def build_detail_by_id(self, submission_id: uuid.UUID) -> SubmissionDetailOut | None:
+        """跨域只读：按 id 装配提交详情（访问控制由调用方完成）。"""
+        submission = await self.submissions.get_by_id(submission_id)
+        if submission is None:
+            return None
+        return await self.build_detail(submission)
+
+    async def list_team_set_summaries(
+        self,
+        *,
+        problem_ids: list[uuid.UUID],
+        user_ids: list[uuid.UUID],
+        status: SubmissionStatus | None,
+        language: str | None,
+        problem_id: uuid.UUID | None,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[TeamSetSubmissionRow], int]:
+        """团队题单提交记录（练习口径：题单题目 × 在册成员，排除比赛 / 验题）。
+
+        只读装配为判题域 DTO，避免把提交 / 用户 ORM 暴露给题单域。
+        """
+        rows, total = await self.submissions.list_for_team_set(
+            problem_ids=problem_ids,
+            user_ids=user_ids,
+            status=status,
+            language=language,
+            problem_id=problem_id,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
+        return [
+            TeamSetSubmissionRow(
+                id=submission.id,
+                user_id=user.id,
+                nickname=user.nickname,
+                avatar_url=user.avatar_url,
+                problem_id=submission.problem_id,
+                language=submission.language,
+                status=SubmissionStatus(submission.status),
+                score=submission.score,
+                time_used_ms=submission.time_used_ms,
+                memory_used_kb=submission.memory_used_kb,
+                created_at=submission.created_at,
+            )
+            for submission, user in rows
+        ], total
+
+    async def team_member_problem_scores(
+        self,
+        *,
+        problem_ids: list[uuid.UUID],
+        user_ids: list[uuid.UUID],
+    ) -> dict[tuple[uuid.UUID, uuid.UUID], int]:
+        """团队题单排行榜：按（成员, 题目）最高分（练习口径）。"""
+        return await self.submissions.team_member_problem_scores(
+            problem_ids=problem_ids,
+            user_ids=user_ids,
+        )
 
     async def _acquire_slot(self, user: object, problem_id: uuid.UUID) -> str | None:
         """提交前置频控：全局并发上限（4002）→ user+problem 冷却（4001）。

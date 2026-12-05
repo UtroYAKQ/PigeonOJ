@@ -415,7 +415,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
 - **团队题库 = 引用真实题**：`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
-- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3
+- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 练习提交，排除比赛提交与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
 
@@ -453,7 +453,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（须已被该团队引用；内容即真实题） |
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
-| GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 |
+| GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 / 排行榜（成员）/ 提交记录与详情（管理者） |
 | GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延迟开赛 / 延时 / 封榜时间 / 滚榜 |
 
 > 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队侧题面编辑入口 `PUT /teams/{tid}/problems/{pid}/statement` 返回 2003（团队侧只读，题目即真实题，编辑 / 发布 / 归档走题库管理）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
@@ -658,6 +658,8 @@ CHECK (
 
 > 团队题单的创建 / 编排 / 下线 / 列表 / 详情走 `/teams/{tid}/problem-sets*`（§6.5），不走本模块统一入口；
 > 全局 `GET /problem-sets/{id}` 不返回团队题单（owner 身份也不例外），团队题单仅团队成员可见。
+>
+> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。
 
 ### 8.3 错误码
 

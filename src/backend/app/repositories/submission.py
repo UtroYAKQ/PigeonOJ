@@ -6,12 +6,18 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
+from app.enums import SubmissionStatus, SubmitType
 from app.models.judge import Submission, SubmissionTestCaseResult
 from app.schemas.judge import CaseResultRow
 from app.models.org import Organization
 from app.models.problem import Problem
 from app.models.team import Team
 from app.models.user import User
+
+
+def _escape_like(value: str) -> str:
+    """转义 LIKE / ILIKE 通配符（与 repositories/bookmark.py 同口径）。"""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 @dataclass
@@ -24,6 +30,7 @@ class AdminSubmissionRow:
     problem_scope: str
     team_name: str | None
     org_name: str | None
+
 
 
 class SubmissionRepository:
@@ -120,6 +127,96 @@ class SubmissionRepository:
         )
         return rows, int(total)
 
+    async def list_for_team_set(
+        self,
+        *,
+        problem_ids: list[uuid.UUID],
+        user_ids: list[uuid.UUID],
+        status: SubmissionStatus | None,
+        language: str | None,
+        problem_id: uuid.UUID | None,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[tuple[Submission, User]], int]:
+        """团队题单提交记录（团队成员 × 题单题目 × 练习提交）。
+
+        口径与排行榜一致：排除验题（管理动作）与比赛提交（不属于题单练习）。
+        keyword 模糊匹配提交人昵称；status / language / problem_id 精确过滤。
+        """
+        if not problem_ids or not user_ids:
+            return [], 0
+        conditions: list = [
+            Submission.problem_id.in_(problem_ids),
+            Submission.user_id.in_(user_ids),
+            Submission.submit_type != SubmitType.VERIFY,
+            Submission.contest_id.is_(None),
+        ]
+        if problem_id:
+            conditions.append(Submission.problem_id == problem_id)
+        if status:
+            conditions.append(Submission.status == status)
+        if language:
+            conditions.append(Submission.language == language)
+        if keyword:
+            conditions.append(
+                User.nickname.ilike(f"%{_escape_like(keyword.strip())}%", escape="\\")
+            )
+        total = (
+            await self.db.scalar(
+                select(func.count())
+                .select_from(Submission)
+                .join(User, User.id == Submission.user_id)
+                .where(*conditions)
+            )
+        ) or 0
+        rows = (
+            await self.db.execute(
+                select(Submission, User)
+                .options(defer(Submission.code), defer(Submission.error_message))
+                .join(User, User.id == Submission.user_id)
+                .where(*conditions)
+                .order_by(Submission.created_at.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).all()
+        return [(submission, user) for submission, user in rows], int(total)
+
+    async def team_member_problem_scores(
+        self,
+        *,
+        problem_ids: list[uuid.UUID],
+        user_ids: list[uuid.UUID],
+    ) -> dict[tuple[uuid.UUID, uuid.UUID], int]:
+        """团队题单排行榜：按（成员, 题目）返回最高分。
+
+        口径与提交记录一致：排除验题与比赛提交，只统计当前在册成员。
+        未提交的（成员, 题目）不在返回中（调用方补 None）。
+        """
+        if not problem_ids or not user_ids:
+            return {}
+        rows = (
+            await self.db.execute(
+                select(
+                    Submission.user_id,
+                    Submission.problem_id,
+                    func.max(Submission.score).label("score"),
+                )
+                .where(
+                    Submission.user_id.in_(user_ids),
+                    Submission.problem_id.in_(problem_ids),
+                    Submission.submit_type != SubmitType.VERIFY,
+                    Submission.contest_id.is_(None),
+                )
+                .group_by(Submission.user_id, Submission.problem_id)
+            )
+        ).all()
+        return {
+            (user_id, problem_id): int(score or 0)
+            for user_id, problem_id, score in rows
+        }
+
     async def list_for_problem(
         self, problem_id: uuid.UUID, status: str | None, keyword: str | None,
         language: str | None, submit_type: str | None, page: int, page_size: int,
@@ -132,7 +229,9 @@ class SubmissionRepository:
         if status:
             conditions.append(Submission.status == status)
         if keyword:
-            conditions.append(User.nickname.ilike(f"%{keyword}%"))
+            conditions.append(
+                User.nickname.ilike(f"%{_escape_like(keyword.strip())}%", escape="\\")
+            )
         if language:
             conditions.append(Submission.language == language)
         if submit_type:
@@ -185,7 +284,9 @@ class SubmissionRepository:
             # 提交来源上下文（global / org / team），docs/contracts.md §10
             conditions.append(Submission.context_type == problem_scope)
         if keyword:
-            conditions.append(User.nickname.ilike(f"%{keyword}%"))
+            conditions.append(
+                User.nickname.ilike(f"%{_escape_like(keyword.strip())}%", escape="\\")
+            )
 
         count_stmt = select(func.count()).select_from(Submission)
         rows_stmt = (

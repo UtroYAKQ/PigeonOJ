@@ -12,6 +12,7 @@ from app.schemas.team import (
     TeamAdminDetail,
     TeamAdminSummary,
     TeamDetail,
+    TeamMemberBrief,
     TeamMemberOut,
     TeamSummary,
 )
@@ -19,6 +20,18 @@ from app.services.team.summary import to_summaries
 
 
 class TeamQueryCases:
+    async def is_active_member(self, team_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        """单个用户是否在册（跨域只读判断用，单条查询）。"""
+        return await self.teams.get_active_member(team_id, user_id) is not None
+
+    async def list_active_member_briefs(self, team_id: uuid.UUID) -> list[TeamMemberBrief]:
+        """全部在册成员最小信息（排行榜等需要昵称的场景；不分页）。"""
+        return await self.teams.list_active_member_briefs(team_id)
+
+    async def list_active_member_ids(self, team_id: uuid.UUID) -> list[uuid.UUID]:
+        """全部在册成员 id（提交记录过滤等只需要 id 的场景；不 join 用户表）。"""
+        return await self.teams.list_active_member_ids(team_id)
+
     async def get_detail(self, user: User, team_id: uuid.UUID) -> TeamDetail:
         """团队详情（成员可见；非在册成员 2003）。"""
         team = await self._team_or_404(team_id)

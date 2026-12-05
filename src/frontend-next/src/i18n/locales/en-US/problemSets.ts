@@ -76,5 +76,23 @@
       progressTitle: 'My progress',
       progressText: '{done} / {total} solved',
     },
+    board: {
+      tab: 'Leaderboard',
+      rank: 'Rank',
+      user: 'User',
+      totalScore: 'Total',
+      empty: 'No problems in this set yet',
+      totalCount: '{count} members in total',
+    },
+    submissions: {
+      tab: 'Submissions',
+      search: 'Search submitter nickname',
+      problem: 'Problem',
+      user: 'Submitter',
+      allProblems: 'All problems',
+      allLanguages: 'All languages',
+      empty: 'No submissions yet',
+      totalCount: '{count} submissions in total',
+    },
   },
 }

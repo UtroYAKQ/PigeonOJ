@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
@@ -100,6 +101,34 @@ class SubmissionSummary(BaseModel):
     status: SubmissionStatus
     # 赛制计分（docs/contracts.md §10.5）：ACM 二值（AC=满分否则 0）；
     # IOI / 练习 / 验题 = 通过测试点比例部分计分
+    score: int
+    time_used_ms: int | None
+    memory_used_kb: int | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class SubmissionBrief:
+    """提交最小信息（跨域只读鉴权用，不含代码 / 结果）。"""
+
+    id: uuid.UUID
+    user_id: uuid.UUID
+    problem_id: uuid.UUID
+    submit_type: SubmitType
+    contest_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class TeamSetSubmissionRow:
+    """团队题单提交记录行（判题域内部只读 DTO，供题单域装配，不直接对外）。"""
+
+    id: uuid.UUID
+    user_id: uuid.UUID
+    nickname: str
+    avatar_url: str | None
+    problem_id: uuid.UUID
+    language: str
+    status: SubmissionStatus
     score: int
     time_used_ms: int | None
     memory_used_kb: int | None

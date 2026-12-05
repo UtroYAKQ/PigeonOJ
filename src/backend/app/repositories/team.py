@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.enums import TeamApplicationStatus, TeamMemberStatus, TeamStatus, TeamVisibility
 from app.models.team import Team, TeamMember, TeamMemberApplication
 from app.models.user import User
+from app.schemas.team import TeamMemberBrief
 
 
 class TeamRepository:
@@ -138,6 +139,34 @@ class TeamRepository:
             )
         ).all()
         return [(member, user) for member, user in rows], int(total)
+
+    async def list_active_member_briefs(self, team_id: uuid.UUID) -> list[TeamMemberBrief]:
+        """全部在册成员（不分页；团队题单排行榜 / 提交记录只统计当前在册成员）。"""
+        rows = await self.db.execute(
+            select(TeamMember.user_id, User.nickname, User.avatar_url)
+            .join(User, User.id == TeamMember.user_id)
+            .where(
+                TeamMember.team_id == team_id,
+                TeamMember.status == TeamMemberStatus.ACTIVE,
+            )
+            .order_by(TeamMember.joined_at, TeamMember.user_id)
+        )
+        return [
+            TeamMemberBrief(user_id=user_id, nickname=nickname, avatar_url=avatar_url)
+            for user_id, nickname, avatar_url in rows.all()
+        ]
+
+    async def list_active_member_ids(self, team_id: uuid.UUID) -> list[uuid.UUID]:
+        """全部在册成员 id（提交记录过滤用，不 join 用户表）。"""
+        rows = await self.db.execute(
+            select(TeamMember.user_id)
+            .where(
+                TeamMember.team_id == team_id,
+                TeamMember.status == TeamMemberStatus.ACTIVE,
+            )
+            .order_by(TeamMember.joined_at, TeamMember.user_id)
+        )
+        return [user_id for (user_id,) in rows.all()]
 
     async def list_applications(
         self, team_id: uuid.UUID, status: str | None, page: int, page_size: int

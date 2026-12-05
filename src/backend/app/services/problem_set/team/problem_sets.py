@@ -10,13 +10,26 @@ from app.core.exceptions import (
     RESOURCE_DUPLICATE,
     RESOURCE_NOT_FOUND,
 )
-from app.enums import ProblemSetStatus, ProblemSetVisibility, ProblemStatus
+from app.enums import (
+    ProblemSetStatus,
+    ProblemSetVisibility,
+    ProblemStatus,
+    SubmissionStatus,
+    SubmitType,
+)
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.user import User
 from app.repositories.problem_set import to_summary as set_to_summary
-from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
+from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse, SubmissionDetailOut
 from app.schemas.problem import ProblemDetail, TeamProblemSummary
-from app.schemas.problem_set import ProblemSetSummary
+from app.schemas.problem_set import (
+    ProblemSetSummary,
+
+    TeamSetBoardMember,
+    TeamSetBoardOut,
+    TeamSetBoardProblem,
+    TeamSetSubmissionItem,
+)
 from app.schemas.team import TeamProblemSetCreate
 from app.access import GATE_ORG, GATE_VISIBILITY
 from app.services.problem import to_problem_detail
@@ -170,6 +183,156 @@ class TeamProblemSetCases(TeamScopedCases):
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(
             submission_id=str(submission.id), status=submission.status
+        )
+
+    async def get_set_submission_detail(
+        self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, submission_id: uuid.UUID
+    ) -> SubmissionDetailOut:
+        """团队题单提交详情（团队管理者）：仅题单内题目、当前在册成员、练习提交。"""
+        await self.require_manager(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        brief = await self.submissions.get_submission_brief(submission_id)
+        if (
+            brief is None
+            or brief.submit_type == SubmitType.VERIFY
+            or brief.contest_id is not None
+        ):
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        if await self.set_repo.get_item(problem_set.id, brief.problem_id) is None:
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        if not await self.teams.is_active_member(team_id, brief.user_id):
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        detail = await self.submissions.build_detail_by_id(submission_id)
+        if detail is None:
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        return detail
+
+    async def list_set_submissions(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        set_id: uuid.UUID,
+        *,
+        status: SubmissionStatus | None,
+        language: str | None,
+        problem_id: uuid.UUID | None,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[TeamSetSubmissionItem], int]:
+        """团队题单提交记录（团队管理者）：题单题目 × 当前在册成员 × 练习提交，分页。"""
+        await self.require_manager(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        await self.submissions.validate_language_filter(language)
+        items = await self.set_repo.list_items_with_problem(problem_set.id)
+        meta = {
+            problem.id: (problem.title, index)
+            for index, (_, problem) in enumerate(items, start=1)
+        }
+        member_ids = await self.teams.list_active_member_ids(team_id)
+        problem_ids = list(meta)
+        if not problem_ids or not member_ids:
+            return [], 0
+        rows, total = await self.submissions.list_team_set_summaries(
+            problem_ids=problem_ids,
+            user_ids=member_ids,
+            status=status,
+            language=language,
+            problem_id=problem_id,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
+        result = []
+        for row in rows:
+            title, order = meta.get(row.problem_id, ("", None))
+            result.append(
+                TeamSetSubmissionItem(
+                    id=row.id,
+                    user_id=row.user_id,
+                    nickname=row.nickname,
+                    avatar_url=row.avatar_url,
+                    problem_id=row.problem_id,
+                    problem_title=title,
+                    problem_order=order,
+                    language=row.language,
+                    status=row.status,
+                    score=row.score,
+                    time_used_ms=row.time_used_ms,
+                    memory_used_kb=row.memory_used_kb,
+                    created_at=row.created_at,
+                )
+            )
+        return result, total
+
+    async def get_set_board(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        set_id: uuid.UUID,
+        *,
+        page: int,
+        page_size: int,
+    ) -> TeamSetBoardOut:
+        """团队题单排行榜（团队成员可见）：成员按总分排行，其后逐题展示各题最高分。
+
+        口径与提交记录一致（练习提交、排除比赛 / 验题，只统计当前在册成员）；
+        成员单题取最高分，总分 = 各题最高分之和；未提交的题分数为 None。
+        只装配当前页成员，避免全量矩阵响应。
+        """
+        await self.require_member(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        items = await self.set_repo.list_items_with_problem(problem_set.id)
+        problems = [
+            TeamSetBoardProblem(
+                problem_id=problem.id,
+                title=problem.title,
+                order=index,
+            )
+            for index, (_, problem) in enumerate(items, start=1)
+        ]
+        problem_ids = [problem.problem_id for problem in problems]
+        members = await self.teams.list_active_member_briefs(team_id)
+        scores = await self.submissions.team_member_problem_scores(
+            problem_ids=problem_ids,
+            user_ids=[member.user_id for member in members],
+        )
+        total_by_user: dict[uuid.UUID, int] = {}
+        for (member_id, _), score in scores.items():
+            total_by_user[member_id] = total_by_user.get(member_id, 0) + score
+        # 按总分降序排行；同分按昵称、用户 id 稳定兜底。
+        ordered = sorted(
+            members,
+            key=lambda member: (
+                -total_by_user.get(member.user_id, 0),
+                member.nickname,
+                str(member.user_id),
+            ),
+        )
+        start = (page - 1) * page_size
+        page_members = ordered[start : start + page_size]
+        rows = [
+            TeamSetBoardMember(
+                rank=start + index,
+                user_id=member.user_id,
+                nickname=member.nickname,
+                total_score=total_by_user.get(member.user_id, 0),
+                scores=[
+                    scores.get((member.user_id, problem_id))
+                    for problem_id in problem_ids
+                ],
+            )
+            for index, member in enumerate(page_members, start=1)
+        ]
+        return TeamSetBoardOut(
+            set_id=problem_set.id,
+            team_id=problem_set.team_id,
+            problem_count=len(problems),
+            problems=problems,
+            rows=rows,
+            total=len(ordered),
+            page=page,
+            page_size=page_size,
         )
 
     async def list_arrangeable_problems(

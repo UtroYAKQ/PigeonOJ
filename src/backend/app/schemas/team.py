@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,6 +16,15 @@ from app.enums import (
 from app.schemas.contest import ContestCreate
 from app.schemas.problem import TeamProblemSummary
 from app.utils.validation import validate_nickname
+
+
+@dataclass(frozen=True)
+class TeamMemberBrief:
+    """在册成员最小信息（团队题单排行榜 / 提交记录按成员口径过滤用）。"""
+
+    user_id: uuid.UUID
+    nickname: str
+    avatar_url: str | None
 
 
 class TeamCreate(BaseModel):

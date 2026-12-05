@@ -2,6 +2,7 @@
  * 题单模块类型（docs/contracts.md §8）。
  * 团队题单恒 team_visible（全队可见；admin_visible 分支随组织化改造移除）。
  */
+import type { SubmissionStatus } from './judge'
 
 /** 题单可见性：全站 public/private；团队 team_visible */
 export type ProblemSetVisibilityType = 'public' | 'private' | 'team_visible'
@@ -71,4 +72,56 @@ export interface ProblemSetListQuery {
 export interface AdminProblemSetListQuery extends ProblemSetListQuery {
   status?: 'active' | 'archived'
   ownership?: 'solo' | 'team'
+}
+/** 团队题单排行榜列：题单内单个题目（列头按 order 递增 1..N） */
+export interface TeamSetBoardProblem {
+  problem_id: string
+  title: string
+  order: number
+}
+
+/** 团队题单排行榜单元格（按 problems 顺序对齐的分数数组，不用每格重复 problem_id） */
+export interface TeamSetBoardMember {
+  rank: number
+  user_id: string
+  nickname: string
+  total_score: number
+  scores: Array<number | null>
+}
+
+export interface TeamSetBoard {
+  set_id: string
+  team_id: string
+  problem_count: number
+  problems: TeamSetBoardProblem[]
+  rows: TeamSetBoardMember[]
+  total: number
+  page: number
+  page_size: number
+}
+
+/** 团队题单提交记录行（仅团队管理者可见） */
+export interface TeamSetSubmissionItem {
+  id: string
+  user_id: string
+  nickname: string
+  avatar_url?: string | null
+  problem_id: string
+  problem_title: string
+  problem_order?: number | null
+  language: string
+  status: SubmissionStatus
+  score: number
+  time_used_ms?: number | null
+  memory_used_kb?: number | null
+  created_at: string
+}
+
+export interface TeamSetSubmissionQuery {
+  page?: number
+  page_size?: number
+  keyword?: string
+  language?: string
+  status?: string
+  problem_id?: string
 }

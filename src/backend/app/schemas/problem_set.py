@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.enums import ProblemSetStatus, ProblemSetVisibility
+from app.enums import ProblemSetStatus, ProblemSetVisibility, SubmissionStatus
 
 
 class ProblemSetCreate(BaseModel):
@@ -102,6 +102,65 @@ class ProblemSetDetail(ProblemSetSummary):
     can_manage: bool = False
     # 创建人昵称（详情页展示；列表不携带）
     owner_name: str = ""
+
+
+class TeamSetBoardProblem(BaseModel):
+    """团队题单排行榜列：题单内单个题目（列头按 order 递增 1..N）。"""
+
+    problem_id: uuid.UUID
+    title: str
+    # 题目在题单内的展示序号（1-based，按 sort_order）
+    order: int
+
+
+class TeamSetBoardMember(BaseModel):
+    """团队题单排行榜行：单个成员的总分与各题最高分。
+
+    scores 与 TeamSetBoardOut.problems 顺序一一对应，避免每格重复 problem_id。
+    """
+
+    rank: int
+    user_id: uuid.UUID
+    nickname: str
+    # 该成员在题单内各题最高分之和
+    total_score: int
+    # 按题单顺序排列的各题最高分；未提交为 None
+    scores: list[int | None] = Field(default_factory=list)
+
+
+class TeamSetBoardOut(BaseModel):
+    """团队题单排行榜（团队成员可见）：成员按总分排行，其后逐题展示各题最高分。
+
+    与题单提交记录同口径（练习提交、排除比赛 / 验题），只统计当前在册成员。
+    """
+
+    set_id: uuid.UUID
+    team_id: uuid.UUID
+    problem_count: int
+    problems: list[TeamSetBoardProblem] = Field(default_factory=list)
+    rows: list[TeamSetBoardMember] = Field(default_factory=list)
+    total: int
+    page: int
+    page_size: int
+
+
+class TeamSetSubmissionItem(BaseModel):
+    """团队题单提交记录行（团队管理者可见，含提交人昵称与题目标题）。"""
+
+    id: uuid.UUID
+    user_id: uuid.UUID
+    nickname: str
+    avatar_url: str | None = None
+    problem_id: uuid.UUID
+    problem_title: str
+    # 题目在题单内的展示序号（1-based，按 sort_order）
+    problem_order: int | None = None
+    language: str
+    status: SubmissionStatus
+    score: int
+    time_used_ms: int | None = None
+    memory_used_kb: int | None = None
+    created_at: datetime
 
 
 class ProblemSetSubmissionCreate(BaseModel):

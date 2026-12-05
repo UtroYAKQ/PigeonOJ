@@ -72,5 +72,23 @@
       progressTitle: '我的进度',
       progressText: '已完成 {done} / {total} 题',
     },
+    board: {
+      tab: '排行榜',
+      rank: '排名',
+      user: '用户',
+      totalScore: '总分',
+      empty: '题单暂无题目',
+      totalCount: '共 {count} 位成员',
+    },
+    submissions: {
+      tab: '提交记录',
+      search: '搜索提交人昵称',
+      problem: '题目',
+      user: '提交人',
+      allProblems: '全部题目',
+      allLanguages: '全部语言',
+      empty: '暂无提交记录',
+      totalCount: '共 {count} 条提交',
+    },
   },
 }

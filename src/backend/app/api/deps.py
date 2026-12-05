@@ -32,6 +32,7 @@ from app.utils.security import hash_token
 from app.schemas.admin import SitePublicConfig
 from app.repositories.problem import ProblemRepository
 from app.repositories.problem_set import ProblemSetRepository
+
 from app.services.admin import (
     AdminConfigService,
     LogService,
@@ -293,6 +294,7 @@ def get_set_team_cases(
         submissions=submissions,
         problem_repo=ProblemRepository(db),
         set_repo=ProblemSetRepository(db),
+
         team_roles=roles,
         self_test=self_test,
         dispatcher=dispatcher,
