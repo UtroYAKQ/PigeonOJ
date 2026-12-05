@@ -17,6 +17,8 @@ import type {
   ScoreboardShow,
   Submission,
   ProblemSetDetail,
+  ProblemSetItemAddPayload,
+  ProblemSetItemMovePayload,
   ProblemSetItemsPayload,
   ProblemSetSummary,
   TeamApplicationItem,
@@ -214,8 +216,12 @@ export function listTeamProblemSets(
 }
 
 /** 团队题单详情（团队上下文统一入口；不走 /problem-sets/{id}） */
-export function getTeamProblemSet(teamId: string, setId: string): Promise<ProblemSetDetail> {
-  return apiRequest('GET', `/teams/${teamId}/problem-sets/${setId}`)
+export function getTeamProblemSet(
+  teamId: string,
+  setId: string,
+  query: { page?: number; page_size?: number } = {},
+): Promise<ProblemSetDetail> {
+  return apiRequest('GET', `/teams/${teamId}/problem-sets/${setId}${buildQuery(query)}`)
 }
 
 /** 团队题单排行榜（团队成员可见；成员按总分排行 + 各题最高分，分页） */
@@ -303,6 +309,38 @@ export function replaceTeamProblemSetItems(
   body: ProblemSetItemsPayload,
 ): Promise<null> {
   return apiRequest('PUT', `/teams/${teamId}/problem-sets/${setId}/items`, body)
+}
+
+/** 编排团队题单：向末尾添加单题（增量） */
+export function addTeamProblemSetItem(
+  teamId: string,
+  setId: string,
+  body: ProblemSetItemAddPayload,
+): Promise<null> {
+  return apiRequest('POST', `/teams/${teamId}/problem-sets/${setId}/items`, body)
+}
+
+/** 编排团队题单：移除单题（增量） */
+export function removeTeamProblemSetItem(
+  teamId: string,
+  setId: string,
+  problemId: string,
+): Promise<null> {
+  return apiRequest('DELETE', `/teams/${teamId}/problem-sets/${setId}/items/${problemId}`)
+}
+
+/** 编排团队题单：移动单题到指定位置（增量，服务端重排） */
+export function moveTeamProblemSetItem(
+  teamId: string,
+  setId: string,
+  problemId: string,
+  body: ProblemSetItemMovePayload,
+): Promise<null> {
+  return apiRequest(
+    'PUT',
+    `/teams/${teamId}/problem-sets/${setId}/items/${problemId}/position`,
+    body,
+  )
 }
 
 /** 下线团队题单（team_creator / team_admin；不做物理删除） */

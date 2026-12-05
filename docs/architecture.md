@@ -309,6 +309,7 @@ src/backend/
 | 改前端 | `frontend.md`（涉及 API / 权限时加读本文件 + `contracts.md`） |
 | 改表结构 / API / 错误码 | `contracts.md` |
 | 改配置 / 环境 / 测试 / 部署 | `operations.md` |
+| 改 FPS 导入 / 导出格式 | `fps-format.md` + `contracts.md` §7.8 |
 | 涉及越权 / 安全 | 本文件 §5 |
 
 信息不足先提问，不猜测。
@@ -334,6 +335,7 @@ src/backend/
 | 编码 / 分层规范 | 本文件 §2 / §4 |
 | 前端设计系统、布局、组件交互、i18n | `frontend.md` |
 | 测试命令 / 策略、环境变量、部署、Redis Key | `operations.md` |
+| FPS 交换格式字段 / 导入导出语义 | `fps-format.md` + `contracts.md` §7.8 |
 
 ### 6.4 输出报告格式
 

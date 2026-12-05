@@ -73,32 +73,44 @@ class ProblemSetQueryCases:
         counts = await self.repo.count_items([row.id for row in rows])
         return [to_summary(row, counts.get(row.id, 0)) for row in rows], total
 
-    async def get_detail(self, set_id: uuid.UUID, viewer: User | None) -> ProblemSetDetail:
-        """题单详情：匿名可看公开题单；条目按 sort_order 展示；登录请求带 per-user 作答状态。"""
+    async def get_detail(
+        self, set_id: uuid.UUID, viewer: User | None,
+        *, page: int = 1, page_size: int = 20,
+    ) -> ProblemSetDetail:
+        """题目详情：匿名可看公开题单；条目按 sort_order 分页展示；登录请求带 per-user 作答状态。"""
         problem_set = await self._get_visible(set_id, viewer)
-        return await self.get_detail_for_team(problem_set, viewer)
+        return await self.get_detail_for_team(
+            problem_set, viewer, page=page, page_size=page_size
+        )
 
     async def get_org_detail(
-        self, org_id: uuid.UUID, set_id: uuid.UUID, viewer: User | None
+        self, org_id: uuid.UUID, set_id: uuid.UUID, viewer: User | None,
+        *, page: int = 1, page_size: int = 20,
     ) -> ProblemSetDetail:
         """组织预设题单详情：归属校验后复用题单详情装配（组织成员门由组织空间前置）。"""
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None or problem_set.org_id != org_id:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
-        return await self.get_detail_for_team(problem_set, viewer)
+        return await self.get_detail_for_team(
+            problem_set, viewer, page=page, page_size=page_size
+        )
 
     async def get_detail_for_team(
-        self, problem_set: ProblemSet, viewer: User | None
+        self, problem_set: ProblemSet, viewer: User | None,
+        *, page: int = 1, page_size: int = 20,
     ) -> ProblemSetDetail:
         """团队题单详情装配（团队空间端点复用；可见性 / 归属门由团队门面前置完成）：
-        条目按 sort_order 展示、登录请求带 per-user 作答状态、can_manage=团队管理。"""
-        rows = await self.repo.list_items_with_problem(problem_set.id)
+        条目按 sort_order 分页展示、登录请求带 per-user 作答状态、can_manage=团队管理。"""
+        all_ids = await self.repo.list_item_problem_ids(problem_set.id)
         solved_map = (
-            await self.problems.solve_status_map(
-                viewer.id, [problem.id for _, problem in rows]
-            )
-            if viewer is not None and rows
+            await self.problems.solve_status_map(viewer.id, all_ids)
+            if viewer is not None and all_ids
             else {}
+        )
+        rows = await self.repo.list_items_with_problem(
+            problem_set.id,
+            offset=(page - 1) * page_size,
+            limit=page_size,
         )
         owner = await self.db.get(User, problem_set.owner_id)
         source_org_names = (
@@ -109,7 +121,7 @@ class ProblemSetQueryCases:
         return ProblemSetDetail(
             **to_summary(
                 problem_set,
-                len(rows),
+                len(all_ids),
                 source_org_name=(
                     source_org_names.get(problem_set.source_org_id)
                     if problem_set.source_org_id is not None
@@ -129,6 +141,11 @@ class ProblemSetQueryCases:
                 )
                 for item, problem in rows
             ],
+            item_ids=all_ids,
+            items_total=len(all_ids),
+            solved_count=sum(1 for pid in all_ids if solved_map.get(pid)),
+            page=page,
+            page_size=page_size,
             can_manage=await self._can_manage(viewer, problem_set),
             owner_name=owner.nickname if owner else "",
         )

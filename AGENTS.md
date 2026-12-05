@@ -17,6 +17,7 @@
 | 改后端代码 | `architecture.md` + `contracts.md` |
 | 改前端代码 | `frontend.md`（涉及 API/权限时加读 `architecture.md` + `contracts.md`） |
 | 改表结构 / API / 错误码 | `contracts.md` |
+| 改 FPS 导入 / 导出格式 | `fps-format.md` + `contracts.md` §7.8 |
 | 改权限 / 越权 / 沙箱安全 | `architecture.md` §5 |
 | 改配置 / 环境 / 测试 / 部署 | `operations.md` |
 

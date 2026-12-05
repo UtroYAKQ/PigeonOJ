@@ -46,9 +46,26 @@ export interface ProblemSetSummary {
 /** 题单详情：题目按 sort_order 展示（刷题不强制按序完成） */
 export interface ProblemSetDetail extends ProblemSetSummary {
   items: ProblemSetItem[]
+  /** 题单内全部题目 id（分页时仍返回全量，供编排候选去重 / 前端判断已选） */
+  item_ids: string[]
+  /** 分页统计：题单内题目总数 / 当前用户已解数 */
+  items_total: number
+  solved_count: number
+  page: number
+  page_size: number
   can_manage: boolean
   /** 创建人昵称（详情页展示；列表不携带） */
   owner_name: string
+}
+
+/** 编排增量：向题单末尾添加单题 */
+export interface ProblemSetItemAddPayload {
+  problem_id: string
+}
+
+/** 编排增量：移动单题到指定位置 */
+export interface ProblemSetItemMovePayload {
+  position: number
 }
 
 export interface ProblemSetCreatePayload {

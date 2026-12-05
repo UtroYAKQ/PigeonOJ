@@ -31,11 +31,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND
 from app.core.storage import S3Error, get_storage
-from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility
-from app.models.problem import Problem, ProblemCounter, TestCase
-from app.repositories.test_case import TestCaseRepository
+from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility, TagStatus
+from app.models.problem import Problem, ProblemCounter, ProblemTag, TestCase
 from app.repositories.problem import ProblemRepository
+from app.repositories.tag import TagRepository
+from app.repositories.test_case import TestCaseRepository
 from app.models.user import User
+from app.utils.datetime import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -44,15 +46,13 @@ MAX_SAMPLE_BYTES = 64 * 1024
 MAX_SOLUTION_BYTES = 256 * 1024
 # 特判程序源码上限（与 PUT /problems/{id}/spj 契约一致，docs/contracts.md §7）
 MAX_SPJ_BYTES = 256 * 1024
-# 单次请求 / CLI 单轮最多**尝试**的题目数（约束请求时长，超出 truncated 标记；
-# 重复 / 跳过 / 失败计入尝试数，超过部分由分批导入处理）
-MAX_IMPORT_ATTEMPTS = 20
+
 # 上传压缩包大小上限（需同步调整网关 client_max_body_size）
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 # ZIP 解压炸弹护栏：单 XML ≤64MB、累计解压 ≤256MB
 MAX_XML_BYTES = 64 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 256 * 1024 * 1024
-# 导出上限：单次最多 20 题（与导入尝试数一致）；原始内容总量护栏（XML 内存构建）
+# 导出上限：单次最多 20 题；原始内容总量护栏（XML 内存构建）
 MAX_EXPORT_PROBLEMS = 20
 MAX_EXPORT_TOTAL_BYTES = 256 * 1024 * 1024
 
@@ -122,6 +122,7 @@ class FpsItem(BaseModel):
     samples: list[FpsCase]
     tests: list[FpsCase]
     solutions: list[FpsSolution]
+    tags: list[str]
 
 
 @dataclass
@@ -154,6 +155,16 @@ def normalize_entities(data: bytes) -> bytes:
 
 def text_of(node: ET.Element | None) -> str:
     return (node.text or "").strip() if node is not None else ""
+
+
+def parse_tags(item: ET.Element) -> list[str]:
+    """解析 item 下 <tag> 与 <tags><tag> 标签名：去空白、去重、单名 ≤64、最多 8 个。"""
+    names: list[str] = []
+    for node in item.findall("tag") + item.findall("tags/tag"):
+        name = text_of(node)[:64]
+        if name and name not in names:
+            names.append(name)
+    return names[:8]
 
 
 def parse_limits(node: ET.Element | None, default_unit: str, to_ms: bool) -> int:
@@ -241,6 +252,7 @@ def parse_item(item: ET.Element) -> FpsItem:
         samples=samples,
         tests=tests,
         solutions=solutions,
+        tags=parse_tags(item),
     )
 
 
@@ -411,6 +423,30 @@ def read_archive(data: bytes, name: str) -> list[tuple[str, bytes]]:
     return [(name or "fps.xml", data)]
 
 
+async def ensure_tags(db: AsyncSession, problem_id: uuid_mod.UUID, names: list[str]) -> None:
+    """关联题目标签：不存在按名新建、已归档恢复启用（导入专用，不报 1001）。"""
+    if not names:
+        return
+    repo = TagRepository(db)
+    existing = {tag.name: tag for tag in await repo.list_by_names(names)}
+    ordered: list[ProblemTag] = []
+    changed = False
+    for name in names:
+        tag = existing.get(name)
+        if tag is None:
+            tag = ProblemTag(name=name, status=TagStatus.ACTIVE)
+            db.add(tag)
+            changed = True
+        elif tag.status != TagStatus.ACTIVE:
+            tag.status = TagStatus.ACTIVE
+            tag.updated_at = utcnow()
+            changed = True
+        ordered.append(tag)
+    if changed:
+        await db.flush()
+    await repo.add_relations(problem_id, [tag.id for tag in ordered])
+
+
 async def import_one(db: AsyncSession, storage, owner_id,
                      parsed: FpsItem) -> tuple[ImportStatus, uuid_mod.UUID]:
     """单题入库；返回 (结果状态, 题目 id)。失败时回滚并清理已上传对象。"""
@@ -460,6 +496,7 @@ async def import_one(db: AsyncSession, storage, owner_id,
     db.add(problem)
     await db.flush()
     db.add(ProblemCounter(problem_id=problem.id))
+    await ensure_tags(db, problem.id, parsed.tags)
 
     uploaded: list[str] = []
     # 题面 base64 内嵌图 → 站内插图（落在导入人 images 空间，files 公开读白名单内）；
@@ -536,20 +573,16 @@ async def import_parsed_problems(
 ) -> tuple[list[ImportOutcome], bool]:
     """逐题导入（单题失败不阻断）；返回 (结果列表, 是否截断)。
 
-    limit 约束**尝试数**（含重复 / 跳过 / 失败），为上传端点提供有界请求时长。
+    不设题目数上限：压缩包内题目全部处理；limit 仅供调用方显式限制（CLI --limit）。
     """
     storage = get_storage()
     known = set(known_titles or ())
-    if limit is None:
-        limit = MAX_IMPORT_ATTEMPTS
     outcomes: list[ImportOutcome] = []
-    attempted = 0
     truncated = False
-    for parsed in items:
-        if attempted >= limit:
+    for idx, parsed in enumerate(items):
+        if limit is not None and idx >= limit:
             truncated = True
             break
-        attempted += 1
         title = parsed.title
         if title in known:
             outcomes.append(ImportOutcome(title=title, status=ImportStatus.DUPLICATE))
@@ -675,6 +708,7 @@ class ExportItem:
     tests: list[dict]  # [{"name", "input"(bytes), "expected_output"(bytes)}] 按生效集顺序
     spj_code: str | None
     difficulty: int | None = None
+    tags: list[str] = field(default_factory=list)
 
 
 async def load_export_items(
@@ -694,6 +728,7 @@ async def load_export_items(
         if pid not in unique_ids:
             unique_ids.append(pid)
     problems = {p.id: p for p in await ProblemRepository(db).get_by_ids(unique_ids)}
+    tag_rows = await TagRepository(db).tags_for_problems(list(problems))
     case_rows: dict[uuid_mod.UUID, dict[uuid_mod.UUID, TestCase]] = {}
     for row in await TestCaseRepository(db).list_by_problem_ids(list(problems)):
         case_rows.setdefault(row.problem_id, {})[row.id] = row
@@ -772,6 +807,7 @@ async def load_export_items(
             tests=tests,
             spj_code=spj_code,
             difficulty=problem.difficulty,
+            tags=[tag.name for tag in tag_rows.get(pid, [])],
         ))
     return items, missing
 
@@ -814,4 +850,6 @@ def build_fps_xml(items: list[ExportItem]) -> bytes:
             ET.SubElement(item, "spj").text = it.spj_code
         if it.difficulty is not None:
             ET.SubElement(item, "difficulty").text = str(it.difficulty)
+        for tag in it.tags:
+            ET.SubElement(item, "tag").text = tag
     return ET.tostring(fps, encoding="utf-8", xml_declaration=True)

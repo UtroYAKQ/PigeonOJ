@@ -16,6 +16,8 @@ from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import (
     ProblemSetCreate,
     ProblemSetDetail,
+    ProblemSetItemAdd,
+    ProblemSetItemMove,
     ProblemSetItemsUpdate,
     ProblemSetSubmissionCreate,
     ProblemSetSummary,
@@ -57,10 +59,12 @@ async def create_problem_set(
 async def get_problem_set(
     set_id: uuid.UUID,
     service: ProblemSetServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     user: User | None = Depends(get_optional_user),
 ) -> ApiResponse[ProblemSetDetail]:
-    """题单详情（含题目编排；私有 / 已下线题单仅创建者与管理角色可见）。"""
-    return ok(await service.get_detail(set_id, user))
+    """题单详情（含题目编排；题目列表分页；私有 / 已下线题单仅创建者与管理角色可见）。"""
+    return ok(await service.get_detail(set_id, user, page=page, page_size=page_size))
 
 
 @router.put("/{set_id}", response_model=ApiResponse[ProblemSetSummary])
@@ -83,6 +87,45 @@ async def replace_problem_set_items(
 ) -> ApiResponse[None]:
     """编排题目：全量替换题单内列表（题目须已发布公开；同题单内不得重复）。"""
     await service.replace_items(set_id, user, body)
+    return ok(None)
+
+
+@router.post("/{set_id}/items", response_model=ApiResponse[None])
+async def add_problem_set_item(
+    set_id: uuid.UUID,
+    body: ProblemSetItemAdd,
+    service: ProblemSetServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排题目：向题单末尾添加单题（增量）。"""
+    await service.add_item(set_id, user, body.problem_id)
+    return ok(None)
+
+
+@router.delete("/{set_id}/items/{problem_id}", response_model=ApiResponse[None])
+async def remove_problem_set_item(
+    set_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    service: ProblemSetServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排题目：从题单移除单题（增量）。"""
+    await service.remove_item(set_id, user, problem_id)
+    return ok(None)
+
+
+@router.put(
+    "/{set_id}/items/{problem_id}/position", response_model=ApiResponse[None]
+)
+async def move_problem_set_item(
+    set_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    body: ProblemSetItemMove,
+    service: ProblemSetServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排题目：移动单题到指定位置（增量，服务端重排）。"""
+    await service.move_item(set_id, user, problem_id, body.position)
     return ok(None)
 
 

@@ -12,15 +12,25 @@ import { useI18n } from 'vue-i18n'
 import { Loader2, Pencil, Plus } from '@lucide/vue'
 
 import {
+  addOrgProblemSetItem,
   getOrgProblemSet,
-  replaceOrgProblemSetItems,
+  moveOrgProblemSetItem,
+  removeOrgProblemSetItem,
   searchOrgArrangeableProblems,
   updateOrgProblemSet,
 } from '@/api/orgProblemSets'
-import { getProblemSet, replaceProblemSetItems, updateProblemSet } from '@/api/problemSets'
 import {
+  addProblemSetItem,
+  getProblemSet,
+  moveProblemSetItem,
+  removeProblemSetItem,
+  updateProblemSet,
+} from '@/api/problemSets'
+import {
+  addTeamProblemSetItem,
   getTeamProblemSet,
-  replaceTeamProblemSetItems,
+  moveTeamProblemSetItem,
+  removeTeamProblemSetItem,
   searchTeamArrangeableProblems,
 } from '@/api/teams'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -66,7 +76,11 @@ const pickerShow = ref(false)
 const announcementOpen = ref(false)
 const announcementText = ref('')
 const savingAnnouncement = ref(false)
-/** 串行保存链：连续拖拽 / 增删按序落库，且不驱动任何响应式状态，避免列表闪烁 */
+/** 题目列表分页（服务端分页；编排走增量接口） */
+const problemPage = ref(1)
+const problemPageSize = ref(20)
+const saving = ref(false)
+/** 串行保存链：连续拖拽 / 增删按序落库，避免响应错序覆盖 */
 let saveChain: Promise<void> = Promise.resolve()
 
 function parentPath(): string {
@@ -78,11 +92,12 @@ function parentPath(): string {
 async function load(): Promise<void> {
   loading.value = true
   try {
+    const query = { page: problemPage.value, page_size: problemPageSize.value }
     detail.value = await (teamId.value
-      ? getTeamProblemSet(teamId.value, setId.value)
+      ? getTeamProblemSet(teamId.value, setId.value, query)
       : activeOrgId.value
-        ? getOrgProblemSet(activeOrgId.value, setId.value)
-        : getProblemSet(setId.value))
+        ? getOrgProblemSet(activeOrgId.value, setId.value, query)
+        : getProblemSet(setId.value, query))
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     router.push(parentPath())
@@ -93,68 +108,86 @@ async function load(): Promise<void> {
 
 onMounted(load)
 
-/** 行内编排落库：以当前列表全量替换（含 sort_order）。串行链保证连续操作按序提交、无 UI 状态闪烁 */
-function persistItems(items: ProblemSetItem[]): void {
-  const body = {
-    items: items.map((item, index) => ({ problem_id: item.problem_id, sort_order: index })),
-  }
+/** 串行保存链：增量接口按序落库；失败回滚到服务器权威状态 */
+function enqueue(action: () => Promise<void>): void {
   saveChain = saveChain.then(async () => {
+    saving.value = true
     try {
-      await (teamId.value
-        ? replaceTeamProblemSetItems(teamId.value, setId.value, body)
-        : activeOrgId.value
-          ? replaceOrgProblemSetItems(activeOrgId.value, setId.value, body)
-          : replaceProblemSetItems(setId.value, body))
+      await action()
+      await load()
     } catch (error) {
       message.error(error instanceof Error ? error.message : t('common.saveFailed'))
-      await load() // 失败回滚到服务器权威状态
+      await load()
+    } finally {
+      saving.value = false
     }
   })
 }
 
+function lastPageFor(total: number): number {
+  return Math.max(1, Math.ceil(total / problemPageSize.value))
+}
+
+/** 添加单题：服务端追加到末尾，并跳到该题所在页 */
 function onPicked(problem: ProblemSummary): void {
-  if (!detail.value) return
-  if (detail.value.items.some((item) => item.problem_id === problem.id)) return
-  const items: ProblemSetItem[] = [
-    ...detail.value.items,
-    {
-      problem_id: problem.id,
-      title: problem.title,
-      difficulty: problem.difficulty ?? null,
-      time_limit_ms: problem.time_limit_ms,
-      memory_limit_mb: problem.memory_limit_mb,
-      sort_order: detail.value.items.length,
-    },
-  ]
-  detail.value = { ...detail.value, items }
-  void persistItems(items)
+  if (detail.value?.item_ids.includes(problem.id)) return
+  const body = { problem_id: problem.id }
+  const nextPage = lastPageFor((detail.value?.items_total ?? 0) + 1)
+  enqueue(async () => {
+    await (teamId.value
+      ? addTeamProblemSetItem(teamId.value, setId.value, body)
+      : activeOrgId.value
+        ? addOrgProblemSetItem(activeOrgId.value, setId.value, body)
+        : addProblemSetItem(setId.value, body))
+    problemPage.value = nextPage
+  })
 }
 
+/** 移除单题：服务端删除后回落有效页 */
 function removeItem(row: ProblemSetItem): void {
-  if (!detail.value) return
-  const items = detail.value.items.filter((item) => item.problem_id !== row.problem_id)
-  detail.value = { ...detail.value, items }
-  void persistItems(items)
+  const remain = Math.max(0, (detail.value?.items_total ?? 1) - 1)
+  const nextPage = Math.min(problemPage.value, lastPageFor(remain))
+  enqueue(async () => {
+    await (teamId.value
+      ? removeTeamProblemSetItem(teamId.value, setId.value, row.problem_id)
+      : activeOrgId.value
+        ? removeOrgProblemSetItem(activeOrgId.value, setId.value, row.problem_id)
+        : removeProblemSetItem(setId.value, row.problem_id))
+    problemPage.value = nextPage
+  })
 }
 
-/** 上移 / 下移与拖拽共用：整体重排后落库 */
+/** 拖拽 / 上下移：本地索引换算为全局 0-based 位置，交给服务端重排 */
 function reorderItems(from: number, to: number): void {
   if (!detail.value) return
   if (from === to || from < 0 || to < 0 || to >= detail.value.items.length) return
-  const items = [...detail.value.items]
-  const [moved] = items.splice(from, 1)
+  const moved = detail.value.items[from]
   if (!moved) return
-  items.splice(to, 0, moved)
-  const next = items.map((item, index) => ({ ...item, sort_order: index }))
-  detail.value = { ...detail.value, items: next }
-  void persistItems(next)
+  const position = (problemPage.value - 1) * problemPageSize.value + to
+  enqueue(async () => {
+    await (teamId.value
+      ? moveTeamProblemSetItem(teamId.value, setId.value, moved.problem_id, { position })
+      : activeOrgId.value
+        ? moveOrgProblemSetItem(activeOrgId.value, setId.value, moved.problem_id, { position })
+        : moveProblemSetItem(setId.value, moved.problem_id, { position }))
+  })
 }
 
 function moveItem(index: number, delta: number): void {
-  if (!detail.value) return
   const target = index + delta
-  if (target < 0 || target >= detail.value.items.length) return
+  if (!detail.value || target < 0 || target >= detail.value.items.length) return
   reorderItems(index, target)
+}
+
+function onProblemPageChange(page: number): void {
+  problemPage.value = page
+  void load()
+}
+
+function onProblemPageSizeChange(pageSize: number): void {
+  problemPageSize.value = pageSize
+  problemPage.value = 1
+  void load()
 }
 
 function goEdit(): void {
@@ -207,7 +240,7 @@ async function loadArrangeable(query: {
 }
 
 const chosenIds = computed(
-  () => new Set((detail.value?.items ?? []).map((item) => item.problem_id)),
+  () => new Set(detail.value?.item_ids ?? []),
 )
 /** 编排权限：题单管理者且未下线才可就地增删；否则只读浏览 */
 const canArrange = computed(
@@ -293,7 +326,7 @@ function onPreview(item: ProblemSetItem): void {
           class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-2"
         >
           <span class="flex items-center gap-2 text-[13px] font-semibold">
-            {{ t('problemSets.detail.problems') }} · {{ detail.items.length }}
+            {{ t('problemSets.detail.problems') }} · {{ detail.items_total }}
 
           </span>
           <Button v-if="canArrange" size="sm" @click="pickerShow = true">
@@ -304,13 +337,20 @@ function onPreview(item: ProblemSetItem): void {
         <div class="min-h-0 flex-1 overflow-auto">
           <ProblemSetArrangeTable
             :items="detail.items"
-            :disabled="!canArrange"
+            :total="detail.items_total"
+            :page="problemPage"
+            :page-size="problemPageSize"
+            :offset="(problemPage - 1) * problemPageSize"
+            :loading="loading || saving"
+            :disabled="!canArrange || saving"
             :previewable="canPreview"
             :empty-text="t('problemSets.detail.empty')"
             @move="moveItem"
             @remove="removeItem"
             @reorder="reorderItems"
             @preview="onPreview"
+            @update:page="onProblemPageChange"
+            @update:page-size="onProblemPageSizeChange"
           />
         </div>
       </Card>

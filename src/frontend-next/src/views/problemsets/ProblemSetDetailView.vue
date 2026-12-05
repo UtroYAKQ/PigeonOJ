@@ -34,6 +34,9 @@ const { t } = useI18n()
 
 const loading = ref(false)
 const detail = ref<ProblemSetDetail | null>(null)
+/** 题目列表分页（题目 tab 与服务端详情共用） */
+const problemPage = ref(1)
+const problemPageSize = ref(20)
 type DetailTab = 'info' | 'problems' | 'board' | 'submissions'
 const DETAIL_TAB_KEYS: DetailTab[] = ['info', 'problems', 'board', 'submissions']
 
@@ -74,11 +77,12 @@ function syncTabToUrl(tab: DetailTab): void {
 async function load(): Promise<void> {
   loading.value = true
   try {
+    const query = { page: problemPage.value, page_size: problemPageSize.value }
     detail.value = await (teamId.value
-      ? getTeamProblemSet(teamId.value, setId.value)
+      ? getTeamProblemSet(teamId.value, setId.value, query)
       : orgId.value
-        ? getOrgProblemSet(orgId.value, setId.value)
-        : getProblemSet(setId.value))
+        ? getOrgProblemSet(orgId.value, setId.value, query)
+        : getProblemSet(setId.value, query))
     const next = clampTab(activeTab.value)
     if (next !== activeTab.value) activeTab.value = next
     syncTabToUrl(activeTab.value)
@@ -92,14 +96,25 @@ async function load(): Promise<void> {
 onMounted(load)
 
 
-/** 完成进度：当前用户 AC 题数 / 题单题数（匿名=0） */
-const solvedCount = computed(
-  () => (detail.value?.items ?? []).filter((item) => item.solved === true).length,
+/** 完成进度：当前用户 AC 题数 / 题单题数（后端按全量统计，匿名=0） */
+const solvedCount = computed(() => detail.value?.solved_count ?? 0)
+const totalCount = computed(
+  () => detail.value?.items_total ?? detail.value?.items.length ?? 0,
 )
-const totalCount = computed(() => detail.value?.items.length ?? 0)
 const progressPercent = computed(() =>
   totalCount.value ? Math.round((solvedCount.value / totalCount.value) * 100) : 0,
 )
+
+function onProblemsPageChange(page: number): void {
+  problemPage.value = page
+  void load()
+}
+
+function onProblemsPageSizeChange(pageSize: number): void {
+  problemPageSize.value = pageSize
+  problemPage.value = 1
+  void load()
+}
 
 function onTabChange(value: unknown): void {
   const next = String(value)
@@ -225,7 +240,14 @@ function openProblem(item: ProblemSetItem): void {
       <TabsContent value="problems" class="flex min-h-0 flex-col pb-1">
         <ProblemSetProblemsTable
           :items="detail.items"
+          :total="totalCount"
+          :page="problemPage"
+          :page-size="problemPageSize"
+          :offset="(problemPage - 1) * problemPageSize"
+          :loading="loading"
           :empty-text="t('problemSets.detail.empty')"
+          @update:page="onProblemsPageChange"
+          @update:page-size="onProblemsPageSizeChange"
           @open="openProblem"
         />
       </TabsContent>

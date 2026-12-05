@@ -176,6 +176,105 @@ async def test_detail_items_limits_and_solve_status(
     assert all(i["solved"] is None for i in resp.json()["data"]["items"])
 
 
+async def test_detail_items_pagination(
+    client: httpx.AsyncClient, user_headers
+) -> None:
+    """题单详情题目分页：items 仅当前页；items_total / item_ids 全量；进度按全量统计。"""
+    manager = await _manager_headers(client)
+    sid = (
+        await client.post("/api/v1/problem-sets", json={"title": "分页题单"}, headers=manager)
+    ).json()["data"]["id"]
+    pids = [await _seed_problem(f"分页题 {i}") for i in range(3)]
+    await client.put(
+        f"/api/v1/problem-sets/{sid}/items",
+        json={"items": [{"problem_id": pid, "sort_order": i} for i, pid in enumerate(pids)]},
+        headers=manager,
+    )
+
+    resp = await client.get(
+        f"/api/v1/problem-sets/{sid}?page=1&page_size=2", headers=user_headers
+    )
+    data = resp.json()["data"]
+    assert [i["problem_id"] for i in data["items"]] == pids[:2]
+    assert data["items_total"] == 3
+    assert data["item_ids"] == pids
+    assert data["page"] == 1 and data["page_size"] == 2
+
+    # 第 2 页只剩 1 题；已解统计仍按全量（先给 p1 造 AC）
+    async with SessionLocal() as db:
+        user = (
+            await db.execute(select(User).where(User.email == "user@pigeonoj.dev"))
+        ).scalar_one()
+        db.add(
+            Submission(
+                user_id=user.id,
+                problem_id=uuid_mod.UUID(pids[0]),
+                language="cpp17",
+                code="c",
+                status="accepted",
+            )
+        )
+        await db.commit()
+
+    resp = await client.get(
+        f"/api/v1/problem-sets/{sid}?page=2&page_size=2", headers=user_headers
+    )
+    data = resp.json()["data"]
+    assert [i["problem_id"] for i in data["items"]] == pids[2:]
+    assert data["items_total"] == 3
+    assert data["solved_count"] == 1
+
+
+async def test_items_incremental_arrange(client: httpx.AsyncClient) -> None:
+    """增量编排：添加 / 重复 409 / 移动重排 / 删除。"""
+    manager = await _manager_headers(client)
+    sid = (
+        await client.post("/api/v1/problem-sets", json={"title": "增量编排"}, headers=manager)
+    ).json()["data"]["id"]
+    p1, p2, p3 = [await _seed_problem(f"增量题 {i}") for i in range(3)]
+
+    for pid in (p1, p2, p3):
+        resp = await client.post(
+            f"/api/v1/problem-sets/{sid}/items",
+            json={"problem_id": pid},
+            headers=manager,
+        )
+        assert resp.json()["code"] == 0, resp.text
+
+    # 重复添加 → 3003
+    resp = await client.post(
+        f"/api/v1/problem-sets/{sid}/items", json={"problem_id": p1}, headers=manager
+    )
+    assert resp.json()["code"] == 3003
+
+    # 移动 p3 到首位 → [p3, p1, p2]，sort_order 重排 0..2
+    resp = await client.put(
+        f"/api/v1/problem-sets/{sid}/items/{p3}/position",
+        json={"position": 0},
+        headers=manager,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    data = (
+        await client.get(f"/api/v1/problem-sets/{sid}?page_size=100")
+    ).json()["data"]
+    assert [i["problem_id"] for i in data["items"]] == [p3, p1, p2]
+    assert [i["sort_order"] for i in data["items"]] == [0, 1, 2]
+
+    # 删除 p1；再删同题 → 3001
+    resp = await client.delete(
+        f"/api/v1/problem-sets/{sid}/items/{p1}", headers=manager
+    )
+    assert resp.json()["code"] == 0
+    data = (
+        await client.get(f"/api/v1/problem-sets/{sid}?page_size=100")
+    ).json()["data"]
+    assert [i["problem_id"] for i in data["items"]] == [p3, p2]
+    resp = await client.delete(
+        f"/api/v1/problem-sets/{sid}/items/{p1}", headers=manager
+    )
+    assert resp.json()["code"] == 3001
+
+
 async def test_center_mine_shows_own_private(client: httpx.AsyncClient) -> None:
     """题单中心 mine=true：仅本人未下线题单（含私有）；匿名 401；默认列表仍仅公开。"""
     manager = await _manager_headers(client)

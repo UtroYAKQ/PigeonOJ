@@ -622,9 +622,10 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 - `<spj>` 带源码 → **恒 `draft`** 且写入暂存（走验题 → apply）
 - `<spj>` 仅标记无源码 → 跳过（无法重建 checker）
 - `<difficulty>` → 写 `difficulty`；同标题 → 跳过；单题失败不阻断
-- 导入人即 owner，可见性 public；单次最多 20 题（超出 `truncated=true`）；导入压缩包 ≤64MB、单 XML ≤64MB、累计解压 ≤256MB
+- `<tag>` / `<tags><tag>` → 自动关联题目标签：已存在标签复用，未知名按名新建（启用、无颜色），同名已归档标签恢复为启用后关联；每 item ≤8 个
+- 导入人即 owner，可见性 public；不设题目数上限；导入压缩包 ≤64MB、单 XML ≤64MB、累计解压 ≤256MB
 
-导出**只导出生效集**（active 测试点、生效 SPJ、samples）；字段反向映射（`note`→`hint`、`background`→`source`、`difficulty`→`<difficulty>`）；单次 ≤20 题、总量 ≤256MB；附件下载为原始响应不经信封。
+导出**只导出生效集**（active 测试点、生效 SPJ、samples）；字段反向映射（`note`→`hint`、`background`→`source`、`difficulty`→`<difficulty>`）；题目标签写回 `<tag>`（与导入往返一致）；单次 ≤20 题、总量 ≤256MB；附件下载为原始响应不经信封。
 
 **题面图片双向转换**（只认 Markdown `![](url)`）：导入时 base64 落 MinIO 换站内 URL（单张 ≤5MB、单题 ≤20MB）；导出时站内插图转回 base64（自包含、可跨站迁移）。
 
@@ -659,29 +660,35 @@ CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 | --- | --- | --- | --- |
 | GET | /problem-sets | public / auth | 题单中心：仅公开且未下线的全站题单；`mine=true` 为本人题单 |
 | POST | /problem-sets | admin | 创建全站题单（`team_id` 为空） |
-| GET | /problem-sets/{id} | public / owner | 题单详情（条目按 sort_order，带题目元信息与 `solved`；`can_manage` 标记） |
+| GET | /problem-sets/{id} | public / owner | 题单详情（条目按 sort_order **分页**：`page/page_size`；返回当前页 `items` + 全量 `item_ids` / `items_total` / `solved_count`；`can_manage` 标记） |
 | GET | /admin/problem-sets | admin | 管理视图（全量；`ownership` 过滤 solo/team/org） |
 | GET | /orgs/{id}/problem-sets | org 角色 | 预设题单列表（成员可见；已下线仅 org_admin 视图） |
 | POST | /orgs/{id}/problem-sets | org_admin | 创建预设题单（恒 `org_visible`） |
-| GET/PUT | /orgs/{id}/problem-sets/{sid} | org 角色 / org_admin | 详情 / 编辑元信息 |
-| PUT | /orgs/{id}/problem-sets/{sid}/items | org_admin | 编排（候选见 §3.3；重复 3003） |
+| GET/PUT | /orgs/{id}/problem-sets/{sid} | org 角色 / org_admin | 详情（题目分页，字段同 §8.2）/ 编辑元信息 |
+| PUT | /orgs/{id}/problem-sets/{sid}/items | org_admin | 批量编排（全量替换；候选人见 §3.3；重复 3003） |
+| POST | /orgs/{id}/problem-sets/{sid}/items | org_admin | 增量编排：在末尾添加单题 |
+| DELETE | /orgs/{id}/problem-sets/{sid}/items/{pid} | org_admin | 增量编排：移除单题（不在题单中 3001） |
+| PUT | /orgs/{id}/problem-sets/{sid}/items/{pid}/position | org_admin | 增量编排：移动单题到从 0 开始的位置并重新排序 |
 | POST | /orgs/{id}/problem-sets/{sid}/archive | org_admin | 下线（软归档） |
 | POST | /teams/{tid}/problem-sets/import | 团队管理者 + 来源组织管理员 | 从预设题单一键导入（同组织；同源仅一次；整体回退） |
 | GET | /problem-sets/{id}/problems/{pid} | public / owner | 题单内题目详情（**统一入口**，题单可见 + 归属校验） |
 | POST | /problem-sets/{id}/problems/{pid}/submissions | auth | 题单内交题（`practice`） |
 | PUT | /problem-sets/{id} | admin | 编辑元信息 |
-| PUT | /problem-sets/{id}/items | admin | 编排（全量替换；候选见 §3.3；重复 3003） |
+| PUT | /problem-sets/{id}/items | admin | 批量编排（全量替换；候选见 §3.3；重复 3003） |
+| POST | /problem-sets/{id}/items | admin | 增量编排：向末尾添加单题（重复 3003） |
+| DELETE | /problem-sets/{id}/items/{pid} | admin | 增量编排：移除单题（不在题单 3001） |
+| PUT | /problem-sets/{id}/items/{pid}/position | admin | 增量编排：移动单题到 0-based 位置并重排 |
 | POST | /problem-sets/{id}/archive | admin | 下线 |
 
 > 团队题单的创建 / 编排 / 下线 / 列表 / 详情走 `/teams/{tid}/problem-sets*`（§6.5），不走本模块统一入口；
 > 预设题单只走 `/orgs/{id}/problem-sets*`，不承接交题 / 排行榜 / 提交记录；
 > 全局 `GET /problem-sets/{id}` 不返回团队题单与预设题单（owner 身份也不例外），二者仅各自上下文可见。
 >
-> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。
+> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。团队题单详情同样支持 `page/page_size` 分页与增量增删 / 移动（`POST /items`、`DELETE /items/{pid}`、`PUT /items/{pid}/position`）。
 
 ### 8.3 错误码
 
-`3001` 题单不存在；`2003` 越权 / 不可见；`3003` 题目重复 / 预设题单重复导入；`1001` 编排含未发布或不可见题目 / 可见性非法 / 跨组织导入 / 团队未归属组织 / 导入含不可引用题目（整体回退）。
+`3001` 题单不存在 / 题目不在题单中；`2003` 越权 / 不可见；`3003` 题目重复 / 预设题单重复导入；`1001` 编排含未发布或不可见题目 / 可见性非法 / 跨组织导入 / 团队未归属组织 / 导入含不可引用题目（整体回退）。
 
 ---
 

@@ -269,13 +269,13 @@ class ProblemSetRepository:
         return {team_id: int(count) for team_id, count in rows.all()}
 
     async def list_items_with_problem(
-        self, set_id: uuid.UUID
+        self, set_id: uuid.UUID, *, offset: int | None = None, limit: int | None = None
     ) -> list[tuple[ProblemSetItem, SimpleNamespace]]:
         """题单内条目（仅列表所需元信息），按 sort_order、加入时间排序。
 
         题单详情只用 id / title / difficulty / 时间与内存限制，不读取题面大字段。
         """
-        rows = await self.db.execute(
+        stmt = (
             select(
                 ProblemSetItem,
                 Problem.id,
@@ -291,6 +291,11 @@ class ProblemSetRepository:
             .where(ProblemSetItem.problem_set_id == set_id)
             .order_by(ProblemSetItem.sort_order, ProblemSetItem.created_at)
         )
+        if offset is not None:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        rows = await self.db.execute(stmt)
         return [
             (
                 item,
@@ -317,6 +322,51 @@ class ProblemSetRepository:
                 visibility,
             ) in rows.all()
         ]
+
+    async def list_item_problem_ids(self, set_id: uuid.UUID) -> list[uuid.UUID]:
+        """题单内条目 id（按 sort_order、加入时间排序，供分页与增量编排）。"""
+        rows = await self.db.execute(
+            select(ProblemSetItem.problem_id)
+            .where(ProblemSetItem.problem_set_id == set_id)
+            .order_by(ProblemSetItem.sort_order, ProblemSetItem.created_at)
+        )
+        return list(rows.scalars())
+
+    async def get_max_sort_order(self, set_id: uuid.UUID) -> int | None:
+        return await self.db.scalar(
+            select(func.max(ProblemSetItem.sort_order)).where(
+                ProblemSetItem.problem_set_id == set_id
+            )
+        )
+
+    async def create_item(self, item: ProblemSetItem) -> ProblemSetItem:
+        self.db.add(item)
+        await self.db.flush()
+        return item
+
+    async def delete_item(self, set_id: uuid.UUID, problem_id: uuid.UUID) -> None:
+        await self.db.execute(
+            delete(ProblemSetItem).where(
+                ProblemSetItem.problem_set_id == set_id,
+                ProblemSetItem.problem_id == problem_id,
+            )
+        )
+        await self.db.flush()
+
+    async def set_item_orders(
+        self, set_id: uuid.UUID, ordered_ids: list[uuid.UUID]
+    ) -> None:
+        """批量重排题单内条目 sort_order（增量编排移动 / 重排）。"""
+        for order, problem_id in enumerate(ordered_ids):
+            await self.db.execute(
+                update(ProblemSetItem)
+                .where(
+                    ProblemSetItem.problem_set_id == set_id,
+                    ProblemSetItem.problem_id == problem_id,
+                )
+                .values(sort_order=order)
+            )
+        await self.db.flush()
 
     async def replace_items(
         self, set_id: uuid.UUID, items: list[ProblemSetItem], added_by: uuid.UUID

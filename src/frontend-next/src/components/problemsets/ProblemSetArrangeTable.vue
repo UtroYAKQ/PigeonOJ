@@ -10,12 +10,17 @@ import type { ProblemSetItem } from '@/types'
 const props = withDefaults(
   defineProps<{
     items: ProblemSetItem[]
+    total?: number
+    page?: number
+    pageSize?: number
+    offset?: number
+    loading?: boolean
     disabled?: boolean
     emptyText?: string
     /** 标题可点击查看题目（只读预览入口） */
     previewable?: boolean
   }>(),
-  { disabled: false, emptyText: '', previewable: false },
+  { total: 0, page: 1, pageSize: 20, offset: 0, loading: false, disabled: false, emptyText: '', previewable: false },
 )
 
 const emit = defineEmits<{
@@ -23,6 +28,8 @@ const emit = defineEmits<{
   remove: [item: ProblemSetItem]
   reorder: [from: number, to: number]
   preview: [item: ProblemSetItem]
+  'update:page': [page: number]
+  'update:pageSize': [pageSize: number]
 }>()
 
 const { t } = useI18n()
@@ -84,8 +91,15 @@ function difficulty(item: ProblemSetItem): string {
 <template>
   <LineList
     :items="items"
+    :total="total"
+    :page="page"
+    :page-size="pageSize"
+    :show-pager="true"
+    :loading="loading"
     :get-key="(item: ProblemSetItem) => item.problem_id"
     :empty-text="emptyText || t('problemSets.detail.empty')"
+    @update:page="emit('update:page', $event)"
+    @update:page-size="emit('update:pageSize', $event)"
   >
     <template #header>
       <div
@@ -119,7 +133,7 @@ function difficulty(item: ProblemSetItem): string {
       >
         <span class="inline-flex items-center gap-1 text-[12px] tabular-nums text-muted-foreground">
           <GripVertical class="size-3.5 text-muted-foreground/60" aria-hidden="true" />
-          {{ index + 1 }}
+          {{ offset + index + 1 }}
         </span>
         <button
           v-if="previewable"
@@ -136,13 +150,13 @@ function difficulty(item: ProblemSetItem): string {
           <IconActionButton
             :icon="ChevronUp"
             :label="t('action.moveUp')"
-            :disabled="disabled || index === 0"
+            :disabled="disabled || offset + index === 0"
             @click="emit('move', index, -1)"
           />
           <IconActionButton
             :icon="ChevronDown"
             :label="t('action.moveDown')"
-            :disabled="disabled || index === items.length - 1"
+            :disabled="disabled || offset + index === total - 1"
             @click="emit('move', index, 1)"
           />
           <IconActionButton

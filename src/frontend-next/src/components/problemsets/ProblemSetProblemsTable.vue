@@ -7,11 +7,24 @@ import type { AppTableColumn } from '@/components/common/table-types'
 import { renderSolveMark } from '@/utils/solveMark'
 import type { ProblemSetItem } from '@/types'
 
-const props = withDefaults(defineProps<{ items: ProblemSetItem[]; emptyText?: string }>(), {
-  emptyText: '',
-})
+const props = withDefaults(
+  defineProps<{
+    items: ProblemSetItem[]
+    total?: number
+    page?: number
+    pageSize?: number
+    offset?: number
+    loading?: boolean
+    emptyText?: string
+  }>(),
+  { total: 0, page: 1, pageSize: 20, offset: 0, loading: false, emptyText: '' },
+)
 
-const emit = defineEmits<{ open: [item: ProblemSetItem] }>()
+const emit = defineEmits<{
+  open: [item: ProblemSetItem]
+  'update:page': [page: number]
+  'update:pageSize': [pageSize: number]
+}>()
 const { t } = useI18n()
 
 function limits(item: ProblemSetItem): string {
@@ -27,7 +40,7 @@ const columns = computed<AppTableColumn<ProblemSetItem>[]>(() => [
     key: 'order',
     title: t('problemSets.detail.orderLabel'),
     width: '64px',
-    cell: (_item, index) => String(index + 1),
+    cell: (_item, index) => String(props.offset + index + 1),
     cellClass: 'text-[12px] tabular-nums text-muted-foreground',
   },
   {
@@ -63,7 +76,14 @@ const columns = computed<AppTableColumn<ProblemSetItem>[]>(() => [
   <ColumnLineList
     :columns="columns"
     :items="props.items"
+    :total="props.total"
+    :page="props.page"
+    :page-size="props.pageSize"
+    :show-pager="true"
+    :loading="props.loading"
     :row-click="(item) => emit('open', item)"
     :empty-text="emptyText || t('problemSets.detail.empty')"
+    @update:page="emit('update:page', $event)"
+    @update:page-size="emit('update:pageSize', $event)"
   />
 </template>

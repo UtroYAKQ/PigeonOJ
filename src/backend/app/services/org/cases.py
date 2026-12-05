@@ -325,12 +325,20 @@ class OrgProblemSetCases:
         return await self._require_problem_sets().create_for_org(user, org.id, body)
 
     async def get_problem_set_detail(
-        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID
+        self,
+        user: User,
+        org_id: uuid.UUID,
+        set_id: uuid.UUID,
+        *,
+        page: int = 1,
+        page_size: int = 20,
     ) -> ProblemSetDetail:
-        """组织题单详情（组织成员门 + 归属校验）。"""
+        """组织题单详情（组织成员门 + 归属校验；题目列表分页）。"""
         org = await self._active_org_or_error(org_id)
         await self._require_org_roles(user, org.id, level=RoleLevel.MEMBER)
-        return await self._require_problem_sets().get_org_detail(org.id, set_id, user)
+        return await self._require_problem_sets().get_org_detail(
+            org.id, set_id, user, page=page, page_size=page_size
+        )
 
     async def update_problem_set(
         self, user: User, org_id: uuid.UUID, set_id: uuid.UUID, body: ProblemSetUpdate
@@ -347,6 +355,35 @@ class OrgProblemSetCases:
         org = await self._active_org_or_error(org_id)
         await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
         await self._require_problem_sets().replace_items(set_id, user, body)
+
+    async def add_problem_set_item(
+        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> None:
+        """增量编排：向组织题单末尾添加单题（org_admin）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        await self._require_problem_sets().add_item(set_id, user, problem_id)
+
+    async def remove_problem_set_item(
+        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> None:
+        """增量编排：从组织题单移除单题（org_admin）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        await self._require_problem_sets().remove_item(set_id, user, problem_id)
+
+    async def move_problem_set_item(
+        self,
+        user: User,
+        org_id: uuid.UUID,
+        set_id: uuid.UUID,
+        problem_id: uuid.UUID,
+        position: int,
+    ) -> None:
+        """增量编排：移动组织题单内单题位置（org_admin）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        await self._require_problem_sets().move_item(set_id, user, problem_id, position)
 
     async def list_arrangeable_problems(
         self,

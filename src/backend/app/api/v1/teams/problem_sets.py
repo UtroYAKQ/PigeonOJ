@@ -22,6 +22,8 @@ from app.schemas.judge import (
 from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import (
     ProblemSetDetail,
+    ProblemSetItemAdd,
+    ProblemSetItemMove,
     ProblemSetItemsUpdate,
     ProblemSetSubmissionCreate,
     ProblemSetSummary,
@@ -89,6 +91,56 @@ async def replace_team_problem_set_items(
     await set_team.replace_set_items(user, team_id, set_id, body.items)
     return ok(None)
 
+
+@router.post(
+    "/{team_id}/problem-sets/{set_id}/items", response_model=ApiResponse[None]
+)
+async def add_team_problem_set_item(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    body: ProblemSetItemAdd,
+    set_team: SetTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排团队题单：向末尾添加单题（增量，团队管理者）。"""
+    await set_team.add_set_item(user, team_id, set_id, body.problem_id)
+    return ok(None)
+
+
+@router.delete(
+    "/{team_id}/problem-sets/{set_id}/items/{problem_id}",
+    response_model=ApiResponse[None],
+)
+async def remove_team_problem_set_item(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    set_team: SetTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排团队题单：移除单题（增量，团队管理者）。"""
+    await set_team.remove_set_item(user, team_id, set_id, problem_id)
+    return ok(None)
+
+
+@router.put(
+    "/{team_id}/problem-sets/{set_id}/items/{problem_id}/position",
+    response_model=ApiResponse[None],
+)
+async def move_team_problem_set_item(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    body: ProblemSetItemMove,
+    set_team: SetTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排团队题单：移动单题到指定位置（增量，团队管理者）。"""
+    await set_team.move_set_item(
+        user, team_id, set_id, problem_id, body.position
+    )
+    return ok(None)
+
 @router.post("/{team_id}/problem-sets/{set_id}/archive", response_model=ApiResponse[ProblemSetSummary])
 async def archive_team_problem_set(
     team_id: uuid.UUID,
@@ -107,10 +159,16 @@ async def get_team_problem_set(
     team_id: uuid.UUID,
     set_id: uuid.UUID,
     set_team: SetTeamCasesDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[ProblemSetDetail]:
-    """团队题单详情（团队上下文统一入口）：成员门 + 归属校验后复用题单详情装配。"""
-    return ok(await set_team.get_set_detail(user, team_id, set_id))
+    """团队题单详情（团队上下文统一入口）：成员门 + 归属校验后复用题单详情装配（题目分页）。"""
+    return ok(
+        await set_team.get_set_detail(
+            user, team_id, set_id, page=page, page_size=page_size
+        )
+    )
 
 @router.get(
     "/{team_id}/problem-sets/{set_id}/board",

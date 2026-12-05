@@ -25,4 +25,5 @@ python -m scripts.import_fps_problems --limit 50 <数据源> ...                
 - 带 `spj` 特判的题默认跳过；`--include-spj` 时 checker 源码写**暂存集**并导入为**草稿**
   （验题通过后 apply 晋升生效；`<spj>` 仅有标记无源码的题仍跳过）
 - 同名题跳过（幂等，可重跑）；`--owner-email` 指定归属用户，缺省取首个全局 admin
+- `<tag>` / `<tags><tag>` 自动关联题目标签：已有标签复用、未知名新建（启用）、已归档恢复启用；每 item ≤8 个
 - 需本地 PG / MinIO 已启动且迁移已执行；单侧测试点 >8MB / 样例 >64KB 按契约上限丢弃

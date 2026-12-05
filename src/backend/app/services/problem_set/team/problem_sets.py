@@ -263,13 +263,23 @@ class TeamProblemSetCases(TeamScopedCases):
             raise APIError(RESOURCE_NOT_FOUND, "题单不在该团队中", 404)
         return problem_set
 
-    async def get_set_detail(self, user: User, team_id: uuid.UUID, set_id: uuid.UUID) -> object:
+    async def get_set_detail(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        set_id: uuid.UUID,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> object:
         """团队题单详情（团队上下文统一入口）：成员门 + 归属校验后
-        复用题单详情装配（条目按 sort_order、作答状态、owner_name）；
+        复用题单详情装配（条目按 sort_order 分页、作答状态、owner_name）；
         不再走 /problem-sets/{id} 统一端点。"""
         await self.require_member(user, team_id)
         problem_set = await self._team_set_or_404(team_id, set_id)
-        return await self.problem_sets.get_detail_for_team(problem_set, user)
+        return await self.problem_sets.get_detail_for_team(
+            problem_set, user, page=page, page_size=page_size
+        )
 
     async def get_set_problem_detail(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
@@ -508,6 +518,58 @@ class TeamProblemSetCases(TeamScopedCases):
         await self.problems.attach_counters(items)
         await self.problems.attach_tags(items)
         return items, total
+
+    async def add_set_item(
+        self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> None:
+        """增量编排团队题单：向末尾添加单题（候选见 replace_set_items）。"""
+        await self.require_manager(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        if await self.set_repo.get_item(problem_set.id, problem_id) is not None:
+            raise APIError(RESOURCE_DUPLICATE, "题目在题单中重复", 409)
+        found = await self.problem_repo.list_team_arrangeable(
+            team_id, user.id, [problem_id]
+        )
+        if not found:
+            raise APIError(PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入题单", 400)
+        max_order = await self.set_repo.get_max_sort_order(problem_set.id)
+        await self.set_repo.create_item(
+            ProblemSetItem(
+                problem_set_id=problem_set.id,
+                problem_id=problem_id,
+                sort_order=(max_order + 1) if max_order is not None else 0,
+                added_by=user.id,
+            )
+        )
+
+    async def remove_set_item(
+        self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> None:
+        """增量编排团队题单：移除单题（题目不在题单 404）。"""
+        await self.require_manager(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        if await self.set_repo.get_item(problem_set.id, problem_id) is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
+        await self.set_repo.delete_item(problem_set.id, problem_id)
+
+    async def move_set_item(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        set_id: uuid.UUID,
+        problem_id: uuid.UUID,
+        position: int,
+    ) -> None:
+        """增量编排团队题单：把单题移动到全局 0-based 位置并重排。"""
+        await self.require_manager(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        if await self.set_repo.get_item(problem_set.id, problem_id) is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
+        ordered = await self.set_repo.list_item_problem_ids(problem_set.id)
+        ordered.remove(problem_id)
+        target = min(max(position, 0), len(ordered))
+        ordered.insert(target, problem_id)
+        await self.set_repo.set_item_orders(problem_set.id, ordered)
 
     async def replace_set_items(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, items: list

@@ -11,9 +11,10 @@ from xml.sax.saxutils import escape
 import pytest
 from sqlalchemy import select
 
-from app.models.problem import Problem, TestCase
+from app.models.problem import Problem, ProblemTag, ProblemTagRelation, TestCase
 from app.models.user import User
 from app.core.database import SessionLocal
+from app.repositories.tag import TagRepository
 from app.services.problem import importer as problem_import
 
 
@@ -29,6 +30,7 @@ def _fps_item(
     *,
     tests: int = 2,
     spj_code: str | None = None,
+    tags: list[str] | None = None,
 ) -> str:
     test_xml = "".join(
         f"<test_input name='case{i + 1}.in'><![CDATA[{i + 1} 2]]>"
@@ -36,9 +38,11 @@ def _fps_item(
         for i in range(tests)
     )
     spj_xml = f"<spj><![CDATA[{escape(spj_code)}]]></spj>" if spj_code is not None else ""
+    tags_xml = "".join(f"<tag>{escape(tag)}</tag>" for tag in (tags or []))
     return (
         "<item>"
         f"<title>{title}</title>"
+        f"{tags_xml}"
         "<time_limit unit='s'>1</time_limit>"
         "<memory_limit unit='mb'>256</memory_limit>"
         "<description><![CDATA[求 A+B]]></description>"
@@ -84,6 +88,24 @@ def test_extract_zip_xmls_rejects_cumulative_limit(monkeypatch):
         problem_import.extract_zip_xmls(buf.getvalue(), "bomb.zip")
 
 
+@pytest.mark.no_db
+def test_parse_tags_flat_and_nested():
+    """item 下 <tag> 与 <tags><tag> 均识别：去空白、去重、空值剔除。"""
+    xml = _fps_xml([
+        "<item><title>标签解析</title>"
+        "<description><![CDATA[题面]]></description>"
+        "<tag>图论</tag><tag> 图论 </tag>"
+        "<tags><tag>DP</tag><tag></tag></tags>"
+        "</item>",
+    ])
+    assert problem_import.parse_fps(xml)[0].tags == ["图论", "DP"]
+
+
+async def _tag_names_for(problem_id: str) -> list[str]:
+    async with SessionLocal() as db:
+        return await TagRepository(db).tag_names(uuid_mod.UUID(problem_id))
+
+
 async def _problem_by_title(title: str) -> Problem | None:
     async with SessionLocal() as db:
         return (
@@ -124,6 +146,38 @@ async def test_import_zip_creates_published_and_draft(client, admin_headers, fak
 
     draft = await _problem_by_title("FPS 无点题")
     assert draft is not None and draft.status == "draft"
+
+
+@pytest.mark.asyncio
+async def test_import_tags_auto_create_and_restore_archived(client, admin_headers, fake_storage):
+    """导入自动关联标签：已有标签复用、未知新建、归档恢复启用。"""
+    await client.post("/api/v1/admin/tags", json={"name": "已有标签"}, headers=admin_headers)
+    resp = await client.post("/api/v1/admin/tags", json={"name": "归档标签"}, headers=admin_headers)
+    archived_id = resp.json()["data"]["id"]
+    await client.post(f"/api/v1/admin/tags/{archived_id}/archive", headers=admin_headers)
+
+    xml = _fps_xml([
+        _fps_item("FPS 标签题", tags=["已有标签", "新标签", "归档标签", "已有标签"]),
+    ])
+    resp = await client.post(
+        "/api/v1/admin/problems/import",
+        files={"file": ("fps.zip", _zip_bytes(xml), "application/zip")},
+        headers=admin_headers,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    pid = next(
+        item["problem_id"]
+        for item in resp.json()["data"]["results"]
+        if item["title"] == "FPS 标签题"
+    )
+    assert set(await _tag_names_for(pid)) == {"已有标签", "新标签", "归档标签"}
+
+    async with SessionLocal() as db:
+        repo = TagRepository(db)
+        created = await repo.get_by_name("新标签")
+        restored = await repo.get_by_name("归档标签")
+        assert created is not None and created.status == "active"
+        assert restored is not None and restored.status == "active"
 
 
 @pytest.mark.asyncio
@@ -241,21 +295,18 @@ async def test_import_spj_checker_staged_and_flag_without_source_skipped(
 
 
 @pytest.mark.asyncio
-async def test_import_truncates_over_cap(client, admin_headers, fake_storage, monkeypatch):
-    """单次最多尝试 20 题，超出 truncated 标记。"""
-    from app.services.problem import importer as problem_import
-
-    monkeypatch.setattr(problem_import, "MAX_IMPORT_ATTEMPTS", 3)
-    xml = _fps_xml([_fps_item(f"批量题 {i}") for i in range(5)])
+async def test_import_no_upper_limit(client, admin_headers, fake_storage):
+    """取消题目数上限：压缩包内 25 题全部导入，truncated 为 False。"""
+    xml = _fps_xml([_fps_item(f"批量题 {i}") for i in range(25)])
     resp = await client.post(
         "/api/v1/admin/problems/import",
         files={"file": ("fps.zip", _zip_bytes(xml), "application/zip")},
         headers=admin_headers,
     )
     data = resp.json()["data"]
-    assert data["total_parsed"] == 5
-    assert data["imported"] == 3
-    assert data["truncated"] is True
+    assert data["total_parsed"] == 25
+    assert data["imported"] == 25
+    assert data["truncated"] is False
 
 
 # ---- 导出（GET /admin/problems/{id}/export 与 GET /admin/problems/export） ----
@@ -268,6 +319,7 @@ async def _seed_export_problem(
     with_spj: bool = False,
     fake_storage=None,
     description: str = "求 A+B",
+    tags: list[str] | None = None,
 ) -> tuple[str, str]:
     """种子导出用题目：2 个生效测试点（内容入 fake storage）+ 样例 + 可选生效特判。
 
@@ -297,6 +349,11 @@ async def _seed_export_problem(
         )
         db.add(problem)
         await db.flush()
+        for name in tags or []:
+            tag = ProblemTag(name=name, status="active")
+            db.add(tag)
+            await db.flush()
+            db.add(ProblemTagRelation(problem_id=problem.id, tag_id=tag.id))
         case_ids = []
         for i in range(2 if with_tests else 0):
             in_key = f"problems/{problem.id}/cases/{uuid_mod.uuid4()}/input"
@@ -347,6 +404,18 @@ async def test_export_single_problem_xml(client, admin_headers, fake_storage):
     assert len(inputs) == 2 and inputs[0].get("name") == "case1"
     assert inputs[0].text == "1 2\n"
     assert item.find("spj").text == "int main(){return 0;}"
+
+
+@pytest.mark.asyncio
+async def test_export_includes_tags(client, admin_headers, fake_storage):
+    """导出：题目标签写回 <tag>，与导入往返一致。"""
+    pid, _uid = await _seed_export_problem(
+        "导出标签题", fake_storage=fake_storage, tags=["图论", "DP"],
+    )
+    resp = await client.get(f"/api/v1/admin/problems/{pid}/export", headers=admin_headers)
+    assert resp.status_code == 200, resp.text
+    item = _parse_items(resp.content)[0]
+    assert {node.text for node in item.findall("tag")} == {"图论", "DP"}
 
 
 @pytest.mark.asyncio

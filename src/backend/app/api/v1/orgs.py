@@ -31,6 +31,8 @@ from app.schemas.problem import ProblemCreate, ProblemDetail, TeamProblemSummary
 from app.schemas.problem_set import (
     OrgProblemSetCreate,
     ProblemSetDetail,
+    ProblemSetItemAdd,
+    ProblemSetItemMove,
     ProblemSetItemsUpdate,
     ProblemSetSummary,
     ProblemSetUpdate,
@@ -309,10 +311,16 @@ async def get_org_problem_set(
     org_id: uuid.UUID,
     set_id: uuid.UUID,
     service: OrgServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[ProblemSetDetail]:
-    """组织题单详情（组织成员门 + 归属校验）。"""
-    return ok(await service.get_problem_set_detail(user, org_id, set_id))
+    """组织题单详情（组织成员门 + 归属校验；题目列表分页）。"""
+    return ok(
+        await service.get_problem_set_detail(
+            user, org_id, set_id, page=page, page_size=page_size
+        )
+    )
 
 
 @router.put(
@@ -339,6 +347,56 @@ async def replace_org_problem_set_items(
 ) -> ApiResponse[None]:
     """编排组织题单题目（org_admin；全量替换，候选=本组织题 ∪ 全站公开题）。"""
     await service.replace_problem_set_items(user, org_id, set_id, body)
+    return ok(None)
+
+
+@router.post(
+    "/{org_id}/problem-sets/{set_id}/items", response_model=ApiResponse[None]
+)
+async def add_org_problem_set_item(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    body: ProblemSetItemAdd,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排组织题单题目：向末尾添加单题（增量，org_admin）。"""
+    await service.add_problem_set_item(user, org_id, set_id, body.problem_id)
+    return ok(None)
+
+
+@router.delete(
+    "/{org_id}/problem-sets/{set_id}/items/{problem_id}",
+    response_model=ApiResponse[None],
+)
+async def remove_org_problem_set_item(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排组织题单题目：移除单题（增量，org_admin）。"""
+    await service.remove_problem_set_item(user, org_id, set_id, problem_id)
+    return ok(None)
+
+
+@router.put(
+    "/{org_id}/problem-sets/{set_id}/items/{problem_id}/position",
+    response_model=ApiResponse[None],
+)
+async def move_org_problem_set_item(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    body: ProblemSetItemMove,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排组织题单题目：移动单题到指定位置（增量，org_admin）。"""
+    await service.move_problem_set_item(
+        user, org_id, set_id, problem_id, body.position
+    )
     return ok(None)
 
 

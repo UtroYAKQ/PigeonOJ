@@ -70,6 +70,22 @@ class ProblemSetItemIn(BaseModel):
     sort_order: int = Field(default=0, ge=0)
 
 
+class ProblemSetItemAdd(BaseModel):
+    """编排增量：向题单末尾添加单题。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    problem_id: uuid.UUID
+
+
+class ProblemSetItemMove(BaseModel):
+    """编排增量：把单题移动到题单内指定位置（0-based，超出按边界收敛）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    position: int = Field(ge=0)
+
+
 class ProblemSetItemOut(BaseModel):
     """题单内题目项（题目元信息随行返回，供详情页直接渲染）。"""
 
@@ -116,6 +132,13 @@ class ProblemSetDetail(ProblemSetSummary):
     """题单详情：题目按 sort_order 展示（刷题不强制按序完成）。"""
 
     items: list[ProblemSetItemOut] = Field(default_factory=list)
+    # 题单内全部题目 id（分页时仍返回全量，供编排候选去重 / 前端判断已选）
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    # 分页统计：题单内题目总数 / 当前用户已解数
+    items_total: int = 0
+    solved_count: int = 0
+    page: int = 1
+    page_size: int = 20
     can_manage: bool = False
     # 创建人昵称（详情页展示；列表不携带）
     owner_name: str = ""

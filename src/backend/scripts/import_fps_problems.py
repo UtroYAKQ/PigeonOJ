@@ -16,7 +16,7 @@ POST /admin/problems/import 管理端点共用，docs/contracts.md §7.8）。
 
 - URL 支持 github.com blob 链接（raw 失败自动回退 api.github.com）
 - --dry-run  只解析打印，不写库
-- --limit N  本次最多导入 N 题
+- --limit N  可选：本次最多导入 N 题（默认不限，受包体积上限约束）
 """
 from __future__ import annotations
 
@@ -193,7 +193,7 @@ async def run(args: argparse.Namespace) -> int:
         outcomes, _truncated = await import_parsed_problems(
             db, owner, parsed_all,
             spj_mode="staged" if args.include_spj else "skip",
-            limit=args.limit or 10**9,
+            limit=args.limit,
             known_titles=titles,
         )
     counts: dict[str, int] = {}
@@ -216,7 +216,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="只解析打印，不写库")
     ap.add_argument("--include-spj", action="store_true", help="导入带 spj 的题（checker 写暂存集并导入为草稿）")
     ap.add_argument("--owner-email", default=None, help="题目归属用户邮箱（缺省取首个全局 admin）")
-    ap.add_argument("--limit", type=int, default=None, help="本次最多导入 N 题")
+    ap.add_argument("--limit", type=int, default=None, help="可选：本次最多导入 N 题（默认不限）")
     args = ap.parse_args()
     return asyncio.run(run(args))
 

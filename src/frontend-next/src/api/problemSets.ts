@@ -6,6 +6,8 @@ import type {
   ProblemSetCreatePayload,
   ProblemSetDetail,
   ProblemSetEditPayload,
+  ProblemSetItemAddPayload,
+  ProblemSetItemMovePayload,
   ProblemSetItemsPayload,
   ProblemSetListQuery,
   ProblemSetSummary,
@@ -18,8 +20,11 @@ export function listProblemSets(
   return apiRequest('GET', `/problem-sets${buildQuery(query)}`)
 }
 
-export function getProblemSet(id: string): Promise<ProblemSetDetail> {
-  return apiRequest('GET', `/problem-sets/${id}`)
+export function getProblemSet(
+  id: string,
+  query: { page?: number; page_size?: number } = {},
+): Promise<ProblemSetDetail> {
+  return apiRequest('GET', `/problem-sets/${id}${buildQuery(query)}`)
 }
 
 /** 创建题单（admin/tutor；团队题单随 teams 模块开放） */
@@ -38,6 +43,25 @@ export function updateProblemSet(
 /** 编排题目：全量替换题单内列表（题目须已发布公开；同题单内不得重复） */
 export function replaceProblemSetItems(id: string, body: ProblemSetItemsPayload): Promise<null> {
   return apiRequest('PUT', `/problem-sets/${id}/items`, body)
+}
+
+/** 编排题目：向末尾添加单题（增量） */
+export function addProblemSetItem(id: string, body: ProblemSetItemAddPayload): Promise<null> {
+  return apiRequest('POST', `/problem-sets/${id}/items`, body)
+}
+
+/** 编排题目：移除单题（增量） */
+export function removeProblemSetItem(id: string, problemId: string): Promise<null> {
+  return apiRequest('DELETE', `/problem-sets/${id}/items/${problemId}`)
+}
+
+/** 编排题目：移动单题到指定位置（增量，服务端重排） */
+export function moveProblemSetItem(
+  id: string,
+  problemId: string,
+  body: ProblemSetItemMovePayload,
+): Promise<null> {
+  return apiRequest('PUT', `/problem-sets/${id}/items/${problemId}/position`, body)
 }
 
 /** 下线题单（status='archived'，不做物理删除） */
