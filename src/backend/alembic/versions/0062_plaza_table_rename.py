@@ -31,6 +31,13 @@ def upgrade() -> None:
     )
     op.drop_column("plaza_posts", "language")
     op.drop_column("plaza_posts", "code")
+    # 先放行 plaza_post，再迁移历史评论目标类型（旧约束仅允许 code_share）
+    op.drop_constraint("ck_comments_target_type", "comments", type_="check")
+    op.create_check_constraint(
+        "ck_comments_target_type",
+        "comments",
+        "target_type IN ('solution','plaza_post','problem','post','submission')",
+    )
     op.execute("UPDATE comments SET target_type = 'plaza_post' WHERE target_type = 'code_share'")
     op.execute("UPDATE reports SET target_type = 'plaza_post' WHERE target_type = 'code_share'")
     op.execute(
