@@ -2,11 +2,17 @@
 from __future__ import annotations
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.enums import ReportStatus
+from app.enums import (
+    PlazaPostStatus,
+    ReportAction,
+    ReportStatus,
+    ReportTargetType,
+    SolutionStatus,
+)
 from app.models.user import User
 from app.repositories.admin import ReportRepository
 from app.repositories.community import (
-    CodeShareRepository,
+    PlazaPostRepository,
     CommentRepository,
     SolutionRepository,
 )
@@ -29,7 +35,7 @@ class ReportService:
         # 举报内容摘要回填所需的邻域聚合仓储（构造期一次性装配，方法体不自构）
         self.users = UserRepository(db)
         self.solutions = SolutionRepository(db)
-        self.code_shares = CodeShareRepository(db)
+        self.plaza_posts = PlazaPostRepository(db)
         self.comments = CommentRepository(db)
         self.problems = ProblemRepository(db)
 
@@ -70,16 +76,16 @@ class ReportService:
         )
 
     async def _target_summaries(self, rows: list) -> dict[uuid.UUID, str]:
-        """回填被举报内容摘要（题解标题 / 代码分享标题 / 评论正文截断 / 题目标题；community.md）。"""
+        """回填被举报内容摘要（题解标题 / 广场内容标题 / 评论正文截断 / 题目标题；community.md）。"""
         solution_ids = [r.target_id for r in rows if r.target_type == "solution"]
-        code_share_ids = [r.target_id for r in rows if r.target_type == "code_share"]
+        plaza_post_ids = [r.target_id for r in rows if r.target_type == "plaza_post"]
         comment_ids = [r.target_id for r in rows if r.target_type == "comment"]
         problem_ids = [r.target_id for r in rows if r.target_type == "problem"]
         summaries: dict[uuid.UUID, str] = {}
         for row in await self.solutions.get_by_ids(list(dict.fromkeys(solution_ids))):
             summaries[row.id] = row.title[:100]
-        for row in await self.code_shares.get_by_ids(
-            list(dict.fromkeys(code_share_ids))
+        for row in await self.plaza_posts.get_by_ids(
+            list(dict.fromkeys(plaza_post_ids))
         ):
             summaries[row.id] = row.title[:100]
         for row in await self.comments.get_by_ids(list(dict.fromkeys(comment_ids))):
@@ -89,13 +95,30 @@ class ReportService:
         return summaries
 
     async def handle(self, report_id: uuid.UUID, admin: User, action: str) -> None:
-        """处理举报：handled（通过）/ ignored（驳回），见 docs/contracts.md §11。"""
+        """处理举报：handled（通过并下架内容）/ ignored（仅驳回），见 docs/contracts.md §11。"""
         report = await self.repo.get_by_id(report_id)
         if report is None:
             raise APIError(RESOURCE_NOT_FOUND, "举报不存在", 404)
         if report.status != ReportStatus.PENDING:
             raise APIError(RESOURCE_STATE_CONFLICT, "该举报已处理", 409)
+        if action == ReportAction.HANDLED:
+            await self._remove_target(report)
         report.status = action
         report.handled_by = admin.id
         report.handled_at = utcnow()
         await self.db.flush()
+
+    async def _remove_target(self, report) -> None:  # noqa: ANN001
+        """通过举报时真正处置内容：题解/广场内容下架，评论软删除。"""
+        if report.target_type == ReportTargetType.SOLUTION:
+            row = await self.solutions.get_by_id(report.target_id)
+            if row is not None:
+                row.status = SolutionStatus.REMOVED
+        elif report.target_type == ReportTargetType.PLAZA_POST:
+            row = await self.plaza_posts.get_by_id(report.target_id)
+            if row is not None:
+                row.status = PlazaPostStatus.REMOVED
+        elif report.target_type == ReportTargetType.COMMENT:
+            row = await self.comments.get_by_id(report.target_id)
+            if row is not None:
+                row.is_deleted = True

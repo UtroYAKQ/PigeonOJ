@@ -11,15 +11,15 @@ from typing import TypeVar
 from fastapi import UploadFile
 from PIL import Image
 
-from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RATE_LIMITED, SYSTEM_UPSTREAM_FAILURE
-from app.core.redis import UPLOAD_RATE_KEY_PREFIX, redis_incr
-from app.core.storage import S3Error, get_storage
-from app.schemas.file import AvatarUploadResult, ImageUploadResult
-
 # 上传侧像素上限：5MB 扁平 PNG 可伪造数亿像素（解码即数百 MB~GB 内存）。
 # 40MP RGBA 解码约 160MB，叠加 resize/convert 副本仍在 512MB 预算内；超限直接拒绝
 _MAX_IMAGE_PIXELS = 40_000_000
 Image.MAX_IMAGE_PIXELS = _MAX_IMAGE_PIXELS
+
+from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RATE_LIMITED, SYSTEM_UPSTREAM_FAILURE
+from app.core.redis import UPLOAD_RATE_KEY_PREFIX, redis_incr
+from app.core.storage import S3Error, get_storage
+from app.schemas.file import AvatarUploadResult, ImageUploadResult
 
 _ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 _MAX_AVATAR_BYTES = 2 * 1024 * 1024

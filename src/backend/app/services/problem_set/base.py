@@ -13,7 +13,7 @@ from app.access import (
     require,
     require_site_admin,
 )
-from app.access.ports import TeamRolePort
+from app.access.ports import OrgRolePort, TeamRolePort
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.models.problem_set import ProblemSet
 from app.models.user import User
@@ -35,6 +35,7 @@ class ProblemSetBase(ActorScope):
         *,
         problem_detail: ProblemDetailPort | None = None,
         team_roles: TeamRolePort | None = None,
+        org_roles: OrgRolePort | None = None,
         submission_creator: SubmissionCreatePort | None = None,
         dispatcher: SubmissionDispatchPort | None = None,
     ) -> None:
@@ -44,6 +45,7 @@ class ProblemSetBase(ActorScope):
         self.problems = ProblemRepository(db)
         self._problem_detail = problem_detail
         self._team_roles = team_roles or RoleService(db)
+        self._org_roles = org_roles or RoleService(db)
         self._policy = ProblemSetPolicy()
         self._access = PolicySet(self._policy)
         self._submission_creator = submission_creator
@@ -51,6 +53,7 @@ class ProblemSetBase(ActorScope):
         self._init_actor_scope(
             global_roles=self.role_service,
             team_roles=self._team_roles,
+            org_roles=self._org_roles,
         )
 
     def _require_problem_detail(self) -> ProblemDetailPort:
@@ -79,6 +82,9 @@ class ProblemSetBase(ActorScope):
         """按可见性取题单：不存在 → 3001；私有 / 已下线对无权限者 → 2003。"""
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
+        if problem_set.org_id is not None:
+            # 组织题单是组织封闭空间，不走全局题单统一入口（仅 /orgs/{id}/problem-sets*）
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
         await require(
             self._access,

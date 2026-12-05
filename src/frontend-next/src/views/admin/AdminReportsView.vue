@@ -2,15 +2,17 @@
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Eye, Gavel } from '@lucide/vue'
 
 import { adminListReports } from '@/api/admin'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
-import { Button } from '@/components/ui/button'
+
 import {
   Select,
   SelectContent,
@@ -113,8 +115,13 @@ function openHandle(report: Report): void {
 }
 
 function openDetail(report: Report): void {
-  void router.push(`/admin/reports/${report.id}`)
+  void router.push(`/admin/reports/${report.id}/content`)
 }
+
+function openTarget(report: Report): void {
+  void router.push(`/admin/reports/${report.id}/content`)
+}
+
 
 function targetText(report: Report): string {
   return report.target_summary ?? `#${report.target_id.slice(0, 8)}`
@@ -123,7 +130,7 @@ function targetText(report: Report): string {
 const columns = computed<AppTableColumn<Report>[]>(() => [
   {
     key: 'target_type',
-    title: t('admin.reports.type'),
+    title: t('admin.reports.source'),
     width: '90px',
     cell: (row) => {
       const tone =
@@ -135,9 +142,13 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
     key: 'target',
     title: t('admin.reports.target'),
     cell: (row) =>
-      h('div', { class: 'space-y-0.5' }, [
-        h('div', { class: 'text-[13px]' }, targetText(row)),
-        h('div', { class: 'font-mono text-[11px] text-muted-foreground' }, row.target_id),
+      h('div', { class: 'min-w-0 space-y-0.5' }, [
+        h(
+          'div',
+          { class: 'truncate text-[13px]', title: targetText(row) },
+          targetText(row),
+        ),
+        h('div', { class: 'truncate font-mono text-[11px] text-muted-foreground' }, row.target_id),
       ]),
   },
   {
@@ -177,16 +188,23 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
   {
     key: 'actions',
     title: t('action.handle'),
-    width: '90px',
+    width: '96px',
     align: 'right',
     cell: (row) =>
-      row.status === 'pending'
-        ? h(
-            Button,
-            { variant: 'ghost', size: 'xs', onClick: () => openHandle(row) },
-            { default: () => t('action.handle') },
-          )
-        : h('span', { class: 'text-[12.5px] text-muted-foreground' }, t('admin.reports.handled')),
+      h('div', { class: 'flex justify-end gap-1' }, [
+        h(IconActionButton, {
+          icon: Eye,
+          label: t('admin.reports.viewTarget'),
+          onClick: () => openTarget(row),
+        }),
+        row.status === 'pending'
+          ? h(IconActionButton, {
+              icon: Gavel,
+              label: t('action.handle'),
+              onClick: () => openHandle(row),
+            })
+          : null,
+      ]),
   },
 ])
 

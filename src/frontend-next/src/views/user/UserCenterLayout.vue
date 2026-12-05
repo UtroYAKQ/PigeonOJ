@@ -16,7 +16,7 @@ import {
   History,
   Home,
   Loader2,
-  Lock,
+
   Mail,
   Monitor,
   Percent,
@@ -150,8 +150,7 @@ const tabs = computed(() => [
   { key: '/user/submissions', label: t('userStats.recentSubmissions'), icon: History },
   { key: '/user/contests', label: t('userHome.contests'), icon: Trophy },
   { key: '/user/wrong-book', label: t('wrongBook.title'), icon: Bookmark },
-  { key: '/user/profile', label: t('user.profile'), icon: UserIcon },
-  { key: '/user/security', label: t('user.security'), icon: Lock },
+  { key: '/user/profile', label: t('user.account'), icon: UserIcon },
   { key: '/user/sessions', label: t('user.sessions'), icon: Monitor },
 ])
 

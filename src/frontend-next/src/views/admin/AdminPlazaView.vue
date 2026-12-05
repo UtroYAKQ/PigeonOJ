@@ -3,7 +3,7 @@ import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { adminListCodeShares, adminSetCodeShareStatus } from '@/api/community'
+import { adminListPlazaPosts, adminSetPlazaPostStatus } from '@/api/community'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -19,32 +19,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { languageOptions } from '@/constants/languages'
+
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
-import type { AdminCodeShare, CodeShareStatus } from '@/types'
+import type { AdminPlazaPost, PlazaPostStatus } from '@/types'
 
 const router = useRouter()
 const { t } = useI18n()
 
-const items = ref<AdminCodeShare[]>([])
+const items = ref<AdminPlazaPost[]>([])
 const loading = ref(false)
 const keyword = ref('')
-const status = ref<'all' | CodeShareStatus>('all')
+const status = ref<'all' | PlazaPostStatus>('all')
 const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isCurrent } =
   usePagination()
 
-function languageLabel(value: string): string {
-  return languageOptions.find((item) => item.value === value)?.label ?? value
-}
 
 async function load(): Promise<void> {
   const seq = beginLoad()
   loading.value = true
   try {
-    const result = await adminListCodeShares({
+    const result = await adminListPlazaPosts({
       page: page.value,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
@@ -89,15 +86,15 @@ function onPageSizeChange(value: number): void {
   void load()
 }
 
-function openDetail(row: AdminCodeShare): void {
-  void router.push(`/admin/codes/${row.id}`)
+function openDetail(row: AdminPlazaPost): void {
+  void router.push(`/admin/plaza/${row.id}`)
 }
 
-async function setStatus(row: AdminCodeShare, next: 'published' | 'removed'): Promise<void> {
+async function setStatus(row: AdminPlazaPost, next: 'published' | 'removed'): Promise<void> {
   if (next === 'removed') {
     const ok = await confirmDialog({
-      title: t('admin.codes.removeTitle'),
-      content: t('admin.codes.removeConfirm', { title: row.title }),
+      title: t('admin.plaza.removeTitle'),
+      content: t('admin.plaza.removeConfirm', { title: row.title }),
       positiveText: t('admin.solutions.remove'),
       negativeText: t('action.cancel'),
       danger: true,
@@ -105,7 +102,7 @@ async function setStatus(row: AdminCodeShare, next: 'published' | 'removed'): Pr
     if (!ok) return
   }
   try {
-    await adminSetCodeShareStatus(row.id, next)
+    await adminSetPlazaPostStatus(row.id, next)
     message.success(t('common.success'))
     await load()
   } catch (error) {
@@ -113,7 +110,7 @@ async function setStatus(row: AdminCodeShare, next: 'published' | 'removed'): Pr
   }
 }
 
-function actionsFor(row: AdminCodeShare): RowAction[] {
+function actionsFor(row: AdminPlazaPost): RowAction[] {
   return [
     { key: 'detail', label: t('action.view') },
     row.status === 'published'
@@ -122,7 +119,7 @@ function actionsFor(row: AdminCodeShare): RowAction[] {
   ]
 }
 
-function onAction(key: string, row: AdminCodeShare): void {
+function onAction(key: string, row: AdminPlazaPost): void {
   if (key === 'detail') {
     openDetail(row)
     return
@@ -130,41 +127,36 @@ function onAction(key: string, row: AdminCodeShare): void {
   void setStatus(row, key === 'remove' ? 'removed' : 'published')
 }
 
-const columns = computed<AppTableColumn<AdminCodeShare>[]>(() => [
+const columns = computed<AppTableColumn<AdminPlazaPost>[]>(() => [
   {
     key: 'title',
-    title: t('admin.codes.title'),
+    title: t('admin.plaza.title'),
     cell: (row) => h('span', { class: 'font-medium' }, row.title),
   },
   {
-    key: 'language',
-    title: t('admin.codes.language'),
-    width: '120px',
-    cell: (row) => h(ToneBadge, { tone: 'info', label: languageLabel(row.language) }),
-  },
-  {
+
     key: 'author',
-    title: t('admin.codes.author'),
+    title: t('admin.plaza.author'),
     width: '140px',
     cell: (row) => row.author.nickname,
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
   {
     key: 'status',
-    title: t('admin.codes.status'),
+    title: t('admin.plaza.status'),
     width: '100px',
     cell: (row) =>
       h(ToneBadge, {
         tone: row.status === 'published' ? 'success' : 'default',
         label:
           row.status === 'published'
-            ? t('codes.statusPublished')
-            : t('codes.statusRemoved'),
+            ? t('plaza.statusPublished')
+            : t('plaza.statusRemoved'),
       }),
   },
   {
     key: 'updated_at',
-    title: t('admin.codes.updatedAt'),
+    title: t('admin.plaza.updatedAt'),
     width: '160px',
     cell: (row) => formatDateTime(row.updated_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
@@ -187,11 +179,11 @@ onMounted(load)
 </script>
 
 <template>
-  <WorkbenchShell :title="t('nav.codesManage')">
+  <WorkbenchShell :title="t('nav.plazaManage')">
     <template #toolbar>
       <SearchFilterBar
         :keyword="keyword"
-        :placeholder="t('admin.codes.search')"
+        :placeholder="t('admin.plaza.search')"
         @update:keyword="keyword = $event"
         @search="onSearch"
         @reset="onSearch"
@@ -206,12 +198,12 @@ onMounted(load)
           "
         >
           <SelectTrigger class="h-9 w-[130px] text-[13px]">
-            <SelectValue :placeholder="t('admin.codes.status')" />
+            <SelectValue :placeholder="t('admin.plaza.status')" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{{ t('common.allStatus') }}</SelectItem>
-            <SelectItem value="published">{{ t('codes.statusPublished') }}</SelectItem>
-            <SelectItem value="removed">{{ t('codes.statusRemoved') }}</SelectItem>
+            <SelectItem value="published">{{ t('plaza.statusPublished') }}</SelectItem>
+            <SelectItem value="removed">{{ t('plaza.statusRemoved') }}</SelectItem>
           </SelectContent>
         </Select>
         <template #actions>
@@ -229,7 +221,7 @@ onMounted(load)
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
       show-size-picker
-      :empty-text="t('admin.codes.empty')"
+      :empty-text="t('admin.plaza.empty')"
       :row-click="openDetail"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"

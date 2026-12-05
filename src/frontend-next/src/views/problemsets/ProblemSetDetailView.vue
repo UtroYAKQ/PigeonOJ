@@ -2,7 +2,7 @@
 /**
  * 题单详情 / 刷题页（前台浏览）：标题区 + tabs（信息 / 题目列表；
  * 团队题单额外提供排行榜与提交记录，后者仅团队管理者可见）。
- * 同一组件被团队上下文复用：按 route.params.teamId 分派团队端点，
+ * 同一组件被团队 / 组织上下文复用：按 route.params.teamId / orgId 分派端点，
  * 题内跳转与面包屑均留在本上下文（frontend.md 路由上下文隔离）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
@@ -10,6 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
+import { getOrgProblemSet } from '@/api/orgProblemSets'
 import { getProblemSet } from '@/api/problemSets'
 import { getTeamProblemSet } from '@/api/teams'
 import ErrorState from '@/components/common/ErrorState.vue'
@@ -43,8 +44,9 @@ function tabFromQuery(raw: unknown): DetailTab {
 
 const activeTab = ref<DetailTab>(tabFromQuery(route.query.tab))
 
-/** 上下文取参：团队上下文读团队端点，否则题单统一入口 */
+/** 上下文取参：团队 / 组织上下文读各自端点，否则题单统一入口 */
 const teamId = computed(() => (route.params.teamId ? String(route.params.teamId) : null))
+const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
 const setId = computed(() => String(route.params.setId ?? route.params.id ?? ''))
 
 /** 团队题单才有的模块：排行榜全体成员可见，提交记录仅团队管理者可见 */
@@ -74,7 +76,9 @@ async function load(): Promise<void> {
   try {
     detail.value = await (teamId.value
       ? getTeamProblemSet(teamId.value, setId.value)
-      : getProblemSet(setId.value))
+      : orgId.value
+        ? getOrgProblemSet(orgId.value, setId.value)
+        : getProblemSet(setId.value))
     const next = clampTab(activeTab.value)
     if (next !== activeTab.value) activeTab.value = next
     syncTabToUrl(activeTab.value)
@@ -127,9 +131,18 @@ watch(
   },
 )
 
-/** 题内跳转不跳出上下文：团队上下文走 /teams/:teamId/sets/:setId/problems/:pid */
+/** 题内跳转不跳出上下文：团队走团队题单，组织按题目归属走组织题库 / 题库 */
 function openProblem(item: ProblemSetItem): void {
   if (!detail.value) return
+  if (orgId.value) {
+    const pid = item.problem_id
+    router.push(
+      item.org_id
+        ? `/orgs/${orgId.value}/problems/${pid}`
+        : `/problems/${pid}`,
+    )
+    return
+  }
   router.push(
     teamId.value
       ? `/teams/${teamId.value}/sets/${detail.value.id}/problems/${item.problem_id}`
@@ -146,6 +159,11 @@ function openProblem(item: ProblemSetItem): void {
           {{ detail?.title ?? t('problemSets.detail.title') }}
         </h1>
         <ProblemSetVisibilityBadge v-if="detail" :visibility="detail.visibility" />
+        <ToneBadge
+          v-if="detail?.source_org_name"
+          tone="primary"
+          :label="t('problemSets.detail.sourceOrg', { name: detail.source_org_name })"
+        />
         <ToneBadge
           v-if="detail?.status === 'archived'"
           tone="warning"

@@ -4,13 +4,15 @@
  */
 import type { SubmissionStatus } from './judge'
 
-/** 题单可见性：全站 public/private；团队 team_visible */
-export type ProblemSetVisibilityType = 'public' | 'private' | 'team_visible'
+/** 题单可见性：全站 public/private；团队 team_visible；组织 org_visible */
+export type ProblemSetVisibilityType = 'public' | 'private' | 'team_visible' | 'org_visible'
 
 /** 题单内题目项（题目元信息随行返回） */
 export interface ProblemSetItem {
   problem_id: string
   title: string
+  /** 题目归属组织（NULL=全站题；详情跳转用） */
+  org_id?: string | null
   difficulty?: number | null
   /** 题目限制（与题库列表口径一致） */
   time_limit_ms?: number
@@ -29,6 +31,13 @@ export interface ProblemSetSummary {
   owner_id: string
   /** 归属团队（非空 = 团队题单；题单中心 / mine 恒为空，管理视图区分来源用） */
   team_id?: string | null
+  /** 归属组织（非空 = 组织预设题单） */
+  org_id?: string | null
+  /** 团队题单导入来源（复制快照溯源） */
+  source_org_id?: string | null
+  source_set_id?: string | null
+  /** 来源组织名（列表 / 详情展示） */
+  source_org_name?: string | null
   item_count: number
   created_at: string
   updated_at: string
@@ -68,11 +77,32 @@ export interface ProblemSetListQuery {
   mine?: boolean
 }
 
-/** 管理视图查询（来源筛选：solo=全站题单 / team=团队题单） */
+/** 管理视图查询（来源筛选：solo=全站题单 / team=团队题单 / org=组织题单） */
 export interface AdminProblemSetListQuery extends ProblemSetListQuery {
   status?: 'active' | 'archived'
-  ownership?: 'solo' | 'team'
+  ownership?: 'solo' | 'team' | 'org'
 }
+
+/** 组织预设题单列表查询 */
+export interface OrgProblemSetListQuery {
+  page?: number
+  page_size?: number
+  keyword?: string
+  status?: 'active' | 'archived'
+}
+
+/** 创建组织预设题单（可见性恒 org_visible，无可见性入参） */
+export interface OrgProblemSetCreatePayload {
+  title: string
+  description?: string | null
+}
+
+/** 团队从组织题单一键导入（来源组织 + 来源题单） */
+export interface TeamProblemSetImportPayload {
+  org_id: string
+  set_id: string
+}
+
 /** 团队题单排行榜列：题单内单个题目（列头按 order 递增 1..N） */
 export interface TeamSetBoardProblem {
   problem_id: string

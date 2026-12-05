@@ -6,12 +6,16 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Archive, Plus } from '@lucide/vue'
 
 import { adminListProblemSets } from '@/api/admin'
+import { archiveOrgProblemSet } from '@/api/orgProblemSets'
+import { archiveProblemSet } from '@/api/problemSets'
+import { archiveTeamProblemSet } from '@/api/teams'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
-import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import ProblemSetVisibilityBadge from '@/components/problemsets/ProblemSetVisibilityBadge.vue'
@@ -25,7 +29,7 @@ import {
 } from '@/components/ui/select'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
-import { message } from '@/utils/feedback'
+import { confirmAsyncDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import type { PageResult, ProblemSetSummary } from '@/types'
 
@@ -39,8 +43,8 @@ const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isC
 
 const keyword = ref('')
 const statusFilter = ref<'active' | 'archived' | null>(null)
-/** 来源筛选：solo=全站题单 / team=团队题单（空 = 全部来源） */
-const ownershipFilter = ref<'solo' | 'team' | null>(null)
+/** 来源筛选：solo=全站题单 / team=团队题单 / org=组织题单（空 = 全部来源） */
+const ownershipFilter = ref<'solo' | 'team' | 'org' | null>(null)
 
 async function load(): Promise<void> {
   const seq = beginLoad()
@@ -104,7 +108,7 @@ function updateStatus(value: string): void {
 }
 
 function updateOwnership(value: string): void {
-  ownershipFilter.value = value === 'all' ? null : (value as 'solo' | 'team')
+  ownershipFilter.value = value === 'all' ? null : (value as 'solo' | 'team' | 'org')
   onSearch()
 }
 
@@ -117,6 +121,14 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
         h('span', { class: 'font-medium text-[13.5px]' }, row.title),
         row.team_id
           ? h(ToneBadge, { tone: 'primary', label: t('problemSets.list.ownershipTeam') })
+          : row.org_id
+            ? h(ToneBadge, { tone: 'info', label: t('problemSets.list.ownershipOrg') })
+            : null,
+        row.source_org_name
+          ? h(ToneBadge, {
+              tone: 'info',
+              label: t('problemSets.detail.sourceOrg', { name: row.source_org_name }),
+            })
           : null,
       ]),
   },
@@ -153,11 +165,53 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
+  {
+    key: 'actions',
+    title: '',
+    width: '96px',
+    align: 'right',
+    cell: (row) =>
+      row.status === 'active'
+        ? h(IconActionButton, {
+            icon: Archive,
+            label: t('problemSets.detail.archive'),
+            tone: 'danger',
+            onClick: () => handleArchive(row),
+          })
+        : null,
+  },
 ])
 
 /** 新建走独立页面（表单含 Markdown 介绍）；编辑入口在题单详情页 */
 function openCreate(): void {
   router.push('/admin/problem-sets/new')
+}
+
+/** 全部留在后台子路由查看：组织题单带 query.org 走组织端点，不跳前台 */
+function openSet(row: ProblemSetSummary): void {
+  if (row.org_id) {
+    router.push(`/admin/problem-sets/${row.id}?org=${row.org_id}`)
+    return
+  }
+  router.push(`/admin/problem-sets/${row.id}`)
+}
+
+/** 行内下线：按题单来源分派归档端点（全站 / 团队 / 组织），成功后就地刷新 */
+function handleArchive(row: ProblemSetSummary): void {
+  confirmAsyncDialog({
+    title: t('problemSets.detail.archive'),
+    content: t('problemSets.detail.archiveConfirm'),
+    positiveText: t('problemSets.detail.archive'),
+    danger: true,
+    action: () =>
+      row.team_id
+        ? archiveTeamProblemSet(row.team_id, row.id)
+        : row.org_id
+          ? archiveOrgProblemSet(row.org_id, row.id)
+          : archiveProblemSet(row.id),
+    successMessage: t('common.success'),
+    onAfterSuccess: () => void load(),
+  })
 }
 </script>
 
@@ -203,14 +257,16 @@ function openCreate(): void {
             <SelectItem value="all">{{ t('problemSets.list.ownershipAll') }}</SelectItem>
             <SelectItem value="solo">{{ t('problemSets.list.ownershipSolo') }}</SelectItem>
             <SelectItem value="team">{{ t('problemSets.list.ownershipTeam') }}</SelectItem>
+            <SelectItem value="org">{{ t('problemSets.list.ownershipOrg') }}</SelectItem>
           </SelectContent>
         </Select>
 
         <template #actions>
           <Button size="toolbar" @click="openCreate">
+            <Plus class="size-3.5" />
             {{ t('problemSets.list.create') }}
           </Button>
-          <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
+
         </template>
       </SearchFilterBar>
     </template>
@@ -225,7 +281,7 @@ function openCreate(): void {
       :page-sizes="[20, 50, 100]"
       show-size-picker
       :empty-text="t('problemSets.list.empty')"
-      :row-click="(row) => router.push(`/admin/problem-sets/${row.id}`)"
+      :row-click="openSet"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     >

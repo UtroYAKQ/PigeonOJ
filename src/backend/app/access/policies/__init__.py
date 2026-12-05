@@ -1,6 +1,6 @@
 """各资源上下文与作用域的策略实现。"""
 from app.access.policies.content import (
-    CodeSharePolicy,
+    PlazaPostPolicy,
     CommentPolicy,
     ContentPolicy,
     SolutionPolicy,
@@ -11,7 +11,7 @@ from app.access.policies.problem_set import ProblemSetPolicy
 from app.access.policies.team import TeamPolicy
 
 __all__ = [
-    "CodeSharePolicy",
+    "PlazaPostPolicy",
     "CommentPolicy",
     "ContentPolicy",
     "ContestPolicy",

@@ -16,6 +16,7 @@ from app.core.exceptions import (
 from app.enums import (
     OrgMemberStatus,
     OrgStatus,
+    ProblemSetStatus,
     RoleCode,
     RoleLevel,
     TeamStatus,
@@ -37,6 +38,13 @@ from app.schemas.org import (
     OrgUpdate,
 )
 from app.schemas.problem import ProblemCreate, ProblemDetail, TeamProblemSummary
+from app.schemas.problem_set import (
+    OrgProblemSetCreate,
+    ProblemSetDetail,
+    ProblemSetItemsUpdate,
+    ProblemSetSummary,
+    ProblemSetUpdate,
+)
 from app.schemas.team import TeamCreate, TeamSummary
 from app.services.team import to_summaries
 from app.utils.validation import validate_email
@@ -96,6 +104,8 @@ class OrgCrudCases:
         await self.orgs.remove_active_members(org.id, org.disbanded_at)
         # 组织题库题目默认归档（对齐团队解散语义）
         await self.problem_repo.archive_by_org(org.id)
+        # 组织预设题单统一下线（不物理删除；团队已导入的快照不受影响）
+        await self._require_problem_sets().archive_by_org(org.id)
         # 名下团队级联软解散（软删除）：授权全清、在册成员置 exited，
         # 避免 teams.org_id 悬挂在已解散组织上无人治理（docs/contracts.md §5）。
         team_rows = await self.teams.list_active_teams(org.id)
@@ -276,6 +286,92 @@ class OrgProblemCases:
         """
         await self.require_roles(user, org_id, level=RoleLevel.MEMBER)
         return await self._require_problems().get_org_problem_detail(org_id, problem_id, user)
+
+
+class OrgProblemSetCases:
+    """组织预设题单（组织封闭空间模板）：成员可见，管理员管理；供团队一键导入。"""
+
+    async def list_problem_sets(
+        self,
+        user: User,
+        org_id: uuid.UUID,
+        *,
+        keyword: str | None = None,
+        status: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[ProblemSetSummary], int]:
+        """组织题单列表（组织成员门）；已下线仅组织管理员可见。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.MEMBER)
+        admin_view = await self.has_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        if not admin_view and status not in (None, ProblemSetStatus.ACTIVE):
+            status = None
+        return await self._require_problem_sets().list_org(
+            org_id=org.id,
+            keyword=keyword,
+            status=status,
+            page=page,
+            page_size=page_size,
+            admin_view=admin_view,
+        )
+
+    async def create_problem_set(
+        self, user: User, org_id: uuid.UUID, body: OrgProblemSetCreate
+    ) -> ProblemSetSummary:
+        """创建组织预设题单（org_admin；站点 admin 同权）：可见性恒 org_visible。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        return await self._require_problem_sets().create_for_org(user, org.id, body)
+
+    async def get_problem_set_detail(
+        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID
+    ) -> ProblemSetDetail:
+        """组织题单详情（组织成员门 + 归属校验）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.MEMBER)
+        return await self._require_problem_sets().get_org_detail(org.id, set_id, user)
+
+    async def update_problem_set(
+        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID, body: ProblemSetUpdate
+    ) -> ProblemSetSummary:
+        """编辑组织题单元信息（org_admin；缺省不动）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        return await self._require_problem_sets().update(set_id, user, body)
+
+    async def replace_problem_set_items(
+        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID, body: ProblemSetItemsUpdate
+    ) -> None:
+        """编排组织题单题目（org_admin；候选=本组织题 ∪ 全站公开题）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        await self._require_problem_sets().replace_items(set_id, user, body)
+
+    async def list_arrangeable_problems(
+        self,
+        user: User,
+        org_id: uuid.UUID,
+        *,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[TeamProblemSummary], int]:
+        """组织题单编排候选搜索（org_admin）：已发布 +（本组织题 ∪ 全站公开题）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        rows, total = await self.problem_repo.list_org_arrangeable_search(
+            org.id, keyword=keyword, page=page, page_size=page_size
+        )
+        return [TeamProblemSummary.model_validate(row) for row in rows], total
+
+    async def archive_problem_set(
+        self, user: User, org_id: uuid.UUID, set_id: uuid.UUID
+    ) -> ProblemSetSummary:
+        """下线组织题单（org_admin；不做物理删除）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        return await self._require_problem_sets().archive(set_id, user)
 
 
 class OrgTeamCases:

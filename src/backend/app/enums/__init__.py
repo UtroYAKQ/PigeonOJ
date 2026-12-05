@@ -8,8 +8,8 @@ from __future__ import annotations
 from app.enums.admin import ReportAction, ReportStatus, ReportTargetType
 from app.enums.audit import LogLevel, LoginAction
 from app.enums.community import (
-    CodeShareLanguage,
-    CodeShareStatus,
+
+    PlazaPostStatus,
     CommentTargetType,
     SolutionStatus,
 )
@@ -79,8 +79,8 @@ __all__ = [
     # 社区域
     "SolutionStatus",
     "CommentTargetType",
-    "CodeShareStatus",
-    "CodeShareLanguage",
+    "PlazaPostStatus",
+
     # 团队域
     "TeamStatus",
     "TeamVisibility",

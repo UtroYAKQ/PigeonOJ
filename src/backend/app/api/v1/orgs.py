@@ -28,6 +28,13 @@ from app.schemas.org import (
     OrgUpdate,
 )
 from app.schemas.problem import ProblemCreate, ProblemDetail, TeamProblemSummary
+from app.schemas.problem_set import (
+    OrgProblemSetCreate,
+    ProblemSetDetail,
+    ProblemSetItemsUpdate,
+    ProblemSetSummary,
+    ProblemSetUpdate,
+)
 from app.schemas.team import TeamCreate, TeamSummary
 from app.utils.pagination import PaginatedResponse
 from app.utils.response import ApiResponse, ok
@@ -241,3 +248,109 @@ async def get_org_problem(
 ) -> ApiResponse[ProblemDetail]:
     """组织题目详情（组织上下文统一入口）：归属校验后返回完整详情（含 can_manage）。"""
     return ok(await service.get_problem(user, org_id, problem_id))
+
+# ---- 组织预设题单（docs/contracts.md §8；供团队一键导入） ----
+
+
+@router.get(
+    "/{org_id}/problem-sets",
+    response_model=ApiResponse[PaginatedResponse[ProblemSetSummary]],
+)
+async def list_org_problem_sets(
+    org_id: uuid.UUID,
+    service: OrgServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=128),
+    status: str | None = Query(default=None),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[ProblemSetSummary]]:
+    """组织题单列表（组织成员可见；默认仅未下线，已下线仅组织管理员可见）。"""
+    items, total = await service.list_problem_sets(
+        user, org_id, keyword=keyword, status=status, page=page, page_size=page_size
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@router.post("/{org_id}/problem-sets", response_model=ApiResponse[ProblemSetSummary])
+async def create_org_problem_set(
+    org_id: uuid.UUID,
+    body: OrgProblemSetCreate,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemSetSummary]:
+    """创建组织预设题单（org_admin）：可见性恒 org_visible。"""
+    return ok(await service.create_problem_set(user, org_id, body))
+
+
+@router.get(
+    "/{org_id}/problem-sets/arrangeable-problems",
+    response_model=ApiResponse[PaginatedResponse[TeamProblemSummary]],
+)
+async def list_org_problem_set_arrangeable(
+    org_id: uuid.UUID,
+    service: OrgServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=128),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
+    """组织题单编排候选（org_admin）：已发布 +（本组织题 ∪ 全站公开题）。"""
+    items, total = await service.list_arrangeable_problems(
+        user, org_id, keyword=keyword, page=page, page_size=page_size
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@router.get(
+    "/{org_id}/problem-sets/{set_id}", response_model=ApiResponse[ProblemSetDetail]
+)
+async def get_org_problem_set(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemSetDetail]:
+    """组织题单详情（组织成员门 + 归属校验）。"""
+    return ok(await service.get_problem_set_detail(user, org_id, set_id))
+
+
+@router.put(
+    "/{org_id}/problem-sets/{set_id}", response_model=ApiResponse[ProblemSetSummary]
+)
+async def update_org_problem_set(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    body: ProblemSetUpdate,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemSetSummary]:
+    """编辑组织题单元信息（org_admin；缺省不动）。"""
+    return ok(await service.update_problem_set(user, org_id, set_id, body))
+
+
+@router.put("/{org_id}/problem-sets/{set_id}/items", response_model=ApiResponse[None])
+async def replace_org_problem_set_items(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    body: ProblemSetItemsUpdate,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排组织题单题目（org_admin；全量替换，候选=本组织题 ∪ 全站公开题）。"""
+    await service.replace_problem_set_items(user, org_id, set_id, body)
+    return ok(None)
+
+
+@router.post(
+    "/{org_id}/problem-sets/{set_id}/archive",
+    response_model=ApiResponse[ProblemSetSummary],
+)
+async def archive_org_problem_set(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemSetSummary]:
+    """下线组织题单（org_admin；不做物理删除）。"""
+    return ok(await service.archive_problem_set(user, org_id, set_id))

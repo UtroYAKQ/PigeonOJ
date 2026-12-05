@@ -75,7 +75,7 @@ function openBanner(banner: SiteBanner): void {
 
 <template>
   <div
-    class="mx-auto flex w-full max-w-[1920px] flex-col px-4 pb-6 pt-4 sm:px-6 lg:min-h-full"
+    class="mx-auto flex w-full max-w-[1920px] flex-col px-4 pb-6 pt-4 sm:px-6 lg:min-h-full lg:min-h-[calc(100dvh-3.5rem)]"
   >
 
 <!-- 主视觉：左轮播海报（2fr）+ 右系统公告（1fr），两列高度由左列内容决定 -->
@@ -131,9 +131,9 @@ function openBanner(banner: SiteBanner): void {
 
 
     <!-- 下方区块吃满剩余高度：入口磁贴 + 小贴士不再挤在窄栏里 -->
-    <div class="mt-4 flex flex-col gap-4">
+    <div class="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <section
-        class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4"
+        class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4 lg:min-h-0 lg:flex-1"
         :aria-label="t('home.explore')"
       >
         <Card
@@ -166,7 +166,7 @@ function openBanner(banner: SiteBanner): void {
       </section>
 
       <Card
-        class="flex min-h-[136px] flex-col px-6 py-5"
+        class="flex min-h-[136px] flex-col px-6 py-5 lg:flex-1"
         :aria-label="t('home.tipsLabel')"
       >
         <header class="flex shrink-0 items-center gap-2.5">

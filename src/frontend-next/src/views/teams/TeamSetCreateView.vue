@@ -9,6 +9,11 @@ import {
   replaceTeamProblemSetItems,
   searchTeamArrangeableProblems,
 } from '@/api/teams'
+import {
+  createOrgProblemSet,
+  replaceOrgProblemSetItems,
+  searchOrgArrangeableProblems,
+} from '@/api/orgProblemSets'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LineList from '@/components/common/LineList.vue'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
@@ -26,14 +31,15 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 
-const teamId = String(route.params.teamId)
+const teamId = computed(() => (route.params.teamId ? String(route.params.teamId) : ''))
+const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
 const {
   allowed,
   loading: gateLoading,
   failed,
   forbidden,
   load: reloadGate,
-} = useTeamAdminGate(teamId)
+} = useTeamAdminGate(teamId.value)
 
 const submitting = ref(false)
 const form = reactive({ title: '', description: '' })
@@ -56,15 +62,26 @@ function pickerLoader(query: {
   keyword?: string
   mine?: boolean
 }): Promise<PageResult<ProblemSummary>> {
-  return searchTeamArrangeableProblems(teamId, {
+  if (orgId.value) {
+    return searchOrgArrangeableProblems(orgId.value, {
+      page: query.page,
+      page_size: query.page_size,
+      keyword: query.keyword,
+    }) as Promise<PageResult<ProblemSummary>>
+  }
+  return searchTeamArrangeableProblems(teamId.value, {
     page: query.page,
     page_size: query.page_size,
     keyword: query.keyword,
   }) as Promise<PageResult<ProblemSummary>>
 }
 
-function backToTeam(): void {
-  void router.replace(`/teams/${teamId}`)
+function backToParent(): void {
+  if (orgId.value) {
+    void router.replace(`/orgs/${orgId.value}?tab=sets`)
+    return
+  }
+  void router.replace(`/teams/${teamId.value}`)
 }
 
 async function retryGate(): Promise<void> {
@@ -79,20 +96,34 @@ async function submitCreate(): Promise<void> {
   }
   submitting.value = true
   try {
-    const created = await createTeamProblemSet(teamId, {
-      title: form.title.trim(),
-      description: form.description.trim() || undefined,
-    })
+    const created = orgId.value
+      ? await createOrgProblemSet(orgId.value, {
+          title: form.title.trim(),
+          description: form.description.trim() || undefined,
+        })
+      : await createTeamProblemSet(teamId.value, {
+          title: form.title.trim(),
+          description: form.description.trim() || undefined,
+        })
     if (chosen.value.length) {
-      await replaceTeamProblemSetItems(teamId, created.id, {
+      const body = {
         items: chosen.value.map((item, index) => ({
           problem_id: item.id,
           sort_order: index,
         })),
-      })
+      }
+      if (orgId.value) {
+        await replaceOrgProblemSetItems(orgId.value, created.id, body)
+      } else {
+        await replaceTeamProblemSetItems(teamId.value, created.id, body)
+      }
     }
     message.success(t('teams.space.setCreated'))
-    void router.replace(`/teams/${teamId}`)
+    void router.replace(
+      orgId.value
+        ? `/orgs/${orgId.value}/sets/${created.id}`
+        : `/teams/${teamId.value}`,
+    )
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.saveFailed'))
   } finally {
@@ -106,10 +137,10 @@ async function submitCreate(): Promise<void> {
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
-          {{ t('teams.space.createSet') }}
+          {{ orgId ? t('orgs.sets.create') : t('teams.space.createSet') }}
         </h1>
         <p class="mt-2 text-sm leading-5 text-muted-foreground">
-          {{ t('teams.space.setBasicHint') }}
+          {{ orgId ? t('orgs.sets.basicHint') : t('teams.space.setBasicHint') }}
         </p>
       </div>
     </header>
@@ -130,8 +161,8 @@ async function submitCreate(): Promise<void> {
             <RefreshCw class="size-3.5" />
             {{ t('action.refresh') }}
           </Button>
-          <Button variant="outline" size="sm" @click="backToTeam">
-            {{ t('contests.list.backToTeam') }}
+          <Button variant="outline" size="sm" @click="backToParent">
+            {{ orgId ? t('action.cancel') : t('contests.list.backToTeam') }}
           </Button>
         </template>
       </ErrorState>
@@ -141,7 +172,7 @@ async function submitCreate(): Promise<void> {
       <section>
         <h2 class="text-lg font-medium">{{ t('problemSets.form.basicTitle') }}</h2>
         <p class="mt-1 text-sm leading-5 text-muted-foreground">
-          {{ t('teams.space.setBasicHint') }}
+          {{ orgId ? t('orgs.sets.basicHint') : t('teams.space.setBasicHint') }}
         </p>
         <div class="my-5 h-px bg-border" role="separator" />
 
@@ -164,7 +195,7 @@ async function submitCreate(): Promise<void> {
               class="h-10 text-sm"
             />
             <p class="text-[13px] leading-5 text-muted-foreground">
-              {{ t('teams.space.setTitleHint') }}
+              {{ orgId ? t('orgs.sets.titleHint') : t('teams.space.setTitleHint') }}
             </p>
           </div>
 
@@ -198,7 +229,7 @@ async function submitCreate(): Promise<void> {
               </template>
             </LineList>
             <p class="text-[13px] leading-5 text-muted-foreground">
-              {{ t('teams.space.setProblemsHint') }}
+              {{ orgId ? t('orgs.sets.problemsHint') : t('teams.space.setProblemsHint') }}
             </p>
           </div>
         </div>
@@ -209,7 +240,7 @@ async function submitCreate(): Promise<void> {
           <div class="h-px bg-border" role="separator" />
           <h2 class="pt-8 text-lg font-medium">{{ t('problemSets.list.descLabel') }}</h2>
           <p class="mt-1 text-sm leading-5 text-muted-foreground">
-            {{ t('teams.space.setDescHint') }}
+            {{ orgId ? t('orgs.sets.descHint') : t('teams.space.setDescHint') }}
           </p>
           <div class="my-5 h-px bg-border" role="separator" />
           <MarkdownEditor
@@ -224,7 +255,7 @@ async function submitCreate(): Promise<void> {
             <Loader2 v-if="submitting" class="size-4 animate-spin" />
             {{ t('action.save') }}
           </Button>
-          <Button type="button" variant="outline" :disabled="submitting" @click="backToTeam">
+          <Button type="button" variant="outline" :disabled="submitting" @click="backToParent">
             {{ t('action.cancel') }}
           </Button>
         </div>

@@ -63,7 +63,7 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
             db, teams, problems, problem_sets, submissions, roles, self_test, dispatcher
         )
         contest_team = get_contest_team_cases(db, contests, roles)
-        org = get_org_service(db, problems)
+        org = get_org_service(db, problems, problem_sets)
         admin = get_team_admin_service(teams, problem_team, set_team, contest_team)
 
         assert problems.db is db
@@ -91,6 +91,7 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
         assert problem_team._dispatcher is dispatcher
 
         assert org._problems is problems
+        assert org._problem_sets is problem_sets
         assert admin.teams is teams
         assert admin.problem_team is problem_team
         assert admin.set_team is set_team

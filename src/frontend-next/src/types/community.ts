@@ -1,5 +1,5 @@
 /**
- * 社区模块类型（docs/contracts.md §11）：题解 / 评论 / 举报 / 代码广场。
+ * 社区模块类型（docs/contracts.md §11）：题解 / 评论 / 举报 / 广场。
  */
 
 export interface CommunityAuthor {
@@ -71,7 +71,7 @@ export interface SolutionPayload {
   content: string
 }
 
-export type CommentTargetType = 'solution' | 'code_share'
+export type CommentTargetType = 'solution' | 'plaza_post'
 
 export interface CommentPayload {
   target_type: CommentTargetType
@@ -80,7 +80,7 @@ export interface CommentPayload {
   content: string
 }
 
-export type ReportTargetType = 'problem' | 'solution' | 'code_share' | 'post' | 'comment' | 'user'
+export type ReportTargetType = 'problem' | 'solution' | 'plaza_post' | 'post' | 'comment' | 'user'
 
 export interface ReportPayload {
   target_type: ReportTargetType
@@ -88,50 +88,43 @@ export interface ReportPayload {
   reason: string
 }
 
-export type CodeShareLanguage = 'cpp17' | 'python3.12' | 'java21'
-export type CodeShareStatus = 'published' | 'removed'
+export type PlazaPostStatus = 'published' | 'removed'
 
-export interface CodeShareSummary {
+export interface PlazaPostSummary {
   id: string
   author: CommunityAuthor
   title: string
-  language: CodeShareLanguage
   /** 关联题目（可空；比赛进行中该关联分享被过滤 / 拒绝） */
   problem_id?: string | null
   description_excerpt: string
-  status: CodeShareStatus
+  status: PlazaPostStatus
   created_at: string
   updated_at: string
 }
 
-export interface CodeShareDetail extends CodeShareSummary {
+export interface PlazaPostDetail extends PlazaPostSummary {
   description: string | null
-  code: string
 }
 
-export interface AdminCodeShare {
+export interface AdminPlazaPost {
   id: string
   author: CommunityAuthor
   title: string
-  language: CodeShareLanguage
   problem_id?: string | null
   excerpt: string
-  status: CodeShareStatus
+  status: PlazaPostStatus
   created_at: string
   updated_at: string
 }
 
-/** 代码分享管理详情（含说明与完整代码，管理台与举报详情页共读） */
-export interface AdminCodeShareDetail extends AdminCodeShare {
+/** 广场内容管理详情（含完整说明，管理台与举报详情页共读） */
+export interface AdminPlazaPostDetail extends AdminPlazaPost {
   description: string | null
-  code: string
 }
 
-export interface CodeSharePayload {
+export interface PlazaPostPayload {
   title: string
-  language: CodeShareLanguage
-  code: string
-  description?: string
+  description: string
   problem_id?: string
 }
 

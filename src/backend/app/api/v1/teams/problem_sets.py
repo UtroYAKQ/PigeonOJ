@@ -30,6 +30,7 @@ from app.schemas.problem_set import (
 )
 from app.schemas.team import (
     TeamProblemSetCreate,
+    TeamProblemSetImport,
 )
 from app.utils.pagination import PaginatedResponse
 from app.utils.response import ApiResponse, ok
@@ -63,6 +64,17 @@ async def create_team_problem_set(
     """创建团队题单（team_creator / team_admin；team_id 由路径给定；团队题单恒 team_visible）。"""
     summary = await set_team.create_problem_set(user, team_id, body)
     return ok(summary)
+
+@router.post("/{team_id}/problem-sets/import", response_model=ApiResponse[ProblemSetSummary])
+async def import_org_problem_set(
+    team_id: uuid.UUID,
+    body: TeamProblemSetImport,
+    set_team: SetTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemSetSummary]:
+    """从组织预设题单一键导入团队题单（团队管理者 + 来源组织管理员；仅同组织）。"""
+    return ok(await set_team.import_org_set(user, team_id, body))
+
 
 @router.put("/{team_id}/problem-sets/{set_id}/items", response_model=ApiResponse[None])
 async def replace_team_problem_set_items(

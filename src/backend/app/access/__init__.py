@@ -23,7 +23,7 @@ from app.access.context import (
 from app.access.decision import AccessDecision
 from app.access.filters import ProblemVisibilityFilter
 from app.access.policies import (
-    CodeSharePolicy,
+    PlazaPostPolicy,
     CommentPolicy,
     ContentPolicy,
     ContestPolicy,
@@ -50,7 +50,7 @@ __all__ = [
     "Action",
     "Actor",
     "Capability",
-    "CodeSharePolicy",
+    "PlazaPostPolicy",
     "CommentPolicy",
     "ContentPolicy",
     "ContestPolicy",

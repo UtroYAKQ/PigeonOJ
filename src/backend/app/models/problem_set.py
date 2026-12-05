@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,8 +33,19 @@ class ProblemSet(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    # 归属团队；NULL=全站题单。FK → teams.id 随 teams 模块迁移补齐
+    # 归属团队；NULL=非团队题单。FK → teams.id 随 teams 模块迁移补齐
     team_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # 归属组织；NULL=非组织题单（组织预设题单为组织成员共享模板）
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    # 团队题单导入来源（复制快照溯源；仅团队题单可非空）
+    source_org_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id")
+    )
+    source_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("problem_sets.id")
+    )
     owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     visibility: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=ProblemSetVisibility.PUBLIC
@@ -43,17 +55,32 @@ class ProblemSet(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (
-        # 归属与可见性匹配：全站题单 public/private，团队题单恒 team_visible
-        # （0043 起团队题单不再有 admin_visible 分支，存量回填为 team_visible）
+        # 归属与可见性匹配：全站 public/private；团队恒 team_visible；组织恒 org_visible
         CheckConstraint(
             "("
-            "(team_id IS NULL     AND visibility IN ('public','private')) OR"
-            "(team_id IS NOT NULL AND visibility IN ('team_visible'))"
+            "(team_id IS NULL     AND org_id IS NULL     AND visibility IN ('public','private')) OR"
+            "(team_id IS NOT NULL AND org_id IS NULL     AND visibility = 'team_visible') OR"
+            "(team_id IS NULL     AND org_id IS NOT NULL AND visibility = 'org_visible')"
             ")",
             name="ck_problem_sets_owner_visibility",
         ),
+        # 导入来源只属于团队题单
+        CheckConstraint(
+            "source_org_id IS NULL OR team_id IS NOT NULL",
+            name="ck_problem_sets_source_scope",
+        ),
         Index("ix_problem_sets_owner_status", "owner_id", "status"),
         Index("ix_problem_sets_team_visibility", "team_id", "visibility"),
+        Index("ix_problem_sets_org_status", "org_id", "status"),
+        Index("ix_problem_sets_source_org", "source_org_id"),
+        # 同一团队同一来源题单只允许导入一次（并发兜底）
+        Index(
+            "uq_problem_sets_team_source",
+            "team_id",
+            "source_set_id",
+            unique=True,
+            postgresql_where=text("source_set_id IS NOT NULL"),
+        ),
     )
 
 

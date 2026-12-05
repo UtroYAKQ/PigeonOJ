@@ -75,10 +75,11 @@ class ProblemSetStatus(StrEnum):
 class ProblemSetVisibility(StrEnum):
     """题单可见性：
 
-    全站题单 public / private；团队题单恒 team_visible（全队成员可见；
-    迁移 0043 起团队题单不再有 admin_visible 分支，存量回填为 team_visible）。
+    全站题单 public / private；团队题单恒 team_visible（全队成员可见）；
+    组织题单恒 org_visible（组织成员可见）。
     """
 
     PUBLIC = "public"
     PRIVATE = "private"
     TEAM_VISIBLE = "team_visible"
+    ORG_VISIBLE = "org_visible"

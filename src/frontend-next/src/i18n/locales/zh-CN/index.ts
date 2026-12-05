@@ -9,7 +9,7 @@ import contests from './contests'
 import teams from './teams'
 import orgs from './orgs'
 import community from './community'
-import codes from './codes'
+import codes from './plaza'
 import userEmailPicker from './userEmailPicker'
 
 export default {

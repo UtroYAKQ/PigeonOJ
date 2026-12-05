@@ -82,11 +82,14 @@ class TeamSummary(BaseModel):
 
 
 class TeamDetail(TeamSummary):
-    """团队详情（成员可见；含创建人与状态）。"""
+    """团队详情（成员可见；含创建人、状态与归属组织）。"""
 
     creator_id: uuid.UUID
     status: TeamStatus
     disbanded_at: datetime | None
+    # 归属组织（组织题单导入来源判定 / 前端标注）
+    org_id: uuid.UUID | None = None
+    org_name: str | None = None
 
 
 class TeamAdminSummary(TeamSummary):
@@ -224,6 +227,18 @@ class TeamProblemSetCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=2000)
+
+
+class TeamProblemSetImport(BaseModel):
+    """从组织预设题单一键导入团队题单（团队管理者 + 来源组织管理员）。
+
+    目标团队必须归属来源组织（跨组织不互通）；同一团队同一来源题单只允许导入一次。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    org_id: uuid.UUID
+    set_id: uuid.UUID
 
 
 class TeamContestCreate(ContestCreate):

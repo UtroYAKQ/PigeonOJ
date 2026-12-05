@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Ban, Lock, Unlock, UserCog } from '@lucide/vue'
 import type { VNode } from 'vue'
 
 import { adminListUsers, adminUnbanUser, adminUnfreezeUser } from '@/api/admin'
@@ -9,10 +10,11 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+
 import {
   Select,
   SelectContent,
@@ -186,55 +188,43 @@ function statusCell(row: User): VNode {
 
 function actionCell(row: User): VNode {
   const buttons: VNode[] = [
-    h(
-      Button,
-      { variant: 'ghost', size: 'xs', onClick: () => openRole(row) },
-      { default: () => t('admin.users.role') },
-    ),
+    h(IconActionButton, {
+      icon: UserCog,
+      label: t('admin.users.role'),
+      onClick: () => openRole(row),
+    }),
   ]
   if (row.status === 'banned') {
     buttons.push(
-      h(
-        Button,
-        {
-          variant: 'ghost',
-          size: 'xs',
-          class: 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400',
-          onClick: () => confirmState('unban', row),
-        },
-        { default: () => t('admin.users.unban') },
-      ),
+      h(IconActionButton, {
+        icon: Unlock,
+        label: t('admin.users.unban'),
+        tone: 'positive',
+        onClick: () => confirmState('unban', row),
+      }),
     )
   } else if (row.status === 'frozen') {
     buttons.push(
-      h(
-        Button,
-        {
-          variant: 'ghost',
-          size: 'xs',
-          class: 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400',
-          onClick: () => confirmState('unfreeze', row),
-        },
-        { default: () => t('admin.users.unfreeze') },
-      ),
+      h(IconActionButton, {
+        icon: Unlock,
+        label: t('admin.users.unfreeze'),
+        tone: 'positive',
+        onClick: () => confirmState('unfreeze', row),
+      }),
     )
   } else if (row.status === 'active') {
     buttons.push(
-      h(
-        Button,
-        { variant: 'ghost', size: 'xs', onClick: () => openReason('freeze', row) },
-        { default: () => t('admin.users.freeze') },
-      ),
-      h(
-        Button,
-        {
-          variant: 'ghost',
-          size: 'xs',
-          class: 'text-destructive hover:text-destructive',
-          onClick: () => openReason('ban', row),
-        },
-        { default: () => t('admin.users.ban') },
-      ),
+      h(IconActionButton, {
+        icon: Lock,
+        label: t('admin.users.freeze'),
+        onClick: () => openReason('freeze', row),
+      }),
+      h(IconActionButton, {
+        icon: Ban,
+        label: t('admin.users.ban'),
+        tone: 'danger',
+        onClick: () => openReason('ban', row),
+      }),
     )
   }
   return h('div', { class: 'flex items-center justify-end gap-1' }, buttons)
@@ -288,7 +278,7 @@ const columns = computed<AppTableColumn<User>[]>(() => [
   {
     key: 'actions',
     title: t('action.edit'),
-    width: '210px',
+    width: '120px',
     align: 'right',
     cell: actionCell,
   },

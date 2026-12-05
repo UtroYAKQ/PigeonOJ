@@ -99,8 +99,13 @@ onMounted(load)
         @update:model-value="switchCategory"
       />
 
-      <section>
-        <h2 class="text-lg font-medium">{{ t('config.sectionTitle') }}</h2>
+      <section class="min-w-0">
+        <div class="flex items-baseline gap-2">
+          <h2 class="text-lg font-medium">{{ t('config.sectionTitle') }}</h2>
+          <span v-if="!loading" class="text-[13px] tabular-nums text-muted-foreground">
+            {{ items.length }}
+          </span>
+        </div>
         <p class="mt-1 text-sm leading-5 text-muted-foreground">
           {{ t('config.sectionHint') }}
         </p>

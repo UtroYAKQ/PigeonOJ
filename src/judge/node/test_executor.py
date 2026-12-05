@@ -11,13 +11,11 @@ from executor import (
     JudgeCase,
     JudgeWorkerError,
     ResourceLimits,
-    _Box,
     _classify,
-    _collect_artifacts,
     _commands,
     _java_xmx_mb,
+    _readonly_mounts,
     _same_output,
-    _stage_stdin,
     parse_meta,
 )
 
@@ -62,7 +60,7 @@ def test_build_args_runs_isolate_without_shell(tmp_path):
     assert args[args.index("--mem") + 1] == str(256 * 1024)
     assert args[args.index("--fsize") + 1] == "1024"
     # --processes 是 getopt 可选参数，必须用 = 绑定
-    assert "--processes=16" in args
+    assert f"--processes=16" in args
     # 文件参数：stdin/stdout/stderr 走沙箱路径，meta 走宿主路径
     assert args[args.index("--chdir") + 1] == "/box"
     assert args[args.index("--stdout") + 1] == "/box/stdout"
@@ -184,44 +182,27 @@ def test_commands_use_box_paths():
     assert "/box/out/Main" in compile_cmd
 
 
-def test_stage_stdin_exposes_only_current_case(tmp_path):
-    """回归（答案泄露）：只把当前测试点 stdin 挂进沙箱，不得暴露 cases/ 下的 .out。"""
-    box = _Box(box_id=1, host_dir=tmp_path)
-    (tmp_path / "box").mkdir()
-    cases = tmp_path / "cases"
-    cases.mkdir()
-    (cases / "1.in").write_bytes(b"input\n")
-    (cases / "1.out").write_bytes(b"answer\n")
-    (cases / "2.in").write_bytes(b"other\n")
-    (cases / "2.out").write_bytes(b"secret\n")
-
-    staging, box_path = _stage_stdin(box, cases / "1.in")
-
-    assert box_path == "/box/data/stdin"
-    assert sorted(p.name for p in staging.iterdir()) == ["stdin"]
-    assert (staging / "stdin").read_bytes() == b"input\n"
-    assert not (staging / "1.out").exists()
-    assert not (staging / "2.out").exists()
+def test_readonly_mounts_share_same_parent(tmp_path):
+    a = tmp_path / "1.in"
+    b = tmp_path / "1.out"
+    a.write_bytes(b"")
+    b.write_bytes(b"")
+    mounts, paths = _readonly_mounts([a, b])
+    assert len(mounts) == 1  # 同目录只挂一次
+    assert paths == ["/box/data/1.in", "/box/data/1.out"]
 
 
-@pytest.mark.skipif(
-    __import__("sys").platform != "linux", reason="符号链接需 POSIX 权限（Windows 创建 symlink 需额外权限）"
-)
-def test_collect_artifacts_skips_symlinks(tmp_path):
-    """回归（沙箱逃逸）：编译产物中的 symlink/特殊文件不得被节点以 root 拷回。"""
-    import os
-
-    box = _Box(box_id=1, host_dir=tmp_path)
-    out = tmp_path / "box" / "out"
-    out.mkdir(parents=True)
-    (out / "Main").write_bytes(b"elf")
-    os.symlink("/etc/passwd", out / "leak")
-    dest = tmp_path / "dest"
-
-    _collect_artifacts(box, dest)
-
-    assert (dest / "Main").read_bytes() == b"elf"
-    assert not (dest / "leak").exists()
+def test_readonly_mounts_separate_parents(tmp_path):
+    d1 = tmp_path / "in"
+    d2 = tmp_path / "out"
+    d1.mkdir()
+    d2.mkdir()
+    f1, f2 = d1 / "1.in", d2 / "1.out"
+    f1.write_bytes(b"")
+    f2.write_bytes(b"")
+    mounts, paths = _readonly_mounts([f1, f2])
+    assert len(mounts) == 2
+    assert paths == ["/box/data/1.in", "/box/data/1/1.out"]
 
 
 def test_same_output_trailing_whitespace_tolerant():

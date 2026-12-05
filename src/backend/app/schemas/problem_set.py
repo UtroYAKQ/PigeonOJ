@@ -26,6 +26,15 @@ class ProblemSetCreate(BaseModel):
         return self
 
 
+class OrgProblemSetCreate(BaseModel):
+    """创建组织预设题单（org_admin）：可见性恒 org_visible，无可见性入参。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=128)
+    description: str | None = Field(default=None, max_length=2000)
+
+
 class ProblemSetUpdate(BaseModel):
     """编辑题单元信息（title / description / visibility 全量语义：传即改，缺省不动）。"""
 
@@ -68,6 +77,8 @@ class ProblemSetItemOut(BaseModel):
 
     problem_id: uuid.UUID
     title: str
+    # 题目归属组织（NULL=全站题；前端据此选择组织题库 / 题库详情入口）
+    org_id: uuid.UUID | None = None
     difficulty: int | None = None
     # 题目限制（详情页直接渲染，与题库列表口径一致）
     time_limit_ms: int
@@ -90,6 +101,12 @@ class ProblemSetSummary(BaseModel):
     owner_id: uuid.UUID
     # 归属团队（管理视图区分全站题单 / 团队题单用；题单中心恒 NULL）
     team_id: uuid.UUID | None = None
+    # 归属组织（组织预设题单；全站 / 团队题单为 NULL）
+    org_id: uuid.UUID | None = None
+    # 团队题单导入来源（复制快照溯源；读取时回填来源组织名）
+    source_org_id: uuid.UUID | None = None
+    source_set_id: uuid.UUID | None = None
+    source_org_name: str | None = None
     item_count: int = 0
     created_at: datetime
     updated_at: datetime

@@ -20,12 +20,12 @@ from app.services.community.support import (
 
 class ReportCases:
     async def create_report(self, user: User, body: ReportCreate) -> None:
-        # 目标存在性：P1 校验题解 / 代码分享 / 评论；其余类型交由治理端人工核对（community.md）
+        # 目标存在性：P1 校验题解 / 广场内容 / 评论；其余类型交由治理端人工核对（community.md）
         if body.target_type == ReportTargetType.SOLUTION:
             if await self.solutions.get_by_id(body.target_id) is None:
                 raise APIError(RESOURCE_NOT_FOUND, "举报目标不存在", 404)
-        elif body.target_type == ReportTargetType.CODE_SHARE:
-            if await self.code_shares.get_by_id(body.target_id) is None:
+        elif body.target_type == ReportTargetType.PLAZA_POST:
+            if await self.plaza_posts.get_by_id(body.target_id) is None:
                 raise APIError(RESOURCE_NOT_FOUND, "举报目标不存在", 404)
         elif body.target_type == ReportTargetType.COMMENT:
             if await self.comments.get_by_id(body.target_id) is None:

@@ -99,6 +99,15 @@ export default {
       setsEmpty: 'No team problem sets yet',
       createSet: 'New set',
       setCreated: 'Team problem set created',
+      sourceOrg: 'Source org',
+      importOrgSet: 'Import from organization',
+      importOrgSetHint: 'Import a problem set from "{name}"',
+      importOrgSetNoOrg: 'This team has no organization, so preset sets cannot be imported',
+      importOrgSetDesc:
+        'Pick a preset set from "{name}" and copy it into this team in one click; each source set can only be imported once.',
+      importOrgSetEmpty: 'This organization has no available sets',
+      importOrgSetConfirm: 'Import to team',
+      importOrgSetSuccess: 'Preset set imported into this team',
       setBasicHint:
         'Name the set and pick problems; it will be ready in the team space after saving.',
       setTitleRequired: 'Please enter a title',

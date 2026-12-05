@@ -29,6 +29,7 @@ import type {
   TeamProblemReferenceBatchPayload,
   TeamProblemReferenceBatchResult,
   TeamProblemReferencePayload,
+  TeamProblemSetImportPayload,
   TeamProblemSummary,
   TeamSetCreatePayload,
   TeamSetListQuery,
@@ -307,6 +308,14 @@ export function replaceTeamProblemSetItems(
 /** 下线团队题单（team_creator / team_admin；不做物理删除） */
 export function archiveTeamProblemSet(teamId: string, setId: string): Promise<ProblemSetSummary> {
   return apiRequest('POST', `/teams/${teamId}/problem-sets/${setId}/archive`)
+}
+
+/** 从组织预设题单一键导入团队题单（团队管理者 + 来源组织管理员；仅同组织） */
+export function importOrgProblemSet(
+  teamId: string,
+  body: TeamProblemSetImportPayload,
+): Promise<ProblemSetSummary> {
+  return apiRequest('POST', `/teams/${teamId}/problem-sets/import`, body)
 }
 
 /** 团队比赛列表（成员可见，全部状态） */

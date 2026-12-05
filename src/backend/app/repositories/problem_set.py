@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from app.enums import (
     ProblemVisibility,
 )
 from app.models.problem import Problem
+from app.models.org import Organization
 from app.models.team import TeamProblemRef
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.schemas.problem_set import ProblemSetSummary
@@ -26,6 +27,17 @@ class ProblemSetRepository:
 
     async def get_by_id(self, set_id: uuid.UUID) -> ProblemSet | None:
         return await self.db.get(ProblemSet, set_id)
+
+    async def get_by_source(
+        self, team_id: uuid.UUID, source_set_id: uuid.UUID
+    ) -> ProblemSet | None:
+        """同团队同来源题单（导入去重；与部分唯一约束同口径）。"""
+        return await self.db.scalar(
+            select(ProblemSet).where(
+                ProblemSet.team_id == team_id,
+                ProblemSet.source_set_id == source_set_id,
+            )
+        )
 
     async def get_item(self, set_id: uuid.UUID, problem_id: uuid.UUID) -> ProblemSetItem | None:
         """题单内条目（交题前置校验：题目必须属于该题单）。"""
@@ -52,6 +64,7 @@ class ProblemSetRepository:
         if mine and viewer_id is not None:
             conditions.append(ProblemSet.owner_id == viewer_id)
             conditions.append(ProblemSet.team_id.is_(None))
+            conditions.append(ProblemSet.org_id.is_(None))
         else:
             conditions.append(ProblemSet.visibility == ProblemSetVisibility.PUBLIC)
         if keyword:
@@ -78,14 +91,17 @@ class ProblemSetRepository:
         ownership: str | None = None,
     ) -> tuple[list[ProblemSet], int]:
         """管理视图题单：含私有与已下线；owner_id 非 None 时仅该创建者（单一所有权模型）；
-        ownership 过滤来源：'solo'=全站题单（team_id IS NULL）/ 'team'=团队题单。"""
+        ownership 过滤来源：'solo'=全站题单 / 'team'=团队题单 / 'org'=组织题单。"""
         conditions = []
         if owner_id is not None:
             conditions.append(ProblemSet.owner_id == owner_id)
         if ownership == "solo":
             conditions.append(ProblemSet.team_id.is_(None))
+            conditions.append(ProblemSet.org_id.is_(None))
         elif ownership == "team":
             conditions.append(ProblemSet.team_id.is_not(None))
+        elif ownership == "org":
+            conditions.append(ProblemSet.org_id.is_not(None))
         if keyword:
             conditions.append(ProblemSet.title.ilike(f"%{keyword}%"))
         if status is not None:
@@ -145,6 +161,82 @@ class ProblemSetRepository:
         )
         return rows, int(total)
 
+    async def list_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        keyword: str | None = None,
+        status: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        admin_view: bool = False,
+    ) -> tuple[list[ProblemSet], int]:
+        """组织预设题单列表：组织成员可见；默认仅未下线，status 显式传入时按值过滤。
+
+        admin_view=True（组织管理员视图）时缺省含已下线。
+        """
+        conditions: list = [ProblemSet.org_id == org_id]
+        if status:
+            conditions.append(ProblemSet.status == status)
+        elif not admin_view:
+            conditions.append(ProblemSet.status == ProblemSetStatus.ACTIVE)
+        if keyword:
+            conditions.append(ProblemSet.title.ilike(f"%{keyword}%"))
+        total = (
+            await self.db.scalar(select(func.count()).select_from(ProblemSet).where(*conditions))
+        ) or 0
+        rows = list(
+            (
+                await self.db.execute(
+                    select(ProblemSet)
+                    .where(*conditions)
+                    .order_by(ProblemSet.created_at.desc())
+                    .offset((page - 1) * page_size)
+                    .limit(page_size)
+                )
+            ).scalars()
+        )
+        return rows, int(total)
+
+    async def org_names(self, org_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """批量读取组织名（题单列表来源标注用，避免 N+1）。"""
+        if not org_ids:
+            return {}
+        rows = await self.db.execute(
+            select(Organization.id, Organization.name).where(Organization.id.in_(org_ids))
+        )
+        return {org_id: name for org_id, name in rows.all()}
+
+    async def list_team_ref_problem_ids(
+        self, team_id: uuid.UUID, problem_ids: list[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """批量读取团队已引用的题目 id（导入时一次判定，避免逐题查询）。"""
+        if not problem_ids:
+            return set()
+        rows = await self.db.execute(
+            select(TeamProblemRef.problem_id).where(
+                TeamProblemRef.team_id == team_id,
+                TeamProblemRef.problem_id.in_(problem_ids),
+            )
+        )
+        return set(rows.scalars().all())
+
+    async def add_team_refs(
+        self, team_id: uuid.UUID, problem_ids: list[uuid.UUID], referenced_by: uuid.UUID
+    ) -> None:
+        """批量建立团队题目引用关系（导入一键落库；并发重复由唯一约束兜底）。"""
+        if not problem_ids:
+            return
+        self.db.add_all(
+            [
+                TeamProblemRef(
+                    team_id=team_id, problem_id=problem_id, referenced_by=referenced_by
+                )
+                for problem_id in problem_ids
+            ]
+        )
+        await self.db.flush()
+
     async def count_items(self, set_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
         """题单内题目数（列表页展示用；无条目的题单不计入返回）。"""
         if not set_ids:
@@ -155,6 +247,19 @@ class ProblemSetRepository:
             .group_by(ProblemSetItem.problem_set_id)
         )
         return {sid: int(count) for sid, count in rows.all()}
+
+    async def archive_by_org(self, org_id: uuid.UUID) -> None:
+        """组织解散：该组织预设题单统一下线（软归档，不物理删除）。"""
+        await self.db.execute(
+            update(ProblemSet)
+            .where(
+                ProblemSet.org_id == org_id,
+                ProblemSet.status != ProblemSetStatus.ARCHIVED,
+            )
+            .values(status=ProblemSetStatus.ARCHIVED)
+            .execution_options(synchronize_session=False)
+        )
+        await self.db.flush()
 
     async def count_by_teams(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
         """批量统计各团队的题单数（团队空间管理端展示用）。"""
@@ -179,9 +284,12 @@ class ProblemSetRepository:
                 ProblemSetItem,
                 Problem.id,
                 Problem.title,
+                Problem.org_id,
                 Problem.difficulty,
                 Problem.time_limit_ms,
                 Problem.memory_limit_mb,
+                Problem.status,
+                Problem.visibility,
             )
             .join(Problem, Problem.id == ProblemSetItem.problem_id)
             .where(ProblemSetItem.problem_set_id == set_id)
@@ -193,12 +301,25 @@ class ProblemSetRepository:
                 SimpleNamespace(
                     id=problem_id,
                     title=title,
+                    org_id=org_id,
                     difficulty=difficulty,
                     time_limit_ms=time_limit_ms,
                     memory_limit_mb=memory_limit_mb,
+                    status=status,
+                    visibility=visibility,
                 ),
             )
-            for item, problem_id, title, difficulty, time_limit_ms, memory_limit_mb in rows.all()
+            for (
+                item,
+                problem_id,
+                title,
+                org_id,
+                difficulty,
+                time_limit_ms,
+                memory_limit_mb,
+                status,
+                visibility,
+            ) in rows.all()
         ]
 
     async def replace_items(
@@ -218,13 +339,14 @@ class ProblemSetRepository:
         see_all: bool = False,
         *,
         team_id: uuid.UUID | None = None,
+        org_id: uuid.UUID | None = None,
     ) -> list[Problem]:
         """按 id 批量取可加入题单的题目（编排候选校验）。
 
-        规则：须为已发布，且（全站公开 或 创建者本人的私有题；admin 不受可见性限制）。
-        team_id 非 None（团队题单）时额外放开该团队题目；
-        全站题单一律排除团队 / 组织封闭空间题目（team_id / org_id 非空，admin 亦然，
-        docs/contracts.md §6 / orgs.md）。未发布（草稿）/ 已归档的题目一律不可加入。
+        规则：须为已发布；全站题单只收全站公开题 / 创建者本人私有题（admin 同权）；
+        团队题单额外放开该团队已引用题目；
+        组织题单只收本组织组织题 + 全站公开题（他组织题 / 私有全站题不可加入）。
+        未发布（草稿）/ 已归档的题目一律不可加入。
         """
         if not problem_ids:
             return []
@@ -241,6 +363,17 @@ class ProblemSetRepository:
                     Problem.visibility == ProblemVisibility.PUBLIC,
                     Problem.owner_id == viewer_id,
                     Problem.id.in_(ref_subq),
+                )
+            )
+        elif org_id is not None:
+            # 组织题单：本组织组织题 + 全站公开题（隔离不因 admin 放开）
+            conditions.append(
+                or_(
+                    Problem.org_id == org_id,
+                    and_(
+                        Problem.org_id.is_(None),
+                        Problem.visibility == ProblemVisibility.PUBLIC,
+                    ),
                 )
             )
         else:
@@ -260,8 +393,10 @@ class ProblemSetRepository:
         )
 
 
-def to_summary(problem_set: ProblemSet, item_count: int) -> ProblemSetSummary:
-    """ORM 行 → 列表契约模型（item_count 由仓储聚合注入）。"""
+def to_summary(
+    problem_set: ProblemSet, item_count: int, *, source_org_name: str | None = None
+) -> ProblemSetSummary:
+    """ORM 行 → 列表契约模型（item_count / 来源组织名由调用方批量注入）。"""
     return ProblemSetSummary(
         id=problem_set.id,
         title=problem_set.title,
@@ -270,6 +405,10 @@ def to_summary(problem_set: ProblemSet, item_count: int) -> ProblemSetSummary:
         status=problem_set.status,
         owner_id=problem_set.owner_id,
         team_id=problem_set.team_id,
+        org_id=problem_set.org_id,
+        source_org_id=problem_set.source_org_id,
+        source_set_id=problem_set.source_set_id,
+        source_org_name=source_org_name,
         item_count=item_count,
         created_at=problem_set.created_at,
         updated_at=problem_set.updated_at,

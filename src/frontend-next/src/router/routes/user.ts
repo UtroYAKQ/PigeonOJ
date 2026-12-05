@@ -100,8 +100,8 @@ export const userRoutes: RouteRecordRaw[] = [
         name: 'user-profile',
         component: () => import('@/views/user/ProfileView.vue'),
         meta: {
-          title: '个人资料',
-          titleKey: 'user.profile',
+          title: '账户设置',
+          titleKey: 'user.account',
           icon: 'User',
           requiresAuth: true,
           breadcrumbParent: { titleKey: 'user.home', path: '/user' },
@@ -143,18 +143,7 @@ export const userRoutes: RouteRecordRaw[] = [
           { titleKey: 'userStats.recentSubmissions', path: '/user/submissions' },
         ],
       }),
-      {
-        path: 'security',
-        name: 'user-security',
-        component: () => import('@/views/user/SecurityView.vue'),
-        meta: {
-          title: '安全设置',
-          titleKey: 'user.security',
-          icon: 'Lock',
-          requiresAuth: true,
-          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
-        },
-      },
+
       {
         path: 'sessions',
         name: 'user-sessions',

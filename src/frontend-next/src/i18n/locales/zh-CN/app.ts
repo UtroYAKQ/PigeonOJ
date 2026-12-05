@@ -71,10 +71,10 @@ export default {
     serverStatus: '服务器状态',
     reports: '举报管理',
     orgs: '组织',
-    codePlaza: '代码广场',
+    plaza: '广场',
     orgsManage: '组织管理',
     solutionsManage: '题解管理',
-    codesManage: '代码分享',
+    plazaManage: '广场管理',
     tags: '标签管理',
   },
   action: {

@@ -1,18 +1,18 @@
 /**
- * 社区模块 API（docs/contracts.md §11）：官方题解 / 题解分享 / 评论 / 举报 / 代码广场。
+ * 社区模块 API（docs/contracts.md §11）：官方题解 / 题解分享 / 评论 / 举报 / 广场。
  */
 import { apiRequest } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
-  AdminCodeShare,
-  AdminCodeShareDetail,
+  AdminPlazaPost,
+  AdminPlazaPostDetail,
   AdminSolution,
   AdminSolutionDetail,
-  CodeShareDetail,
-  CodeShareLanguage,
-  CodeSharePayload,
-  CodeShareStatus,
-  CodeShareSummary,
+  PlazaPostDetail,
+
+  PlazaPostPayload,
+  PlazaPostStatus,
+  PlazaPostSummary,
   CommentAdminContext,
   CommentNode,
   CommentPayload,
@@ -94,37 +94,36 @@ export function createReport(payload: ReportPayload): Promise<void> {
   return apiRequest('POST', '/reports', payload)
 }
 
-// ---- 代码广场 ----
+// ---- 广场----
 
-export function listCodeShares(
+export function listPlazaPosts(
   query: {
     page?: number
     page_size?: number
     keyword?: string
-    language?: CodeShareLanguage
     mine?: boolean
   } = {},
-): Promise<PageResult<CodeShareSummary>> {
-  return apiRequest('GET', `/codes${buildQuery(query)}`)
+): Promise<PageResult<PlazaPostSummary>> {
+  return apiRequest('GET', `/plaza${buildQuery(query)}`)
 }
 
-export function createCodeShare(payload: CodeSharePayload): Promise<CodeShareDetail> {
-  return apiRequest('POST', '/codes', payload)
+export function createPlazaPost(payload: PlazaPostPayload): Promise<PlazaPostDetail> {
+  return apiRequest('POST', '/plaza', payload)
 }
 
-export function getCodeShare(id: string): Promise<CodeShareDetail> {
-  return apiRequest('GET', `/codes/${id}`)
+export function getPlazaPost(id: string): Promise<PlazaPostDetail> {
+  return apiRequest('GET', `/plaza/${id}`)
 }
 
-export function updateCodeShare(
+export function updatePlazaPost(
   id: string,
-  payload: Partial<CodeSharePayload>,
-): Promise<CodeShareDetail> {
-  return apiRequest('PUT', `/codes/${id}`, payload)
+  payload: Partial<PlazaPostPayload>,
+): Promise<PlazaPostDetail> {
+  return apiRequest('PUT', `/plaza/${id}`, payload)
 }
 
-export function deleteCodeShare(id: string): Promise<void> {
-  return apiRequest('DELETE', `/codes/${id}`)
+export function deletePlazaPost(id: string): Promise<void> {
+  return apiRequest('DELETE', `/plaza/${id}`)
 }
 
 // ---- 管理端 ----
@@ -160,25 +159,24 @@ export function adminGetComment(id: string): Promise<CommentAdminContext> {
   return apiRequest('GET', `/admin/comments/${id}`)
 }
 
-export function adminListCodeShares(
+export function adminListPlazaPosts(
   query: {
     page?: number
     page_size?: number
-    status?: CodeShareStatus
+    status?: PlazaPostStatus
     keyword?: string
-    language?: CodeShareLanguage
   } = {},
-): Promise<PageResult<AdminCodeShare>> {
-  return apiRequest('GET', `/admin/codes${buildQuery(query)}`)
+): Promise<PageResult<AdminPlazaPost>> {
+  return apiRequest('GET', `/admin/plaza${buildQuery(query)}`)
 }
 
-export function adminGetCodeShare(id: string): Promise<AdminCodeShareDetail> {
-  return apiRequest('GET', `/admin/codes/${id}`)
+export function adminGetPlazaPost(id: string): Promise<AdminPlazaPostDetail> {
+  return apiRequest('GET', `/admin/plaza/${id}`)
 }
 
-export function adminSetCodeShareStatus(
+export function adminSetPlazaPostStatus(
   id: string,
   status: 'published' | 'removed',
 ): Promise<void> {
-  return apiRequest('PUT', `/admin/codes/${id}/status`, { status })
+  return apiRequest('PUT', `/admin/plaza/${id}/status`, { status })
 }

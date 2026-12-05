@@ -1,4 +1,4 @@
-"""社区仓储：Solution / Comment / CodeShare 数据访问（纯 CRUD，docs/contracts.md §11）。"""
+"""社区仓储：Solution / Comment / PlazaPost 数据访问（纯 CRUD，docs/contracts.md §11）。"""
 from __future__ import annotations
 
 import uuid
@@ -7,8 +7,8 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.enums import CodeShareStatus, CommentTargetType, SolutionStatus
-from app.models.community import CodeShare, Comment, Solution
+from app.enums import PlazaPostStatus, CommentTargetType, SolutionStatus
+from app.models.community import PlazaPost, Comment, Solution
 
 
 class SolutionRepository:
@@ -204,34 +204,34 @@ class CommentRepository:
         return {row[0]: int(row[1]) for row in (await self.db.execute(stmt)).all()}
 
 
-class CodeShareRepository:
+class PlazaPostRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get_by_id(self, share_id: uuid.UUID) -> CodeShare | None:
-        return await self.db.get(CodeShare, share_id)
+    async def get_by_id(self, share_id: uuid.UUID) -> PlazaPost | None:
+        return await self.db.get(PlazaPost, share_id)
 
-    async def get_by_ids(self, share_ids: list[uuid.UUID]) -> list[CodeShare]:
+    async def get_by_ids(self, share_ids: list[uuid.UUID]) -> list[PlazaPost]:
         """批量读取分享行（举报摘要回填用）。"""
         if not share_ids:
             return []
-        stmt = select(CodeShare).where(CodeShare.id.in_(share_ids))
+        stmt = select(PlazaPost).where(PlazaPost.id.in_(share_ids))
         return list((await self.db.execute(stmt)).scalars().all())
 
-    async def create(self, share: CodeShare) -> CodeShare:
+    async def create(self, share: PlazaPost) -> PlazaPost:
         self.db.add(share)
         await self.db.flush()
         return share
 
     async def _page(
         self, conditions: list, page: int, page_size: int
-    ) -> tuple[list[CodeShare], int]:
-        count_stmt = select(func.count()).select_from(CodeShare).where(*conditions)
+    ) -> tuple[list[PlazaPost], int]:
+        count_stmt = select(func.count()).select_from(PlazaPost).where(*conditions)
         total = (await self.db.execute(count_stmt)).scalar_one()
         stmt = (
-            select(CodeShare)
+            select(PlazaPost)
             .where(*conditions)
-            .order_by(CodeShare.created_at.desc(), CodeShare.id.desc())
+            .order_by(PlazaPost.created_at.desc(), PlazaPost.id.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -243,23 +243,19 @@ class CodeShareRepository:
         page: int,
         page_size: int,
         keyword: str | None,
-        language: str | None,
         author_id: uuid.UUID | None = None,
-    ) -> tuple[list[CodeShare], int]:
-        """广场列表：缺省仅 published + 过滤进行中比赛关联题；
-        author_id 非空为「我的分享」（本人全状态，不过滤比赛——作者本人可见）。"""
+    ) -> tuple[list[PlazaPost], int]:
+        """广场列表：缺省仅 published；author_id 非空为「我的分享」（本人全状态）。"""
         conditions: list = []
         if author_id is not None:
-            conditions.append(CodeShare.user_id == author_id)
+            conditions.append(PlazaPost.user_id == author_id)
         else:
-            conditions.append(CodeShare.status == CodeShareStatus.PUBLISHED)
-        if language:
-            conditions.append(CodeShare.language == language)
+            conditions.append(PlazaPost.status == PlazaPostStatus.PUBLISHED)
         if keyword:
             conditions.append(
                 or_(
-                    CodeShare.title.ilike(f"%{keyword}%"),
-                    CodeShare.description.ilike(f"%{keyword}%"),
+                    PlazaPost.title.ilike(f"%{keyword}%"),
+                    PlazaPost.description.ilike(f"%{keyword}%"),
                 )
             )
         return await self._page(conditions, page, page_size)
@@ -270,18 +266,15 @@ class CodeShareRepository:
         page_size: int,
         status: str | None,
         keyword: str | None,
-        language: str | None,
-    ) -> tuple[list[CodeShare], int]:
+    ) -> tuple[list[PlazaPost], int]:
         conditions: list = []
         if status:
-            conditions.append(CodeShare.status == status)
-        if language:
-            conditions.append(CodeShare.language == language)
+            conditions.append(PlazaPost.status == status)
         if keyword:
             conditions.append(
                 or_(
-                    CodeShare.title.ilike(f"%{keyword}%"),
-                    CodeShare.description.ilike(f"%{keyword}%"),
+                    PlazaPost.title.ilike(f"%{keyword}%"),
+                    PlazaPost.description.ilike(f"%{keyword}%"),
                 )
             )
         return await self._page(conditions, page, page_size)

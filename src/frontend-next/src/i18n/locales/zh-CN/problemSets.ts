@@ -19,6 +19,7 @@
       ownershipAll: '全部来源',
       ownershipSolo: '全站题单',
       ownershipTeam: '团队题单',
+      ownershipOrg: '预设题单',
       active: '进行中',
       status: '状态',
       createdAt: '创建时间',
@@ -27,6 +28,7 @@
       public: '公开',
       private: '私有',
       team_visible: '团队可见',
+      org_visible: '组织可见',
       admin_visible: '管理可见',
     },
     form: {
@@ -48,9 +50,12 @@
     },
     detail: {
       title: '题单详情',
+      sourceOrg: '来源：{name}',
       problems: '题目列表',
       empty: '题单暂无题目',
+      selectHint: '从左侧选择题目查看内容',
       archived: '已下线',
+      editDescription: '编辑说明',
       edit: '编辑信息',
       editTitle: '编辑题单',
       arrange: '编排题目',

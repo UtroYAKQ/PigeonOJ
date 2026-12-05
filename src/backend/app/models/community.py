@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.enums import CodeShareStatus, SolutionStatus
+from app.enums import PlazaPostStatus, SolutionStatus
 
 
 class Solution(Base):
@@ -55,37 +55,32 @@ class Solution(Base):
     )
 
 
-class CodeShare(Base):
-    """代码广场分享（docs/contracts.md §11 code_shares）。
+class PlazaPost(Base):
+    """广场内容（docs/contracts.md §11 plaza_posts）。
 
-    无草稿态：创建即 published；removed 仅作者与 admin 可读；关联题目可选。
+    无草稿态：创建即 published；removed 仅作者与 admin 可读。
+    广场只使用标题 + Markdown 说明。
     """
 
-    __tablename__ = "code_shares"
+    __tablename__ = "plaza_posts"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    language: Mapped[str] = mapped_column(String(32), nullable=False)
-    code: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(
-        String(16), nullable=False, server_default=CodeShareStatus.PUBLISHED
+        String(16), nullable=False, server_default=PlazaPostStatus.PUBLISHED
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (
-        Index("ix_code_shares_status_created", "status", "created_at"),
-        Index("ix_code_shares_user_status", "user_id", "status"),
+        Index("ix_plaza_posts_status_created", "status", "created_at"),
+        Index("ix_plaza_posts_user_status", "user_id", "status"),
         CheckConstraint(
             "status IN ('published','removed')",
-            name="ck_code_shares_status",
-        ),
-        CheckConstraint(
-            "language IN ('cpp17','python3.12','java21')",
-            name="ck_code_shares_language",
+            name="ck_plaza_posts_status",
         ),
     )
 
@@ -115,7 +110,7 @@ class Comment(Base):
         Index("ix_comments_target", "target_type", "target_id", "created_at"),
         Index("ix_comments_parent", "parent_id"),
         CheckConstraint(
-            "target_type IN ('solution','code_share','problem','post','submission')",
+            "target_type IN ('solution','plaza_post','problem','post','submission')",
             name="ck_comments_target_type",
         ),
     )

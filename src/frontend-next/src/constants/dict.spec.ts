@@ -26,7 +26,7 @@ describe('constants/dict（随 locale 动态翻译）', () => {
     expect(Object.keys(REPORT_TYPE)).toEqual([
       'problem',
       'solution',
-      'code_share',
+      'plaza_post',
       'post',
       'comment',
       'user',

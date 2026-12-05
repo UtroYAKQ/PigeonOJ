@@ -4,18 +4,20 @@
  * 管理角色专用：以 submissions 为事实源展示真实榜（含封榜期成绩），不跳前台比赛详情。
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from '@lucide/vue'
+import { ArrowLeft, Loader2 } from '@lucide/vue'
 
 import { getContest } from '@/api/contests'
 import { getTeamContest } from '@/api/teams'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
+import { Button } from '@/components/ui/button'
 import { message } from '@/utils/feedback'
 import StandingsPanel from '@/views/contests/components/StandingsPanel.vue'
 import type { ContestDetail } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
 const { t } = useI18n()
 
 const contestId = String(route.params.cid ?? route.params.id ?? '')
@@ -25,6 +27,11 @@ const loading = ref(true)
 
 const contextBase = computed(() =>
   teamId ? `/teams/${teamId}/contests/${contestId}` : `/contests/${contestId}`,
+)
+const toolsPath = computed(() =>
+  teamId
+    ? `/teams/${teamId}/contests/${contestId}/tools`
+    : `/admin/contests/${contestId}/tools`,
 )
 
 async function load(): Promise<void> {
@@ -53,6 +60,13 @@ onMounted(load)
         </span>
       </div>
     </template>
+    <template #actions>
+      <Button variant="outline" size="sm" class="gap-1.5" @click="router.push(toolsPath)">
+        <ArrowLeft class="size-3.5" />
+        {{ t('contests.tools.backToTools') }}
+      </Button>
+    </template>
+
     <div v-if="detail" class="flex min-h-0 flex-1 flex-col">
       <StandingsPanel
         :detail="detail"

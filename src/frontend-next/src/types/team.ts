@@ -26,6 +26,9 @@ export interface TeamDetail extends TeamSummary {
   creator_id: string
   status: 'active' | 'disbanded'
   disbanded_at: string | null
+  /** 归属组织（组织题单导入来源判定 / 前端标注） */
+  org_id?: string | null
+  org_name?: string | null
 }
 
 /** 成员列表项 */

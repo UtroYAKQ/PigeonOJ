@@ -118,7 +118,7 @@ users ─┬─< user_sessions
        ├─< problems（owner_id 署名；org_id → organizations / team_id → teams）
        │    · problem_sets（owner_id / team_id）· contests（owner_id / team_id）
        ├─< submissions
-       └─< notifications · messages · posts · solutions · code_shares · comments · reports
+       └─< notifications · messages · posts · solutions · plaza_posts · comments · reports
 
 problems ─┬─< problem_tag_relations >─ problem_tags
           ├─< test_cases
@@ -135,7 +135,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 > `─<` 一对多，`>─` 多对一。Redis 只放短生命周期数据，Key 清单见 `operations.md`。
 
-表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `code_shares` `comments` `reports` `notifications`* `messages`* `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
+表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `plaza_posts` `comments` `reports` `notifications`* `messages`* `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
 
 > `*` 规划中，仅建模型未实现端点。
 
@@ -175,7 +175,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 跨可见性分支切换（public ↔ private）以外的改动返回 `1001`
 - 题目被题单 / 比赛引用时不物理删除，下线走 `archived`
 
-**题单 / 比赛**：全站 `public` / `private`；团队题单**恒** `team_visible`（无可见性入参）；团队比赛仅在团队空间展示。
+**题单 / 比赛**：全站 `public` / `private`；团队题单**恒** `team_visible`；预设题单**恒** `org_visible`（无可见性入参）；团队比赛仅在团队空间展示。
 
 ### 3.3 编排候选（题单 / 比赛可选题目的唯一口径）
 
@@ -183,7 +183,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | --- | --- |
 | 全站题单 / 公开比赛 | 已发布 ∧ 全站公开；**一律排除**团队题与组织题（admin 亦然） |
 | 团队题单 / 团队比赛 | 已发布 ∧（本团队题目 ∪ 全站公开）；组织题须先引用进团队 |
-| 组织题库内 | 不设题单 / 比赛（组织不承载编排） |
+| 预设题单 | 已发布 ∧（本组织组织题 ∪ 全站公开）；**一律排除**他组织题与私有全站题（admin 亦然） |
+| 组织题库内 | 不设比赛；预设题单见 §8 |
 
 - 编排保存与编排搜索端点按同一规则校验
 - 私有题编入题单 / 比赛即视为经该上下文分发：**引用上下文内**（详情 / 交题）放行，**题库裸路径**仍按可见性门控
@@ -343,6 +344,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 全员读写含草稿：无个人私稿，草稿箱视图即全组织草稿
 - 封闭上下文：仅组织成员与站点 admin 可访问；团队管理者若不属于该组织，同样不可见、不可引用
 - 组织题不进题库中心、不得编入全站题单 / 公开比赛；跨组织不互通
+- **预设题单**：组织成员共享模板，恒 `org_visible`；`org_admin` 管理；只收本组织组织题 + 全站公开题；供组织下团队一键导入，不承接交题 / 排行榜 / 提交记录（见 §8）
 - 管理动作（题面 / 测试点 / 验题 / 发布 / 归档）**复用 `/problems/{id}/...` 统一端点**，权限门按归属扩展（见 §3.1）；不为组织题库另建一套管理端点
 - 解散为软解散：`status='disbanded'`，清理 org 授权与成员状态，题库题目归档，**名下团队级联软解散**
 
@@ -355,6 +357,11 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /orgs/{id} | org 角色 | 组织详情（非成员 2003） |
 | PUT | /orgs/{id} | org_admin | 编辑组织信息 |
 | DELETE | /orgs/{id} | admin | 解散组织（软解散 + 级联） |
+| GET | /orgs/{id}/problem-sets | org 角色 | 预设题单列表（组织成员可见；已下线仅 org_admin 视图） |
+| POST | /orgs/{id}/problem-sets | org_admin | 创建预设题单（恒 `org_visible`） |
+| GET/PUT | /orgs/{id}/problem-sets/{sid} | org 角色 / org_admin | 详情 / 编辑元信息 |
+| PUT | /orgs/{id}/problem-sets/{sid}/items | org_admin | 编排（候选见 §3.3；重复 3003） |
+| POST | /orgs/{id}/problem-sets/{sid}/archive | org_admin | 下线（软归档） |
 | GET | /orgs/{id}/members | org 角色 | 成员列表（昵称模糊） |
 | GET | /orgs/{id}/member-candidates | org_admin / admin | 按邮箱**精确**查找可添加成员（带 `is_member`；不提供模糊搜索） |
 | POST | /orgs/{id}/members | org_admin | 添加成员（可批量，已在册跳过） |
@@ -416,6 +423,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 - **团队题库 = 引用真实题**：`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
 - **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 练习提交，排除比赛提交与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
+- **组织模板导入**：`POST /teams/{tid}/problem-sets/import`（团队管理者 + 来源组织管理员双门）；目标团队必须归属来源组织（跨组织不互通）；同团队同来源题单只导入一次（3003）；导入为**快照复制**（组织题先引用进团队 `team_problem_refs`，再生成团队题单条目），团队题单落 `source_org_id` / `source_set_id` 并在列表 / 详情标注来源组织。源题单须 active，题目须全部仍可引用，否则整体回退（1001）不落任何团队题单。
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
 
@@ -454,6 +462,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
 | GET/POST/PUT | /teams/{tid}/problem-sets* | team 角色 / 管理者 | 题单列表 / 详情 / 创建 / 编排 / 下线 / 题单内题目 / 交题 / 自测 / 排行榜（成员）/ 提交记录与详情（管理者） |
+| POST | /teams/{tid}/problem-sets/import | 团队管理者 + 来源组织管理员 | 从预设题单一键导入（同组织；同源仅一次；整体回退） |
 | GET/POST/PUT | /teams/{tid}/contests* | team 角色 / 管理者 | 比赛列表 / 详情 / 创建 / 编辑 / 报名 / 题目 / 交题 / 榜单 / 提交记录 / 解冻 / 公告 / 延迟开赛 / 延时 / 封榜时间 / 滚榜 |
 
 > 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队侧题面编辑入口 `PUT /teams/{tid}/problems/{pid}/statement` 返回 2003（团队侧只读，题目即真实题，编辑 / 发布 / 归档走题库管理）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
@@ -629,16 +638,18 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 
 ### 8.1 `problem_sets` / `problem_set_items`
 
-`problem_sets`：`title` / `description` / `team_id`（NULL=全站）/ `owner_id` / `visibility`（`public` / `private` / `team_visible`）/ `status`（`active` / `archived`）。
+`problem_sets`：`title` / `description` / `team_id`（NULL=非团队）/ `org_id`（NULL=非组织）/ `source_org_id` / `source_set_id`（团队导入来源）/ `owner_id` / `visibility`（`public` / `private` / `team_visible` / `org_visible`）/ `status`（`active` / `archived`）。
 
 ```sql
 CHECK (
-  (team_id IS NULL     AND visibility IN ('public','private')) OR
-  (team_id IS NOT NULL AND visibility IN ('team_visible'))
+  (team_id IS NULL     AND org_id IS NULL     AND visibility IN ('public','private')) OR
+  (team_id IS NOT NULL AND org_id IS NULL     AND visibility = 'team_visible') OR
+  (team_id IS NULL     AND org_id IS NOT NULL AND visibility = 'org_visible')
 )
+CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 ```
 
-索引：INDEX(`owner_id`,`status`)、INDEX(`team_id`,`visibility`)。
+索引：INDEX(`owner_id`,`status`)、INDEX(`team_id`,`visibility`)、INDEX(`org_id`,`status`)、INDEX(`source_org_id`)、UNIQUE(`team_id`,`source_set_id`) WHERE `source_set_id IS NOT NULL`（同团队同来源只导入一次）。
 
 `problem_set_items`：`problem_set_id` / `problem_id` / `sort_order` / `added_by` / `created_at`。索引 UNIQUE(`problem_set_id`,`problem_id`)、INDEX(`problem_id`)。
 
@@ -649,7 +660,13 @@ CHECK (
 | GET | /problem-sets | public / auth | 题单中心：仅公开且未下线的全站题单；`mine=true` 为本人题单 |
 | POST | /problem-sets | admin | 创建全站题单（`team_id` 为空） |
 | GET | /problem-sets/{id} | public / owner | 题单详情（条目按 sort_order，带题目元信息与 `solved`；`can_manage` 标记） |
-| GET | /admin/problem-sets | admin | 管理视图（全量；`ownership` 过滤 solo/team） |
+| GET | /admin/problem-sets | admin | 管理视图（全量；`ownership` 过滤 solo/team/org） |
+| GET | /orgs/{id}/problem-sets | org 角色 | 预设题单列表（成员可见；已下线仅 org_admin 视图） |
+| POST | /orgs/{id}/problem-sets | org_admin | 创建预设题单（恒 `org_visible`） |
+| GET/PUT | /orgs/{id}/problem-sets/{sid} | org 角色 / org_admin | 详情 / 编辑元信息 |
+| PUT | /orgs/{id}/problem-sets/{sid}/items | org_admin | 编排（候选见 §3.3；重复 3003） |
+| POST | /orgs/{id}/problem-sets/{sid}/archive | org_admin | 下线（软归档） |
+| POST | /teams/{tid}/problem-sets/import | 团队管理者 + 来源组织管理员 | 从预设题单一键导入（同组织；同源仅一次；整体回退） |
 | GET | /problem-sets/{id}/problems/{pid} | public / owner | 题单内题目详情（**统一入口**，题单可见 + 归属校验） |
 | POST | /problem-sets/{id}/problems/{pid}/submissions | auth | 题单内交题（`practice`） |
 | PUT | /problem-sets/{id} | admin | 编辑元信息 |
@@ -657,13 +674,14 @@ CHECK (
 | POST | /problem-sets/{id}/archive | admin | 下线 |
 
 > 团队题单的创建 / 编排 / 下线 / 列表 / 详情走 `/teams/{tid}/problem-sets*`（§6.5），不走本模块统一入口；
-> 全局 `GET /problem-sets/{id}` 不返回团队题单（owner 身份也不例外），团队题单仅团队成员可见。
+> 预设题单只走 `/orgs/{id}/problem-sets*`，不承接交题 / 排行榜 / 提交记录；
+> 全局 `GET /problem-sets/{id}` 不返回团队题单与预设题单（owner 身份也不例外），二者仅各自上下文可见。
 >
 > 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。
 
 ### 8.3 错误码
 
-`3001` 题单不存在；`2003` 越权 / 不可见；`3003` 题目重复；`1001` 编排含未发布或不可见题目 / 可见性非法。
+`3001` 题单不存在；`2003` 越权 / 不可见；`3003` 题目重复 / 预设题单重复导入；`1001` 编排含未发布或不可见题目 / 可见性非法 / 跨组织导入 / 团队未归属组织 / 导入含不可引用题目（整体回退）。
 
 ---
 
@@ -948,13 +966,13 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ### 11.1 表
 
-**`code_shares`**：`user_id` / `title` / `description`（Markdown ≤64KB）/ `language`（`cpp17`/`python3.12`/`java21`）/ `code`（≤64KB）/ `problem_id` / `status`（`published` / `removed`，无草稿态）。索引 INDEX(`status`,`created_at`)、INDEX(`user_id`,`status`)。
+**`plaza_posts`**：`user_id` / `title`（必填）/ `description`（必填，Markdown ≤64KB）/ `status`（`published` / `removed`，无草稿态）。索引 INDEX(`status`,`created_at`)、INDEX(`user_id`,`status`)。
 
 **`solutions`**：`problem_id` / `user_id` / `title` / `content`（Markdown ≤64KB）/ `status`（`published` / `removed`）。索引 INDEX(`problem_id`,`status`)、INDEX(`user_id`,`status`)。
 
-**`comments`**：`user_id` / `target_type`（`solution` / `code_share`；CHECK 预留 `problem` / `post` / `submission`）/ `target_id` / `parent_id`（**仅允许挂一级评论**，不提供三级楼中楼）/ `content`（≤2000 字符）/ `is_deleted`。索引 INDEX(`target_type`,`target_id`,`created_at`)、INDEX(`parent_id`)。
+**`comments`**：`user_id` / `target_type`（`solution` / `plaza_post`；CHECK 预留 `problem` / `post` / `submission`）/ `target_id` / `parent_id`（**仅允许挂一级评论**，不提供三级楼中楼）/ `content`（≤2000 字符）/ `is_deleted`。索引 INDEX(`target_type`,`target_id`,`created_at`)、INDEX(`parent_id`)。
 
-**`reports`**：`reporter_id` / `target_type`（`problem` / `solution` / `post` / `comment` / `user`）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
+**`reports`**：`reporter_id` / `target_type`（仅 `solution` / `plaza_post` / `comment`，与前台举报入口一致）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
 
 **`notifications`** / **`messages`** / **`posts`**：规划中，仅建模型未实现端点。
 
@@ -972,19 +990,20 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ### 11.4 功能开关
 
-`community.feature_switches`（JSONB，缺省键视为开启）：`solutions=false` 拒绝题解写操作；`comments=false` 拒绝评论创建；`codes=false` 拒绝代码分享写操作——**均只影响写，浏览不受影响**，拒绝返回 `3002`。
+`community.feature_switches`（JSONB，缺省键视为开启）：`solutions=false` 拒绝题解写操作；`comments=false` 拒绝评论创建；`plaza=false` 拒绝广场内容写操作——**均只影响写，浏览不受影响**，拒绝返回 `3002`。
 
 ### 11.5 端点
 
 **题解**：`GET/POST /problems/{pid}/solutions`、`GET/PUT/DELETE /solutions/{id}`。创建直接 `published`，60s 频控 4002；`removed` 态作者不可编辑（恢复走 admin）。
 
-**代码广场**：`GET/POST /codes`、`GET/PUT/DELETE /codes/{id}`。发布无草稿态，60s 冷却；关联题被进行中比赛引用时创建 / 详情 3002、**列表过滤**。
+**广场（广场内容）**：`GET/POST /plaza`、`GET/PUT/DELETE /plaza/{id}`。发布无草稿态，60s 冷却。前端广场路由为 `/plaza`，旧 `/codes` 前台链接重定向到 `/plaza`；后端 API 前缀为 `/api/v1/plaza`。
 
 **评论**：`GET/POST /comments`、`DELETE /comments/{id}`。一级评论分页（升序，每条附前 2 条回复 + `reply_count`）；`parent_id=` 取回复分页；3s 频控（按目标 / 父评论隔离）。
 
 **举报**：`POST /reports`（同用户同目标 pending 中重复 3003，60s 频控）。
+`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`）；`ignored` = 仅驳回举报、不动内容。
 
-**管理**：`GET /admin/reports`、`GET /admin/reports/{report_id}`、`POST /admin/reports/{report_id}/handle`、`GET /admin/solutions*` + `PUT /admin/solutions/{id}/status`、`GET /admin/comments/{id}` + `PUT /admin/comments/{id}/status`（无独立评论列表页）、`GET /admin/codes*` + `PUT /admin/codes/{id}/status`（见 §12.3）。
+**管理**：`GET /admin/reports`、`GET /admin/reports/{report_id}`、`POST /admin/reports/{report_id}/handle`、`GET /admin/solutions*` + `PUT /admin/solutions/{id}/status`、`GET /admin/comments/{id}` + `PUT /admin/comments/{id}/status`（无独立评论列表页）、`GET /admin/plaza*` + `PUT /admin/plaza/{id}/status`（见 §12.3）。
 
 ### 11.6 数据所有权
 
@@ -1050,7 +1069,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
 | GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口；进程内 15s 采样，端点只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
-| GET / PUT | /admin/solutions*、/admin/codes*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
+| GET / PUT | /admin/solutions*、/admin/plaza*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | FPS 导入 / 导出 |
 | 见 §7.7 | /admin/tags* | 标签管理 |
 | 见 §5.5、§6.5、§9.3、§8.2 | /admin/orgs*、/admin/teams*、/admin/contests、/admin/problem-sets | 各模块管理视图 |
@@ -1103,13 +1122,13 @@ ORDER BY r.created_at DESC, r.id DESC
 
 **用户**：不做第三方 OAuth；不做邮箱解绑；注销后数据不物理删除
 
-**组织**：不做邀请链接 / 加入申请审批；不建组织角色表；组织题不进题库中心；跨组织不互通；不设组织级题单 / 比赛
+**组织**：不做邀请链接 / 加入申请审批；不建组织角色表；组织题不进题库中心；跨组织不互通；不设组织级比赛
 
 **团队**：邀请链接不设撤销 / 人数 / 一次性限制；不建团队角色表；解散后资源归档不物理删除
 
 **题库**：不物理删除题目；团队题不设「升级公开」通道；SPJ 仅 C++17 单文件（不支持部分分 / 多文件 / 数据生成器）；测试点不向前端暴露下载 / 预签名 URL；难度分不自动校准；通过率不落库为比率字段
 
-**题单**：不物理删除，下线走 archived；团队题单不进题单中心
+**题单**：不物理删除，下线走 archived；团队题单与预设题单不进题单中心
 
 **比赛**：运行中题目不锁定；不做实时榜单推送；不允许迟交 / 补交（但允许赛后补题）；不引入 OI / 子任务赛制
 

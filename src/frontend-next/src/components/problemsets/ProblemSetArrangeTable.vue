@@ -3,8 +3,8 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronUp, GripVertical, Trash2 } from '@lucide/vue'
 
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import LineList from '@/components/common/LineList.vue'
-import { Button } from '@/components/ui/button'
 import type { ProblemSetItem } from '@/types'
 
 const props = withDefaults(
@@ -12,14 +12,17 @@ const props = withDefaults(
     items: ProblemSetItem[]
     disabled?: boolean
     emptyText?: string
+    /** 标题可点击查看题目（只读预览入口） */
+    previewable?: boolean
   }>(),
-  { disabled: false, emptyText: '' },
+  { disabled: false, emptyText: '', previewable: false },
 )
 
 const emit = defineEmits<{
   move: [index: number, delta: number]
   remove: [item: ProblemSetItem]
   reorder: [from: number, to: number]
+  preview: [item: ProblemSetItem]
 }>()
 
 const { t } = useI18n()
@@ -79,7 +82,11 @@ function difficulty(item: ProblemSetItem): string {
 </script>
 
 <template>
-  <LineList :items="items" :empty-text="emptyText || t('problemSets.detail.empty')">
+  <LineList
+    :items="items"
+    :get-key="(item: ProblemSetItem) => item.problem_id"
+    :empty-text="emptyText || t('problemSets.detail.empty')"
+  >
     <template #header>
       <div
         class="grid min-h-10 items-center gap-3 px-3 py-2 text-xs font-medium text-muted-foreground"
@@ -114,38 +121,37 @@ function difficulty(item: ProblemSetItem): string {
           <GripVertical class="size-3.5 text-muted-foreground/60" aria-hidden="true" />
           {{ index + 1 }}
         </span>
-        <span class="min-w-0 truncate text-[13px] font-medium">{{ item.title }}</span>
+        <button
+          v-if="previewable"
+          type="button"
+          class="min-w-0 truncate text-left text-[13px] font-medium text-foreground transition-colors hover:text-primary hover:underline"
+          @click.stop="emit('preview', item)"
+        >
+          {{ item.title }}
+        </button>
+        <span v-else class="min-w-0 truncate text-[13px] font-medium">{{ item.title }}</span>
         <span class="text-[12.5px] tabular-nums text-muted-foreground">{{ difficulty(item) }}</span>
         <span class="text-[12.5px] tabular-nums text-muted-foreground">{{ limits(item) }}</span>
         <span class="flex items-center justify-end gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-xs"
+          <IconActionButton
+            :icon="ChevronUp"
+            :label="t('action.moveUp')"
             :disabled="disabled || index === 0"
-            :aria-label="t('action.moveUp')"
-            @click.stop="emit('move', index, -1)"
-          >
-            <ChevronUp class="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
+            @click="emit('move', index, -1)"
+          />
+          <IconActionButton
+            :icon="ChevronDown"
+            :label="t('action.moveDown')"
             :disabled="disabled || index === items.length - 1"
-            :aria-label="t('action.moveDown')"
-            @click.stop="emit('move', index, 1)"
-          >
-            <ChevronDown class="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            @click="emit('move', index, 1)"
+          />
+          <IconActionButton
+            :icon="Trash2"
+            :label="t('problemSets.detail.remove')"
+            tone="danger"
             :disabled="disabled"
-            :aria-label="t('problemSets.detail.remove')"
-            @click.stop="emit('remove', item)"
-          >
-            <Trash2 class="size-3.5" />
-          </Button>
+            @click="emit('remove', item)"
+          />
         </span>
       </div>
     </template>

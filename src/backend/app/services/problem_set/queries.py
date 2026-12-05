@@ -2,7 +2,7 @@
 from __future__ import annotations
 import uuid
 from app.access import GATE_VISIBILITY
-from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN
+from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN, RESOURCE_NOT_FOUND
 from app.models.problem_set import ProblemSet
 from app.models.user import User
 from app.repositories.problem_set import to_summary
@@ -35,10 +35,42 @@ class ProblemSetQueryCases:
         status: str | None, ownership: str | None = None,
     ) -> tuple[list[ProblemSetSummary], int]:
         """管理视图：admin 全量题单（单一所有权模型），含私有与已下线；
-        ownership 过滤来源（solo=全站题单 / team=团队题单）。"""
+        ownership 过滤来源（solo=全站题单 / team=团队题单 / org=组织题单）。"""
         rows, total = await self.repo.list_all(
             page=page, page_size=page_size, keyword=keyword, status=status,
             owner_id=None, ownership=ownership,
+        )
+        counts = await self.repo.count_items([row.id for row in rows])
+        org_names = await self.repo.org_names(
+            [row.source_org_id for row in rows if row.source_org_id is not None]
+        )
+        return [
+            to_summary(
+                row,
+                counts.get(row.id, 0),
+                source_org_name=org_names.get(row.source_org_id) if row.source_org_id else None,
+            )
+            for row in rows
+        ], total
+
+    async def list_org(
+        self,
+        *,
+        org_id: uuid.UUID,
+        page: int,
+        page_size: int,
+        keyword: str | None,
+        status: str | None,
+        admin_view: bool = False,
+    ) -> tuple[list[ProblemSetSummary], int]:
+        """组织预设题单列表（组织成员可见；admin_view 含已下线）。"""
+        rows, total = await self.repo.list_org(
+            org_id,
+            page=page,
+            page_size=page_size,
+            keyword=keyword,
+            status=status,
+            admin_view=admin_view,
         )
         counts = await self.repo.count_items([row.id for row in rows])
         return [to_summary(row, counts.get(row.id, 0)) for row in rows], total
@@ -46,6 +78,15 @@ class ProblemSetQueryCases:
     async def get_detail(self, set_id: uuid.UUID, viewer: User | None) -> ProblemSetDetail:
         """题单详情：匿名可看公开题单；条目按 sort_order 展示；登录请求带 per-user 作答状态。"""
         problem_set = await self._get_visible(set_id, viewer)
+        return await self.get_detail_for_team(problem_set, viewer)
+
+    async def get_org_detail(
+        self, org_id: uuid.UUID, set_id: uuid.UUID, viewer: User | None
+    ) -> ProblemSetDetail:
+        """组织预设题单详情：归属校验后复用题单详情装配（组织成员门由组织空间前置）。"""
+        problem_set = await self.repo.get_by_id(set_id)
+        if problem_set is None or problem_set.org_id != org_id:
+            raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
         return await self.get_detail_for_team(problem_set, viewer)
 
     async def get_detail_for_team(
@@ -62,12 +103,26 @@ class ProblemSetQueryCases:
             else {}
         )
         owner = await self.db.get(User, problem_set.owner_id)
+        source_org_names = (
+            await self.repo.org_names([problem_set.source_org_id])
+            if problem_set.source_org_id is not None
+            else {}
+        )
         return ProblemSetDetail(
-            **to_summary(problem_set, len(rows)).model_dump(),
+            **to_summary(
+                problem_set,
+                len(rows),
+                source_org_name=(
+                    source_org_names.get(problem_set.source_org_id)
+                    if problem_set.source_org_id is not None
+                    else None
+                ),
+            ).model_dump(),
             items=[
                 ProblemSetItemOut(
                     problem_id=problem.id,
                     title=problem.title,
+                    org_id=problem.org_id,
                     difficulty=problem.difficulty,
                     time_limit_ms=problem.time_limit_ms,
                     memory_limit_mb=problem.memory_limit_mb,

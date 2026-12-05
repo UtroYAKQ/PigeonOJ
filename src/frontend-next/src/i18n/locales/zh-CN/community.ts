@@ -2,6 +2,8 @@ export default {
   community: {
     comment: {
       title: '评论',
+      write: '写评论',
+      collapse: '收起',
       placeholder: '写下你的评论…',
       replyPlaceholder: '回复 {\'@\'}{name}…',
       replyingTo: '回复 {\'@\'}{name}',
@@ -13,7 +15,7 @@ export default {
       reply: '回复',
       restore: '恢复',
       deleteTitle: '删除评论',
-      deleteConfirm: '确定删除这条评论吗？删除后对他人不可见（管理端可恢复）。',
+      deleteConfirm: '确定删除这条评论吗？删除后将不再显示。',
       deletedAuthor: '已注销',
       deletedTag: '已删除',
       deletedContent: '该评论已删除',

@@ -18,7 +18,7 @@ class ReportAction(StrEnum):
 class ReportTargetType(StrEnum):
     PROBLEM = "problem"
     SOLUTION = "solution"
-    CODE_SHARE = "code_share"
+    PLAZA_POST = "plaza_post"
     POST = "post"
     COMMENT = "comment"
     USER = "user"

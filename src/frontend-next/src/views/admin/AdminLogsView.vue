@@ -5,6 +5,7 @@
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Download, Trash2 } from '@lucide/vue'
 
 import * as adminApi from '@/api/admin'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
@@ -296,6 +297,7 @@ onMounted(load)
 
         <template #actions>
           <Button variant="outline" size="toolbar" @click="exportCsv">
+            <Download class="size-4" />
             {{ t('action.export') }}
           </Button>
           <Button
@@ -304,6 +306,7 @@ onMounted(load)
             class="h-9 text-destructive hover:text-destructive"
             @click="onClear"
           >
+            <Trash2 class="size-4" />
             {{ t('admin.logs.clearAction') }}
           </Button>
           <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />

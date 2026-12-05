@@ -17,7 +17,7 @@ from app.access import (
 from app.enums import (
     CommentTargetType,
 )
-from app.models.community import CodeShare, Comment, Solution
+from app.models.community import PlazaPost, Comment, Solution
 from app.models.user import User
 from app.schemas.community import (
     AuthorBrief,
@@ -36,21 +36,21 @@ from app.services.community.support import (
 class CommentCases:
     async def _require_comment_target(
         self, target_type: str, target_id: uuid.UUID, user: User | None
-    ) -> Solution | CodeShare:
-        """评论目标可见性门控：题解继承题目可见性；代码分享 published 公开 /
+    ) -> Solution | PlazaPost:
+        """评论目标可见性门控：题解继承题目可见性；广场内容 published 公开 /
         removed 仅作者与 admin（removed 可读但不可评，见 create_comment）。"""
         if target_type == CommentTargetType.SOLUTION:
-            row: Solution | CodeShare = await self.solutions.get_by_id(target_id)
+            row: Solution | PlazaPost = await self.solutions.get_by_id(target_id)
             if row is None:
                 raise APIError(RESOURCE_NOT_FOUND, "评论目标不存在", 404)
             await self._require_problem_readable(row.problem_id, user)
             await self._require_solution_readable(row, user)  # type: ignore[arg-type]
             return row
-        if target_type == CommentTargetType.CODE_SHARE:
-            share = await self.code_shares.get_by_id(target_id)
+        if target_type == CommentTargetType.PLAZA_POST:
+            share = await self.plaza_posts.get_by_id(target_id)
             if share is None:
                 raise APIError(RESOURCE_NOT_FOUND, "评论目标不存在", 404)
-            await self._require_code_share_readable(share, user)
+            await self._require_plaza_post_readable(share, user)
             return share
         raise APIError(PARAM_FORMAT_INVALID, "暂不支持该评论目标", 400)
 

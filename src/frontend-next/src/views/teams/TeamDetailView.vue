@@ -319,6 +319,8 @@ onMounted(loadTeam)
                 v-show="activeTab === 'sets'"
                 :team-id="teamId"
                 :is-admin="isAdmin"
+                :org-id="team?.org_id ?? null"
+                :org-name="team?.org_name ?? null"
               />
               <ContestsPanel
                 v-if="mountedTabs.has('contests')"

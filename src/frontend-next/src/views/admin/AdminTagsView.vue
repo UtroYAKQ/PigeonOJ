@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Plus } from '@lucide/vue'
+import { Archive, Pencil, Plus } from '@lucide/vue'
 
 import { adminArchiveTag, adminListTags } from '@/api/admin'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Badge } from '@/components/ui/badge'
@@ -162,28 +163,24 @@ const columns = computed<AppTableColumn<ProblemTagItem>[]>(() => [
   {
     key: 'actions',
     title: t('action.edit'),
-    width: '150px',
+    width: '88px',
     align: 'right',
     cell: (row) => {
       const buttons = [
-        h(
-          Button,
-          { variant: 'ghost', size: 'xs', onClick: () => openEdit(row) },
-          { default: () => t('action.edit') },
-        ),
+        h(IconActionButton, {
+          icon: Pencil,
+          label: t('action.edit'),
+          onClick: () => openEdit(row),
+        }),
       ]
       if (row.status !== 'archived') {
         buttons.push(
-          h(
-            Button,
-            {
-              variant: 'ghost',
-              size: 'xs',
-              class: 'text-destructive hover:text-destructive',
-              onClick: () => archive(row),
-            },
-            { default: () => t('admin.tags.archive') },
-          ),
+          h(IconActionButton, {
+            icon: Archive,
+            label: t('admin.tags.archive'),
+            tone: 'danger',
+            onClick: () => archive(row),
+          }),
         )
       }
       return h('div', { class: 'flex items-center justify-end gap-1' }, buttons)

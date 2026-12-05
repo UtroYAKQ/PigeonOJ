@@ -18,14 +18,23 @@ class ProblemSetPolicy:
             return await actor.has_team_roles(
                 problem_set.team_id, level=RoleLevel.ADMIN
             )
+        org_id = getattr(problem_set, "org_id", None)
+        if org_id is not None:
+            return await actor.has_org_roles(org_id, level=RoleLevel.ADMIN)
         return actor.user.id == problem_set.owner_id
 
-    async def _is_member(self, actor: Actor, problem_set: object) -> bool:
-        if actor.user is None or problem_set.team_id is None:
+    async def _is_team_member(self, actor: Actor, problem_set: object) -> bool:
+        if actor.user is None or getattr(problem_set, "team_id", None) is None:
             return False
         return await actor.has_team_roles(
             problem_set.team_id, level=RoleLevel.MEMBER
         )
+
+    async def _is_org_member(self, actor: Actor, problem_set: object) -> bool:
+        org_id = getattr(problem_set, "org_id", None)
+        if actor.user is None or org_id is None:
+            return False
+        return await actor.has_org_roles(org_id, level=RoleLevel.MEMBER)
 
     async def authorize(self, request: AccessRequest) -> AccessDecision:
         actor = request.actor
@@ -43,7 +52,13 @@ class ProblemSetPolicy:
         is_owner = actor.user is not None and actor.user.id == problem_set.owner_id
         if problem_set.team_id is not None:
             # 团队题单是封闭空间：owner 身份不能绕开团队成员门（退队后即失去访问权）
-            if await self._is_member(actor, problem_set):
+            if await self._is_team_member(actor, problem_set):
+                return AccessDecision()
+            return AccessDecision.deny(message="无权限：题单不可见")
+
+        if getattr(problem_set, "org_id", None) is not None:
+            # 组织题单是组织封闭空间：owner 身份不能绕开组织成员门
+            if await self._is_org_member(actor, problem_set):
                 return AccessDecision()
             return AccessDecision.deny(message="无权限：题单不可见")
 

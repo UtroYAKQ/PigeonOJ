@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch, type Component } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { BookOpen, Copy, Loader2, Settings2, UserRound, Users } from '@lucide/vue'
+import { BookOpen, Copy, ListChecks, Loader2, Settings2, UserRound, Users } from '@lucide/vue'
 
 import { adminGetOrg } from '@/api/admin'
 import { getOrg } from '@/api/orgs'
@@ -19,10 +19,12 @@ import { message } from '@/utils/feedback'
 import type { OrgDetail } from '@/types'
 import OrgMembersPanel from './components/OrgMembersPanel.vue'
 import OrgProblemsPanel from './components/OrgProblemsPanel.vue'
+import OrgSetsPanel from './components/OrgSetsPanel.vue'
 import OrgSettingsPanel from './components/OrgSettingsPanel.vue'
 import OrgTeamsPanel from './components/OrgTeamsPanel.vue'
 
 const route = useRoute()
+const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
 
@@ -47,6 +49,10 @@ async function load(): Promise<void> {
   forbidden.value = false
   try {
     org.value = adminMode.value ? await adminGetOrg(orgId) : await getOrg(orgId)
+    // 非管理员深链设置页时回落成员页，避免面板不可见造成空白
+    if (!canManage.value && activeTab.value === 'settings') {
+      onTabChange('members')
+    }
   } catch (error) {
     org.value = null
     const code = (error as { code?: number }).code
@@ -60,18 +66,40 @@ async function load(): Promise<void> {
   }
 }
 
-type OrgTab = 'members' | 'teams' | 'problems' | 'settings'
-const activeTab = ref<OrgTab>('members')
+type OrgTab = 'members' | 'teams' | 'problems' | 'sets' | 'settings'
+const ORG_TAB_KEYS: OrgTab[] = ['members', 'teams', 'problems', 'sets', 'settings']
+
+function tabFromQuery(raw: unknown): OrgTab {
+  const value = typeof raw === 'string' ? raw : ''
+  return (ORG_TAB_KEYS as string[]).includes(value) ? (value as OrgTab) : 'members'
+}
+
+const activeTab = ref<OrgTab>(tabFromQuery(route.query.tab))
 const visited = reactive<Record<OrgTab, boolean>>({
   members: true,
   teams: false,
   problems: false,
+  sets: false,
   settings: false,
 })
+// 深链 ?tab=sets 等：初始即挂载目标面板，避免空白
+visited[activeTab.value] = true
+
+/** tab 与 URL query 同步：默认成员 tab 不写 query，切换与权限回落用 replace */
+function syncTabToUrl(tab: OrgTab): void {
+  const target = tab === 'members' ? undefined : tab
+  const current = typeof route.query.tab === 'string' ? route.query.tab : undefined
+  if (current === target) return
+  const query = { ...route.query }
+  if (target) query.tab = target
+  else delete query.tab
+  void router.replace({ query })
+}
 
 function onTabChange(tab: OrgTab): void {
   activeTab.value = tab
   visited[tab] = true
+  syncTabToUrl(tab)
 }
 
 const tabs = computed<Array<{ key: OrgTab; label: string; icon: Component }>>(() => {
@@ -79,6 +107,7 @@ const tabs = computed<Array<{ key: OrgTab; label: string; icon: Component }>>(()
     { key: 'members', label: t('orgs.detail.tabMembers'), icon: UserRound },
     { key: 'teams', label: t('orgs.detail.tabTeams'), icon: Users },
     { key: 'problems', label: t('orgs.detail.tabProblems'), icon: BookOpen },
+    { key: 'sets', label: t('orgs.detail.tabSets'), icon: ListChecks },
   ]
   if (canManage.value) {
     items.push({ key: 'settings', label: t('orgs.detail.tabSettings'), icon: Settings2 })
@@ -92,8 +121,18 @@ const activeTabInfo = computed(
 
 // 管理权限被撤销后设置面板不再可见，回落到成员面板避免空白
 watch(canManage, (value) => {
-  if (!value && activeTab.value === 'settings') activeTab.value = 'members'
+  if (!value && activeTab.value === 'settings') onTabChange('members')
 })
+
+// 深链 / 浏览器前进后退：以 URL query 为准
+watch(
+  () => route.query.tab,
+  (raw) => {
+    const next = tabFromQuery(raw)
+    visited[next] = true
+    activeTab.value = next
+  },
+)
 
 const statusTone = computed(() => (org.value?.status === 'active' ? 'success' : 'default'))
 const statusLabel = computed(() =>
@@ -255,6 +294,12 @@ onMounted(load)
               v-show="activeTab === 'problems'"
               :org-id="org.id"
               :can-manage="canManageProblems"
+            />
+            <OrgSetsPanel
+              v-if="visited.sets"
+              v-show="activeTab === 'sets'"
+              :org-id="org.id"
+              :is-admin="canWrite"
             />
             <OrgSettingsPanel
               v-if="visited.settings && canManage"

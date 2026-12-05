@@ -17,25 +17,17 @@ class SolutionStatus(StrEnum):
 
 
 class CommentTargetType(StrEnum):
-    """评论目标类型（docs/contracts.md §11 comments）；一期开放 solution / code_share。"""
+    """评论目标类型（docs/contracts.md §11 comments）；一期开放 solution / plaza_post。"""
 
     PROBLEM = "problem"
     SOLUTION = "solution"
-    CODE_SHARE = "code_share"
+    PLAZA_POST = "plaza_post"
     POST = "post"
     SUBMISSION = "submission"
 
 
-class CodeShareStatus(StrEnum):
-    """代码广场分享状态：无草稿态，直接发布；下架后仅作者与 admin 可读。"""
+class PlazaPostStatus(StrEnum):
+    """广场内容状态：无草稿态，直接发布；下架后仅作者与 admin 可读。"""
 
     PUBLISHED = "published"
     REMOVED = "removed"
-
-
-class CodeShareLanguage(StrEnum):
-    """代码广场语言白名单（首批与判题语言一致，docs/contracts.md §11 code_shares）。"""
-
-    CPP17 = "cpp17"
-    PYTHON312 = "python3.12"
-    JAVA21 = "java21"

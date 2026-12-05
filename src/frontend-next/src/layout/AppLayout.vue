@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useEventListener, useLocalStorage } from '@vueuse/core'
+import { useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
 import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
@@ -22,6 +22,15 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 
 const railCollapsed = useLocalStorage('pigeonoj.console-rail-collapsed', false)
+/** 弹窗居中基准：把常驻侧栏宽度暴露给全局 CSS，使 Dialog / AlertDialog 在「侧栏右侧主内容区」居中 */
+const isDesktop = useMediaQuery('(min-width: 1024px)')
+watchEffect(() => {
+  const width = isDesktop.value && !railCollapsed.value ? '16rem' : '0px'
+  document.documentElement.style.setProperty('--app-sidebar-width', width)
+})
+onBeforeUnmount(() => {
+  document.documentElement.style.removeProperty('--app-sidebar-width')
+})
 const mobileNavOpen = ref(false)
 const commandOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
@@ -38,7 +47,7 @@ const frontItems = computed<NavItem[]>(() => [
   { key: '/contests', to: '/contests/list', label: t('nav.contests'), icon: resolveIcon('Trophy') },
   { key: '/teams', to: '/teams/mine', label: t('nav.teams'), icon: resolveIcon('UserFilled') },
   // 组织入口只在左下角账户菜单（/orgs/mine），不进侧栏与命令面板
-  { key: '/codes', to: '/codes', label: t('nav.codePlaza'), icon: resolveIcon('Code') },
+  { key: '/plaza', to: '/plaza', label: t('nav.plaza'), icon: resolveIcon('Plaza') },
 ])
 
 const adminGroups = computed<NavGroup[]>(() => {
@@ -66,7 +75,7 @@ const adminGroups = computed<NavGroup[]>(() => {
         { key: '/admin/orgs', label: t('nav.orgsManage'), icon: resolveIcon('OfficeBuilding') },
         { key: '/admin/reports', label: t('nav.reports'), icon: resolveIcon('Warning') },
         { key: '/admin/solutions', label: t('nav.solutionsManage'), icon: resolveIcon('Document') },
-        { key: '/admin/codes', label: t('nav.codesManage'), icon: resolveIcon('Code') },
+        { key: '/admin/plaza', label: t('nav.plazaManage'), icon: resolveIcon('Plaza') },
       ],
     })
     groups.push({

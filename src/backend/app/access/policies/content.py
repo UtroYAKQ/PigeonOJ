@@ -1,4 +1,4 @@
-"""内容类资源策略：题解 / 评论 / 代码分享。
+"""内容类资源策略：题解 / 评论 / 广场内容。
 
 动作语义（docs/architecture.md §5.4）：
 - MANAGE：仅作者本人（编辑内容，站点 admin 治理走独立端点）；
@@ -59,7 +59,7 @@ class CommentPolicy(ContentPolicy):
     manage_message = "无权限操作他人评论"
 
 
-class CodeSharePolicy(ContentPolicy):
+class PlazaPostPolicy(ContentPolicy):
     actions = frozenset({Action.VIEW, Action.MANAGE, Action.MODERATE})
-    not_found_message = "代码分享不存在"
+    not_found_message = "广场内容不存在"
     manage_message = "无权限操作他人分享"

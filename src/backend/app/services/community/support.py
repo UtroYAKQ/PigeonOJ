@@ -5,13 +5,13 @@ import uuid
 
 from app.core.exceptions import APIError, RATE_LIMITED
 from app.core.redis import get_redis
-from app.models.community import CodeShare, Comment, Solution
+from app.models.community import PlazaPost, Comment, Solution
 from app.schemas.community import AuthorBrief, CommentOut, SolutionSummary
 
 SOLUTION_CREATE_COOLDOWN_SECONDS = 60
 COMMENT_CREATE_COOLDOWN_SECONDS = 3
 REPORT_CREATE_COOLDOWN_SECONDS = 60
-CODE_SHARE_CREATE_COOLDOWN_SECONDS = 60
+PLAZA_POST_CREATE_COOLDOWN_SECONDS = 60
 EXCERPT_MAX_CHARS = 200
 COMMENT_REPLY_PREVIEW_LIMIT = 2
 FEATURE_SWITCHES_KEY = "community.feature_switches"
@@ -72,9 +72,8 @@ def _comment_out(row: Comment, authors: dict[uuid.UUID, AuthorBrief]) -> Comment
     )
 
 
-def _code_share_excerpt(row: CodeShare) -> str:
-    """列表摘要：说明优先，无说明退化为代码首行（截断）。"""
+def _plaza_post_excerpt(row: PlazaPost) -> str:
+    """列表摘要：仅取 Markdown 说明（广场已无代码字段语义）。"""
     if row.description:
         return row.description[:EXCERPT_MAX_CHARS]
-    stripped = row.code.strip()
-    return stripped.splitlines()[0][:120] if stripped else ""
+    return ""

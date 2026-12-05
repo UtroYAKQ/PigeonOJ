@@ -12,7 +12,7 @@ from app.enums import (
 from app.models.user import User
 from app.repositories.admin import ReportRepository
 from app.repositories.community import (
-    CodeShareRepository,
+    PlazaPostRepository,
     CommentRepository,
     SolutionRepository,
 )
@@ -48,7 +48,7 @@ class CommunityBase(ActorScope):
         self._contest_access = contest_access
         self.solutions = SolutionRepository(db)
         self.comments = CommentRepository(db)
-        self.code_shares = CodeShareRepository(db)
+        self.plaza_posts = PlazaPostRepository(db)
         self.reports = ReportRepository(db)
         # 作者摘要 / 题目标题装配所需的邻域仓储（构造期装配，方法体不自构）
         self.users = UserRepository(db)
@@ -104,9 +104,9 @@ class CommunityBase(ActorScope):
         if not await self._feature_enabled("comments"):
             raise APIError(RESOURCE_STATE_CONFLICT, "评论功能未开放", 409)
 
-    async def _require_codes_enabled(self) -> None:
-        if not await self._feature_enabled("codes"):
-            raise APIError(RESOURCE_STATE_CONFLICT, "代码广场功能未开放", 409)
+    async def _require_plaza_enabled(self) -> None:
+        if not await self._feature_enabled("plaza"):
+            raise APIError(RESOURCE_STATE_CONFLICT, "广场功能未开放", 409)
 
     async def _author_briefs(
         self, user_ids: list[uuid.UUID]

@@ -9,8 +9,8 @@ from app.enums import (
     SolutionStatus,
 )
 from app.schemas.community import (
-    AdminCodeShareDetailOut,
-    AdminCodeShareOut,
+    AdminPlazaPostDetailOut,
+    AdminPlazaPostOut,
     AdminSolutionDetailOut,
     AdminSolutionOut,
     AuthorBrief,
@@ -21,7 +21,7 @@ from app.utils.datetime import utcnow
 from app.services.community.support import (
     EXCERPT_MAX_CHARS,
     _UNKNOWN_AUTHOR_NICKNAME,
-    _code_share_excerpt,
+    _plaza_post_excerpt,
 )
 
 
@@ -112,25 +112,23 @@ class CommunityAdminCases:
             created_at=row.created_at,
         )
 
-    async def admin_list_code_shares(
+    async def admin_list_plaza_posts(
         self,
         page: int,
         page_size: int,
         status: str | None,
         keyword: str | None,
-        language: str | None,
-    ) -> tuple[list[AdminCodeShareOut], int]:
-        rows, total = await self.code_shares.list_admin(page, page_size, status, keyword, language)
+    ) -> tuple[list[AdminPlazaPostOut], int]:
+        rows, total = await self.plaza_posts.list_admin(page, page_size, status, keyword)
         authors = await self._author_briefs([r.user_id for r in rows])
         items = [
-            AdminCodeShareOut(
+            AdminPlazaPostOut(
                 id=row.id,
                 author=authors.get(
                     row.user_id, AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME)
                 ),
                 title=row.title,
-                language=row.language,
-                excerpt=_code_share_excerpt(row),
+                excerpt=_plaza_post_excerpt(row),
                 status=row.status,
                 created_at=row.created_at,
                 updated_at=row.updated_at,
@@ -139,28 +137,26 @@ class CommunityAdminCases:
         ]
         return items, total
 
-    async def admin_get_code_share(self, share_id: uuid.UUID) -> AdminCodeShareDetailOut:
-        """代码分享管理详情（含说明与代码；管理台与举报处理页按 id 直接打开）。"""
-        row = await self._require_code_share(share_id)
+    async def admin_get_plaza_post(self, share_id: uuid.UUID) -> AdminPlazaPostDetailOut:
+        """广场内容管理详情（含完整说明；管理台与举报处理页按 id 直接打开）。"""
+        row = await self._require_plaza_post(share_id)
         authors = await self._author_briefs([row.user_id])
-        return AdminCodeShareDetailOut(
+        return AdminPlazaPostDetailOut(
             id=row.id,
             author=authors.get(
                 row.user_id, AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME)
             ),
             title=row.title,
-            language=row.language,
-            excerpt=_code_share_excerpt(row),
+            excerpt=_plaza_post_excerpt(row),
             status=row.status,
             created_at=row.created_at,
             updated_at=row.updated_at,
             description=row.description,
-            code=row.code,
         )
 
-    async def admin_set_code_share_status(self, share_id: uuid.UUID, status: str) -> None:
+    async def admin_set_plaza_post_status(self, share_id: uuid.UUID, status: str) -> None:
         """下架 / 恢复（removed ⇄ published）。"""
-        row = await self._require_code_share(share_id)
+        row = await self._require_plaza_post(share_id)
         if row.status != status:
             row.status = status
             row.updated_at = utcnow()

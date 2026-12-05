@@ -2,12 +2,13 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Plus } from '@lucide/vue'
+import { Building2, Plus } from '@lucide/vue'
 
 import { archiveTeamProblemSet, listTeamProblemSets } from '@/api/teams'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
+import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 
 import RowActions from '@/components/teams/RowActions.vue'
@@ -16,12 +17,19 @@ import { Button } from '@/components/ui/button'
 import { usePagination } from '@/composables/usePagination'
 import { confirmAsyncDialog, message } from '@/utils/feedback'
 import type { ProblemSetSummary } from '@/types'
+import ImportOrgSetDialog from './ImportOrgSetDialog.vue'
 
 type SetAction = 'arrange' | 'archive'
 
 const props = defineProps<{
   teamId: string
   isAdmin: boolean
+  orgId?: string | null
+  orgName?: string | null
+}>()
+
+const emit = defineEmits<{
+  imported: [setId: string]
 }>()
 
 const router = useRouter()
@@ -30,6 +38,7 @@ const { t } = useI18n()
 const sets = ref<ProblemSetSummary[]>([])
 const loading = ref(false)
 const keyword = ref('')
+const importOpen = ref(false)
 const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
 
 async function load(): Promise<void> {
@@ -70,6 +79,11 @@ function openCreate(): void {
   void router.push(`/teams/${props.teamId}/sets/new`)
 }
 
+function onImported(setId: string): void {
+  emit('imported', setId)
+  void router.push(`/teams/${props.teamId}/sets/${setId}`)
+}
+
 function actionsFor(row: ProblemSetSummary): RowAction[] {
   const actions: RowAction[] = [{ key: 'arrange', label: t('teams.space.arrange') }]
   if (row.status === 'active') {
@@ -104,6 +118,15 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => {
       key: 'title',
       title: t('problemSets.list.titleLabel'),
       cell: (row) => h('span', { class: 'font-medium text-[13.5px]' }, row.title),
+    },
+    {
+      key: 'source_org',
+      title: t('teams.space.sourceOrg'),
+      width: '120px',
+      cell: (row) =>
+        row.source_org_name
+          ? h(ToneBadge, { tone: 'primary', label: row.source_org_name })
+          : h('span', { class: 'text-muted-foreground' }, '—'),
     },
     {
       key: 'item_count',
@@ -150,6 +173,17 @@ onMounted(load)
           <Plus class="size-4" />
           {{ t('teams.space.createSet') }}
         </Button>
+        <Button
+          v-if="isAdmin"
+          variant="outline"
+          size="toolbar"
+          :disabled="!orgId"
+          :title="orgId ? t('teams.space.importOrgSetHint', { name: orgName ?? '' }) : t('teams.space.importOrgSetNoOrg')"
+          @click="importOpen = true"
+        >
+          <Building2 class="size-4" />
+          {{ t('teams.space.importOrgSet') }}
+        </Button>
         <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
       </template>
     </SearchFilterBar>
@@ -169,5 +203,14 @@ onMounted(load)
         <span class="tabular-nums">{{ t('teams.pane.setTotal', { count: total }) }}</span>
       </template>
     </PaginatedTable>
+
+    <ImportOrgSetDialog
+      v-if="orgId"
+      v-model:open="importOpen"
+      :team-id="teamId"
+      :org-id="orgId"
+      :org-name="orgName ?? ''"
+      @imported="onImported"
+    />
   </div>
 </template>

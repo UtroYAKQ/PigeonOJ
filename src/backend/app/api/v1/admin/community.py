@@ -12,9 +12,9 @@ from app.api.v1.admin import router
 from app.api.v1.admin.common import _admin
 from app.models.user import User
 from app.schemas.community import (
-    AdminCodeShareDetailOut,
-    AdminCodeShareOut,
-    AdminCodeShareStatusUpdate,
+    AdminPlazaPostDetailOut,
+    AdminPlazaPostOut,
+    AdminPlazaPostStatusUpdate,
     AdminCommentStatusUpdate,
     AdminSolutionDetailOut,
     AdminSolutionOut,
@@ -79,35 +79,34 @@ async def admin_set_comment_status(
     await service.admin_set_comment_status(comment_id, body.is_deleted)
     return ok(None)
 
-@router.get("/codes", response_model=ApiResponse[PaginatedResponse[AdminCodeShareOut]])
-async def admin_list_code_shares(
+@router.get("/plaza", response_model=ApiResponse[PaginatedResponse[AdminPlazaPostOut]])
+async def admin_list_plaza_posts(
     service: CommunityServiceDep,
     admin: User = _admin,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     status: str | None = None,
     keyword: str | None = Query(default=None, max_length=128),
-    language: str | None = Query(default=None, max_length=32),
-) -> ApiResponse[PaginatedResponse[AdminCodeShareOut]]:
-    """代码分享管理列表（全状态；预览复用 GET /codes/{id}）。"""
-    items, total = await service.admin_list_code_shares(page, page_size, status, keyword, language)
+) -> ApiResponse[PaginatedResponse[AdminPlazaPostOut]]:
+    """广场内容管理列表（全状态；预览复用 GET /plaza/{id}）。"""
+    items, total = await service.admin_list_plaza_posts(page, page_size, status, keyword)
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
-@router.get("/codes/{share_id}", response_model=ApiResponse[AdminCodeShareDetailOut])
-async def admin_get_code_share(
+@router.get("/plaza/{share_id}", response_model=ApiResponse[AdminPlazaPostDetailOut])
+async def admin_get_plaza_post(
     share_id: uuid.UUID,
     service: CommunityServiceDep,
     admin: User = _admin,
-) -> ApiResponse[AdminCodeShareDetailOut]:
-    """代码分享管理详情（含说明与代码；管理台与举报详情页按 id 直接打开）。"""
-    return ok(await service.admin_get_code_share(share_id))
+) -> ApiResponse[AdminPlazaPostDetailOut]:
+    """广场内容管理详情（含完整说明；管理台与举报详情页按 id 直接打开）。"""
+    return ok(await service.admin_get_plaza_post(share_id))
 
-@router.put("/codes/{share_id}/status", response_model=ApiResponse[None])
-async def admin_set_code_share_status(
+@router.put("/plaza/{share_id}/status", response_model=ApiResponse[None])
+async def admin_set_plaza_post_status(
     share_id: uuid.UUID,
-    body: AdminCodeShareStatusUpdate,
+    body: AdminPlazaPostStatusUpdate,
     service: CommunityServiceDep,
     admin: User = _admin,
 ) -> ApiResponse[None]:
-    await service.admin_set_code_share_status(share_id, body.status)
+    await service.admin_set_plaza_post_status(share_id, body.status)
     return ok(None)

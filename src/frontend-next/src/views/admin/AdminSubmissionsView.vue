@@ -2,7 +2,7 @@
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { X } from '@lucide/vue'
+import { Eye, X } from '@lucide/vue'
 
 import { adminListSubmissions } from '@/api/admin'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
@@ -10,9 +10,10 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
-import { Button } from '@/components/ui/button'
+
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -351,18 +352,11 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     title: t('action.view'),
     width: '96px',
     cell: (row) =>
-      h(
-        Button,
-        {
-          variant: 'ghost',
-          size: 'xs',
-          onClick: (event: MouseEvent) => {
-            event.stopPropagation()
-            goProblem(row)
-          },
-        },
-        { default: () => t('admin.submissions.viewProblem') },
-      ),
+      h(IconActionButton, {
+        icon: Eye,
+        label: t('admin.submissions.viewProblem'),
+        onClick: () => goProblem(row),
+      }),
   },
 ])
 

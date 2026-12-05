@@ -5,7 +5,7 @@ alembic autogenerate 与测试建表都依赖本聚合；
 """
 from app.models.admin import Report  # noqa: F401
 from app.models.audit import ExceptionLog, LoginLog, RequestLog  # noqa: F401
-from app.models.community import CodeShare, Comment, Solution  # noqa: F401
+from app.models.community import PlazaPost, Comment, Solution  # noqa: F401
 from app.models.contest import (  # noqa: F401
     Contest,
     ContestBoardSnapshot,
@@ -38,7 +38,7 @@ from app.models.user import Role, User, UserRole, UserSession  # noqa: F401
 __all__ = [
     "Report",
     "Solution",
-    "CodeShare",
+    "PlazaPost",
     "Comment",
     "ExceptionLog",
     "LoginLog",

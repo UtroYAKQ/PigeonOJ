@@ -16,10 +16,10 @@ from app.api.deps import (
 )
 from app.models.user import User
 from app.schemas.community import (
-    CodeShareCreate,
-    CodeShareDetail,
-    CodeShareSummary,
-    CodeShareUpdate,
+    PlazaPostCreate,
+    PlazaPostDetail,
+    PlazaPostSummary,
+    PlazaPostUpdate,
     CommentCreate,
     CommentOut,
     EditorialOut,
@@ -163,61 +163,60 @@ async def delete_comment(
     return ok(None)
 
 
-# ---- 代码广场 ----
+# ---- 广场（广场内容） ----
 
 
-@router.get("/codes", response_model=ApiResponse[PaginatedResponse[CodeShareSummary]])
-async def list_code_shares(
+@router.get("/plaza", response_model=ApiResponse[PaginatedResponse[PlazaPostSummary]])
+async def list_plaza_posts(
     service: CommunityServiceDep,
     user: User | None = Depends(get_optional_user),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
-    language: str | None = Query(default=None, max_length=32),
     mine: bool = Query(default=False),
-) -> ApiResponse[PaginatedResponse[CodeShareSummary]]:
-    """代码广场分享分页（published；mine=true 返回本人全部状态，需登录）。"""
-    items, total = await service.list_code_shares(user, page, page_size, keyword, language, mine)
+) -> ApiResponse[PaginatedResponse[PlazaPostSummary]]:
+    """广场内容分页（published；mine=true 返回本人全部状态，需登录）。"""
+    items, total = await service.list_plaza_posts(user, page, page_size, keyword, mine)
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
-@router.post("/codes", response_model=ApiResponse[CodeShareDetail])
-async def create_code_share(
-    body: CodeShareCreate,
+@router.post("/plaza", response_model=ApiResponse[PlazaPostDetail])
+async def create_plaza_post(
+    body: PlazaPostCreate,
     service: CommunityServiceDep,
     user: User = Depends(get_current_user),
-) -> ApiResponse[CodeShareDetail]:
-    detail = await service.create_code_share(user, body)
+) -> ApiResponse[PlazaPostDetail]:
+    detail = await service.create_plaza_post(user, body)
     return ok(detail)
 
 
-@router.get("/codes/{share_id}", response_model=ApiResponse[CodeShareDetail])
-async def get_code_share(
+@router.get("/plaza/{share_id}", response_model=ApiResponse[PlazaPostDetail])
+async def get_plaza_post(
     share_id: uuid.UUID,
     service: CommunityServiceDep,
     user: User | None = Depends(get_optional_user),
-) -> ApiResponse[CodeShareDetail]:
-    return ok(await service.get_code_share(share_id, user))
+) -> ApiResponse[PlazaPostDetail]:
+    return ok(await service.get_plaza_post(share_id, user))
 
 
-@router.put("/codes/{share_id}", response_model=ApiResponse[CodeShareDetail])
-async def update_code_share(
+@router.put("/plaza/{share_id}", response_model=ApiResponse[PlazaPostDetail])
+async def update_plaza_post(
     share_id: uuid.UUID,
-    body: CodeShareUpdate,
+    body: PlazaPostUpdate,
     service: CommunityServiceDep,
     user: User = Depends(get_current_user),
-) -> ApiResponse[CodeShareDetail]:
-    detail = await service.update_code_share(share_id, user, body)
+) -> ApiResponse[PlazaPostDetail]:
+    detail = await service.update_plaza_post(share_id, user, body)
     return ok(detail)
 
 
-@router.delete("/codes/{share_id}", response_model=ApiResponse[None])
-async def remove_code_share(
+@router.delete("/plaza/{share_id}", response_model=ApiResponse[None])
+async def remove_plaza_post(
     share_id: uuid.UUID,
     service: CommunityServiceDep,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
-    await service.remove_code_share(share_id, user)
+    await service.remove_plaza_post(share_id, user)
     return ok(None)
 
 

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
- * 个人资料（/user/profile）：头像上传 / 昵称 / 签名 / 主题。
- * 主题选择即时联动 app store（html.dark + 本地持久化），保存时随资料写回用户偏好。
+ * 账户设置（/user/profile）：仿 shadcn 设置页的无框单列分区（标题 + 细分隔线）。
+ * - 个人资料：昵称 / 签名，右上角保存；
+ * - 编辑器设置：标题 + 当前摘要，点「编辑」弹窗配置；
+ * - 账户与安全：SecuritySettingsSection 内三行（改密 / 换绑 / 注销）。
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,7 +11,14 @@ import { Loader2, Moon, Sun } from '@lucide/vue'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import {
+
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -19,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EDITOR_THEME_OPTIONS } from '@/editor/editorThemeOptions'
 import { EDITOR_FONT_OPTIONS, EDITOR_FONT_SIZES } from '@/constants/editorFonts'
@@ -26,7 +36,7 @@ import { useAppStore, type ThemeMode } from '@/stores/app'
 import { setEditorTheme } from '@/composables/useEditorPreferences'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
-import { formatDateTime } from '@/utils/format'
+import SecuritySettingsSection from './components/SecuritySettingsSection.vue'
 import UserSettingsShell from './components/UserSettingsShell.vue'
 
 const { t } = useI18n()
@@ -43,12 +53,8 @@ const form = reactive({
   editor_theme: 'default',
 })
 
-function onEditorThemeChange(value: unknown): void {
-  form.editor_theme = String(value)
-}
-
 const saving = ref(false)
-
+const appearanceOpen = ref(false)
 
 watch(
   () => userStore.user,
@@ -79,6 +85,16 @@ const dirty = computed(() => {
   )
 })
 
+const themeLabel = computed(() => (form.theme === 'dark' ? t('profile.dark') : t('profile.light')))
+const fontLabel = computed(() => {
+  const option = EDITOR_FONT_OPTIONS.find((o) => o.value === form.editor_font_family)
+  return option?.value === 'system' ? t('profile.fontSystem') : (option?.label ?? form.editor_font_family)
+})
+
+function onEditorThemeChange(value: unknown): void {
+  form.editor_theme = String(value)
+}
+
 function onFontFamilyChange(value: unknown): void {
   form.editor_font_family = String(value)
 }
@@ -90,10 +106,8 @@ function onFontSizeChange(value: unknown): void {
 function onThemeChange(value: unknown): void {
   const next: ThemeMode = String(value) === 'dark' ? 'dark' : 'light'
   form.theme = next
-  // 即时预览：与顶栏主题切换共用 app store 的呈现与持久化逻辑
   appStore.setTheme(next)
 }
-
 
 async function onSave(): Promise<void> {
   if (!form.nickname.trim()) {
@@ -113,6 +127,7 @@ async function onSave(): Promise<void> {
     })
     setEditorTheme(form.editor_theme)
     message.success(t('profile.saved'))
+    appearanceOpen.value = false
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.saveFailed'))
   } finally {
@@ -123,70 +138,86 @@ async function onSave(): Promise<void> {
 
 <template>
   <UserSettingsShell>
-    <div class="space-y-4">
-      <Card>
-        <header
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5"
-        >
-          <h2 class="text-[14px] font-semibold">{{ t('profile.title') }}</h2>
+    <div class="flex h-full min-h-0 flex-col gap-4 px-6">
+      <!-- 个人资料 -->
+      <section class="shrink-0 space-y-4">
+        <div class="flex flex-row items-center justify-between gap-2">
           <div class="flex items-center gap-2">
+            <h2 class="text-base font-semibold">{{ t('user.account') }}</h2>
             <ToneBadge v-if="dirty" tone="warning" :label="t('profile.unsaved')" />
-            <Button size="sm" class="h-8" :disabled="saving || !dirty" @click="onSave">
-              <Loader2 v-if="saving" class="size-3.5 animate-spin" />
-              {{ t('profile.saveChanges') }}
-            </Button>
           </div>
-        </header>
-
-        <div
-          class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-5 py-2.5 text-[12px] text-muted-foreground"
-        >
-          <span>{{ t('profile.email') }}：{{ userStore.user?.email }}</span>
-          <ToneBadge
-            v-if="userStore.user?.email_verified"
-            tone="success"
-            :label="t('profile.verified')"
-          />
-          <ToneBadge v-else tone="warning" :label="t('profile.unverified')" />
-          <span>
-            {{ t('profile.createdAt') }}：{{ formatDateTime(userStore.user?.created_at) }}
-          </span>
+          <Button size="sm" :disabled="saving || !dirty" @click="onSave">
+            <Loader2 v-if="saving" class="size-3.5 animate-spin" />
+            {{ t('profile.saveChanges') }}
+          </Button>
         </div>
-
-        <form class="space-y-4 px-5 py-4" @submit.prevent="onSave">
+        <div class="grid gap-4">
           <div class="grid gap-1.5">
-            <div class="flex items-center justify-between">
-              <Label for="profile-nickname" class="text-[12.5px]">{{ t('profile.nickname') }}</Label>
-              <span class="text-[11px] tabular-nums text-muted-foreground">
-                {{ form.nickname.length }}/64
-              </span>
-            </div>
+            <Label for="profile-nickname" class="text-[13px] font-medium">
+              {{ t('profile.nickname') }}
+            </Label>
             <Input
               id="profile-nickname"
               v-model="form.nickname"
+              type="text"
+              autocomplete="off"
               maxlength="64"
               class="h-9 text-[13px]"
             />
           </div>
-
           <div class="grid gap-1.5">
-            <div class="flex items-center justify-between">
-              <Label for="profile-signature" class="text-[12.5px]">
-                {{ t('profile.signature') }}
-              </Label>
-              <span class="text-[11px] tabular-nums text-muted-foreground">
-                {{ form.signature.length }}/255
-              </span>
-            </div>
+            <Label for="profile-signature" class="text-[13px] font-medium">
+              {{ t('profile.signature') }}
+            </Label>
             <Input
               id="profile-signature"
               v-model="form.signature"
+              type="text"
+              autocomplete="off"
               maxlength="255"
               :placeholder="t('profile.signatureHint')"
               class="h-9 text-[13px]"
             />
           </div>
+        </div>
+      </section>
 
+      <Separator />
+
+      <!-- 编辑器设置 -->
+      <section class="shrink-0 space-y-2">
+        <div class="flex flex-row items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="text-base font-semibold">{{ t('profile.editorSettings') }}</h2>
+            <p class="mt-1 truncate text-sm text-muted-foreground">{{ themeLabel }} · {{ fontLabel }}</p>
+          </div>
+          <Button variant="outline" size="sm" class="shrink-0" @click="appearanceOpen = true">
+            {{ t('action.edit') }}
+          </Button>
+        </div>
+      </section>
+
+      <Separator />
+
+      <!-- 账户与安全 -->
+      <section class="flex min-h-0 flex-1 flex-col space-y-2">
+        <h2 class="shrink-0 text-base font-semibold">{{ t('security.accountSecurity') }}</h2>
+        <div class="min-h-0 flex-1">
+          <SecuritySettingsSection />
+        </div>
+      </section>
+    </div>
+
+    <!-- 编辑器设置弹窗 -->
+    <Dialog v-model:open="appearanceOpen">
+      <DialogContent class="sm:max-w-[520px]">
+        <DialogHeader>
+          <div class="flex items-center gap-2">
+            <DialogTitle class="text-[15px]">{{ t('profile.editorSettings') }}</DialogTitle>
+            <ToneBadge v-if="dirty" tone="warning" :label="t('profile.unsaved')" />
+          </div>
+        </DialogHeader>
+        <div class="grid gap-4">
           <div class="grid gap-1.5">
             <Label class="text-[12.5px]">{{ t('profile.theme') }}</Label>
             <Tabs :model-value="form.theme" @update:model-value="onThemeChange">
@@ -202,25 +233,30 @@ async function onSave(): Promise<void> {
               </TabsList>
             </Tabs>
           </div>
-
           <div class="grid gap-1.5">
             <Label class="text-[12.5px]">{{ t('profile.editorFontFamily') }}</Label>
             <Select :model-value="form.editor_font_family" @update:model-value="onFontFamilyChange">
-              <SelectTrigger class="h-9 w-[220px] text-[13px]">
+              <SelectTrigger class="h-9 w-full text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="option in EDITOR_FONT_OPTIONS" :key="option.value" :value="option.value">
+                <SelectItem
+                  v-for="option in EDITOR_FONT_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
                   {{ option.value === 'system' ? t('profile.fontSystem') : option.label }}
                 </SelectItem>
               </SelectContent>
             </Select>
           </div>
-
           <div class="grid gap-1.5">
             <Label class="text-[12.5px]">{{ t('profile.editorFontSize') }}</Label>
-            <Select :model-value="String(form.editor_font_size)" @update:model-value="onFontSizeChange">
-              <SelectTrigger class="h-9 w-[110px] text-[13px]">
+            <Select
+              :model-value="String(form.editor_font_size)"
+              @update:model-value="onFontSizeChange"
+            >
+              <SelectTrigger class="h-9 w-[140px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -229,15 +265,11 @@ async function onSave(): Promise<void> {
                 </SelectItem>
               </SelectContent>
             </Select>
-            <p class="text-[12px] leading-5 text-muted-foreground">
-              {{ t('profile.editorFontHint') }}
-            </p>
           </div>
-
           <div class="grid gap-1.5">
             <Label class="text-[12.5px]">{{ t('profile.editorTheme') }}</Label>
             <Select :model-value="form.editor_theme" @update:model-value="onEditorThemeChange">
-              <SelectTrigger class="h-9 w-[220px] text-[13px]">
+              <SelectTrigger class="h-9 w-full text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -250,12 +282,18 @@ async function onSave(): Promise<void> {
                 </SelectItem>
               </SelectContent>
             </Select>
-            <p class="text-[12px] leading-5 text-muted-foreground">
-              {{ t('profile.editorThemeHint') }}
-            </p>
           </div>
-        </form>
-      </Card>
-    </div>
+        </div>
+        <DialogFooter class="gap-2">
+          <Button variant="outline" size="sm" :disabled="saving" @click="appearanceOpen = false">
+            {{ t('action.cancel') }}
+          </Button>
+          <Button size="sm" :disabled="saving || !dirty" @click="onSave">
+            <Loader2 v-if="saving" class="size-3.5 animate-spin" />
+            {{ t('profile.saveChanges') }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </UserSettingsShell>
 </template>

@@ -4,6 +4,7 @@ from app.services.org.cases import (
     OrgCrudCases,
     OrgMemberCases,
     OrgProblemCases,
+    OrgProblemSetCases,
     OrgTeamCases,
 )
 from app.services.org.queries import OrgAdminCases, OrgQueryCases, OrgViewCases
@@ -17,6 +18,7 @@ class OrgService(
     OrgMemberCases,
     OrgTeamCases,
     OrgProblemCases,
+    OrgProblemSetCases,
     OrgAdminCases,
 ):
     pass

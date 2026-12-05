@@ -3,17 +3,22 @@ from __future__ import annotations
 
 import uuid
 
+from sqlalchemy.exc import IntegrityError
+
 from app.core.exceptions import (
     APIError,
     AUTH_FORBIDDEN,
     PARAM_FORMAT_INVALID,
     RESOURCE_DUPLICATE,
     RESOURCE_NOT_FOUND,
+    RESOURCE_STATE_CONFLICT,
 )
 from app.enums import (
     ProblemSetStatus,
     ProblemSetVisibility,
     ProblemStatus,
+    ProblemVisibility,
+    RoleLevel,
     SubmissionStatus,
     SubmitType,
 )
@@ -30,16 +35,22 @@ from app.schemas.problem_set import (
     TeamSetBoardProblem,
     TeamSetSubmissionItem,
 )
-from app.schemas.team import TeamProblemSetCreate
-from app.access import GATE_ORG, GATE_VISIBILITY
+from app.schemas.team import TeamProblemSetCreate, TeamProblemSetImport
+from app.access import GATE_ORG, GATE_VISIBILITY, require_org_role
 from app.services.problem import to_problem_detail
 from app.services.team.scope import TeamScopedCases
 from app.utils.datetime import utcnow as _now
 
 
 class TeamProblemSetCases(TeamScopedCases):
-    def __init__(self, db, *, teams, problems, problem_sets, submissions, problem_repo, set_repo, team_roles, self_test=None, dispatcher=None) -> None:
-        super().__init__(db, team_roles=team_roles, self_test=self_test, dispatcher=dispatcher)
+    def __init__(self, db, *, teams, problems, problem_sets, submissions, problem_repo, set_repo, team_roles, org_roles=None, self_test=None, dispatcher=None) -> None:
+        super().__init__(
+            db,
+            team_roles=team_roles,
+            org_roles=org_roles,
+            self_test=self_test,
+            dispatcher=dispatcher,
+        )
         self.teams = teams
         self.problems = problems
         self.problem_sets = problem_sets
@@ -81,7 +92,19 @@ class TeamProblemSetCases(TeamScopedCases):
             page_size=page_size,
         )
         counts = await self.set_repo.count_items([row.id for row in rows])
-        return [set_to_summary(row, counts.get(row.id, 0)) for row in rows], total
+        org_names = await self.set_repo.org_names(
+            [row.source_org_id for row in rows if row.source_org_id is not None]
+        )
+        return [
+            set_to_summary(
+                row,
+                counts.get(row.id, 0),
+                source_org_name=(
+                    org_names.get(row.source_org_id) if row.source_org_id else None
+                ),
+            )
+            for row in rows
+        ], total
 
     async def admin_list_problem_sets(
         self,
@@ -102,7 +125,19 @@ class TeamProblemSetCases(TeamScopedCases):
             admin_view=True,
         )
         counts = await self.set_repo.count_items([row.id for row in rows])
-        return [set_to_summary(row, counts.get(row.id, 0)) for row in rows], total
+        org_names = await self.set_repo.org_names(
+            [row.source_org_id for row in rows if row.source_org_id is not None]
+        )
+        return [
+            set_to_summary(
+                row,
+                counts.get(row.id, 0),
+                source_org_name=(
+                    org_names.get(row.source_org_id) if row.source_org_id else None
+                ),
+            )
+            for row in rows
+        ], total
 
     async def count_by_teams(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
         """批量统计各团队题单数（管理后台团队列表装配用）。"""
@@ -128,6 +163,99 @@ class TeamProblemSetCases(TeamScopedCases):
             )
         )
         return set_to_summary(problem_set, 0)
+
+    async def import_org_set(
+        self, user: User, team_id: uuid.UUID, body: TeamProblemSetImport
+    ) -> ProblemSetSummary:
+        """从组织预设题单一键导入团队题单：团队管理 + 来源组织管理员双门。
+
+        目标团队必须归属来源组织（跨组织不互通）；同团队同来源只导入一次；
+        快照复制（组织题先引用进团队，再生成团队题单条目），来源组织 / 来源题单可溯源。
+        """
+        await self.require_manager(user, team_id)
+        team = await self.teams.get_team_or_404(team_id)
+        if team.org_id is None:
+            raise APIError(PARAM_FORMAT_INVALID, "团队未归属组织，不能导入组织题单", 400)
+        if team.org_id != body.org_id:
+            raise APIError(PARAM_FORMAT_INVALID, "不能跨组织导入组织题单", 400)
+        await require_org_role(
+            await self._actor_for(user), body.org_id, level=RoleLevel.ADMIN
+        )
+        source = await self.set_repo.get_by_id(body.set_id)
+        if source is None or source.org_id != body.org_id:
+            raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
+        if source.status != ProblemSetStatus.ACTIVE:
+            raise APIError(RESOURCE_STATE_CONFLICT, "题单已下线，不能导入", 409)
+        if await self.set_repo.get_by_source(team.id, source.id) is not None:
+            raise APIError(RESOURCE_DUPLICATE, "该组织题单已导入本团队", 409)
+
+        rows = await self.set_repo.list_items_with_problem(source.id)
+        if not rows:
+            raise APIError(PARAM_FORMAT_INVALID, "题单为空，不能导入", 400)
+        invalid = [
+            problem
+            for _, problem in rows
+            if problem.status != ProblemStatus.PUBLISHED
+            or not (
+                problem.org_id == body.org_id
+                or (
+                    problem.org_id is None
+                    and problem.visibility == ProblemVisibility.PUBLIC
+                )
+            )
+        ]
+        if invalid:
+            titles = "、".join(problem.title for problem in invalid[:3])
+            suffix = f" 等 {len(invalid)} 题" if len(invalid) > 3 else ""
+            raise APIError(
+                PARAM_FORMAT_INVALID,
+                f"题单含不可引用题目：{titles}{suffix}",
+                400,
+            )
+
+        problem_ids = [problem.id for _, problem in rows]
+        referenced = await self.set_repo.list_team_ref_problem_ids(team.id, problem_ids)
+        new_ids = [problem_id for problem_id in problem_ids if problem_id not in referenced]
+        try:
+            if new_ids:
+                await self.set_repo.add_team_refs(team.id, new_ids, user.id)
+            problem_set = await self.set_repo.create(
+                ProblemSet(
+                    title=source.title,
+                    description=source.description,
+                    owner_id=user.id,
+                    team_id=team.id,
+                    source_org_id=source.org_id,
+                    source_set_id=source.id,
+                    visibility=ProblemSetVisibility.TEAM_VISIBLE,
+                    status=ProblemSetStatus.ACTIVE,
+                )
+            )
+            await self.set_repo.replace_items(
+                problem_set.id,
+                [
+                    ProblemSetItem(
+                        problem_set_id=problem_set.id,
+                        problem_id=problem.id,
+                        sort_order=item.sort_order,
+                        added_by=user.id,
+                    )
+                    for item, problem in rows
+                ],
+                user.id,
+            )
+        except IntegrityError:
+            await self.db.rollback()
+            raise APIError(
+                RESOURCE_DUPLICATE, "该组织题单已导入本团队", 409
+            ) from None
+
+        org_names = await self.set_repo.org_names([source.org_id])
+        return set_to_summary(
+            problem_set,
+            len(rows),
+            source_org_name=org_names.get(source.org_id),
+        )
 
     async def _team_set_or_404(self, team_id: uuid.UUID, set_id: uuid.UUID) -> ProblemSet:
         problem_set = await self.set_repo.get_by_id(set_id)

@@ -6,6 +6,7 @@ import uuid
 from app.access import team_level
 from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN
 from app.enums import RoleLevel, TeamMemberStatus, TeamStatus, TeamVisibility
+from app.models.org import Organization
 from app.models.team import Team
 from app.models.user import User
 from app.schemas.team import (
@@ -43,6 +44,10 @@ class TeamQueryCases:
             else (team_level(codes) or RoleLevel.MEMBER)
         )
         count = await self.teams.count_active_members_by_team([team.id])
+        org_name = None
+        if team.org_id is not None:
+            org = await self.db.get(Organization, team.org_id)
+            org_name = org.name if org is not None else None
         return TeamDetail(
             id=team.id,
             name=team.name,
@@ -55,6 +60,8 @@ class TeamQueryCases:
             creator_id=team.creator_id,
             status=TeamStatus(team.status),
             disbanded_at=team.disbanded_at,
+            org_id=team.org_id,
+            org_name=org_name,
         )
 
     async def list_my_teams(

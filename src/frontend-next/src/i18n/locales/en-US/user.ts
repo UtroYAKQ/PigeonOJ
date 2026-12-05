@@ -3,7 +3,8 @@ export default {
     home: 'Profile home',
     settings: 'Settings',
     profile: 'Profile',
-    security: 'Security',
+
+    account: 'Account',
     sessions: 'Devices & sessions',
     login: 'Log in',
     register: 'Register',
@@ -43,7 +44,7 @@ export default {
     noLanguageStats: 'No data',
     total: 'Total',
     solvedOfAttempted: '{solved}/{attempted}',
-    activity: 'Activity',
+    activity: 'Problem Galaxy',
     activityHint: 'Daily submissions in the past year',
     noActivity: 'No submissions yet',
     less: 'Less',
@@ -52,6 +53,8 @@ export default {
   },
   profile: {
     title: 'Profile',
+    appearance: 'Appearance',
+    editorSettings: 'Editor settings',
     nickname: 'Nickname',
     signature: 'Signature',
     signatureHint: 'A short introduction',
@@ -124,12 +127,15 @@ export default {
     rememberedPassword: 'Remembered your password?',
   },
   security: {
+    accountSecurity: 'Account security',
     changePassword: 'Change password',
     oldPassword: 'Current password',
     newPassword: 'New password',
     confirmNewPassword: 'Confirm new password',
     changeEmail: 'Change email',
     newEmail: 'New email',
+    passwordHint: 'Update your password regularly to keep your account secure.',
+    emailHint: 'You will verify the new email; your login email updates accordingly.',
     danger: 'Danger zone',
     deactivate: 'Deactivate account',
     deactivateDescription:

@@ -4,19 +4,14 @@ import { useI18n } from 'vue-i18n'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EntityCard from '@/components/common/EntityCard.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import { languageOptions } from '@/constants/languages'
 import { formatDate } from '@/utils/format'
-import type { CodeShareLanguage, CodeShareSummary } from '@/types'
+import type { PlazaPostSummary } from '@/types'
 
-defineProps<{ share: CodeShareSummary }>()
+defineProps<{ share: PlazaPostSummary }>()
 
-const emit = defineEmits<{ open: [share: CodeShareSummary] }>()
+const emit = defineEmits<{ open: [share: PlazaPostSummary] }>()
 
 const { t } = useI18n()
-
-function languageLabel(value: CodeShareLanguage): string {
-  return languageOptions.find((item) => item.value === value)?.label ?? value
-}
 </script>
 
 <template>
@@ -34,25 +29,20 @@ function languageLabel(value: CodeShareLanguage): string {
       <ToneBadge
         v-if="share.status === 'removed'"
         tone="default"
-        :label="t('codes.statusRemoved')"
+        :label="t('plaza.statusRemoved')"
         class="shrink-0"
       />
     </div>
 
     <div class="mt-2.5 min-w-0">
-      <div class="flex min-w-0 items-center gap-2">
-        <h3
-          :title="share.title"
-          class="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5"
-        >
-          {{ share.title }}
-        </h3>
-        <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
-          {{ languageLabel(share.language) }}
-        </span>
-      </div>
+      <h3
+        :title="share.title"
+        class="min-w-0 truncate text-[14px] font-semibold leading-5"
+      >
+        {{ share.title }}
+      </h3>
       <p class="mt-1 line-clamp-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground">
-        {{ share.description_excerpt || t('codes.noExcerpt') }}
+        {{ share.description_excerpt || t('plaza.noExcerpt') }}
       </p>
     </div>
 

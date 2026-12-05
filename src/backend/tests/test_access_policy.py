@@ -18,7 +18,7 @@ from app.access import (
     Action,
     Actor,
     Capability,
-    CodeSharePolicy,
+    PlazaPostPolicy,
     CommentPolicy,
     ContestPolicy,
     ContestScopePolicy,
@@ -41,11 +41,18 @@ pytestmark = pytest.mark.no_db
 
 
 class _OrgRoles:
-    def __init__(self, org_ids: list[uuid.UUID]) -> None:
+    def __init__(self, org_ids: list[uuid.UUID], *, admin: bool = False) -> None:
         self._org_ids = org_ids
+        self._admin = admin
 
     async def org_role_codes(self, user_id, org_id):  # noqa: ANN001
-        return frozenset({"org_member"}) if org_id in self._org_ids else frozenset()
+        if org_id not in self._org_ids:
+            return frozenset()
+        return (
+            frozenset({"org_admin", "org_member"})
+            if self._admin
+            else frozenset({"org_member"})
+        )
 
     async def org_ids_with_roles(self, user_id, codes):  # noqa: ANN001
         return frozenset(self._org_ids)
@@ -382,7 +389,40 @@ async def test_admin_has_manage_capability_on_problem_set() -> None:
     assert decision.allowed is True
     assert decision.can(Capability.MANAGE) is True
 
-# ---- 内容类资源（题解 / 评论 / 代码分享）----
+
+async def test_org_problem_set_requires_membership_and_owner_cannot_bypass() -> None:
+    org_id = uuid.uuid4()
+    outsider = _actor(org_roles=_OrgRoles([]))
+    denied = await _authorize_set(org_id=org_id, actor=outsider)
+    assert denied.allowed is False
+
+    member = _actor(org_roles=_OrgRoles([org_id]))
+    allowed = await _authorize_set(org_id=org_id, actor=member)
+    assert allowed.allowed is True
+
+    owner = _actor(org_roles=_OrgRoles([]))
+    denied_owner = await _authorize_set(
+        org_id=org_id, owner_id=owner.user.id, actor=owner
+    )
+    assert denied_owner.allowed is False
+
+
+async def test_org_problem_set_admin_can_manage() -> None:
+    org_id = uuid.uuid4()
+    member = _actor(org_roles=_OrgRoles([org_id]))
+    denied = await _authorize_set(
+        org_id=org_id, actor=member, action=Action.MANAGE
+    )
+    assert denied.allowed is False
+
+    org_admin = _actor(org_roles=_OrgRoles([org_id], admin=True))
+    allowed = await _authorize_set(
+        org_id=org_id, actor=org_admin, action=Action.MANAGE
+    )
+    assert allowed.allowed is True
+    assert allowed.can(Capability.MANAGE) is True
+
+# ---- 内容类资源（题解 / 评论 / 广场内容）----
 
 
 async def _decide(
@@ -414,9 +454,9 @@ async def test_content_moderate_allows_owner_and_admin() -> None:
     owner = Actor(user=SimpleNamespace(id=owner_id), is_admin=False)
     admin = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=True)
     stranger = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=False)
-    assert (await _decide(CodeSharePolicy(), owner, resource, Action.MODERATE)).allowed
-    assert (await _decide(CodeSharePolicy(), admin, resource, Action.MODERATE)).allowed
-    denied = await _decide(CodeSharePolicy(), stranger, resource, Action.MODERATE)
+    assert (await _decide(PlazaPostPolicy(), owner, resource, Action.MODERATE)).allowed
+    assert (await _decide(PlazaPostPolicy(), admin, resource, Action.MODERATE)).allowed
+    denied = await _decide(PlazaPostPolicy(), stranger, resource, Action.MODERATE)
     assert denied.allowed is False
     assert denied.http_status == 403
 
@@ -436,7 +476,7 @@ async def test_content_hidden_view_denies_as_not_found() -> None:
 async def test_content_view_allows_admin() -> None:
     resource = SimpleNamespace(user_id=uuid.uuid4())
     admin = Actor(user=SimpleNamespace(id=uuid.uuid4()), is_admin=True)
-    assert (await _decide(CodeSharePolicy(), admin, resource, Action.VIEW)).allowed
+    assert (await _decide(PlazaPostPolicy(), admin, resource, Action.VIEW)).allowed
 
 
 async def test_comment_policy_declares_no_manage_action() -> None:

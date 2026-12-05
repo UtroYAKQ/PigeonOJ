@@ -69,7 +69,7 @@ describe('i18n 静态键完整性', () => {
       ...['site', 'auth_email', 'team', 'contest', 'sandbox', 'log', 'community'].map(
         (category) => `dictionary.category.${category}`,
       ),
-      ...['problem', 'solution', 'code_share', 'post', 'comment', 'user'].map(
+      ...['problem', 'solution', 'plaza_post', 'post', 'comment', 'user'].map(
         (type) => `dictionary.reportType.${type}`,
       ),
       ...['pending', 'handled', 'ignored'].map((status) => `dictionary.reportStatus.${status}`),

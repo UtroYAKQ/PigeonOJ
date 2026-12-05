@@ -2,11 +2,13 @@
 from __future__ import annotations
 import uuid
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_DUPLICATE
-from app.enums import ProblemSetStatus, ProblemSetVisibility
+from app.access import require_org_role
+from app.enums import RoleLevel, ProblemSetStatus, ProblemSetVisibility
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.user import User
 from app.repositories.problem_set import to_summary
 from app.schemas.problem_set import (
+    OrgProblemSetCreate,
     ProblemSetCreate,
     ProblemSetItemsUpdate,
     ProblemSetSummary,
@@ -16,7 +18,7 @@ from app.schemas.problem_set import (
 class ProblemSetCrudCases:
 
     async def create(self, user: User, body: ProblemSetCreate) -> ProblemSetSummary:
-        """创建题单：全站题单（team_id 为空）由 admin 创建（角色门，创建后按所有权管理）。"""
+        """创建全站题单（team_id / org_id 为空，站点 admin）。"""
         await self.require_site_admin(user)
         problem_set = await self.repo.create(
             ProblemSet(
@@ -24,6 +26,23 @@ class ProblemSetCrudCases:
                 description=body.description,
                 owner_id=user.id,
                 visibility=body.visibility,
+                status=ProblemSetStatus.ACTIVE,
+            )
+        )
+        return to_summary(problem_set, 0)
+
+    async def create_for_org(
+        self, user: User, org_id: uuid.UUID, body: OrgProblemSetCreate
+    ) -> ProblemSetSummary:
+        """创建组织预设题单（org_admin；站点 admin 同权）：可见性恒 org_visible。"""
+        await require_org_role(await self._actor_for(user), org_id, level=RoleLevel.ADMIN)
+        problem_set = await self.repo.create(
+            ProblemSet(
+                title=body.title.strip(),
+                description=body.description,
+                owner_id=user.id,
+                org_id=org_id,
+                visibility=ProblemSetVisibility.ORG_VISIBLE,
                 status=ProblemSetStatus.ACTIVE,
             )
         )
@@ -39,6 +58,8 @@ class ProblemSetCrudCases:
         if body.visibility is not None and body.visibility != problem_set.visibility:
             if problem_set.team_id is not None:
                 raise APIError(PARAM_FORMAT_INVALID, "团队题单可见性不可修改", 400)
+            if problem_set.org_id is not None:
+                raise APIError(PARAM_FORMAT_INVALID, "组织题单可见性不可修改", 400)
             if body.visibility not in (
                 ProblemSetVisibility.PUBLIC,
                 ProblemSetVisibility.PRIVATE,
@@ -68,6 +89,7 @@ class ProblemSetCrudCases:
             for problem in await self.repo.list_accessible_problems(
                 list(seen), viewer_id=user.id, see_all=see_all,
                 team_id=problem_set.team_id,
+                org_id=problem_set.org_id,
             )
         }
         missing = seen - set(found)
@@ -92,3 +114,6 @@ class ProblemSetCrudCases:
         await self.db.flush()
         count = await self.repo.count_items([problem_set.id])
         return to_summary(problem_set, count.get(problem_set.id, 0))
+    async def archive_by_org(self, org_id: uuid.UUID) -> None:
+        """组织解散系统操作：该组织预设题单统一下线（无用户权限门）。"""
+        await self.repo.archive_by_org(org_id)

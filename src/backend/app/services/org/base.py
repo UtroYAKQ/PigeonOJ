@@ -16,11 +16,18 @@ from app.repositories.team import TeamRepository
 from app.repositories.user import UserRepository
 from app.services.actor_scope import ActorScope
 from app.services.ports import ProblemDetailPort
+from app.services.problem_set.service import ProblemSetService
 from app.services.roles import RoleService
 
 
 class OrgBase(ActorScope):
-    def __init__(self, db: AsyncSession, *, problems: ProblemDetailPort | None = None) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        *,
+        problems: ProblemDetailPort | None = None,
+        problem_sets: ProblemSetService | None = None,
+    ) -> None:
         self.db = db
         self.orgs = OrgRepository(db)
         self.roles = RoleRepository(db)
@@ -29,10 +36,16 @@ class OrgBase(ActorScope):
         self.users = UserRepository(db)
         self.problem_repo = ProblemRepository(db)
         self._problems = problems
+        self._problem_sets = problem_sets
         self._init_actor_scope(
             global_roles=self.role_service,
             org_roles=self.role_service,
         )
+
+    def _require_problem_sets(self) -> ProblemSetService:
+        if self._problem_sets is None:
+            raise RuntimeError("OrgService 未装配 ProblemSetService（请经 deps Provider 构造）")
+        return self._problem_sets
 
     def _require_problems(self) -> ProblemDetailPort:
         if self._problems is None:

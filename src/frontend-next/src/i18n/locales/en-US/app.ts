@@ -71,10 +71,10 @@ export default {
     serverStatus: 'Server status',
     reports: 'Reports',
     orgs: 'Organizations',
-    codePlaza: 'Code Plaza',
+    plaza: 'Plaza',
     orgsManage: 'Organizations',
     solutionsManage: 'Solutions',
-    codesManage: 'Code Shares',
+    plazaManage: 'Plaza management',
     tags: 'Tags',
   },
   action: {

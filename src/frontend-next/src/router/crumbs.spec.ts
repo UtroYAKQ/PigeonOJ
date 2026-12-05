@@ -14,19 +14,19 @@ describe('buildCrumbs', () => {
   it('代码编辑面包屑的详情项链接到解析后的详情路径', () => {
     const route = fakeRoute(
       [
-        { path: '/codes', meta: { titleKey: 'nav.codePlaza' } },
+        { path: '/plaza', meta: { titleKey: 'nav.plaza' } },
         { path: ':id', meta: {} },
         {
           path: 'edit',
           meta: {
-            titleKey: 'codes.editTitle',
+            titleKey: 'plaza.editTitle',
             breadcrumbParent: [
               {
-                titleKey: 'codes.detailTitle',
+                titleKey: 'plaza.detailTitle',
                 path: (current: RouteLocationNormalizedLoaded) =>
-                  `/codes/${current.params.id}`,
+                  `/plaza/${current.params.id}`,
               },
-              { titleKey: 'nav.codePlaza', path: '/codes' },
+              { titleKey: 'nav.plaza', path: '/plaza' },
             ],
           },
         },
@@ -35,9 +35,9 @@ describe('buildCrumbs', () => {
     )
 
     expect(buildCrumbs(route, (key) => key)).toEqual([
-      { label: 'nav.codePlaza', to: '/codes' },
-      { label: 'codes.detailTitle', to: '/codes/share-123' },
-      { label: 'codes.editTitle', to: undefined },
+      { label: 'nav.plaza', to: '/plaza' },
+      { label: 'plaza.detailTitle', to: '/plaza/share-123' },
+      { label: 'plaza.editTitle', to: undefined },
     ])
   })
 

@@ -213,6 +213,7 @@ def get_problem_set_service(
         db,
         problem_detail=problems,
         team_roles=roles,
+        org_roles=roles,
         submission_creator=submissions,
         dispatcher=dispatcher,
     )
@@ -244,9 +245,13 @@ def get_contest_service(
 ContestServiceDep = Annotated[ContestService, Depends(get_contest_service)]
 
 
-def get_org_service(db: SessionDep, problems: ProblemServiceDep) -> OrgService:
-    """组织服务：组织题库视图经 ProblemDetailPort 装配（避免路由层跨 Service 串联）。"""
-    return OrgService(db, problems=problems)
+def get_org_service(
+    db: SessionDep,
+    problems: ProblemServiceDep,
+    problem_sets: ProblemSetServiceDep,
+) -> OrgService:
+    """组织服务：组织题库 / 组织题单视图经端口装配（避免路由层跨 Service 串联）。"""
+    return OrgService(db, problems=problems, problem_sets=problem_sets)
 
 
 OrgServiceDep = Annotated[OrgService, Depends(get_org_service)]
@@ -296,6 +301,7 @@ def get_set_team_cases(
         set_repo=ProblemSetRepository(db),
 
         team_roles=roles,
+        org_roles=roles,
         self_test=self_test,
         dispatcher=dispatcher,
     )

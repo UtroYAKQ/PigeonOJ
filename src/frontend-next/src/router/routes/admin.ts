@@ -198,6 +198,7 @@ export const adminRoutes: RouteRecordRaw[] = [
             },
           },
           {
+            // 题单详情（统一用后台题单详情页：左题单说明 + 右题目列表；组织题单由 query.org 走组织端点）
             path: ':id',
             name: 'admin-problem-set-detail',
             component: () => import('@/views/admin/AdminProblemSetDetailView.vue'),
@@ -426,33 +427,36 @@ export const adminRoutes: RouteRecordRaw[] = [
           },
         },
       },
+      // 旧后台 /admin/codes 链接重定向到 /admin/plaza
+      { path: 'codes', redirect: '/admin/plaza' },
+      { path: 'codes/:id', redirect: (to) => `/admin/plaza/${String(to.params.id)}` },
       {
-        path: 'codes',
-        name: 'admin-codes',
-        component: () => import('@/views/admin/AdminCodesView.vue'),
+        path: 'plaza',
+        name: 'admin-plaza',
+        component: () => import('@/views/admin/AdminPlazaView.vue'),
         meta: {
-          title: '代码分享',
-          titleKey: 'nav.codesManage',
-          icon: 'Code',
+          title: '广场管理',
+          titleKey: 'nav.plazaManage',
+          icon: 'Plaza',
           roles: ['admin'],
           keepAlive: true,
         },
       },
       {
-        // 代码分享详情：说明 + 代码 + 评论区治理（列表行跳转，不再弹窗预览）
-        path: 'codes/:id',
-        name: 'admin-code-share-detail',
-        component: () => import('@/views/admin/AdminCodeShareDetailView.vue'),
+        // 广场内容管理详情：说明 + 评论区治理（列表行跳转，不再弹窗预览）
+        path: 'plaza/:id',
+        name: 'admin-plaza-detail',
+        component: () => import('@/views/admin/AdminPlazaPostDetailView.vue'),
         meta: {
-          title: '代码分享详情',
-          titleKey: 'admin.codes.detailTitle',
+          title: '广场内容详情',
+          titleKey: 'admin.plaza.detailTitle',
           roles: ['admin'],
           requiresAuth: true,
           hidden: true,
           contextPage: true,
           breadcrumbParent: {
-            titleKey: 'nav.codesManage',
-            path: '/admin/codes',
+            titleKey: 'nav.plazaManage',
+            path: '/admin/plaza',
           },
         },
       },
@@ -585,13 +589,18 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '举报管理', titleKey: 'nav.reports', icon: 'Warning', roles: ['admin'] },
       },
       {
-        // 举报详情：举报信息 + 被举报内容（题解 / 代码分享 / 评论），可在此处理
+        // 旧详情入口统一收敛到“查看原帖”，不再单独展示举报信息页
         path: 'reports/:id',
-        name: 'admin-report-detail',
+        redirect: (to) => `/admin/reports/${String(to.params.id)}/content`,
+      },
+      {
+        // 查看原帖：题解 / 广场内容原文，评论举报则显示“上层原文 + 被举报评论 + 其他评论”
+        path: 'reports/:id/content',
+        name: 'admin-report-content',
         component: () => import('@/views/admin/AdminReportDetailView.vue'),
         meta: {
-          title: '举报详情',
-          titleKey: 'admin.reports.detailTitle',
+          title: '查看原帖',
+          titleKey: 'admin.reports.viewTarget',
           roles: ['admin'],
           requiresAuth: true,
           hidden: true,

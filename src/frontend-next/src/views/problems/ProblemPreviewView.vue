@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
+import { getOrgProblem } from '@/api/orgs'
 import { getProblem } from '@/api/problems'
 import ErrorState from '@/components/common/ErrorState.vue'
 import PageShell from '@/components/common/PageShell.vue'
@@ -19,11 +20,24 @@ const problem = ref<ProblemDetail | null>(null)
 const loading = ref(false)
 
 const problemId = computed(() => String(route.params.problemId ?? route.params.id))
+const orgId = computed(() => {
+  const raw = route.params.orgId ?? route.query.org
+  return raw ? String(raw) : null
+})
+/** 题目归属作用域：预设题单内混合组织题 / 全站题，由来源按 ?scope= 指定 */
+const scope = computed<'org' | 'global'>(() => {
+  const raw = route.query.scope
+  if (raw === 'org' || raw === 'global') return raw
+  return orgId.value ? 'org' : 'global'
+})
 
 async function load(): Promise<void> {
   loading.value = true
   try {
-    problem.value = await getProblem(problemId.value)
+    problem.value =
+      scope.value === 'org' && orgId.value
+        ? await getOrgProblem(orgId.value, problemId.value)
+        : await getProblem(problemId.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
   } finally {

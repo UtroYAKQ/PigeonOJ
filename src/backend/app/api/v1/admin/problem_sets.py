@@ -27,8 +27,8 @@ async def admin_list_problem_sets(
     _admin: User = Depends(get_current_admin),
 ) -> ApiResponse[PaginatedResponse[ProblemSetSummary]]:
     """题单管理视图：admin 全量（含私有、已下线）；
-    ownership 过滤来源：solo=全站题单 / team=团队题单（非法值 1001）。"""
-    if ownership not in (None, "solo", "team"):
+    ownership 过滤来源：solo=全站题单 / team=团队题单 / org=组织题单（非法值 1001）。"""
+    if ownership not in (None, "solo", "team", "org"):
         raise APIError(PARAM_FORMAT_INVALID, "ownership 参数不合法", 400)
     rows, total = await service.list_manage(
         page=page, page_size=page_size, keyword=keyword, status=status,

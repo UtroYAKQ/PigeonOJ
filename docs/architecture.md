@@ -101,7 +101,7 @@ src/backend/
     services/contest/         # 比赛域：service + scoring + base / queries / submissions / registration / management / board + team/
     services/problem/         # 题目域：service + verification + importer + detail / case_state / counters / permissions / verification_ops / cleanup / views / bookmarks + base / crud / cases / organization / verify_cases + team/
     services/problem_set/     # 题单域：service + base / crud / queries / submissions + team/（团队题单用例）
-    services/community/       # 社区域：service + base / solutions / comments / code_shares / reports / admin / presenters / cooldown / constants
+    services/community/       # 社区域：service + base / solutions / comments / plaza_posts / reports / admin / presenters / cooldown / constants
     services/team/            # 团队域：service + base / scope / crud / queries / views / summary / invites / applications / members
     services/org/             # 组织域：service + base / crud / queries / views / members / teams / problems / admin
     services/user/            # 用户域：service + base / profile / admin + auth_base / auth_cases / constants / email
@@ -128,7 +128,7 @@ src/backend/
 | 题单（problem-sets） | 全站 / 团队题单 | `problem_sets`、`problem_set_items` |
 | 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots` |
 | 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`、`sandbox_configs` |
-| 社区（community） | 官方题解展示、题解分享、代码广场、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`code_shares` |
+| 社区（community） | 官方题解展示、题解分享、广场（广场内容）、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`plaza_posts` |
 | 管理 / 运维（admin） | 站点 / 认证 / 比赛 / 沙箱配置、日志、举报处理 | `system_configs`、`request_logs`、`login_logs`、`exception_logs` |
 
 > 领域关系与各模块数据模型 / 端点见 `contracts.md`。
@@ -197,7 +197,7 @@ src/backend/
 | --- | --- |
 | `admin` | 全部能力：用户管理、系统配置、运维、全站题目 / 题单 / 公开比赛、组织创建与解散 |
 | `user` | 浏览题目 / 题单 / 比赛、提交（默认角色）；经组织 / 团队角色获得组织题库与团队空间能力 |
-| `org_admin` | 组织成员管理（拉人 / 移出 / 授管理员）、组织信息、组织内建团队、组织题库读写 |
+| `org_admin` | 组织成员管理（拉人 / 移出 / 授管理员）、组织信息、组织内建团队、组织题库读写、预设题单管理 |
 | `org_member` | 组织题库全量读写 |
 | `team_creator` | 团队内全部管理，含「分配管理员」 |
 | `team_admin` | 同 team_creator，但不含「分配管理员」 |
@@ -214,6 +214,9 @@ src/backend/
 | 创建团队 | 否 | 是 | 是（本组织内） | 否 | 否 | 否 |
 | 组织题库读 | 否 | 是 | 是 | 是 | 否（非组织成员不可见） | 否（同左） |
 | 组织题库写 | 否 | 是 | 是 | 是 | 否 | 否 |
+| 预设题单读 | 否 | 是 | 是 | 是 | 否（非组织成员不可见） | 否（同左） |
+| 预设题单管理 | 否 | 是 | 是 | 否 | 否 | 否 |
+| 团队导入预设题单 | 否 | 是 | 是（须同时为团队管理者） | 否 | 是（须同时为来源组织管理员） | 是（同左） |
 | 创建全站题 / 题单 / 公开比赛 | 否 | 是 | 否 | 否 | 否 | 否 |
 | 生成团队邀请链接 | 否 | 否 | 否 | 否 | 是 | 是 |
 | 分配团队管理员 | 否 | 否 | 否 | 否 | 是 | 否 |
@@ -234,6 +237,8 @@ src/backend/
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
 - 团队比赛交题必须过 `ContestPolicy.SUBMIT` 的团队成员门；退队 / 被踢后即使报名记录残留也不再具备交题能力
 - 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单
+- 预设题单仅组织成员可见，owner 身份不得绕过组织成员门；全局 `GET /problem-sets/{id}` 不返回预设题单
+- 团队导入预设题单必须双门：团队管理者 + 来源组织管理员；目标团队必须归属来源组织（跨组织不互通），同团队同来源只导入一次
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
 - 返回用户对象必须排除 `password` 字段
 - 权限判定统一走 `app/access`（授权内核）：`Actor × AccessRequest(Resource / Action / Scope / Environment) → AccessDecision`；题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`、团队 `TeamPolicy`、内容 `ContentPolicy` 派生策略必须声明 `actions`，`PolicySet` 对未声明动作默认拒绝（fail-closed）；业务服务只经 `require(...)` / `PolicySet.decide(...)` 执行，不各自拼可见性条件
@@ -241,7 +246,7 @@ src/backend/
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
-- 内容类资源（题解 / 评论 / 代码分享）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `CodeSharePolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
+- 内容类资源（题解 / 评论 / 广场内容）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `PlazaPostPolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
 - 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
 - 权限拒绝统一出口：资源授权经 `require(...)` / `PolicySet.decide(...)`，站点级门经 `require_site_admin`，团队 / 组织门经 `require_team_role` / `require_org_role`。`_is_site_admin` / `has_team_roles` / `has_org_roles` 只用于布尔分支（展示 / owner-or-admin 组合），不得再自行 `raise APIError(AUTH_FORBIDDEN)`；`check_import_rules.py` 规则 14 强制「`AUTH_FORBIDDEN` 必须同函数经 require 出口」，业务不变量（不能移除自己 / 创建者、邀请过期、状态冲突）逐条登记在 `ACCESS_RAISE_ALLOWLIST`

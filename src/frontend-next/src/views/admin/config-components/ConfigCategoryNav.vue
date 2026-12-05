@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * 系统配置左侧分类导航：桌面端纵向列表，窄屏横向滚动标签。
+ * 选中态用 shadcn 的 accent 令牌。
  */
 import { ChevronRight } from '@lucide/vue'
 
@@ -16,17 +17,17 @@ const emit = defineEmits<{ 'update:modelValue': [value: ConfigCategory] }>()
 
 <template>
   <nav
-    class="flex gap-1 overflow-x-auto border-b border-border pb-2 lg:sticky lg:top-3 lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:pb-0 lg:pr-4"
+    class="flex gap-1 overflow-x-auto pb-2 lg:sticky lg:top-4 lg:w-full lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-r lg:border-border lg:pb-0 lg:pr-3"
   >
     <button
       v-for="item in categories"
       :key="item.value"
       type="button"
-      class="flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] transition-colors lg:w-full"
+      class="flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-left text-[13px] transition-colors lg:w-full"
       :class="
         item.value === modelValue
-          ? 'bg-muted font-medium text-foreground'
-          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+          ? 'bg-accent font-medium text-accent-foreground'
+          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
       "
       :aria-current="item.value === modelValue ? 'true' : undefined"
       @click="emit('update:modelValue', item.value)"

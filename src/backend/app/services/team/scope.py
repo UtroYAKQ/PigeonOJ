@@ -6,7 +6,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access import require_team_role
-from app.access.ports import TeamRolePort
+from app.access.ports import OrgRolePort, TeamRolePort
 from app.enums import RoleLevel
 from app.models.user import User
 from app.services.actor_scope import ActorScope
@@ -24,6 +24,7 @@ class TeamScopedCases(ActorScope):
         db: AsyncSession,
         *,
         team_roles: TeamRolePort,
+        org_roles: OrgRolePort | None = None,
         self_test: object | None = None,
         dispatcher: object | None = None,
     ) -> None:
@@ -35,6 +36,7 @@ class TeamScopedCases(ActorScope):
         self._init_actor_scope(
             global_roles=self._global_roles,
             team_roles=team_roles,
+            org_roles=org_roles or RoleService(db),
         )
 
     async def require_member(self, user: User, team_id: uuid.UUID) -> None:

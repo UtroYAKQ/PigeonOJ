@@ -1,7 +1,7 @@
 """题目仓储：Problem 数据访问。"""
 from __future__ import annotations
 import uuid
-from sqlalchemy import false, func, or_, select, update
+from sqlalchemy import and_, false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -348,6 +348,44 @@ class ProblemRepository:
             or_(
                 Problem.id.in_(ref_subq),
                 Problem.visibility == ProblemVisibility.PUBLIC,
+            ),
+        ]
+        if keyword:
+            conditions.append(Problem.title.ilike(f"%{keyword}%"))
+        total = (
+            await self.db.scalar(select(func.count()).select_from(Problem).where(*conditions))
+        ) or 0
+        rows = list(
+            (
+                await self.db.execute(
+                    select(*_PROBLEM_LIST_COLUMNS)
+                    .where(*conditions)
+                    .order_by(Problem.created_at.desc())
+                    .offset((page - 1) * page_size)
+                    .limit(page_size)
+                )
+            ).all()
+        )
+        return rows, int(total)
+
+
+    async def list_org_arrangeable_search(
+        self,
+        org_id: uuid.UUID,
+        *,
+        keyword: str | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[Row], int]:
+        """组织题单编排候选搜索：已发布 +（本组织组织题 ∪ 全站公开题），标题模糊。"""
+        conditions: list = [
+            Problem.status == ProblemStatus.PUBLISHED,
+            or_(
+                Problem.org_id == org_id,
+                and_(
+                    Problem.org_id.is_(None),
+                    Problem.visibility == ProblemVisibility.PUBLIC,
+                ),
             ),
         ]
         if keyword:

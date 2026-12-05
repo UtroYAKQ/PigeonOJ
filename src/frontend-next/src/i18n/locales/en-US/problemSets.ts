@@ -19,6 +19,7 @@
       ownershipAll: 'All sources',
       ownershipSolo: 'Global sets',
       ownershipTeam: 'Team sets',
+      ownershipOrg: 'Preset sets',
       active: 'Active',
       status: 'Status',
       createdAt: 'Created at',
@@ -27,6 +28,7 @@
       public: 'Public',
       private: 'Private',
       team_visible: 'Team visible',
+      org_visible: 'Organization visible',
       admin_visible: 'Admins only',
     },
     form: {
@@ -52,9 +54,12 @@
     },
     detail: {
       title: 'Problem set detail',
+      sourceOrg: 'Source: {name}',
       problems: 'Problems',
       empty: 'No problems in this set yet',
+      selectHint: 'Select a problem on the left to view it',
       archived: 'Archived',
+      editDescription: 'Edit description',
       edit: 'Edit info',
       editTitle: 'Edit problem set',
       arrange: 'Arrange problems',

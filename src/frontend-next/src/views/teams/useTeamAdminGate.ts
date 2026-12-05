@@ -9,17 +9,28 @@ import { getTeam } from '@/api/teams'
 import type { TeamDetail } from '@/types'
 
 export function useTeamAdminGate(teamId: string) {
+  /** 空 teamId：组织题单创建 / 编排等非团队上下文，由后端组织角色门兜底 */
+  const enabled = Boolean(teamId)
   const team = ref<TeamDetail | null>(null)
-  const loading = ref(true)
+  const loading = ref(enabled)
   const failed = ref(false)
   /** 2003 = 非团队成员（详情仅成员可见） */
   const forbidden = ref(false)
 
   const allowed = computed(
-    () => team.value?.my_role === 'creator' || team.value?.my_role === 'admin',
+    () =>
+      !enabled ||
+      team.value?.my_role === 'creator' ||
+      team.value?.my_role === 'admin',
   )
 
   async function load(): Promise<void> {
+    if (!enabled) {
+      loading.value = false
+      failed.value = false
+      forbidden.value = false
+      return
+    }
     loading.value = true
     try {
       team.value = await getTeam(teamId)
@@ -34,7 +45,9 @@ export function useTeamAdminGate(teamId: string) {
     }
   }
 
-  onMounted(load)
+  onMounted(() => {
+    if (enabled) void load()
+  })
 
   return { team, loading, failed, forbidden, allowed, load }
 }

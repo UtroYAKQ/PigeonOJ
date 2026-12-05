@@ -32,7 +32,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 2.3 应用壳
 
-1. **侧栏**：展开 256px / 收起 0；`bg-sidebar` 浅灰面，品牌块（站点 Logo 或 Bird 图标，透底无底色块）+ 站点名 + 副标题；导航项 36px 高、圆角 6px，选中项白底 + 边框；前台导航为 首页 / 题库 / 题单 / 比赛 / 团队 / 代码广场；组织入口只在账户菜单（`/orgs/mine`），不进侧栏与命令面板
+1. **侧栏**：展开 256px / 收起 0；`bg-sidebar` 浅灰面，品牌块（站点 Logo 或 Bird 图标，透底无底色块）+ 站点名 + 副标题；导航项 36px 高、圆角 6px，选中项白底 + 边框；前台导航为 首页 / 题库 / 题单 / 比赛 / 团队 / 广场；组织入口只在账户菜单（`/orgs/mine`），不进侧栏与命令面板
 2. **后台空间**：`/admin/*` 时侧栏切换为管理菜单（内容 / 社区 / 数据 / 系统 四组），底部「返回前台」；管理入口与区块仅 `admin`
 3. **顶栏**：56px 下边框；左侧侧栏开关 + 命令面板入口（Ctrl/⌘+K），右侧语言 / 明暗切换；账户菜单统一收在侧栏底部用户区（个人主页 / 我的组织 / 管理后台 / 退出）
 4. **内容画布**：列表页桌面（≥`lg`）用 `WorkbenchShell` 视口锁定（工具栏 + 列表内部滚动）；窄屏自然高度整页滚动。列表壳最小高度兜底：`ColumnLineList` / `PaginatedCardGrid` 320px、`LineList` 240px；团队 / 组织详情下半区最小 420px。内容页用 `PageShell`（最大 1360px 居中、自然滚动）
@@ -57,7 +57,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 ### 3.1 列表与工作台
 
 - 页面结构：`WorkbenchShell` → `#toolbar` 放 `SearchFilterBar`，筛选条件（状态 / 类型）统一用 `ui/select` 下拉并与搜索框同行，**不用 Tabs 做筛选**（Tabs 仅用于详情页内容分区）→ `LineList` / `PaginatedTable` / `PaginatedCardGrid`
-- 列表形态选择：**列驱动列表**（管理后台列表、提交、日志、明细）用 `ColumnLineList` / `PaginatedTable`（基于 `ui/table`）；**自由插槽的「一行一条」**用 `LineList` 无框横线壳；**网格浏览型实体**（团队 / 组织 / 比赛 / 代码广场）用 `PaginatedCardGrid`
+- 列表形态选择：**列驱动列表**（管理后台列表、提交、日志、明细）用 `ColumnLineList` / `PaginatedTable`（基于 `ui/table`）；**自由插槽的「一行一条」**用 `LineList` 无框横线壳；**网格浏览型实体**（团队 / 组织 / 比赛 / 广场）用 `PaginatedCardGrid`
 - 列定义 `AppTableColumn<T>`（`key/title/width/align/cell`）；**禁止各页手写原生 `<table>` 或 `divide-y` 列表壳**
 - 搜索统一**手动触发**：输入只同步关键词，点「查询」或回车才发起；清空（X）立即按空关键词重查
 - 分页：`PaginatedTable` / `PaginatedCardGrid` 内置 `Pager`；页面只维护 `usePagination()` 的 page / pageSize / total，慢响应用 `beginLoad/isCurrent` 守卫
@@ -68,7 +68,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 题库列表作答状态列用 `renderSolveMark`（✓ 已通过 / ✕ 未通过 / — 未提交过），与题单 / 比赛题目列表口径一致；未登录恒显示未提交过
 - 卡片列表：`EntityCard` 作整卡可点击外壳（支持 Enter / Space 与可见焦点环）。实体卡沿用简约范式：单行头部（头像 + 名称 + 角色 / 状态点标）、描述最多两行截断、底部两行（元信息行 + `border-t` 分隔的时间行）；**不放「查看 / 申请加入」行动文案、右箭头或重复徽标**
 - 比赛 / 团队卡片统一极简结构：**头像在左，标题与简介在右上下两行**（`items-center` 保证左右平齐）；头部下方一行统计信息（图标 + 人数）：团队展示成员数、比赛展示报名人数；除状态 / 角色等标签与这行人数外不展示额外元信息；底部 `border-t` 时间行**右对齐**。比赛卡片不展示题数与已封榜标签
-- 代码广场卡片第一行是**作者头像 + 昵称**，下面才是标题 + 单行简介（超出省略），语言作为标题行右侧小字；底部更新时间**右对齐**
+- 广场卡片第一行是**作者头像 + 昵称**，下面才是标题 + 单行简介（超出省略），语言作为标题行右侧小字；底部更新时间**右对齐**
 - 比赛卡片**不展示题目数量**（赛前题目数属于未公开信息）
 - 提交状态筛选覆盖后端全部 10 个状态（`SUBMISSION_STATUS_VALUES`）：排队 / 评测中 / 通过 / 答案错误 / TLE / MLE / OLE / 运行时错误 / 编译错误 / 系统错误，不允许只列 3 个常见状态
 - 比赛工具页赛程调整（`/admin/contests/:id/tools`，团队同构）：赛前提供「延迟开赛」一键档位（15 / 30 / 60 分钟），开始 / 结束 / 封榜整体后移、比赛时长不变、报名窗口不变；赛中 / 赛后提供延长结束时间
@@ -78,7 +78,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 - 危险操作（删除、封禁、注销、退出团队、提交）先确认再执行；统一走 `utils/feedback.ts` 的 `confirmDialog`（Promise，底层 `ui/alert-dialog`）
 - 命令式提示统一 `utils/feedback.ts`（`ui/sonner` 的 Toaster 承载）：`message.success/error/warning/info/loading`；**组件内不重复挂 Provider**
-- 图标按钮必须有 `aria-label` 或 `TooltipHint`；不单靠颜色传递状态
+- 图标按钮必须带 `aria-label`（无障碍）；**悬停提示统一用项目 `TooltipHint`（`@/components/ui/tooltip`），禁止用原生 `title` 属性**（原生提示框样式不受控、与主题不一致）；列表行内图标操作统一用 `IconActionButton.vue`（内置 `TooltipHint` + 图标按钮样式，`tone` 控制普通/危险/正向）；不单靠颜色传递状态
+- **弹窗居中基准**：有常驻侧边栏时，`Dialog` / `AlertDialog` 居中于「侧栏右侧的主内容区」而非整个视口（用 `--app-sidebar-width`，由 `AppLayout` 按侧栏展开(`16rem`)/收起(`0px`)/窄屏(`0px`)实时设置）；弹窗定位用 `left: calc(50% + var(--app-sidebar-width, 0px) / 2)`
 - 刷新按钮统一复用 `RefreshButton.vue`（icon-only 幽灵按钮，loading 自旋）；调用方直接 `@click="load"`
 
 ### 3.3 表单与按钮
@@ -145,6 +146,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
 - 团队详情的内容分区（成员 / 题目 / 题单 / 比赛 / 邀请 / 设置）同样同步 `?tab=`：默认成员 tab 不写 query，切换用 `router.push`；邀请 tab 对非管理者不可见，回落成员 tab 用 `router.replace`；深链不可见 tab 在团队加载完成后校正；团队信息区块仅团队管理者可见，设置 tab 对普通成员保留退出入口
 - 团队题单详情的内容分区在「信息 / 题目列表」基础上增加「排行榜」与「提交记录」：排行榜对团队成员可见，按用户总分排行，列依次为排名 / 用户 / 总分 / 各题分数（题号 1..N 随题目数量递增，无搜索），成员走服务端分页；总分与题号列之间加竖向分隔线；提交记录仅团队管理者可见（非管理者不渲染该 tab，后端同权二次校验）；tab 同步到 URL query `?tab=`（默认信息 tab 不写），切换与权限回落统一用 `router.replace`，避免历史栈堆积；提交记录可进入团队题单提交详情路由看到代码与逐测试点，该详情面包屑返回带 `?tab=submissions`
+- 组织详情的内容分区（成员 / 团队 / 题库 / 题单 / 设置）同步 `?tab=`：默认成员 tab 不写 query，切换用 `router.replace`；预设题单 tab 对组织成员可见，新建 / 编排 / 下线按钮仅 `org_admin`（站点 admin 同权）；预设题单创建 / 详情 / 编排路由挂在 `/orgs/:orgId/sets/{new,:setId,:setId/arrange}`，面包屑返回 `?tab=sets`；预设题单详情与后台题单详情统一复用题单详情/编排页（左栏题单说明 + 右栏题目列表）；预设题单普通成员只读（不显示增删编排），点题目进入只读预览；后台题单管理点击一律留在后台子路由（组织题单以 `?org=` 走组织端点、不跳前台）
+- 团队题单页工具栏对团队管理者提供「从组织导入」按钮：团队未归属组织时禁用并提示；点击弹窗按来源组织列出可选预设题单（同一来源只可导入一次），确认后一键复制为团队题单并跳转详情；团队题单列表 / 详情用彩色 `ToneBadge` 标注「来源：XX 组织」，不新增 hex 色
 - 榜单顶部固定「我的成绩」附加行（`BoardOut.me`，后端按当前用户单独附加、不写入共享缓存）：展示本人排名、各题提交次数 / 得分 / 罚时，并以克制的「我」标签与浅色行底标识，不与原榜行合并、不参与分页计数；封榜前展示真实排名，封榜后与共享榜单同源、只展示封榜时刻的成绩，**不暴露封榜期真实成绩**；普通榜封榜后读只读快照并停止轮询，后台真实榜（`reveal`）进行中 / 封榜期继续 15s 轮询实时榜；后台工具页「榜单操作」与后台比赛列表提供「真实榜单」入口，打开后台独立页 `/admin/contests/:id/board`（团队赛 `/teams/:teamId/contests/:cid/board`），不跳前台比赛详情；前台团队赛详情的管理菜单也提供「真实榜单」入口，打开团队独立榜页；后台比赛列表对团队赛同提供真实榜单入口，走全站端点；均为管理角色专用，后端二次校验
 - 个人中心 `/user`（`hidden`，入口在侧栏底部账户菜单）：**布局、tab、主页内容与点击跳转全部以 §6.3 为准（契约级，违反即回归）**；旧「进入 /user 切换独立侧边栏 / 资料概览卡 / PageShell fill 参加的比赛」规则已作废，不得再按旧版实现
 - 浏览器标签「页面标题 · 站点名」；`public/` 根目录提供 `favicon.ico`、`favicon.png`、`apple-touch-icon.png`，并在 `index.html` 用绝对路径声明，后台配置 `site.logo` 时再动态覆盖
@@ -156,7 +159,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 列表搜索、筛选与分页状态统一通过 `composables/useListQuery.ts` 写入 URL query（键名稳定且与列表语义一致，到 API 参数的映射由页面负责）：用户主动查询 / 切换筛选 / 翻页用 `router.push` 记录历史，浏览器前进 / 后退回填状态并重拉受影响的列表；默认值从 URL 省略，保留 `tab` 等无关 query，弹窗与勾选态不写入 URL。
 
-- **缓存**：各列表 / 工作台（题库、题单、比赛、团队、组织、代码广场、管理后台列表与在线用户）
+- **缓存**：各列表 / 工作台（题库、题单、比赛、团队、组织、广场、管理后台列表与在线用户）
 - **不缓存**：所有详情页、编辑页、上下文写题页、评测结果页、题目预览、邀请页、个人中心子页内容（主页 / 设置 / 提交详情等）。`/user` 的外层壳例外：`AppLayout` 固定 `viewKey='/user'` 并纳入 keep-alive，切 tab 不得重建外层壳（见 §6.3）
 - 评测结果页每次进入重新请求，不依赖 KeepAlive；在线用户列表的轮询仍须在 `onDeactivated` 暂停、`onActivated` 恢复
 - 写题代码不依赖页面缓存：按「用户 + 题目 + 语言」经 `useCodeDraft` 持久化到 localStorage
@@ -209,8 +212,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - **组织中心**：入口固定在侧栏「组织」；`/orgs/mine` 列表 + `/orgs/:orgId` 详情（成员 / 组织团队 / 组织题库 / 设置）。组织题目路由固定 `/orgs/:orgId/problems/...`，读题 / 交题 / 自测全留在组织上下文；组织题编辑页依赖 `GET /orgs/:orgId/problems/:pid` 返回的完整 `ProblemDetail.can_manage`（端点不得降级为摘要，否则可编辑的组织题会被误判「无权限」），可见性固定 `org_visible`、不展示可见性选择器。组织题仅组织成员（与 admin）可见可引用：团队管理者非组织成员时，引用候选不返回组织题、源题裸路径 2003；团队引用成功后团队题库直接展示该真实题（内容 / 测试点实时读源题），不再生成团队壳行或维护团队可见性
 - **团队题目只读**：团队题库列表不展示编辑 / 归档操作，团队上下文编辑向导（题面 / 样例 / 验题）不开放；团队内仅保留读题 / 交题 / 自测，保存写入由后端统一返回 2003
 - **团队创建**：唯一入口为组织详情「创建团队」
-- **社区**：题解页随题目上下文挂载（各上下文各自的 `/solutions/*` 路由），官方题解收口题解页 Tab；题解分享列表用 `LineList`（作者头像 + 标题 + 摘要 + 作者 / 日期 + 评论数，行间横线，非表格）；代码广场 `/codes` 列表 / 分享 / 详情，编辑 `/codes/:id/edit` 为详情下级路由；评论与举报统一 `CommentThread.vue` / `ReportDialog.vue`
-- **管理治理**：`/admin/orgs`、`/admin/solutions`、`/admin/codes` 分别负责组织、题解、代码分享；题解预览弹窗内可直接治理评论
+- **社区**：题解页随题目上下文挂载（各上下文各自的 `/solutions/*` 路由），官方题解收口题解页 Tab；题解分享列表用 `LineList`（作者头像 + 标题 + 摘要 + 作者 / 日期 + 评论数，行间横线，非表格）；广场 `/plaza` 列表 / 分享 / 详情，编辑 `/plaza/:id/edit` 为详情下级路由（当前内容为广场内容；旧前台 `/codes` 链接重定向到 `/plaza`）；评论与举报统一 `CommentThread.vue` / `ReportDialog.vue`
+- **管理治理**：`/admin/orgs`、`/admin/solutions`、`/admin/plaza` 分别负责组织、题解、广场内容；题解预览弹窗内可直接治理评论
 
 ## 8. 共享组件
 

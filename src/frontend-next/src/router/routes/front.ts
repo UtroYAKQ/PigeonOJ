@@ -455,10 +455,15 @@ export const frontRoutes: RouteRecordRaw[] = [
       }),
     ],
   },
+  // 旧前台 /codes 链接重定向到 /plaza；后端 API 前缀为 /api/v1/plaza
+  { path: 'codes', redirect: '/plaza' },
+  { path: 'codes/new', redirect: '/plaza/new' },
+  { path: 'codes/:id/edit', redirect: (to) => `/plaza/${String(to.params.id)}/edit` },
+  { path: 'codes/:id', redirect: (to) => `/plaza/${String(to.params.id)}` },
   {
-    path: 'codes',
-    meta: { title: '代码广场', titleKey: 'nav.codePlaza', icon: 'Code' },
-    // 进入代码广场/代码详情时提前预热语法高亮，避免代码块先以纯文本渲染
+    path: 'plaza',
+    meta: { title: '广场', titleKey: 'nav.plaza', icon: 'Plaza' },
+    // 进入广场 / 分享详情时提前预热语法高亮，避免代码块先以纯文本渲染
     beforeEnter: () => {
       void import('@/components/ui/code-block/highlighter')
         .then(({ preloadCodeHighlighting }) => preloadCodeHighlighting())
@@ -467,31 +472,31 @@ export const frontRoutes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
-        name: 'codes',
-        component: () => import('@/views/community/CodePlazaView.vue'),
+        name: 'plaza',
+        component: () => import('@/views/community/PlazaView.vue'),
         meta: {
-          title: '代码广场',
-          titleKey: 'nav.codePlaza',
-          icon: 'Code',
+          title: '广场',
+          titleKey: 'nav.plaza',
+          icon: 'Plaza',
           keepAlive: true,
         },
       },
       {
         path: 'new',
-        name: 'code-share-new',
-        component: () => import('@/views/community/CodeShareEditorView.vue'),
+        name: 'plaza-post-new',
+        component: () => import('@/views/community/PlazaPostEditorView.vue'),
         meta: {
           title: '分享代码',
-          titleKey: 'codes.createTitle',
+          titleKey: 'plaza.createTitle',
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          breadcrumbParent: { titleKey: 'nav.codePlaza', path: '/codes' },
+          breadcrumbParent: { titleKey: 'nav.plaza', path: '/plaza' },
         },
       },
       {
         path: ':id',
-        component: () => import('@/views/community/CodeShareDetailLayout.vue'),
+        component: () => import('@/views/community/PlazaPostDetailLayout.vue'),
         meta: {
           hidden: true,
           contextPage: true,
@@ -499,32 +504,32 @@ export const frontRoutes: RouteRecordRaw[] = [
         children: [
           {
             path: '',
-            name: 'code-share-detail',
-            component: () => import('@/views/community/CodeShareDetailView.vue'),
+            name: 'plaza-post-detail',
+            component: () => import('@/views/community/PlazaPostDetailView.vue'),
             meta: {
-              title: '代码分享详情',
-              titleKey: 'codes.detailTitle',
+              title: '广场内容详情',
+              titleKey: 'plaza.detailTitle',
               hidden: true,
               contextPage: true,
-              breadcrumbParent: { titleKey: 'nav.codePlaza', path: '/codes' },
+              breadcrumbParent: { titleKey: 'nav.plaza', path: '/plaza' },
             },
           },
           {
             path: 'edit',
-            name: 'code-share-edit',
-            component: () => import('@/views/community/CodeShareEditorView.vue'),
+            name: 'plaza-post-edit',
+            component: () => import('@/views/community/PlazaPostEditorView.vue'),
             meta: {
               title: '编辑分享',
-              titleKey: 'codes.editTitle',
+              titleKey: 'plaza.editTitle',
               requiresAuth: true,
               hidden: true,
               contextPage: true,
               breadcrumbParent: [
                 {
-                  titleKey: 'codes.detailTitle',
-                  path: (route) => `/codes/${route.params.id}`,
+                  titleKey: 'plaza.detailTitle',
+                  path: (route) => `/plaza/${route.params.id}`,
                 },
-                { titleKey: 'nav.codePlaza', path: '/codes' },
+                { titleKey: 'nav.plaza', path: '/plaza' },
               ],
             },
           },
@@ -628,6 +633,75 @@ export const frontRoutes: RouteRecordRaw[] = [
           },
         ],
       }),
+      {
+        // 预设题单创建（复用题单创建页，组织上下文走组织端点与组织候选源）
+        path: ':orgId/sets/new',
+        name: 'org-set-create',
+        component: () => import('@/views/teams/TeamSetCreateView.vue'),
+        meta: {
+          title: '创建预设题单',
+          titleKey: 'orgs.sets.create',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'orgs.detail.tabSets',
+            path: (route) => `/orgs/${String(route.params.orgId)}?tab=sets`,
+          },
+        },
+      },
+      {
+        // 预设题单编排（复用编排页，组织上下文走预设题单端点与候选源）
+        path: ':orgId/sets/:setId/arrange',
+        name: 'org-set-arrange',
+        component: () => import('@/views/admin/AdminProblemSetDetailView.vue'),
+        meta: {
+          title: '编排预设题单题目',
+          titleKey: 'problemSets.detail.arrangeTitle',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'orgs.detail.tabSets',
+            path: (route) => `/orgs/${String(route.params.orgId)}?tab=sets`,
+          },
+        },
+      },
+      {
+        // 预设题单详情（统一用后台题单详情页：左题单说明 + 右题目列表；只读可看题）
+        path: ':orgId/sets/:setId',
+        name: 'org-set-detail',
+        component: () => import('@/views/admin/AdminProblemSetDetailView.vue'),
+        meta: {
+          title: '预设题单详情',
+          titleKey: 'problemSets.detail.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'orgs.detail.tabSets',
+            path: (route) => `/orgs/${String(route.params.orgId)}?tab=sets`,
+          },
+        },
+      },
+      {
+        // 预设题单内题目预览（只读题面，复用后台提交查看的题目预览组件；面包屑回题单详情）
+        path: ':orgId/sets/:setId/problems/:problemId/preview',
+        name: 'org-set-problem-preview',
+        component: () => import('@/views/problems/ProblemPreviewView.vue'),
+        meta: {
+          title: '题目预览',
+          titleKey: 'problems.preview.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'problemSets.detail.title',
+            path: (route) =>
+              `/orgs/${String(route.params.orgId)}/sets/${String(route.params.setId)}`,
+          },
+        },
+      },
       {
         path: ':orgId',
         name: 'org-detail',

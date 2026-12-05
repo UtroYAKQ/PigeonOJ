@@ -2,6 +2,8 @@ export default {
   community: {
     comment: {
       title: 'Comments',
+      write: 'Write a comment',
+      collapse: 'Collapse',
       placeholder: 'Write a comment…',
       replyPlaceholder: 'Reply to {\'@\'}{name}…',
       replyingTo: 'Replying to {\'@\'}{name}',
@@ -13,7 +15,7 @@ export default {
       reply: 'Reply',
       restore: 'Restore',
       deleteTitle: 'Delete comment',
-      deleteConfirm: 'Delete this comment? It will be hidden from others (admins can restore it).',
+      deleteConfirm: 'Delete this comment? It will no longer be visible.',
       deletedAuthor: 'Deleted user',
       deletedTag: 'Deleted',
       deletedContent: 'This comment has been deleted',

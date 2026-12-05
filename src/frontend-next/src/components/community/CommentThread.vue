@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ImagePlus, Loader2, MessageSquare, Send, Smile } from '@lucide/vue'
+import { ImagePlus, Loader2, MessageSquare, MessageSquarePlus, Send, Smile, X } from '@lucide/vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
@@ -30,6 +30,8 @@ const props = withDefaults(
     targetId: string
     disabled?: boolean
     adminMode?: boolean
+    /** 管理端查看举报时把被举报评论置顶到评论区第一条 */
+    pinCommentId?: string
     /** 无卡片外框：嵌入详情页时与页面平铺对齐 */
     flat?: boolean
   }>(),
@@ -40,12 +42,33 @@ const { t } = useI18n()
 const userStore = useUserStore()
 
 const comments = ref<CommentNode[]>([])
+/** 举报详情：把被举报的一级评论移到列表第一条，不额外做独立区域 */
+const orderedComments = computed(() => {
+  const pinId = props.pinCommentId
+  if (!pinId) return comments.value
+  const index = comments.value.findIndex((node) => node.id === pinId)
+  if (index <= 0) return comments.value
+  const ordered = [...comments.value]
+  const [pinned] = ordered.splice(index, 1)
+  return [pinned, ...ordered]
+})
 const loading = ref(false)
 const page = ref(1)
 const pageSize = 10
 const total = ref(0)
 
 const content = ref('')
+const composerOpen = ref(false)
+/** 固定底栏与评论内容同宽：按评论主体实测位置定位，不改原输入条样式 */
+const bodyHost = ref<HTMLElement>()
+const composerStyle = ref<{ left: string; width: string }>()
+let bodyObserver: ResizeObserver | undefined
+
+function syncComposerPosition(): void {
+  const rect = bodyHost.value?.getBoundingClientRect()
+  if (rect) composerStyle.value = { left: `${rect.left}px`, width: `${rect.width}px` }
+}
+
 
 const submitting = ref(false)
 const replyTo = ref<{ id: string; name: string } | null>(null)
@@ -196,9 +219,26 @@ function focusComposer(): void {
   current.commands.setTextSelection(current.state.doc.content.size)
 }
 
+function openComposer(): void {
+  syncComposerPosition()
+  composerOpen.value = true
+  void nextTick(focusComposer)
+}
+
+function toggleComposer(): void {
+  if (composerOpen.value) closeComposer()
+  else openComposer()
+}
+
+function closeComposer(): void {
+  composerOpen.value = false
+  replyTo.value = null
+  emojiOpen.value = false
+}
+
 function beginReply(node: CommentNode): void {
   replyTo.value = { id: node.parent_id ?? node.id, name: authorName(node) }
-  void nextTick(focusComposer)
+  openComposer()
 }
 
 function cancelReply(): void {
@@ -227,6 +267,7 @@ async function submit(): Promise<void> {
     content.value = ''
     editor.value?.commands.clearContent(true)
     replyTo.value = null
+    composerOpen.value = false
     await load()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
@@ -292,7 +333,19 @@ function openReport(node: CommentNode): void {
   reportOpen.value = true
 }
 
-onMounted(load)
+onMounted(() => {
+  window.addEventListener('resize', syncComposerPosition)
+  if (bodyHost.value) {
+    bodyObserver = new ResizeObserver(syncComposerPosition)
+    bodyObserver.observe(bodyHost.value)
+  }
+  void load()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', syncComposerPosition)
+  bodyObserver?.disconnect()
+})
 </script>
 
 <template>
@@ -304,12 +357,22 @@ onMounted(load)
       <MessageSquare class="size-4 text-muted-foreground" />
       <h2 class="text-[13.5px] font-semibold">{{ t('community.comment.title') }}</h2>
       <span class="text-[12px] tabular-nums text-muted-foreground">{{ total }}</span>
+      <Button
+        v-if="userStore.isLoggedIn && !adminMode"
+        variant="ghost"
+        size="xs"
+        class="ml-auto text-[12px]"
+        @click="toggleComposer"
+      >
+        <MessageSquarePlus class="size-3.5" />
+        {{ composerOpen ? t('community.comment.collapse') : t('community.comment.write') }}
+      </Button>
     </header>
 
-    <div class="space-y-3 py-3" :class="{ 'px-4': !flat }">
+    <div ref="bodyHost" class="space-y-3 py-3" :class="{ 'px-4': !flat }">
 
       <LineList
-        :items="comments"
+        :items="orderedComments"
         :loading="loading && !comments.length"
         :empty-text="t('community.comment.emptyText')"
         :get-key="(node: CommentNode) => node.id"
@@ -354,7 +417,7 @@ onMounted(load)
                   class="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground"
                 >
                   <button
-                    v-if="userStore.isLoggedIn && !node.is_deleted && !node.parent_id"
+                    v-if="userStore.isLoggedIn && !adminMode && !node.is_deleted && !node.parent_id"
                     type="button"
                     class="transition-colors hover:text-foreground"
                     @click="beginReply(node)"
@@ -370,7 +433,7 @@ onMounted(load)
                     {{ t('community.comment.restore') }}
                   </button>
                   <button
-                    v-if="!node.is_deleted && userStore.isLoggedIn"
+                    v-if="!node.is_deleted && userStore.isLoggedIn && !adminMode"
                     type="button"
                     class="transition-colors hover:text-foreground"
                     @click="openReport(node)"
@@ -432,7 +495,7 @@ onMounted(load)
                         </p>
                         <div class="mt-1 flex items-center gap-3 text-[11.5px] text-muted-foreground">
                           <button
-                            v-if="!reply.is_deleted && userStore.isLoggedIn"
+                            v-if="!reply.is_deleted && userStore.isLoggedIn && !adminMode"
                             type="button"
                             class="hover:text-foreground"
                             @click="openReport(reply)"
@@ -470,15 +533,30 @@ onMounted(load)
       </LineList>
     </div>
 
+    <!-- 固定浮层：无论评论滚到哪里，输入框都贴在当前视口底部 -->
+    <div v-if="composerOpen && !adminMode" class="h-36" aria-hidden="true" />
+
     <div
-      v-if="userStore.isLoggedIn"
-      class="sticky bottom-0 z-10 border-t border-border bg-background/95 py-3 backdrop-blur"
+      v-if="composerOpen && userStore.isLoggedIn && !adminMode"
+      class="fixed bottom-0 z-10 border-t border-border bg-background/95 py-3 backdrop-blur"
+      :style="composerStyle"
       :class="{ 'px-4': !flat }"
     >
-      <div v-if="replyTo" class="mb-2 flex items-center gap-2 text-[12px] text-muted-foreground">
-        {{ t('community.comment.replyingTo', { name: replyTo.name }) }}
-        <button type="button" class="text-brand hover:underline" @click="cancelReply">
-          {{ t('action.cancel') }}
+      <div class="mb-2 flex min-h-5 items-center gap-2 text-[12px] text-muted-foreground">
+        <template v-if="replyTo">
+          {{ t('community.comment.replyingTo', { name: replyTo.name }) }}
+          <button type="button" class="text-brand hover:underline" @click="cancelReply">
+            {{ t('action.cancel') }}
+          </button>
+        </template>
+        <button
+          type="button"
+          class="ml-auto text-muted-foreground transition-colors hover:text-foreground"
+          :aria-label="t('community.comment.collapse')"
+          :title="t('community.comment.collapse')"
+          @click="closeComposer"
+        >
+          <X class="size-3.5" />
         </button>
       </div>
       <InputGroup class="min-w-0 flex-1 flex-col items-stretch">
@@ -545,9 +623,7 @@ onMounted(load)
           </div>
         </InputGroup>
     </div>
-    <p v-else class="py-3 text-[12.5px] text-muted-foreground" :class="{ 'px-4': !flat }">
-      {{ t('community.comment.loginHint') }}
-    </p>
+
 
     <ReportDialog v-model:open="reportOpen" target-type="comment" :target-id="reportTargetId" />
   </component>
