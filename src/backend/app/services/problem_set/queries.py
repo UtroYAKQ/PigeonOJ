@@ -61,16 +61,14 @@ class ProblemSetQueryCases:
         page_size: int,
         keyword: str | None,
         status: str | None,
-        admin_view: bool = False,
     ) -> tuple[list[ProblemSetSummary], int]:
-        """组织预设题单列表（组织成员可见；admin_view 含已下线）。"""
+        """组织预设题单列表（组织成员可见；默认仅未下线，status 显式传入时按值过滤）。"""
         rows, total = await self.repo.list_org(
             org_id,
             page=page,
             page_size=page_size,
             keyword=keyword,
             status=status,
-            admin_view=admin_view,
         )
         counts = await self.repo.count_items([row.id for row in rows])
         return [to_summary(row, counts.get(row.id, 0)) for row in rows], total

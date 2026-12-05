@@ -313,7 +313,7 @@ class OrgProblemSetCases:
             status=status,
             page=page,
             page_size=page_size,
-            admin_view=admin_view,
+
         )
 
     async def create_problem_set(

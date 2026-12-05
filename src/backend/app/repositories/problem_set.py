@@ -169,16 +169,12 @@ class ProblemSetRepository:
         status: str | None = None,
         page: int = 1,
         page_size: int = 20,
-        admin_view: bool = False,
     ) -> tuple[list[ProblemSet], int]:
-        """组织预设题单列表：组织成员可见；默认仅未下线，status 显式传入时按值过滤。
-
-        admin_view=True（组织管理员视图）时缺省含已下线。
-        """
+        """组织预设题单列表：组织成员可见；默认仅未下线，status 显式传入时按值过滤。"""
         conditions: list = [ProblemSet.org_id == org_id]
         if status:
             conditions.append(ProblemSet.status == status)
-        elif not admin_view:
+        else:
             conditions.append(ProblemSet.status == ProblemSetStatus.ACTIVE)
         if keyword:
             conditions.append(ProblemSet.title.ilike(f"%{keyword}%"))
