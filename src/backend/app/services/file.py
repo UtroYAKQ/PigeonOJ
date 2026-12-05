@@ -224,11 +224,13 @@ async def _read_public_file(object_key: str, width: int | None) -> tuple[bytes, 
     if not converted:
         return content, content_type, etag
     thumb_key = thumb_object_key(object_key, width)
+    etag_key = thumb_key
     try:
-        await get_storage().put_bytes(thumb_key, encoded, _WEBP_TYPE)
+        stored = await get_storage().put_derived(thumb_key, encoded, _WEBP_TYPE)
+        etag_key = stored.object_key
     except (OSError, S3Error):
         pass
-    return encoded, _WEBP_TYPE, _etag(thumb_key, len(encoded))
+    return encoded, _WEBP_TYPE, _etag(etag_key, len(encoded))
 
 
 async def _store_image(object_key: str, content_type: str, content: bytes, result_cls: type[R]) -> R:

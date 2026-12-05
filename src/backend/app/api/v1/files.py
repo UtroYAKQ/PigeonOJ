@@ -12,8 +12,8 @@ from app.utils.response import ApiResponse, ok
 
 router = APIRouter(prefix="/files", tags=["files"])
 
-# 公开读取白名单：用户头像 / 公共图片、站点 Logo（判题测试点不在其列）
-_PUBLIC_FILE_PREFIXES = ("users/", "site/logo/")
+# 公开读取白名单：内容寻址公开图片 / 用户头像 / 站点 Logo（判题测试点不在其列）
+_PUBLIC_FILE_PREFIXES = ("blobs/public/", "users/", "site/logo/")
 # 站内对象 key 含 uuid、内容不可变：可放心长缓存（浏览器无须重复回源拉大图）
 _CACHE_CONTROL = "public, max-age=31536000, immutable"
 

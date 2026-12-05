@@ -16,12 +16,14 @@ from app.core.redis import close_redis
 async def lifespan(_: FastAPI):
     """应用生命周期：启动判题网关 gRPC 服务、巡检循环与比赛状态推进，退出时优雅关闭。"""
     from app.rpc import judge_gateway
+    from app.services.storage_maintenance import storage_maintenance_loop
 
     grpc_server = await judge_gateway.start_grpc_server()
     await audit_log_writer.start()
     maint_task = asyncio.create_task(judge_gateway.maintenance_loop())
     contest_task = asyncio.create_task(contest_transition_loop())
     status_task = asyncio.create_task(system_status_loop())
+    storage_task = asyncio.create_task(storage_maintenance_loop())
     try:
         yield
     finally:
@@ -38,6 +40,11 @@ async def lifespan(_: FastAPI):
         status_task.cancel()
         try:
             await status_task
+        except asyncio.CancelledError:
+            pass
+        storage_task.cancel()
+        try:
+            await storage_task
         except asyncio.CancelledError:
             pass
         if grpc_server is not None:

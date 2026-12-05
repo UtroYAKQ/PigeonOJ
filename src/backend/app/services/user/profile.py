@@ -76,8 +76,9 @@ class UserProfileCases:
         if patch.avatar_url is not None:
             # 统一形态：当前用户站内头像文件 URL 或可信外链；拒绝裸 oss_id 与越权路径（docs/contracts.md §4）
             site_prefix = f"/api/v1/files/users/{user.id}/avatar/"
+            blobs_prefix = "/api/v1/files/blobs/public/"
             if not (
-                patch.avatar_url.startswith(site_prefix)
+                patch.avatar_url.startswith((site_prefix, blobs_prefix))
                 or patch.avatar_url.startswith(("http://", "https://"))
             ):
                 raise APIError(PARAM_FORMAT_INVALID, "头像必须使用当前用户上传的站内文件 URL 或可信外链", 400)
@@ -85,8 +86,8 @@ class UserProfileCases:
                 raise APIError(PARAM_FORMAT_INVALID, "头像地址过长（≤512）", 400)
             old_avatar = user.avatar_url
             user.avatar_url = patch.avatar_url
-            # 换头像时清理被替换的站内旧头像对象，防孤儿对象无限累积
-            if old_avatar and old_avatar != patch.avatar_url and old_avatar.startswith(site_prefix):
+            # 换头像时登记被替换的站内旧头像；共享 blob 由 storage_gc 统一回收
+            if old_avatar and old_avatar != patch.avatar_url and old_avatar.startswith((site_prefix, blobs_prefix)):
                 _delete_site_avatar(old_avatar)
         if patch.theme is not None:
             # theme 已由 schema 枚举校验（Theme），service 层不重复校验
@@ -116,6 +117,10 @@ class UserProfileCases:
         user.status = UserStatus.DELETED
         user.email = f"u{user.id}@invalid.local"
         user.email_verified = False
+        # 头像解绑后由 storage_gc 回收；用户名下仍被题面/内容引用的图片继续保留
+        if user.avatar_url and user.avatar_url.startswith("/api/v1/files/"):
+            _delete_site_avatar(user.avatar_url)
+        user.avatar_url = None
         # 撤销全部会话并清理 Redis 缓存
         sessions = await self.sessions.list_active_by_user(user.id)
         await self.sessions.revoke_all_by_user(user.id, datetime.now(timezone.utc))

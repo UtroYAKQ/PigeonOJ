@@ -324,10 +324,10 @@ async def convert_import_images(
         if not content or len(content) > MAX_INLINE_IMAGE_BYTES or len(content) > budget:
             return _IMAGE_PLACEHOLDER
         key = f"users/{owner_id}/images/{uuid_mod.uuid4().hex}"
-        await storage.put_bytes(key, content, f"image/{subtype}")
-        uploaded.append(key)
+        stored = await storage.put_bytes(key, content, f"image/{subtype}")
+        uploaded.append(stored.object_key)
         budget -= len(content)
-        return f"![](/api/v1/files/{key})"
+        return f"![](/api/v1/files/{stored.object_key})"
 
     converted: dict[str, str | None] = {}
     for name, text in texts.items():
@@ -519,8 +519,9 @@ async def import_one(db: AsyncSession, storage, owner_id,
     try:
         if has_checker:
             spj_key = f"problems/{problem.id}/spj/{uuid_mod.uuid4()}/code"
-            await storage.put_bytes(spj_key, parsed.spj_code.encode("utf-8"),
-                                    "text/x-c++src; charset=utf-8")
+            stored = await storage.put_bytes(spj_key, parsed.spj_code.encode("utf-8"),
+                                            "text/x-c++src; charset=utf-8")
+            spj_key = stored.object_key
             uploaded.append(spj_key)
             # 特判程序写暂存集：验题通过后 apply 晋升生效（problems.md「SPJ 特判程序」）
             problem.pending_spj_oss_id = spj_key
@@ -532,10 +533,12 @@ async def import_one(db: AsyncSession, storage, owner_id,
             name = (name or f"case{idx + 1:02d}")[:64]
             input_key = f"problems/{problem.id}/cases/{uuid_mod.uuid4()}/input"
             output_key = f"problems/{problem.id}/cases/{uuid_mod.uuid4()}/output"
-            await storage.put_bytes(input_key, case.input.encode("utf-8"),
-                                    "text/plain; charset=utf-8")
-            await storage.put_bytes(output_key, case.expected_output.encode("utf-8"),
-                                    "text/plain; charset=utf-8")
+            stored_input = await storage.put_bytes(input_key, case.input.encode("utf-8"),
+                                                   "text/plain; charset=utf-8")
+            input_key = stored_input.object_key
+            stored_output = await storage.put_bytes(output_key, case.expected_output.encode("utf-8"),
+                                                    "text/plain; charset=utf-8")
+            output_key = stored_output.object_key
             uploaded += [input_key, output_key]
             row = TestCase(
                 problem_id=problem.id,

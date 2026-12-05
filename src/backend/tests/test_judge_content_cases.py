@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from app.core.storage import StoredObject
 from app.models.problem import Problem, TestCase as JudgeTestCase
 from app.schemas.problem import TestCaseItem as JudgeTestCaseItem, TestCasesUpdate as JudgeTestCasesUpdate
 from app.services.problem import ProblemService
@@ -18,6 +19,7 @@ async def test_replace_cases_uploads_only_official_content(monkeypatch):
 
         async def put_bytes(self, key, content, content_type):
             self.puts.append((key, content, content_type))
+            return StoredObject(object_key=key, content_type=content_type, size=len(content))
 
         async def delete(self, key):
             self.deletes.append(key)

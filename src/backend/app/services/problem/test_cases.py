@@ -63,9 +63,10 @@ class ProblemTestCases:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "对象存储服务未配置或不可用", 502) from exc
         key = f"problems/{problem_id}/spj/{uuid.uuid4()}/code"
         try:
-            await storage.put_bytes(key, body.code.encode("utf-8"), "text/x-c++src; charset=utf-8")
+            stored = await storage.put_bytes(key, body.code.encode("utf-8"), "text/x-c++src; charset=utf-8")
         except Exception as exc:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "特判程序上传失败", 502) from exc
+        key = stored.object_key
         stale = [k for k in (problem.pending_spj_oss_id,) if k and k != key]
         problem.pending_spj_oss_id = key
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
@@ -102,9 +103,11 @@ class ProblemTestCases:
                     raise APIError(PARAM_FORMAT_INVALID, "测试点输入和输出不能为空", 400)
                 input_key = f"problems/{problem_id}/cases/{uuid.uuid4()}/input"
                 output_key = f"problems/{problem_id}/cases/{uuid.uuid4()}/output"
-                await storage.put_bytes(input_key, (item.input or "").encode("utf-8"), "text/plain; charset=utf-8")
+                stored_input = await storage.put_bytes(input_key, (item.input or "").encode("utf-8"), "text/plain; charset=utf-8")
+                input_key = stored_input.object_key
                 uploaded_keys.append(input_key)
-                await storage.put_bytes(output_key, (item.expected_output or "").encode("utf-8"), "text/plain; charset=utf-8")
+                stored_output = await storage.put_bytes(output_key, (item.expected_output or "").encode("utf-8"), "text/plain; charset=utf-8")
+                output_key = stored_output.object_key
                 uploaded_keys.append(output_key)
                 created.append(TestCase(
                     problem_id=problem_id,
@@ -170,9 +173,9 @@ class ProblemTestCases:
 
         async def _upload(kind: str, content: str) -> str:
             key = f"problems/{problem_id}/cases/{uuid.uuid4()}/{'input' if kind == 'input' else 'output'}"
-            await storage.put_bytes(key, content.encode("utf-8"), "text/plain; charset=utf-8")
-            uploaded_keys.append(key)
-            return key
+            stored = await storage.put_bytes(key, content.encode("utf-8"), "text/plain; charset=utf-8")
+            uploaded_keys.append(stored.object_key)
+            return stored.object_key
 
         async def _resolve_side(row: TestCase, field: str, content: str | None) -> str:
             """None=沿用原引用；与存储内容一致则复用（避免无谓新版本）；否则上传新对象。"""

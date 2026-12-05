@@ -171,6 +171,9 @@ class FakeStorage:
         self.store[key] = (content, content_type)
         return StoredObject(object_key=key, content_type=content_type, size=len(content))
 
+    async def put_derived(self, key, content, content_type):
+        return await self.put_bytes(key, content, content_type)
+
     async def get_bytes(self, key):
         if key not in self.store:
             raise OSError("missing object")

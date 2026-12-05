@@ -1071,7 +1071,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | POST | /files/upload/avatar | 头像（≤2MB，≤10 次/小时） |
 | POST | /files/upload/image | 公共图片（≤5MB，≤30 次/小时） |
 | POST | /files/upload/site-logo | 站点 Logo（≤5MB，≤10 次/小时） |
-| GET | /files/{object_key} | 公开文件读取（仅 `users/` 与 `site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
+| GET | /files/{object_key} | 公开文件读取（仅 `blobs/public/`、`users/`、`site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
 | GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口；进程内 15s 采样，端点只读内存快照） |

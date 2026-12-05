@@ -5,6 +5,7 @@ CI 默认使用 FakeStorage 跑业务测试；本用例用于发布前验证真�
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 
@@ -22,10 +23,12 @@ async def test_storage_roundtrip() -> None:
     storage = get_storage()
     key = f"tests/smoke/{uuid.uuid4().hex}"
     payload = b"pigeonoj-storage-smoke"
+    stored = await storage.put_bytes(key, payload, "text/plain; charset=utf-8")
     try:
-        await storage.put_bytes(key, payload, "text/plain; charset=utf-8")
-        data, content_type = await storage.get_bytes(key)
+        data, content_type = await storage.get_bytes(stored.object_key)
         assert data == payload
         assert content_type.startswith("text/plain")
     finally:
-        await storage.delete(key)
+        await asyncio.to_thread(
+            storage.client.remove_object, storage.bucket, stored.object_key
+        )

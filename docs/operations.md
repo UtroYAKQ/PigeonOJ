@@ -177,19 +177,22 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | 节点心跳桥接 | 上行 Heartbeat → 写 Redis `sandbox:node:<id>`；节点上行队列心跳优先于判题 / 自测结果；单条消息处理失败只记日志不终止流 |
 | 节点判活护栏 | 派发与并发统计跳过超过 max(2×心跳间隔, 心跳 TTL) 无上行消息的节点；上行泵退出经 watchdog 触发连接清理 |
 | 比赛状态推进 | `contest_transition`：开赛 / 自动封榜（写只读快照）/ 结束（不自动解冻）；封榜前迟到终态在结果 commit 后异步重建快照（30s 去抖） |
+| 存储维护 | 每 6h 修剪超过保留期的历史测试点行并回收无 DB 引用的 blob；首轮启动 60s 后执行，单轮失败不影响后续 |
 
 ## 7. MinIO 存储规范
 
 | 对象 key | 说明 |
 | --- | --- |
-| `problems/{problem_id}/cases/{case_id}/input` | 测试点输入 |
-| `problems/{problem_id}/cases/{case_id}/output` | 测试点期望输出 |
-| `problems/{problem_id}/spj/{uuid}/code` | SPJ 特判程序源码 |
-| `submissions/{submission_id}/cases/{case_id}/output` | 历史提交运行输出（兼容保留；新结果不再写入 / 详情不再读取） |
-| `users/{user_id}/avatar` | 用户头像 |
-| `users/{user_id}/avatar/{uuid}@w{width}.webp` | 头像缩略图（首次生成，width ∈ 96/192/384/640/960/1280） |
-| `users/{user_id}/images/{uuid}@w{width}.webp` | 公共图片缩略图（题面插图等） |
-| `site/logo/{uuid}` | 站点 Logo |
+| `blobs/public/{sha256}` | 公开媒体（用户头像 / 题面插图 / 站点 Logo） |
+| `blobs/public/{sha256}@w{width}.webp` | 公开图片缩略图（首次生成，width ∈ 96/192/384/640/960/1280） |
+| `blobs/private/{sha256}` | 私有数据（测试点 / SPJ；files 公开接口不可读） |
+| `submissions/{submission_id}/cases/{case_id}/output` | 历史遗留只读；新结果不再写入 |
+
+对象按内容 sha256 寻址：上传先 `stat`，命中直接复用（秒传 / 跨业务去重）；同一内容只占一个对象。删除不直删共享 blob，带宽与磁盘由统一 GC 回收：
+
+- 应用内维护循环每 6h 执行：修剪超过 30 天、已不在生效/暂存集且无判题结果引用的历史测试点行，再回收无 DB 引用且超过保留期的 blob。
+- 手动执行：`python -m scripts.storage_gc`（试运行）/ `python -m scripts.storage_gc --apply`（实际删除）；`--retention-days N` 调整保留期。
+- 引用来源包括 `spj_oss_id`、`test_cases.*_oss_id`、`avatar_url`，以及题面 / 题解 / 广场 / 评论 / 比赛公告 / 站点配置等 Markdown 中的站内图片 URL；缩略图随其原图存活。
 
 上传经 `POST /files/upload` 校验后转存 MinIO，key 由服务端生成（插图解码预算 40MP、2 路并发）。**判题节点不访问 MinIO**：经网关按 `data_version` 流式拉取（1MB 分块、服务端并发 ≤4）到本地缓存；同题同版本并发拉取合并为一次，缓存大小增量维护、LRU 回收不再全树扫描。测试点不向前端签发预签名 URL。
 
