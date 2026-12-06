@@ -79,7 +79,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 危险操作（删除、封禁、注销、退出团队、提交）先确认再执行；统一走 `utils/feedback.ts` 的 `confirmDialog`（Promise，底层 `ui/alert-dialog`）
 - 命令式提示统一 `utils/feedback.ts`（`ui/sonner` 的 Toaster 承载）：`message.success/error/warning/info/loading`；**组件内不重复挂 Provider**
 - 图标按钮必须带 `aria-label`（无障碍）；**悬停提示统一用项目 `TooltipHint`（`@/components/ui/tooltip`），禁止用原生 `title` 属性**（原生提示框样式不受控、与主题不一致）；列表行内图标操作统一用 `IconActionButton.vue`（内置 `TooltipHint` + 图标按钮样式，`tone` 控制普通/危险/正向）；不单靠颜色传递状态
-- **弹窗居中基准**：有常驻侧边栏时，`Dialog` / `AlertDialog` 居中于「侧栏右侧的主内容区」而非整个视口（用 `--app-sidebar-width`，由 `AppLayout` 按侧栏展开(`16rem`)/收起(`0px`)/窄屏(`0px`)实时设置）；弹窗定位用 `left: calc(50% + var(--app-sidebar-width, 0px) / 2)`
+- **弹窗居中基准**：`Dialog` / `AlertDialog` 按 shadcn-vue 官方定位相对整个视口居中（`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2`），不叠加侧栏偏移规则；`--app-sidebar-width` 不参与弹窗定位
 - 刷新按钮统一复用 `RefreshButton.vue`（icon-only 幽灵按钮，loading 自旋）；调用方直接 `@click="load"`
 
 ### 3.3 表单与按钮

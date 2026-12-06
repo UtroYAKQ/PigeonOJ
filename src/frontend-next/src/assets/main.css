@@ -349,11 +349,6 @@ body.is-console-resizing {
   box-shadow: none !important;
 }
 
-/* 有常驻侧边栏的布局里，弹窗居中到「侧栏右侧主内容区」而非整个视口 */
-[data-slot='dialog-content'],
-[data-slot='alert-dialog-content'] {
-  left: calc(50% + var(--app-sidebar-width, 0px) / 2);
-}
 
 [data-slot='sheet-overlay'],
 [data-slot='dialog-overlay'],
