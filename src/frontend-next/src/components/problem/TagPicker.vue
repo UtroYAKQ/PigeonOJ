@@ -133,7 +133,7 @@ const columns = computed<AppTableColumn<ProblemTagItem>[]>(() => {
 
 <template>
   <Dialog :open="props.show" @update:open="emit('update:show', $event)">
-    <DialogContent class="w-full max-w-[620px] gap-4">
+    <DialogContent class="w-full max-w-[620px] sm:max-w-[620px] gap-4">
       <DialogHeader>
         <DialogTitle class="text-[15px] font-semibold">
           {{ t('problems.create.selectTagTitle') }}
@@ -155,8 +155,9 @@ const columns = computed<AppTableColumn<ProblemTagItem>[]>(() => {
         </Button>
       </div>
 
-      <div class="flex h-[320px] flex-col">
+      <div class="flex h-[320px] min-w-0 flex-col overflow-hidden">
         <PaginatedTable
+          min-width="100%"
           :columns="columns"
           :data="items"
           :loading="loading"
