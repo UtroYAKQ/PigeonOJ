@@ -27,6 +27,8 @@ const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : 
 const isOrg = computed(() => orgId.value !== null)
 
 const saving = ref(false)
+/** 当前触发的保存动作：把加载指示器挂在被点击的按钮上，而非固定挂在「下一步」 */
+const savingAction = ref<'next' | 'exit' | null>(null)
 const loading = ref(false)
 const tagOptions = ref<ProblemTagItem[]>([])
 const noteDefaultOpen = ref(false)
@@ -147,9 +149,10 @@ function buildPayload() {
 }
 
 /** 持久化题面（新建则先建草稿），成功返回题目 id，失败返回 null */
-async function persist(): Promise<string | null> {
+async function persist(action: 'next' | 'exit'): Promise<string | null> {
   if (!validate()) return null
   saving.value = true
+  savingAction.value = action
   try {
     const payload = buildPayload()
     if (isEdit.value) {
@@ -168,12 +171,13 @@ async function persist(): Promise<string | null> {
     return null
   } finally {
     saving.value = false
+    savingAction.value = null
   }
 }
 
 /** 下一步：持久化题面后进入「样例与测试点」页（团队上下文走团队路由） */
 async function goNext(): Promise<void> {
-  const id = await persist()
+  const id = await persist('next')
   if (!id) return
   const target = isOrg.value
     ? `/orgs/${orgId.value}/problems/${id}/edit/cases`
@@ -184,7 +188,7 @@ async function goNext(): Promise<void> {
 
 /** 保存并退出：持久化题面后返回来源列表 */
 async function saveAndExit(): Promise<void> {
-  if (!(await persist())) return
+  if (!(await persist('exit'))) return
   await router.push(isOrg.value ? `/orgs/${orgId.value}` : '/admin/problems')
 }
 
@@ -317,10 +321,11 @@ onMounted(() => {
 
       <div class="flex flex-wrap justify-start gap-2 pt-2">
         <Button type="submit" :disabled="saving || loading">
-          <Loader2 v-if="saving" class="size-4 animate-spin" />
+          <Loader2 v-if="savingAction === 'next'" class="size-4 animate-spin" />
           {{ t('problems.wizard.next') }}
         </Button>
         <Button type="button" variant="outline" :disabled="saving || loading" @click="saveAndExit">
+          <Loader2 v-if="savingAction === 'exit'" class="size-4 animate-spin" />
           {{ t('problems.wizard.saveExit') }}
         </Button>
       </div>
