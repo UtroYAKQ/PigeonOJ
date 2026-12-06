@@ -18,6 +18,7 @@ from app.schemas.problem_set import (
     ProblemSetDetail,
     ProblemSetItemAdd,
     ProblemSetItemMove,
+    ProblemSetItemsArrange,
     ProblemSetItemsUpdate,
     ProblemSetSubmissionCreate,
     ProblemSetSummary,
@@ -87,6 +88,18 @@ async def replace_problem_set_items(
 ) -> ApiResponse[None]:
     """编排题目：全量替换题单内列表（题目须已发布公开；同题单内不得重复）。"""
     await service.replace_items(set_id, user, body)
+    return ok(None)
+
+
+@router.put("/{set_id}/items/batch", response_model=ApiResponse[None])
+async def arrange_problem_set_items(
+    set_id: uuid.UUID,
+    body: ProblemSetItemsArrange,
+    service: ProblemSetServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排题目：按页整页批量提交（删除 / 本页重排 / 末尾追加，统一保存）。"""
+    await service.arrange_page(set_id, user, body)
     return ok(None)
 
 

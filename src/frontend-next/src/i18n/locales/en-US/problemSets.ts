@@ -80,6 +80,14 @@
       ownerLabelPlain: 'Created by',
       progressTitle: 'My progress',
       progressText: '{done} / {total} solved',
+      unsaved: 'Unsaved changes',
+      discard: 'Discard changes',
+      discardTitle: 'Discard unsaved changes?',
+      discardContent:
+        'Additions, removals and ordering on this page have not been saved. Discarding restores the last saved state.',
+      leaveTitle: 'Leave the arrangement page?',
+      leaveContent: 'This page has unsaved changes that will be lost if you leave.',
+      leave: 'Leave',
     },
     board: {
       tab: 'Leaderboard',

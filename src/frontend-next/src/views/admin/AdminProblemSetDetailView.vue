@@ -1,36 +1,31 @@
 <script setup lang="ts">
 /**
  * 题单详情 / 编排页（统一界面：后台题单详情、预设题单详情、团队 / 组织编排共用）：
- * 左栏 Markdown 说明，右栏题目列表。有编排权限时可就地拖动 / 增删并即时保存；
+ * 左栏 Markdown 说明，右栏题目列表。有编排权限时可拖拽 / 增删 / 重排，
+ * 本地草稿即时呈现，点击「保存」一次性提交（按页批量编排），避免每步请求。
  * 无权限（如预设题单普通成员）时只读，点题目进入只读查看题目。
  * 后台查看组织题单时路由无 orgId，用 query.org 指定来源组织走组织端点。
  * 下线题单统一在外层题单列表操作，本页不再提供下线。
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Pencil, Plus } from '@lucide/vue'
 
 import {
-  addOrgProblemSetItem,
+  arrangeOrgProblemSetItems,
   getOrgProblemSet,
-  moveOrgProblemSetItem,
-  removeOrgProblemSetItem,
   searchOrgArrangeableProblems,
   updateOrgProblemSet,
 } from '@/api/orgProblemSets'
 import {
-  addProblemSetItem,
+  arrangeProblemSetItems,
   getProblemSet,
-  moveProblemSetItem,
-  removeProblemSetItem,
   updateProblemSet,
 } from '@/api/problemSets'
 import {
-  addTeamProblemSetItem,
+  arrangeTeamProblemSetItems,
   getTeamProblemSet,
-  moveTeamProblemSetItem,
-  removeTeamProblemSetItem,
   searchTeamArrangeableProblems,
 } from '@/api/teams'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -53,8 +48,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { message } from '@/utils/feedback'
-import type { PageResult, ProblemSetDetail, ProblemSetItem, ProblemSummary } from '@/types'
+import { confirmDialog, message } from '@/utils/feedback'
+import type {
+  PageResult,
+  ProblemSetDetail,
+  ProblemSetItem,
+  ProblemSetItemsArrangePayload,
+  ProblemSummary,
+} from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,12 +77,18 @@ const pickerShow = ref(false)
 const announcementOpen = ref(false)
 const announcementText = ref('')
 const savingAnnouncement = ref(false)
-/** 题目列表分页（服务端分页；编排走增量接口） */
+/** 题目列表分页（服务端分页，固定每页 20 题；编排走按页批量接口） */
+const PAGE_SIZE = 20
 const problemPage = ref(1)
-const problemPageSize = ref(20)
+/** 本地草稿：当前页题目副本；null 表示未改动，直接渲染服务端快照 */
+const draftItems = ref<ProblemSetItem[] | null>(null)
+/** 本次草稿新增的题目 id（统一追加到题单末尾） */
+const addedIds = ref<Set<string>>(new Set())
+/** 本次草稿移除的题目 id */
+const removedIds = ref<Set<string>>(new Set())
 const saving = ref(false)
-/** 串行保存链：连续拖拽 / 增删按序落库，避免响应错序覆盖 */
-let saveChain: Promise<void> = Promise.resolve()
+/** 竞态防护：慢加载不得覆盖新一次加载结果 */
+let loadSeq = 0
 
 function parentPath(): string {
   if (teamId.value) return `/teams/${teamId.value}`
@@ -90,105 +97,194 @@ function parentPath(): string {
 }
 
 async function load(): Promise<void> {
+  const seq = ++loadSeq
   loading.value = true
   try {
-    const query = { page: problemPage.value, page_size: problemPageSize.value }
-    detail.value = await (teamId.value
+    const query = { page: problemPage.value, page_size: PAGE_SIZE }
+    const data = await (teamId.value
       ? getTeamProblemSet(teamId.value, setId.value, query)
       : activeOrgId.value
         ? getOrgProblemSet(activeOrgId.value, setId.value, query)
         : getProblemSet(setId.value, query))
+    if (seq !== loadSeq) return
+    detail.value = data
   } catch (error) {
+    if (seq !== loadSeq) return
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     router.push(parentPath())
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 onMounted(load)
 
-/** 串行保存链：增量接口按序落库；失败回滚到服务器权威状态 */
-function enqueue(action: () => Promise<void>): void {
-  saveChain = saveChain.then(async () => {
-    saving.value = true
-    try {
-      await action()
-      await load()
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : t('common.saveFailed'))
-      await load()
-    } finally {
-      saving.value = false
-    }
-  })
-}
-
 function lastPageFor(total: number): number {
-  return Math.max(1, Math.ceil(total / problemPageSize.value))
+  return Math.max(1, Math.ceil(total / PAGE_SIZE))
 }
 
-/** 添加单题：服务端追加到末尾，并跳到该题所在页 */
+const displayItems = computed<ProblemSetItem[]>(
+  () => draftItems.value ?? detail.value?.items ?? [],
+)
+/** 题目总数按本地草稿增减实时预览 */
+const arrangeTotal = computed(() => {
+  if (!detail.value) return 0
+  return detail.value.items_total + addedIds.value.size - removedIds.value.size
+})
+const dirty = computed(() => {
+  if (!detail.value) return false
+  if (addedIds.value.size > 0 || removedIds.value.size > 0) return true
+  const draft = draftItems.value
+  if (!draft) return false
+  const origin = detail.value.items
+  if (draft.length !== origin.length) return true
+  return draft.some((item, index) => item.problem_id !== origin[index]?.problem_id)
+})
+
+function ensureDraft(): void {
+  if (!draftItems.value && detail.value) {
+    draftItems.value = detail.value.items.map((item) => ({ ...item }))
+  }
+}
+
+function resetDraft(): void {
+  draftItems.value = null
+  addedIds.value = new Set()
+  removedIds.value = new Set()
+}
+
+function applyPaging(options: {
+  nextPage?: number
+  keepPage?: boolean
+  appendedCount?: number
+  nextTotal?: number
+}): void {
+  const total = options.nextTotal ?? detail.value?.items_total ?? 0
+  const last = lastPageFor(total)
+  let target = options.nextPage ?? problemPage.value
+  if ((options.appendedCount ?? 0) > 0 && options.nextPage === undefined && !options.keepPage) {
+    target = last
+  }
+  problemPage.value = Math.min(Math.max(1, target), last)
+}
+
+/** 统一保存：把当前页草稿（删除 / 重排 / 末尾追加）一次提交 */
+async function persist(options: {
+  nextPage?: number
+
+  keepPage?: boolean
+} = {}): Promise<boolean> {
+  if (!detail.value || saving.value) return false
+  if (!dirty.value) {
+    applyPaging(options)
+    await load()
+    return true
+  }
+  saving.value = true
+  const appendedCount = addedIds.value.size
+  const nextTotal = arrangeTotal.value
+  try {
+    const body: ProblemSetItemsArrangePayload = {
+      page: problemPage.value,
+      page_size: PAGE_SIZE,
+      removed_problem_ids: [...removedIds.value],
+      appended_problem_ids: [...addedIds.value],
+      ordered_problem_ids: displayItems.value.map((item) => item.problem_id),
+    }
+    await (teamId.value
+      ? arrangeTeamProblemSetItems(teamId.value, setId.value, body)
+      : activeOrgId.value
+        ? arrangeOrgProblemSetItems(activeOrgId.value, setId.value, body)
+        : arrangeProblemSetItems(setId.value, body))
+    message.success(t('common.success'))
+    resetDraft()
+    applyPaging({ ...options, appendedCount, nextTotal })
+    await load()
+    return true
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : t('common.saveFailed'))
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+
+async function refresh(): Promise<void> {
+  if (dirty.value) {
+    const ok = await confirmDialog({
+      title: t('problemSets.detail.discardTitle'),
+      content: t('problemSets.detail.discardContent'),
+      positiveText: t('problemSets.detail.discard'),
+      negativeText: t('action.cancel'),
+      danger: true,
+    })
+    if (!ok) return
+    resetDraft()
+  }
+  await load()
+}
+
+function toSetItem(problem: ProblemSummary): ProblemSetItem {
+  return {
+    problem_id: problem.id,
+    title: problem.title,
+    difficulty: problem.difficulty ?? null,
+    time_limit_ms: problem.time_limit_ms,
+    memory_limit_mb: problem.memory_limit_mb,
+    solved: null,
+    sort_order: 0,
+  }
+}
+
+/** 添加单题：进入本地草稿并追加到题单末尾；当前位于末页且有空位时即时显示 */
 function onPicked(problem: ProblemSummary): void {
-  if (detail.value?.item_ids.includes(problem.id)) return
-  const body = { problem_id: problem.id }
-  const nextPage = lastPageFor((detail.value?.items_total ?? 0) + 1)
-  enqueue(async () => {
-    await (teamId.value
-      ? addTeamProblemSetItem(teamId.value, setId.value, body)
-      : activeOrgId.value
-        ? addOrgProblemSetItem(activeOrgId.value, setId.value, body)
-        : addProblemSetItem(setId.value, body))
-    problemPage.value = nextPage
-  })
-}
-
-/** 移除单题：服务端删除后回落有效页 */
-function removeItem(row: ProblemSetItem): void {
-  const remain = Math.max(0, (detail.value?.items_total ?? 1) - 1)
-  const nextPage = Math.min(problemPage.value, lastPageFor(remain))
-  enqueue(async () => {
-    await (teamId.value
-      ? removeTeamProblemSetItem(teamId.value, setId.value, row.problem_id)
-      : activeOrgId.value
-        ? removeOrgProblemSetItem(activeOrgId.value, setId.value, row.problem_id)
-        : removeProblemSetItem(setId.value, row.problem_id))
-    problemPage.value = nextPage
-  })
-}
-
-/** 拖拽 / 上下移：本地索引换算为全局 0-based 位置，交给服务端重排 */
-function reorderItems(from: number, to: number): void {
   if (!detail.value) return
-  if (from === to || from < 0 || to < 0 || to >= detail.value.items.length) return
-  const moved = detail.value.items[from]
+  if (detail.value.item_ids.includes(problem.id) || addedIds.value.has(problem.id)) return
+  const totalBefore = arrangeTotal.value
+  ensureDraft()
+  addedIds.value.add(problem.id)
+  const isLastPage = problemPage.value >= lastPageFor(totalBefore)
+  const hasRoom = (draftItems.value?.length ?? 0) < PAGE_SIZE
+  if (isLastPage && hasRoom) draftItems.value!.push(toSetItem(problem))
+}
+
+/** 移除单题：本地草稿即时移除，保存时统一落库 */
+function removeItem(row: ProblemSetItem): void {
+  ensureDraft()
+  if (addedIds.value.has(row.problem_id)) addedIds.value.delete(row.problem_id)
+  else removedIds.value.add(row.problem_id)
+  draftItems.value = (draftItems.value ?? []).filter(
+    (item) => item.problem_id !== row.problem_id,
+  )
+}
+
+/** 拖拽 / 上下移：只调整当前页本地顺序，保存时按页落位 */
+function reorderItems(from: number, to: number): void {
+  ensureDraft()
+  const list = draftItems.value
+  if (!list) return
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return
+  const [moved] = list.splice(from, 1)
   if (!moved) return
-  const position = (problemPage.value - 1) * problemPageSize.value + to
-  enqueue(async () => {
-    await (teamId.value
-      ? moveTeamProblemSetItem(teamId.value, setId.value, moved.problem_id, { position })
-      : activeOrgId.value
-        ? moveOrgProblemSetItem(activeOrgId.value, setId.value, moved.problem_id, { position })
-        : moveProblemSetItem(setId.value, moved.problem_id, { position }))
-  })
+  list.splice(to, 0, moved)
+  draftItems.value = [...list]
 }
 
 function moveItem(index: number, delta: number): void {
-  const target = index + delta
-  if (!detail.value || target < 0 || target >= detail.value.items.length) return
-  reorderItems(index, target)
+  reorderItems(index, index + delta)
 }
 
-function onProblemPageChange(page: number): void {
-  problemPage.value = page
-  void load()
+async function onProblemPageChange(page: number): Promise<void> {
+  if (saving.value) return
+  if (dirty.value) {
+    await persist({ nextPage: page })
+    return
+  }
+  problemPage.value = Math.min(page, lastPageFor(detail.value?.items_total ?? 0))
+  await load()
 }
 
-function onProblemPageSizeChange(pageSize: number): void {
-  problemPageSize.value = pageSize
-  problemPage.value = 1
-  void load()
-}
 
 function goEdit(): void {
   router.push(`/admin/problem-sets/${setId.value}/edit`)
@@ -240,7 +336,7 @@ async function loadArrangeable(query: {
 }
 
 const chosenIds = computed(
-  () => new Set(detail.value?.item_ids ?? []),
+  () => new Set([...(detail.value?.item_ids ?? []), ...addedIds.value]),
 )
 /** 编排权限：题单管理者且未下线才可就地增删；否则只读浏览 */
 const canArrange = computed(
@@ -248,6 +344,10 @@ const canArrange = computed(
 )
 /** 只读查看题目：预设题单 / 后台题单详情提供预览（团队题单编排页暂不提供） */
 const canPreview = computed(() => !teamId.value && (!!activeOrgId.value || isAdminCtx.value))
+/** 新增题目保存后才有题单归属，草稿阶段不提供预览 */
+function canPreviewItem(item: ProblemSetItem): boolean {
+  return canPreview.value && !addedIds.value.has(item.problem_id)
+}
 /** 仅全站题单在后台可编辑元信息；团队 / 组织题单走各自上下文 */
 const canEditMeta = computed(
   () => !!detail.value?.can_manage && !detail.value?.team_id && !detail.value?.org_id,
@@ -266,6 +366,17 @@ function onPreview(item: ProblemSetItem): void {
     `/admin/problem-sets/${setId.value}/problems/${item.problem_id}/preview?scope=${scope}${orgQuery}`,
   )
 }
+
+onBeforeRouteLeave(async () => {
+  if (!dirty.value || saving.value) return true
+  return await confirmDialog({
+    title: t('problemSets.detail.leaveTitle'),
+    content: t('problemSets.detail.leaveContent'),
+    positiveText: t('problemSets.detail.leave'),
+    negativeText: t('action.cancel'),
+    danger: true,
+  })
+})
 </script>
 
 <template>
@@ -288,7 +399,17 @@ function onPreview(item: ProblemSetItem): void {
       <Button v-if="detail && canEditMeta" variant="outline" size="sm" @click="goEdit">
         {{ t('problemSets.detail.edit') }}
       </Button>
-      <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
+      <Button
+
+        v-if="canArrange"
+        size="sm"
+        :disabled="saving || !dirty"
+        @click="persist()"
+      >
+        <Loader2 v-if="saving" class="size-3.5 animate-spin" />
+        {{ t('action.save') }}
+      </Button>
+      <RefreshButton :loading="loading || saving" :label="t('action.refresh')" @click="refresh" />
     </template>
 
     <div v-if="loading && !detail" class="grid min-h-0 flex-1 place-items-center">
@@ -302,7 +423,7 @@ function onPreview(item: ProblemSetItem): void {
       <!-- 左框：题单说明（内部滚动） -->
       <Card class="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0">
         <header
-          class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-2"
+          class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5"
         >
           <span class="text-[13px] font-semibold">{{ t('problemSets.list.descLabel') }}</span>
           <IconActionButton
@@ -320,37 +441,47 @@ function onPreview(item: ProblemSetItem): void {
         </div>
       </Card>
 
-      <!-- 右框：题目列表（题目为主；有权限可就地编排，否则只读、点题预览） -->
-      <Card class="flex min-h-[340px] flex-col overflow-hidden lg:min-h-0">
+      <!-- 右框：题目列表（题目为主；有权限草稿编排，否则只读、点题预览） -->
+      <Card class="flex min-h-[360px] flex-col overflow-hidden lg:min-h-0">
         <header
-          class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-2"
+          class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5"
         >
-          <span class="flex items-center gap-2 text-[13px] font-semibold">
-            {{ t('problemSets.detail.problems') }} · {{ detail.items_total }}
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="text-[13px] font-semibold">{{ t('problemSets.detail.problems') }}</span>
 
-          </span>
-          <Button v-if="canArrange" size="sm" @click="pickerShow = true">
+            <span
+              v-if="dirty"
+              class="hidden shrink-0 text-[12px] text-warning min-[520px]:inline"
+            >
+              {{ t('problemSets.detail.unsaved') }}
+            </span>
+          </div>
+          <Button
+            v-if="canArrange"
+            size="sm"
+            variant="outline"
+            :disabled="saving"
+            @click="pickerShow = true"
+          >
             <Plus class="size-3.5" />
             {{ t('problemSets.form.pickAdd') }}
           </Button>
         </header>
-        <div class="min-h-0 flex-1 overflow-auto">
+        <div class="flex min-h-0 flex-1 flex-col">
           <ProblemSetArrangeTable
-            :items="detail.items"
-            :total="detail.items_total"
+            :items="displayItems"
+            :total="arrangeTotal"
             :page="problemPage"
-            :page-size="problemPageSize"
-            :offset="(problemPage - 1) * problemPageSize"
-            :loading="loading || saving"
+            :offset="(problemPage - 1) * PAGE_SIZE"
+            :loading="loading"
             :disabled="!canArrange || saving"
-            :previewable="canPreview"
+            :previewable="canPreviewItem"
             :empty-text="t('problemSets.detail.empty')"
             @move="moveItem"
             @remove="removeItem"
             @reorder="reorderItems"
             @preview="onPreview"
             @update:page="onProblemPageChange"
-            @update:page-size="onProblemPageSizeChange"
           />
         </div>
       </Card>

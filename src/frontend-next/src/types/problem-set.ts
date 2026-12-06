@@ -68,6 +68,18 @@ export interface ProblemSetItemMovePayload {
   position: number
 }
 
+/** 编排题目：按页整页批量提交（统一保存：删除 / 本页重排 / 末尾追加） */
+export interface ProblemSetItemsArrangePayload {
+  page: number
+  page_size: number
+  /** 本页内移除的题目 */
+  removed_problem_ids: string[]
+  /** 追加到题单末尾的新题 */
+  appended_problem_ids: string[]
+  /** 本页保留题目的最终顺序（不含新增 / 已移除） */
+  ordered_problem_ids: string[]
+}
+
 export interface ProblemSetCreatePayload {
   title: string
   description?: string | null

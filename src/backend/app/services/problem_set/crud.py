@@ -15,10 +15,12 @@ from app.repositories.problem_set import to_summary
 from app.schemas.problem_set import (
     OrgProblemSetCreate,
     ProblemSetCreate,
+    ProblemSetItemsArrange,
     ProblemSetItemsUpdate,
     ProblemSetSummary,
     ProblemSetUpdate,
 )
+from app.services.problem_set.arrange import apply_page_arrange
 
 class ProblemSetCrudCases:
 
@@ -157,6 +159,37 @@ class ProblemSetCrudCases:
         target = min(max(position, 0), len(ordered))
         ordered.insert(target, problem_id)
         await self.repo.set_item_orders(problem_set.id, ordered)
+
+    async def arrange_page(
+        self, set_id: uuid.UUID, user: User, body: ProblemSetItemsArrange
+    ) -> None:
+        """增量编排：按页整页批量提交（统一保存）。
+
+        删除 / 本页重排 / 末尾追加在单事务内落库；候选校验与单条增量接口一致，
+        只移动当前页内相对顺序，不触碰其他页题目。
+        """
+        problem_set = await self.require_manage(user, set_id)
+        if body.appended_problem_ids:
+            see_all = await self._is_site_admin(user)
+            found = await self.repo.list_accessible_problems(
+                list(body.appended_problem_ids),
+                viewer_id=user.id,
+                see_all=see_all,
+                team_id=problem_set.team_id,
+                org_id=problem_set.org_id,
+            )
+            if len(found) != len(body.appended_problem_ids):
+                raise APIError(
+                    PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入题单", 400
+                )
+        ordered = await self.repo.list_item_problem_ids(problem_set.id)
+        await apply_page_arrange(
+            self.repo,
+            set_id=problem_set.id,
+            ordered=ordered,
+            body=body,
+            added_by=user.id,
+        )
 
     async def archive(self, set_id: uuid.UUID, user: User) -> ProblemSetSummary:
         """下线题单：status='archived'，退出题单中心；不做物理删除。"""

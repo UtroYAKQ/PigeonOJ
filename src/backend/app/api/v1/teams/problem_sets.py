@@ -24,6 +24,7 @@ from app.schemas.problem_set import (
     ProblemSetDetail,
     ProblemSetItemAdd,
     ProblemSetItemMove,
+    ProblemSetItemsArrange,
     ProblemSetItemsUpdate,
     ProblemSetSubmissionCreate,
     ProblemSetSummary,
@@ -89,6 +90,22 @@ async def replace_team_problem_set_items(
     """编排团队题单（team_creator / team_admin）：候选 = 已发布且
     （本团队题目 ∪ 全站公开）；同一题单内不得重复。"""
     await set_team.replace_set_items(user, team_id, set_id, body.items)
+    return ok(None)
+
+
+@router.put(
+    "/{team_id}/problem-sets/{set_id}/items/batch",
+    response_model=ApiResponse[None],
+)
+async def arrange_team_problem_set_items(
+    team_id: uuid.UUID,
+    set_id: uuid.UUID,
+    body: ProblemSetItemsArrange,
+    set_team: SetTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排团队题单：按页整页批量提交（删除 / 本页重排 / 末尾追加，统一保存）。"""
+    await set_team.arrange_set_page(user, team_id, set_id, body)
     return ok(None)
 
 

@@ -33,6 +33,7 @@ from app.schemas.problem_set import (
     ProblemSetDetail,
     ProblemSetItemAdd,
     ProblemSetItemMove,
+    ProblemSetItemsArrange,
     ProblemSetItemsUpdate,
     ProblemSetSummary,
     ProblemSetUpdate,
@@ -347,6 +348,22 @@ async def replace_org_problem_set_items(
 ) -> ApiResponse[None]:
     """编排组织题单题目（org_admin；全量替换，候选=本组织题 ∪ 全站公开题）。"""
     await service.replace_problem_set_items(user, org_id, set_id, body)
+    return ok(None)
+
+
+@router.put(
+    "/{org_id}/problem-sets/{set_id}/items/batch",
+    response_model=ApiResponse[None],
+)
+async def arrange_org_problem_set_items(
+    org_id: uuid.UUID,
+    set_id: uuid.UUID,
+    body: ProblemSetItemsArrange,
+    service: OrgServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    """编排组织题单题目：按页整页批量提交（删除 / 本页重排 / 末尾追加，统一保存）。"""
+    await service.arrange_problem_set_items(user, org_id, set_id, body)
     return ok(None)
 
 

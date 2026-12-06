@@ -275,6 +275,90 @@ async def test_items_incremental_arrange(client: httpx.AsyncClient) -> None:
     assert resp.json()["code"] == 3001
 
 
+async def test_items_page_arrange_batch(client: httpx.AsyncClient) -> None:
+    """按页批量编排（统一保存）：删除 + 本页重排 + 末尾追加一次提交。"""
+    manager = await _manager_headers(client)
+    sid = (
+        await client.post(
+            "/api/v1/problem-sets", json={"title": "按页编排"}, headers=manager
+        )
+    ).json()["data"]["id"]
+    pids = [await _seed_problem(f"按页题 {i}") for i in range(6)]
+    p1, p2, p3, p4, p5, p6 = pids
+    await client.put(
+        f"/api/v1/problem-sets/{sid}/items",
+        json={"items": [{"problem_id": pid, "sort_order": i} for i, pid in enumerate(pids)]},
+        headers=manager,
+    )
+    p7 = await _seed_problem("按页题 6")
+
+    # 第 2 页（p4/p5/p6）：删除 p5、重排为 [p6, p4]、追加 p7
+    resp = await client.put(
+        f"/api/v1/problem-sets/{sid}/items/batch",
+        json={
+            "page": 2,
+            "page_size": 3,
+            "removed_problem_ids": [p5],
+            "appended_problem_ids": [p7],
+            "ordered_problem_ids": [p6, p4],
+        },
+        headers=manager,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    data = (
+        await client.get(f"/api/v1/problem-sets/{sid}?page_size=100")
+    ).json()["data"]
+    assert [i["problem_id"] for i in data["items"]] == [p1, p2, p3, p6, p4, p7]
+    assert [i["sort_order"] for i in data["items"]] == list(range(6))
+
+    # 新增题也可参与本页顺序（不仅限于追加末尾）
+    p8 = await _seed_problem("按页题 7")
+    resp = await client.put(
+        f"/api/v1/problem-sets/{sid}/items/batch",
+        json={
+            "page": 1,
+            "page_size": 3,
+            "appended_problem_ids": [p8],
+            "ordered_problem_ids": [p2, p8, p1],
+        },
+        headers=manager,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    data = (
+        await client.get(f"/api/v1/problem-sets/{sid}?page_size=100")
+    ).json()["data"]
+    assert [i["problem_id"] for i in data["items"]] == [p2, p8, p1, p3, p6, p4, p7]
+
+    # 追加已存在题目 → 3003
+    resp = await client.put(
+        f"/api/v1/problem-sets/{sid}/items/batch",
+        json={"page": 1, "page_size": 3, "appended_problem_ids": [p1]},
+        headers=manager,
+    )
+    assert resp.json()["code"] == 3003
+
+    # 移除不在题单中的题目 → 3001
+    resp = await client.put(
+        f"/api/v1/problem-sets/{sid}/items/batch",
+        json={
+            "page": 1,
+            "page_size": 3,
+            "removed_problem_ids": [str(uuid_mod.uuid4())],
+        },
+        headers=manager,
+    )
+    assert resp.json()["code"] == 3001
+
+    # 追加未发布题目 → 1001
+    draft = await _seed_problem("草稿题", status="draft")
+    resp = await client.put(
+        f"/api/v1/problem-sets/{sid}/items/batch",
+        json={"page": 1, "page_size": 3, "appended_problem_ids": [draft]},
+        headers=manager,
+    )
+    assert resp.json()["code"] == 1001
+
+
 async def test_center_mine_shows_own_private(client: httpx.AsyncClient) -> None:
     """题单中心 mine=true：仅本人未下线题单（含私有）；匿名 401；默认列表仍仅公开。"""
     manager = await _manager_headers(client)

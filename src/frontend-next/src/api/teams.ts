@@ -19,6 +19,7 @@ import type {
   ProblemSetDetail,
   ProblemSetItemAddPayload,
   ProblemSetItemMovePayload,
+  ProblemSetItemsArrangePayload,
   ProblemSetItemsPayload,
   ProblemSetSummary,
   TeamApplicationItem,
@@ -309,6 +310,15 @@ export function replaceTeamProblemSetItems(
   body: ProblemSetItemsPayload,
 ): Promise<null> {
   return apiRequest('PUT', `/teams/${teamId}/problem-sets/${setId}/items`, body)
+}
+
+/** 编排团队题单：按页整页批量提交（删除 / 本页重排 / 末尾追加，统一保存） */
+export function arrangeTeamProblemSetItems(
+  teamId: string,
+  setId: string,
+  body: ProblemSetItemsArrangePayload,
+): Promise<null> {
+  return apiRequest('PUT', `/teams/${teamId}/problem-sets/${setId}/items/batch`, body)
 }
 
 /** 编排团队题单：向末尾添加单题（增量） */

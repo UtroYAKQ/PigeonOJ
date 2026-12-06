@@ -41,6 +41,7 @@ from app.schemas.problem import ProblemCreate, ProblemDetail, TeamProblemSummary
 from app.schemas.problem_set import (
     OrgProblemSetCreate,
     ProblemSetDetail,
+    ProblemSetItemsArrange,
     ProblemSetItemsUpdate,
     ProblemSetSummary,
     ProblemSetUpdate,
@@ -355,6 +356,18 @@ class OrgProblemSetCases:
         org = await self._active_org_or_error(org_id)
         await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
         await self._require_problem_sets().replace_items(set_id, user, body)
+
+    async def arrange_problem_set_items(
+        self,
+        user: User,
+        org_id: uuid.UUID,
+        set_id: uuid.UUID,
+        body: ProblemSetItemsArrange,
+    ) -> None:
+        """编排组织题单：按页整页批量提交（org_admin；统一保存）。"""
+        org = await self._active_org_or_error(org_id)
+        await self._require_org_roles(user, org.id, level=RoleLevel.ADMIN)
+        await self._require_problem_sets().arrange_page(set_id, user, body)
 
     async def add_problem_set_item(
         self, user: User, org_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID

@@ -8,6 +8,7 @@ import type {
   ProblemSetEditPayload,
   ProblemSetItemAddPayload,
   ProblemSetItemMovePayload,
+  ProblemSetItemsArrangePayload,
   ProblemSetItemsPayload,
   ProblemSetListQuery,
   ProblemSetSummary,
@@ -43,6 +44,14 @@ export function updateProblemSet(
 /** 编排题目：全量替换题单内列表（题目须已发布公开；同题单内不得重复） */
 export function replaceProblemSetItems(id: string, body: ProblemSetItemsPayload): Promise<null> {
   return apiRequest('PUT', `/problem-sets/${id}/items`, body)
+}
+
+/** 编排题目：按页整页批量提交（删除 / 本页重排 / 末尾追加，统一保存） */
+export function arrangeProblemSetItems(
+  id: string,
+  body: ProblemSetItemsArrangePayload,
+): Promise<null> {
+  return apiRequest('PUT', `/problem-sets/${id}/items/batch`, body)
 }
 
 /** 编排题目：向末尾添加单题（增量） */

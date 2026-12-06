@@ -666,6 +666,7 @@ CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 | POST | /orgs/{id}/problem-sets | org_admin | 创建预设题单（恒 `org_visible`） |
 | GET/PUT | /orgs/{id}/problem-sets/{sid} | org 角色 / org_admin | 详情（题目分页，字段同 §8.2）/ 编辑元信息 |
 | PUT | /orgs/{id}/problem-sets/{sid}/items | org_admin | 批量编排（全量替换；候选人见 §3.3；重复 3003） |
+| PUT | /orgs/{id}/problem-sets/{sid}/items/batch | org_admin | 按页批量编排（统一保存：删除 / 本页重排 / 末尾追加一次提交） |
 | POST | /orgs/{id}/problem-sets/{sid}/items | org_admin | 增量编排：在末尾添加单题 |
 | DELETE | /orgs/{id}/problem-sets/{sid}/items/{pid} | org_admin | 增量编排：移除单题（不在题单中 3001） |
 | PUT | /orgs/{id}/problem-sets/{sid}/items/{pid}/position | org_admin | 增量编排：移动单题到从 0 开始的位置并重新排序 |
@@ -675,6 +676,7 @@ CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 | POST | /problem-sets/{id}/problems/{pid}/submissions | auth | 题单内交题（`practice`） |
 | PUT | /problem-sets/{id} | admin | 编辑元信息 |
 | PUT | /problem-sets/{id}/items | admin | 批量编排（全量替换；候选见 §3.3；重复 3003） |
+| PUT | /problem-sets/{id}/items/batch | admin | 按页批量编排（统一保存：删除 / 本页重排 / 末尾追加一次提交） |
 | POST | /problem-sets/{id}/items | admin | 增量编排：向末尾添加单题（重复 3003） |
 | DELETE | /problem-sets/{id}/items/{pid} | admin | 增量编排：移除单题（不在题单 3001） |
 | PUT | /problem-sets/{id}/items/{pid}/position | admin | 增量编排：移动单题到 0-based 位置并重排 |
@@ -684,7 +686,7 @@ CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 > 预设题单只走 `/orgs/{id}/problem-sets*`，不承接交题 / 排行榜 / 提交记录；
 > 全局 `GET /problem-sets/{id}` 不返回团队题单与预设题单（owner 身份也不例外），二者仅各自上下文可见。
 >
-> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。团队题单详情同样支持 `page/page_size` 分页与增量增删 / 移动（`POST /items`、`DELETE /items/{pid}`、`PUT /items/{pid}/position`）。
+> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。团队题单详情同样支持 `page/page_size` 分页与增量增删 / 移动（`POST /items`、`DELETE /items/{pid}`、`PUT /items/{pid}/position`）；编排页统一保存走按页批量接口 `PUT /items/batch`（`page/page_size` + `removed_problem_ids` / `appended_problem_ids` / `ordered_problem_ids`，单事务删除、本页重排、末尾追加，不触碰其他页）。
 
 ### 8.3 错误码
 

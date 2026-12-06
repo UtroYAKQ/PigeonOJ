@@ -76,6 +76,13 @@
       ownerLabelPlain: '创建人',
       progressTitle: '我的进度',
       progressText: '已完成 {done} / {total} 题',
+      unsaved: '有未保存的更改',
+      discard: '放弃更改',
+      discardTitle: '放弃未保存的更改？',
+      discardContent: '当前页的增删与排序改动尚未保存，放弃后将恢复到上一次保存的状态。',
+      leaveTitle: '离开编排页？',
+      leaveContent: '当前页有未保存的更改，离开后将丢失。',
+      leave: '离开',
     },
     board: {
       tab: '排行榜',

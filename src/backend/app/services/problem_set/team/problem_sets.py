@@ -28,6 +28,7 @@ from app.repositories.problem_set import to_summary as set_to_summary
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse, SubmissionDetailOut
 from app.schemas.problem import ProblemDetail, TeamProblemSummary
 from app.schemas.problem_set import (
+    ProblemSetItemsArrange,
     ProblemSetSummary,
 
     TeamSetBoardMember,
@@ -38,6 +39,7 @@ from app.schemas.problem_set import (
 from app.schemas.team import TeamProblemSetCreate, TeamProblemSetImport
 from app.access import GATE_ORG, GATE_VISIBILITY, require_org_role
 from app.services.problem import to_problem_detail
+from app.services.problem_set.arrange import apply_page_arrange
 from app.services.team.scope import TeamScopedCases
 from app.utils.datetime import utcnow as _now
 
@@ -570,6 +572,37 @@ class TeamProblemSetCases(TeamScopedCases):
         target = min(max(position, 0), len(ordered))
         ordered.insert(target, problem_id)
         await self.set_repo.set_item_orders(problem_set.id, ordered)
+
+    async def arrange_set_page(
+        self,
+        user: User,
+        team_id: uuid.UUID,
+        set_id: uuid.UUID,
+        body: ProblemSetItemsArrange,
+    ) -> None:
+        """增量编排团队题单：按页整页批量提交（统一保存）。
+
+        删除 / 本页重排 / 末尾追加在单事务内落库；候选 = 本团队题目 ∪ 全站公开，
+        只移动当前页内相对顺序，不触碰其他页题目。
+        """
+        await self.require_manager(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        if body.appended_problem_ids:
+            found = await self.problem_repo.list_team_arrangeable(
+                team_id, user.id, list(body.appended_problem_ids)
+            )
+            if len(found) != len(body.appended_problem_ids):
+                raise APIError(
+                    PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入题单", 400
+                )
+        ordered = await self.set_repo.list_item_problem_ids(problem_set.id)
+        await apply_page_arrange(
+            self.set_repo,
+            set_id=problem_set.id,
+            ordered=ordered,
+            body=body,
+            added_by=user.id,
+        )
 
     async def replace_set_items(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, items: list

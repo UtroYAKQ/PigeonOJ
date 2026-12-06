@@ -70,6 +70,37 @@ class ProblemSetItemIn(BaseModel):
     sort_order: int = Field(default=0, ge=0)
 
 
+class ProblemSetItemsArrange(BaseModel):
+    """编排题目：分页整页批量提交（统一保存）。
+
+    服务端按单事务应用：删除 removed → 当前页按 ordered 重排 → 追加 appended 到末尾。
+    只影响当前页的相对顺序，不触碰其他页题目。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100)
+    # 本页内移除的题目
+    removed_problem_ids: list[uuid.UUID] = Field(default_factory=list)
+    # 追加到题单末尾的新题
+    appended_problem_ids: list[uuid.UUID] = Field(default_factory=list)
+    # 本页保留题目的最终顺序（不含新增 / 已移除）
+    ordered_problem_ids: list[uuid.UUID] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_unique_ids(self) -> ProblemSetItemsArrange:
+        for name in (
+            "removed_problem_ids",
+            "appended_problem_ids",
+            "ordered_problem_ids",
+        ):
+            values: list[uuid.UUID] = getattr(self, name)
+            if len(set(values)) != len(values):
+                raise ValueError("编排列表内题目重复")
+        return self
+
+
 class ProblemSetItemAdd(BaseModel):
     """编排增量：向题单末尾添加单题。"""
 

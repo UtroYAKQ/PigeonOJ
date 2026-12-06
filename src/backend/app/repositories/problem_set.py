@@ -344,11 +344,32 @@ class ProblemSetRepository:
         await self.db.flush()
         return item
 
+    async def create_items(self, items: list[ProblemSetItem]) -> None:
+        """批量创建题单条目（整页批量编排单事务追加）。"""
+        if not items:
+            return
+        self.db.add_all(items)
+        await self.db.flush()
+
     async def delete_item(self, set_id: uuid.UUID, problem_id: uuid.UUID) -> None:
         await self.db.execute(
             delete(ProblemSetItem).where(
                 ProblemSetItem.problem_set_id == set_id,
                 ProblemSetItem.problem_id == problem_id,
+            )
+        )
+        await self.db.flush()
+
+    async def delete_items(
+        self, set_id: uuid.UUID, problem_ids: list[uuid.UUID]
+    ) -> None:
+        """批量移除题单内条目（整页批量编排单事务删除）。"""
+        if not problem_ids:
+            return
+        await self.db.execute(
+            delete(ProblemSetItem).where(
+                ProblemSetItem.problem_set_id == set_id,
+                ProblemSetItem.problem_id.in_(problem_ids),
             )
         )
         await self.db.flush()

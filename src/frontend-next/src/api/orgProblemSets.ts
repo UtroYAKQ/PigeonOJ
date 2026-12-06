@@ -8,6 +8,7 @@ import type {
   ProblemSetEditPayload,
   ProblemSetItemAddPayload,
   ProblemSetItemMovePayload,
+  ProblemSetItemsArrangePayload,
   ProblemSetItemsPayload,
   ProblemSetSummary,
   TeamProblemSummary,
@@ -54,6 +55,15 @@ export function replaceOrgProblemSetItems(
   body: ProblemSetItemsPayload,
 ): Promise<null> {
   return apiRequest('PUT', `/orgs/${orgId}/problem-sets/${setId}/items`, body)
+}
+
+/** 编排组织题单：按页整页批量提交（删除 / 本页重排 / 末尾追加，统一保存） */
+export function arrangeOrgProblemSetItems(
+  orgId: string,
+  setId: string,
+  body: ProblemSetItemsArrangePayload,
+): Promise<null> {
+  return apiRequest('PUT', `/orgs/${orgId}/problem-sets/${setId}/items/batch`, body)
 }
 
 /** 编排组织题单：向末尾添加单题（增量） */
