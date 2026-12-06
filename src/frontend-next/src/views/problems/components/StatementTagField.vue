@@ -71,6 +71,7 @@ function removeTag(name: string): void {
     </div>
 
     <Button
+      type="button"
       variant="outline"
       size="xs"
       :disabled="modelValue.length >= MAX_TAGS"

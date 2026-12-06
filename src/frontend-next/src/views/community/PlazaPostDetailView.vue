@@ -129,8 +129,7 @@ onMounted(load)
         </InlineNotice>
 
         <section v-if="share.description">
-          <h2 class="text-lg font-medium">{{ t('plaza.description') }}</h2>
-          <div class="my-5 h-px bg-border" role="separator" />
+
           <MarkdownView :source="share.description" />
         </section>
 
