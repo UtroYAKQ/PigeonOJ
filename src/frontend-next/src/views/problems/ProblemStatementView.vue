@@ -114,14 +114,16 @@ function validate(): boolean {
   return true
 }
 
-function parseNumber(raw: string, fallback: number, min: number): number {
+function parseNumber(raw: string | number, fallback: number, min: number): number {
   const parsed = Number(raw)
   if (!Number.isFinite(parsed)) return fallback
   return Math.max(min, Math.trunc(parsed))
 }
 
 function buildPayload() {
-  const difficulty = Number(form.difficulty)
+  // number 输入框经 v-model 后可能已是 number，统一转字符串再解析
+  const difficultyText = String(form.difficulty ?? '').trim()
+  const difficulty = Number(difficultyText)
   return {
     title: form.title,
     background: form.background,
@@ -138,7 +140,7 @@ function buildPayload() {
     time_limit_ms: parseNumber(form.time_limit_ms, 1000, 1),
     memory_limit_mb: parseNumber(form.memory_limit_mb, 256, 16),
     difficulty:
-      form.difficulty.trim() === '' || !Number.isFinite(difficulty)
+      difficultyText === '' || !Number.isFinite(difficulty)
         ? null
         : Math.max(0, Math.trunc(difficulty)),
   }
