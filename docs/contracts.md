@@ -951,7 +951,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
 | 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py` |
 | 标准流 | 逐点独立运行；**当前测试点 stdin 单文件**硬链接/复制到独立暂存目录后只读挂载（不挂 cases 整个目录，用户程序读不到其他 `.out`）；期望输出有文件时按 1MB 分块与 stdout 字节比较（不整份读入内存），仅长度 / 末尾空白不一致时逐行兜底；内联数据按行归一化 |
-| 默认比对 | 忽略行尾空白与末尾换行、行内严格 |
+| 默认比对 | 忽略行尾空白、末尾换行与末尾空行，行内严格 |
 | 输出上限 | `--fsize=(上限+1)KB` 内核封顶（超限收 SIGXFSZ）；执行器最多读 `limit+1` 字节 → OLE |
 | 沙箱隔离 | 每次运行前清空可写区；作业目录只读挂 `/box/prog`、当前 stdin 单文件只读挂 `/box/data`；SPJ 源码/二进制在独立 spj 目录编译运行，不进入用户 `/box/prog`；namespace 隔离 mount / PID / IPC / UTS / net（无网络）；`--processes` 恒下发（编译 64、运行取 `process_limit`——不给时任何 fork 报 EAGAIN）；`cpu_cores` 写 box cgroup `cpu.max`；`disk_quota_mb` 运行后可写区超限判 OLE；执行环境注入 `TMPDIR=/tmp`、`HOME=/box`、`PYTHONDONTWRITEBYTECODE=1`、`LANG=C.UTF-8` |
 | box 池 | 启动时 `isolate --init --cg` 预建池（最多 8 路并行 `--init`），热路径只跑 `--run`；归还前清空可写区；超时 / meta 缺失 / **OOM 后**均标记不健康、入队由专用线程异步清理重建（不占 case worker）；等不到 box 超 60s 报 `system_error`；启动校验池容量 ≥ `capacity×(case_parallel+1)` 且并发 ≤ CPU 核数（不满足只告警） |

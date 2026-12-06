@@ -209,6 +209,9 @@ def test_same_output_trailing_whitespace_tolerant():
     actual = b"1 2  \n3\n"
     expected = b"1 2\r\n3"  # 行尾空白与 CRLF 规范化后一致
     assert _same_output(actual, expected)
+    assert _same_output(b"1\n\n", b"1")
+    assert _same_output(b"1\n  \n\t\n", b"1\n")
+    assert not _same_output(b"1\n\n2\n", b"1\n2\n")
     assert not _same_output(b"1\n", b"2\n")
 
 
@@ -647,7 +650,7 @@ def test_box_pool_acquire_times_out(tmp_path, monkeypatch):
 def test_same_output_empty_lines():
     assert _same_output(b"", b"")
     assert _same_output(b"1\n", b"1")
-    assert not _same_output(b"1\n\n", b"1")
+    assert _same_output(b"1\n\n", b"1")
 
 def test_same_output_file_chunked_and_normalized(tmp_path):
     from executor import _same_output_file
@@ -657,8 +660,10 @@ def test_same_output_file_chunked_and_normalized(tmp_path):
     assert _same_output_file(b"1\n2\n", expected)
     assert _same_output_file(b"1\n2", expected)
     assert _same_output_file(b"1  \n2\t\n", expected)
+    assert _same_output_file(b"1\n2\n\n", expected)
+    assert _same_output_file(b"1\n2\n  \n\t\n", expected)
+    assert not _same_output_file(b"1\n2\n3\n", expected)
     assert not _same_output_file(b"1\n3\n", expected)
-    assert not _same_output_file(b"1\n2\n\n", expected)
 
 
 def test_run_one_case_does_not_load_expected_when_path_present(tmp_path, monkeypatch):

@@ -1492,12 +1492,18 @@ def _normalized_lines(value: bytes) -> Iterator[bytes]:
 
 
 def _same_output(actual: bytes, expected: bytes) -> bool:
-    return all(
-        a == b
-        for a, b in zip_longest(
-            _normalized_lines(actual), _normalized_lines(expected), fillvalue=None
-        )
-    )
+    """按行比较：行尾空白忽略、末尾空行忽略，行内字符严格一致。"""
+    for a, b in zip_longest(
+        _normalized_lines(actual), _normalized_lines(expected), fillvalue=None
+    ):
+        if a is not None and b is not None:
+            if a != b:
+                return False
+            continue
+        extra = a if b is None else b
+        if extra:
+            return False
+    return True
 
 
 _COMPARE_CHUNK_BYTES = 1 << 20
@@ -1513,8 +1519,16 @@ def _same_output_lines_file(actual: bytes, expected_path: Path) -> bool:
                 b = fh.readline()
                 if not a and not b:
                     return True
-                if not a or not b:
-                    return False
+                if not a:
+                    # 实际输出先结束：期望侧余下的只能是空行 / 空白行
+                    if b.strip():
+                        return False
+                    continue
+                if not b:
+                    # 期望先结束：实际侧多出的只能是空行 / 空白行
+                    if a.strip():
+                        return False
+                    continue
                 if a.rstrip() != b.rstrip():
                     return False
     except OSError:
