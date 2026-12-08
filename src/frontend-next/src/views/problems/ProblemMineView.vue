@@ -295,6 +295,7 @@ onMounted(load)
     <template #toolbar>
       <div class="space-y-2.5">
         <SearchFilterBar
+          fill
           :keyword="query.keyword"
           :placeholder="t('problems.mine.search')"
           search-width="280px"

@@ -29,6 +29,9 @@ const SHADOW_OFFSET = 1
 // 鼠标视差幅度（像素）：字样随鼠标偏移的最大距离
 const PARALLAX_X = 30
 const PARALLAX_Y = 20
+// 视差安全边距：布局时为字块四周预留的空白，避免平移后被画布边缘裁切
+const PARALLAX_MARGIN_X = PARALLAX_X + 4
+const PARALLAX_MARGIN_Y = PARALLAX_Y + 4
 // 视差缓动：每 16.7ms 向目标靠近的比例，越小跟随越柔缓
 const PARALLAX_EASE = 0.028
 // 光扫：周期（毫秒）、亮度（有效范围 0~1）、光带宽度占画布比例
@@ -181,7 +184,11 @@ function layout(): void {
 
   const cell = Math.max(
     PIXEL_MIN,
-    Math.min(PIXEL_MAX, Math.floor((width - 4) / sampled.cols), Math.floor((height - 8) / sampled.rows)),
+    Math.min(
+      PIXEL_MAX,
+      Math.floor((width - 4 - PARALLAX_MARGIN_X * 2) / sampled.cols),
+      Math.floor((height - 8 - PARALLAX_MARGIN_Y * 2) / sampled.rows),
+    ),
   )
   const gridW = sampled.cols * cell
   const gridH = sampled.rows * cell

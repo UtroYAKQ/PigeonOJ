@@ -39,7 +39,7 @@ const siteName = computed(() => appStore.siteName)
       <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center px-10">
         <AuthPixelWordmark
           :text="siteName.toUpperCase()"
-          class="h-[clamp(56px,9vh,88px)] w-full max-w-[520px]"
+          class="h-[clamp(112px,13vh,136px)] w-full max-w-[520px]"
         />
       </div>
 

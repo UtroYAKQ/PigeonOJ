@@ -14,7 +14,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import ActivityHeatmap from '@/views/user/components/ActivityHeatmap.vue'
-import type { UserStats, UserTagStat } from '@/types'
+import type { UserStats } from '@/types'
 
 const { t } = useI18n()
 
@@ -22,10 +22,39 @@ const stats = inject<Ref<UserStats | null>>('userStats', ref(null))
 
 const summary = computed(() => stats.value?.summary ?? null)
 const activity = computed(() => stats.value?.activity ?? [])
-const tagStats = computed(() => stats.value?.tag_stats ?? [])
+const tagStats = computed(() => (stats.value?.tag_stats ?? []).slice(0, 5))
 const languageStats = computed(() => stats.value?.language_stats ?? [])
 
 const PIE_COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#06b6d4']
+
+const tagTotal = computed(() => tagStats.value.reduce((sum, item) => sum + item.attempted, 0))
+
+const tagSegments = computed(() => {
+  const total = tagTotal.value
+  let acc = 0
+  return tagStats.value.map((item, index) => {
+    const percent = total ? (item.attempted / total) * 100 : 0
+    const segment = {
+      tag: item.tag,
+      attempted: item.attempted,
+      solved: item.solved,
+      percent,
+      color: item.color || PIE_COLORS[index % PIE_COLORS.length],
+      start: acc,
+      end: acc + percent,
+    }
+    acc += percent
+    return segment
+  })
+})
+
+const tagPieStyle = computed(() => {
+  if (!tagSegments.value.length) return { background: 'var(--muted)' }
+  const stops = tagSegments.value
+    .map((segment) => `${segment.color} ${segment.start}% ${segment.end}%`)
+    .join(', ')
+  return { background: `conic-gradient(${stops})` }
+})
 
 const languageSegments = computed(() => {
   const total = languageStats.value.reduce((sum, item) => sum + item.count, 0)
@@ -80,10 +109,7 @@ const statCards = computed(() => [
   },
 ])
 
-function tagPercent(tag: UserTagStat): number {
-  if (!tag.attempted) return 0
-  return Math.min(100, Math.round((tag.solved / tag.attempted) * 100))
-}
+
 </script>
 
 <template>
@@ -116,33 +142,46 @@ function tagPercent(tag: UserTagStat): number {
           <CardHeader class="p-5 pb-3">
             <CardTitle class="text-sm">{{ t('userStats.tagStats') }}</CardTitle>
           </CardHeader>
-          <CardContent class="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-0">
-            <div v-for="tag in tagStats" :key="tag.tag" class="space-y-1.5">
-              <div class="flex items-center justify-between gap-2 text-[12px]">
+          <CardContent class="flex min-h-0 flex-1 items-center gap-4 px-5 pb-5 pt-0">
+            <div
+              v-if="tagSegments.length"
+              class="relative size-28 shrink-0 rounded-full"
+              :style="tagPieStyle"
+            >
+              <div class="absolute inset-[26%] rounded-full bg-card" />
+              <div class="absolute inset-0 grid place-items-center text-center">
+                <div>
+                  <p class="text-lg font-semibold leading-none tabular-nums">
+                    {{ tagTotal }}
+                  </p>
+                  <p class="mt-0.5 text-[10px] text-muted-foreground">
+                    {{ t('userStats.total') }}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <ul v-if="tagSegments.length" class="min-w-0 flex-1 space-y-2">
+              <li
+                v-for="segment in tagSegments"
+                :key="segment.tag"
+                class="flex items-center justify-between gap-2 text-[12px]"
+              >
                 <span class="flex min-w-0 items-center gap-1.5">
                   <span
                     class="size-2 shrink-0 rounded-full"
-                    :style="{ backgroundColor: tag.color || 'var(--primary)' }"
+                    :style="{ backgroundColor: segment.color }"
                   />
-                  <span class="truncate">{{ tag.tag }}</span>
+                  <span class="truncate">{{ segment.tag }}</span>
                 </span>
                 <span class="shrink-0 text-muted-foreground tabular-nums">
-                  {{
-                    t('userStats.solvedOfAttempted', {
-                      solved: tag.solved,
-                      attempted: tag.attempted,
-                    })
-                  }}
+                  {{ Math.round(segment.percent) }}%
                 </span>
-              </div>
-              <div class="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div
-                  class="h-full rounded-full bg-primary"
-                  :style="{ width: `${tagPercent(tag)}%` }"
-                />
-              </div>
-            </div>
-            <p v-if="!tagStats.length" class="py-6 text-center text-sm text-muted-foreground">
+              </li>
+            </ul>
+            <p
+              v-if="!tagSegments.length"
+              class="flex-1 py-6 text-center text-sm text-muted-foreground"
+            >
               {{ t('userStats.noTagStats') }}
             </p>
           </CardContent>
@@ -166,7 +205,7 @@ function tagPercent(tag: UserTagStat): number {
                 </div>
               </div>
             </div>
-            <ul class="min-w-0 flex-1 space-y-2">
+            <ul v-if="languageSegments.length" class="min-w-0 flex-1 space-y-2">
               <li
                 v-for="segment in languageSegments"
                 :key="segment.language"
@@ -186,7 +225,7 @@ function tagPercent(tag: UserTagStat): number {
             </ul>
             <p
               v-if="!languageSegments.length"
-              class="mx-auto py-6 text-sm text-muted-foreground"
+              class="flex-1 py-6 text-center text-sm text-muted-foreground"
             >
               {{ t('userStats.noLanguageStats') }}
             </p>

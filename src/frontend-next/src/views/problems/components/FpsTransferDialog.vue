@@ -147,7 +147,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
 
 <template>
   <Dialog :open="props.open" @update:open="emit('update:open', $event)">
-    <DialogContent class="max-h-[85vh] w-full max-w-[640px] gap-4 overflow-y-auto">
+    <DialogContent class="max-h-[85vh] w-full gap-4 overflow-y-auto">
       <DialogHeader>
         <DialogTitle class="text-[15px] font-semibold">
           {{ t('problems.importFps.title') }}
@@ -174,7 +174,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
 
           <div class="flex flex-wrap items-center gap-2.5">
             <Select v-model="importFormat">
-              <SelectTrigger class="h-9 w-[190px] text-[13px]">
+              <SelectTrigger class="h-9 w-[160px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -210,10 +210,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
               :disabled="!importFile || importing"
               @click="doImport"
             >
-              <Loader2
-                class="size-4"
-                :class="importing ? 'animate-spin' : 'invisible'"
-              />
+              <Loader2 v-if="importing" class="size-4 animate-spin" />
               {{ t('problems.importFps.start') }}
             </Button>
           </div>
@@ -278,9 +275,9 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
             {{ t('problems.importFps.exportHint') }}
           </p>
 
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
             <Select v-model="exportFormat">
-              <SelectTrigger class="h-9 w-[190px] text-[13px]">
+              <SelectTrigger class="h-9 w-[148px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -293,7 +290,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
               </SelectContent>
             </Select>
             <Select v-if="exportFormat === 'icpc'" v-model="exportVersion">
-              <SelectTrigger class="h-9 w-[170px] text-[13px]">
+              <SelectTrigger class="h-9 w-[135px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -305,20 +302,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
                 </SelectItem>
               </SelectContent>
             </Select>
-          </div>
-
-          <div
-            v-if="!props.selectedIds.length"
-            class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground"
-          >
-            {{ t('problems.importFps.exportNone') }}
-          </div>
-
-          <template v-else>
-            <p class="text-[13px]">
-              {{ t('problems.importFps.selectedCount', { count: props.selectedIds.length }) }}
-            </p>
-            <div class="flex justify-end gap-2">
+            <div v-if="props.selectedIds.length" class="ml-auto flex items-center gap-2">
               <Button
                 v-if="exportFormat === 'fps'"
                 variant="outline"
@@ -335,7 +319,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
                 :disabled="exporting"
                 @click="doExport('zip')"
               >
-                <Loader2 class="size-4" :class="exporting ? 'animate-spin' : 'invisible'" />
+                <Loader2 v-if="exporting" class="size-4 animate-spin" />
                 {{ t('problems.importFps.exportZip') }}
               </Button>
               <Button
@@ -345,11 +329,22 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
                 :disabled="props.selectedIds.length !== 1 || exporting"
                 @click="doExport('package')"
               >
-                <Loader2 class="size-4" :class="exporting ? 'animate-spin' : 'invisible'" />
+                <Loader2 v-if="exporting" class="size-4 animate-spin" />
                 {{ t('problems.importFps.exportPackage') }}
               </Button>
             </div>
-          </template>
+          </div>
+
+          <div
+            v-if="!props.selectedIds.length"
+            class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground"
+          >
+            {{ t('problems.importFps.exportNone') }}
+          </div>
+
+          <p v-else class="text-[12.5px] text-muted-foreground">
+            {{ t('problems.importFps.selectedCount', { count: props.selectedIds.length }) }}
+          </p>
         </TabsContent>
       </Tabs>
     </DialogContent>
