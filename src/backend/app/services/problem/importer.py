@@ -6,7 +6,7 @@
 
 入库语义：
 - 解析 fps XML → 逐题建题（题面 / 样例 / 标程留档 → 测试点上传 MinIO → active_case_ids）
-- 有测试点且无 SPJ → published（回填 verified_at，种子语义；标题重复按库内现有题跳过）
+- 有测试点且无 SPJ → published（回填 verified_at，种子语义；同标题且同题面 sha256 才跳过）
 - 无测试点 → draft
 - `<spj>` 携带源码（staged 模式）→ 恒为 draft + 特判程序写暂存集（验题通过后 apply 晋升）
 - `<spj>` 仅有标记无源码 → 跳过（无法重建 checker，按标准比对会误判）
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import io
 import logging
 import re
@@ -37,6 +38,19 @@ from app.repositories.problem import ProblemRepository
 from app.repositories.tag import TagRepository
 from app.repositories.test_case import TestCaseRepository
 from app.models.user import User
+from app.services.problem.formats.archive import SafeArchive, detect_format
+from app.services.problem.formats.base import (
+    ExportItem,
+    PackageError,
+    PackageFormat,
+    ParseOptions,
+    ParsedProblem,
+)
+from app.services.problem.formats.exporters import build_batch_package, build_icpc_package, build_polygon_package
+from app.services.problem.formats.icpc import parse_icpc
+from app.services.problem.formats.loj import is_loj_fps_xml, normalize_loj_items
+from app.services.problem.formats.polygon import parse_polygon
+from app.services.problem.formats.statement import replace_image_refs
 from app.utils.datetime import utcnow
 
 logger = logging.getLogger(__name__)
@@ -72,7 +86,11 @@ _DATA_IMAGE_MD_RE = re.compile(
     r"!\[[^\]]*\]\(\s*data:image/([a-zA-Z0-9.+-]+)(?:;[^;\s\"']*)*;base64,"
     r"([A-Za-z0-9+/=\s]+?)\s*\)"
 )
+_DATA_IMAGE_HTML_RE = re.compile(
+    r"data:image/([a-zA-Z0-9.+-]+)(?:;[^;\s\"']*)*;base64,([A-Za-z0-9+/=\s]+)"
+)
 _SITE_IMAGE_MD_RE = re.compile(r"!\[([^\]]*)\]\(/api/v1/files/([^)\s\"']+)\)")
+_SITE_IMAGE_ANY_RE = re.compile(r"/api/v1/files/([^)\s\"'<>]+)")
 _IMAGE_PLACEHOLDER = "（图片无法迁移：仅支持 JPG / PNG / WEBP / GIF，单张 ≤5MB）"
 
 # HUSTOJ 导出常见未声明 HTML 实体（DTD 之外），统一替换为字面字符
@@ -133,6 +151,7 @@ class ImportOutcome:
     status: ImportStatus
     problem_id: str | None = None
     message: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -142,6 +161,7 @@ class ImportSummary:
     total_parsed: int
     results: list[ImportOutcome] = field(default_factory=list)
     truncated: bool = False
+    format: str = "fps"
 
     @property
     def imported(self) -> int:
@@ -274,6 +294,33 @@ def parse_fps(data: bytes) -> list[FpsItem]:
     return [parse_item(node) for node in root.findall("item")]
 
 
+async def _ensure_storage_for(items: list[FpsItem | ParsedProblem]) -> None:
+    """Fail fast with an actionable error when test data needs MinIO."""
+    if not any(
+        getattr(item, "tests", None)
+        or getattr(item, "spj_code", "")
+        or getattr(item, "assets", None)
+        for item in items
+    ):
+        return
+    storage = get_storage()
+    probe = getattr(storage, "ensure_ready", None)
+    if probe is None:
+        return
+    try:
+        await probe()
+    except OSError as exc:
+        raise FpsError(str(exc)) from exc
+
+
+def _case_bytes(value: str | bytes) -> bytes:
+    return value.encode("utf-8") if isinstance(value, str) else bytes(value)
+
+
+def _case_text(value: str | bytes) -> str:
+    return value if isinstance(value, str) else value.decode("utf-8", errors="replace")
+
+
 def build_solution(solutions: list[FpsSolution]) -> str | None:
     blocks = []
     for s in solutions:
@@ -303,40 +350,93 @@ def _rebuild_by_spans(text: str, matches: list[re.Match[str]], replacements: lis
 async def convert_import_images(
     storage, owner_id, texts: dict[str, str | None]
 ) -> tuple[dict[str, str | None], list[str]]:
-    """导入侧：题面字段中 Markdown 内嵌图 `![](data:image/...;base64,...)` → 站内插图。
+    """Import-side image conversion.
 
-    图片落在导入人 `users/{owner_id}/images/` 空间（files 公开读白名单内）；
-    超限 / 格式不支持 / 解码失败替换为占位文本。返回 (转换后字段, 已上传 key 列表)。
+    Converts both Markdown `![](data:image/...;base64,...)` and HTML
+    `<img src="data:image/...;base64,...">` into site-hosted image URLs.
+    Oversize / unsupported / corrupt images become a placeholder.
     """
     uploaded: list[str] = []
     budget = MAX_INLINE_IMAGES_TOTAL
+    cache: dict[str, str] = {}
 
-    async def _handle(match: re.Match[str]) -> str:
+    async def _upload(subtype: str, payload: str) -> str | None:
         nonlocal budget
-        subtype = match.group(1).lower()
-        payload = re.sub(r"\s+", "", match.group(2))
+        subtype = subtype.lower()
+        payload = re.sub(r"\s+", "", payload)
+        cached = cache.get(payload)
+        if cached:
+            return cached
         if subtype not in _INLINE_IMAGE_TYPES:
-            return _IMAGE_PLACEHOLDER
+            return None
         try:
             content = base64.b64decode(payload)
         except ValueError:
-            return _IMAGE_PLACEHOLDER
+            return None
         if not content or len(content) > MAX_INLINE_IMAGE_BYTES or len(content) > budget:
-            return _IMAGE_PLACEHOLDER
+            return None
         key = f"users/{owner_id}/images/{uuid_mod.uuid4().hex}"
         stored = await storage.put_bytes(key, content, f"image/{subtype}")
         uploaded.append(stored.object_key)
         budget -= len(content)
-        return f"![](/api/v1/files/{stored.object_key})"
+        url = f"/api/v1/files/{stored.object_key}"
+        cache[payload] = url
+        return url
+
+    async def _handle_markdown(match: re.Match[str]) -> str:
+        url = await _upload(match.group(1), match.group(2))
+        return f"![]({url})" if url else _IMAGE_PLACEHOLDER
+
+    async def _handle_html(match: re.Match[str]) -> str:
+        url = await _upload(match.group(1), match.group(2))
+        return url or _IMAGE_PLACEHOLDER
 
     converted: dict[str, str | None] = {}
     for name, text in texts.items():
         if text and "data:image" in text:
             matches = list(_DATA_IMAGE_MD_RE.finditer(text))
             if matches:
-                replacements = [await _handle(match) for match in matches]
+                replacements = [await _handle_markdown(match) for match in matches]
+                text = _rebuild_by_spans(text, matches, replacements)
+            matches = list(_DATA_IMAGE_HTML_RE.finditer(text))
+            if matches:
+                replacements = [await _handle_html(match) for match in matches]
                 text = _rebuild_by_spans(text, matches, replacements)
         converted[name] = text
+    return converted, uploaded
+
+
+async def materialize_package_assets(
+    storage, owner_id, parsed: ParsedProblem
+) -> tuple[dict[str, str | None], list[str]]:
+    """Upload relative statement images from a package and rewrite references."""
+    mapping: dict[str, str] = {}
+    uploaded: list[str] = []
+    budget = MAX_INLINE_IMAGES_TOTAL
+    suffix_types = {
+        ".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg",
+        ".gif": "gif", ".webp": "webp",
+    }
+    for ref, content in parsed.assets.items():
+        subtype = suffix_types.get(Path(ref).suffix.lower())
+        if subtype is None or not content or len(content) > MAX_INLINE_IMAGE_BYTES \
+                or len(content) > budget:
+            mapping[ref] = _IMAGE_PLACEHOLDER
+            continue
+        key = f"users/{owner_id}/images/{uuid_mod.uuid4().hex}"
+        stored = await storage.put_bytes(key, content, f"image/{subtype}")
+        uploaded.append(stored.object_key)
+        budget -= len(content)
+        mapping[ref] = f"/api/v1/files/{stored.object_key}"
+    texts = {
+        "description": parsed.description,
+        "input_description": parsed.input_description,
+        "output_description": parsed.output_description,
+        "hint": parsed.hint,
+        "source": parsed.source,
+        "solution_text": parsed.solution_text,
+    }
+    converted = {name: replace_image_refs(value, mapping) for name, value in texts.items()}
     return converted, uploaded
 
 
@@ -448,7 +548,7 @@ async def ensure_tags(db: AsyncSession, problem_id: uuid_mod.UUID, names: list[s
 
 
 async def import_one(db: AsyncSession, storage, owner_id,
-                     parsed: FpsItem) -> tuple[ImportStatus, uuid_mod.UUID]:
+                     parsed: FpsItem | ParsedProblem) -> tuple[ImportStatus, uuid_mod.UUID]:
     """单题入库；返回 (结果状态, 题目 id)。失败时回滚并清理已上传对象。"""
     tests = parsed.tests
     has_checker = bool(parsed.spj_code.strip())
@@ -459,6 +559,7 @@ async def import_one(db: AsyncSession, storage, owner_id,
         else ProblemStatus.DRAFT
     )
 
+    solution_text = build_solution(parsed.solutions) or getattr(parsed, "solution_text", "") or None
     problem = Problem(
         title=parsed.title,
         background=parsed.source or "无",
@@ -466,11 +567,15 @@ async def import_one(db: AsyncSession, storage, owner_id,
         input_description=parsed.input_description or "无",
         output_description=parsed.output_description or "无",
         note=parsed.hint or None,
-        solution=build_solution(parsed.solutions),
+        solution=solution_text,
         # FPS 的 sample_input/sample_output 是「展示样例」，落库必须用 SampleItem 契约
         # （input/output）；直接 model_dump 测试点结构会写成 expected_output，前端读不到 output
         samples=[
-            {"input": s.input, "output": s.expected_output}
+            {
+                "input": _case_text(s.input),
+                "output": _case_text(s.expected_output),
+                **({"explanation": s.explanation} if getattr(s, "explanation", "") else {}),
+            }
             for s in parsed.samples
         ],
         active_case_ids=[],
@@ -499,21 +604,31 @@ async def import_one(db: AsyncSession, storage, owner_id,
     await ensure_tags(db, problem.id, parsed.tags)
 
     uploaded: list[str] = []
-    # 题面 base64 内嵌图 → 站内插图（落在导入人 images 空间，files 公开读白名单内）；
-    # 失败的 key 计入 uploaded，rollback 时一并清理
-    converted_fields, image_keys = await convert_import_images(storage, owner_id, {
+    fields: dict[str, str | None] = {
         "description": parsed.description,
         "input_description": parsed.input_description,
         "output_description": parsed.output_description,
         "hint": parsed.hint,
         "source": parsed.source,
-    })
+        "solution_text": getattr(parsed, "solution_text", ""),
+    }
+    # Package adapters carry relative image files; upload them first and rewrite
+    # references before the generic base64/data-URI conversion below.
+    if isinstance(parsed, ParsedProblem) and parsed.assets:
+        package_fields, asset_keys = await materialize_package_assets(storage, owner_id, parsed)
+        fields.update(package_fields)
+        uploaded.extend(asset_keys)
+    converted_fields, image_keys = await convert_import_images(storage, owner_id, fields)
     uploaded.extend(image_keys)
     problem.description = converted_fields["description"] or parsed.title
     problem.input_description = converted_fields["input_description"] or "无"
     problem.output_description = converted_fields["output_description"] or "无"
     problem.note = converted_fields["hint"] or None
     problem.background = converted_fields["source"] or "无"
+    if getattr(parsed, "solution_text", ""):
+        problem.solution = converted_fields.get("solution_text") or None
+    # Polygon HTML fields are sanitized by the parser. Markdown statements keep
+    # code blocks intact and are sanitized again by the frontend renderer.
 
     case_ids: list[str] = []
     try:
@@ -533,10 +648,10 @@ async def import_one(db: AsyncSession, storage, owner_id,
             name = (name or f"case{idx + 1:02d}")[:64]
             input_key = f"problems/{problem.id}/cases/{uuid_mod.uuid4()}/input"
             output_key = f"problems/{problem.id}/cases/{uuid_mod.uuid4()}/output"
-            stored_input = await storage.put_bytes(input_key, case.input.encode("utf-8"),
+            stored_input = await storage.put_bytes(input_key, _case_bytes(case.input),
                                                    "text/plain; charset=utf-8")
             input_key = stored_input.object_key
-            stored_output = await storage.put_bytes(output_key, case.expected_output.encode("utf-8"),
+            stored_output = await storage.put_bytes(output_key, _case_bytes(case.expected_output),
                                                     "text/plain; charset=utf-8")
             output_key = stored_output.object_key
             uploaded += [input_key, output_key]
@@ -568,18 +683,21 @@ async def import_one(db: AsyncSession, storage, owner_id,
 async def import_parsed_problems(
     db: AsyncSession,
     owner: User,
-    items: list[FpsItem],
+    items: list[FpsItem | ParsedProblem],
     *,
     spj_mode: str = "skip",
     limit: int | None = None,
     known_titles: set[str] | None = None,
+    known_signatures: dict[str, set[str]] | None = None,
 ) -> tuple[list[ImportOutcome], bool]:
     """逐题导入（单题失败不阻断）；返回 (结果列表, 是否截断)。
 
+    同名题不再无条件跳过：仅当标题相同且题面 sha256 也相同时判定 duplicate。
+    known_titles 仅为旧调用方兼容保留；新调用方应传 known_signatures。
     不设题目数上限：压缩包内题目全部处理；limit 仅供调用方显式限制（CLI --limit）。
     """
     storage = get_storage()
-    known = set(known_titles or ())
+    signatures = {key: set(value) for key, value in (known_signatures or {}).items()}
     outcomes: list[ImportOutcome] = []
     truncated = False
     for idx, parsed in enumerate(items):
@@ -587,37 +705,57 @@ async def import_parsed_problems(
             truncated = True
             break
         title = parsed.title
-        if title in known:
-            outcomes.append(ImportOutcome(title=title, status=ImportStatus.DUPLICATE))
+        signature = hashlib.sha256((parsed.description or "").encode("utf-8")).hexdigest()
+        warnings = list(getattr(parsed, "warnings", []))
+        unsupported = list(getattr(parsed, "unsupported_reasons", []))
+        if unsupported:
+            outcomes.append(ImportOutcome(
+                title=title,
+                status=ImportStatus.UNSUPPORTED,
+                message="; ".join(unsupported)[:200],
+                warnings=warnings,
+            ))
+            continue
+        if known_signatures is not None and signature in signatures.get(title, set()):
+            outcomes.append(ImportOutcome(title=title, status=ImportStatus.DUPLICATE, warnings=warnings))
             continue
         if parsed.has_spj:
             if spj_mode == "skip":
-                outcomes.append(ImportOutcome(title=title, status=ImportStatus.SKIPPED_SPJ))
+                outcomes.append(ImportOutcome(
+                    title=title, status=ImportStatus.SKIPPED_SPJ, warnings=warnings,
+                ))
                 continue
             if not parsed.spj_code.strip():
                 outcomes.append(ImportOutcome(
                     title=title, status=ImportStatus.SKIPPED_SPJ,
                     message="spj 标记无 checker 源码，无法重建特判程序",
+                    warnings=warnings,
                 ))
                 continue
             if len(parsed.spj_code.encode("utf-8")) > MAX_SPJ_BYTES:
                 outcomes.append(ImportOutcome(
-                    title=title, status=ImportStatus.SKIPPED_SPJ, message="checker 源码超过 256KB 上限",
+                    title=title, status=ImportStatus.SKIPPED_SPJ,
+                    message="checker 源码超过 256KB 上限", warnings=warnings,
                 ))
                 continue
         try:
             status, pid = await import_one(db, storage, owner.id, parsed)
-            known.add(title)
-            outcomes.append(ImportOutcome(title=title, status=status, problem_id=str(pid)))
+            signatures.setdefault(title, set()).add(signature)
+            outcomes.append(ImportOutcome(
+                title=title, status=status, problem_id=str(pid), warnings=warnings,
+            ))
         except Exception as exc:  # noqa: BLE001 —— 单题失败不阻断
-            outcomes.append(ImportOutcome(title=title, status=ImportStatus.FAILED, message=str(exc)[:200]))
+            outcomes.append(ImportOutcome(
+                title=title, status=ImportStatus.FAILED, message=str(exc)[:200], warnings=warnings,
+            ))
     return outcomes, truncated
 
 
 class ProblemImportService:
-    """FPS 题库导入服务（POST /admin/problems/import；CLI 脚本走模块级函数）。
+    """Problem package import service (POST /admin/problems/import).
 
-    FpsError 在本类边界统一转 1001 信封（路由层不感知 services 异常类型）。
+    FpsError / PackageError are translated to API error 1001 at this boundary
+    so routes stay unaware of service exception types.
     """
 
     def __init__(self, db: AsyncSession) -> None:
@@ -629,97 +767,212 @@ class ProblemImportService:
         """供 HTTP 入口按同一限额预读，避免路由层直连 services 模块。"""
         return MAX_ARCHIVE_BYTES
 
-    async def import_archive(self, data: bytes, filename: str, *, owner: User) -> ImportSummary:
-        """ZIP / XML 上传 → 解析 → 逐题导入（staged SPJ 模式）。"""
+    async def import_archive(
+        self,
+        data: bytes,
+        filename: str,
+        *,
+        owner: User,
+        package_format: str = "auto",
+    ) -> ImportSummary:
+        """ZIP / XML upload -> parse -> import. Formats: auto/fps/loj/polygon/icpc."""
         try:
-            return await self._import(data, filename, owner)
-        except FpsError as exc:
+            return await self._import(data, filename, owner, package_format)
+        except (FpsError, PackageError) as exc:
             raise APIError(PARAM_FORMAT_INVALID, str(exc), 400) from exc
 
-    async def _import(self, data: bytes, filename: str, owner: User) -> ImportSummary:
+    def _resolve_format(self, data: bytes, filename: str, package_format: str) -> PackageFormat:
+        if package_format != "auto":
+            try:
+                return PackageFormat(package_format.lower())
+            except ValueError as exc:
+                raise FpsError("format 仅支持 auto / fps / loj / polygon / icpc") from exc
+        detected = detect_format(data, filename)
+        return detected or PackageFormat.FPS
+
+    async def _import(
+        self, data: bytes, filename: str, owner: User, package_format: str
+    ) -> ImportSummary:
+        fmt = self._resolve_format(data, filename, package_format)
+        if fmt == PackageFormat.FPS:
+            return await self._import_fps(
+                data, filename, owner, auto_loj=(package_format == "auto"),
+            )
+        if fmt == PackageFormat.LOJ:
+            return await self._import_fps(data, filename, owner, force_loj=True)
+        return await self._import_package(data, filename, owner, fmt)
+
+    async def _import_fps(
+        self,
+        data: bytes,
+        filename: str,
+        owner: User,
+        *,
+        force_loj: bool = False,
+        auto_loj: bool = False,
+    ) -> ImportSummary:
         # ZIP 解压与 XML 解析是同步 CPU/IO：移出事件循环，避免大包阻塞全进程
         xml_files = await asyncio.to_thread(read_archive, data, filename)
+        use_loj = force_loj or (
+            auto_loj and any(is_loj_fps_xml(xml) for _name, xml in xml_files)
+        )
         results: list[ImportOutcome] = []
-        parsed: list[dict] = []
+        parsed: list[FpsItem] = []
         for name, xml in xml_files:
             try:
                 parsed.extend(await asyncio.to_thread(parse_fps, xml))
             except FpsError as exc:
-                results.append(ImportOutcome(title=Path(name).name, status=ImportStatus.FAILED, message=str(exc)))
+                results.append(ImportOutcome(
+                    title=Path(name).name, status=ImportStatus.FAILED, message=str(exc),
+                ))
         if not parsed:
             # 全部解析失败（如上传的单个 XML 非 fps 格式）→ 1001，不返回空成功结果
             if results:
                 raise FpsError(results[0].message or "XML 解析失败")
             raise FpsError("没有解析出任何题目")
-        titles = await self.problem_repo.get_existing_titles()
-        outcomes, truncated = await import_parsed_problems(
-            self.db, owner, parsed, spj_mode="staged", known_titles=titles,
+        imported: list[FpsItem | ParsedProblem] = (
+            await asyncio.to_thread(normalize_loj_items, parsed) if use_loj else parsed
         )
-        return ImportSummary(total_parsed=len(parsed), results=results + outcomes, truncated=truncated)
+        await _ensure_storage_for(imported)
+        signatures = await self.problem_repo.get_existing_title_signatures()
+        outcomes, truncated = await import_parsed_problems(
+            self.db, owner, imported, spj_mode="staged", known_signatures=signatures,
+        )
+        return ImportSummary(
+            total_parsed=len(imported), results=results + outcomes,
+            truncated=truncated,
+            format=(PackageFormat.LOJ if use_loj else PackageFormat.FPS).value,
+        )
 
-    async def export_single(self, problem_id: uuid_mod.UUID) -> tuple[bytes, str]:
-        """单题导出 → (fps.xml 字节, 附件文件名)；题目不存在 → 3001。"""
-        items, missing = await load_export_items(self.db, [problem_id])
+    async def _import_package(
+        self, data: bytes, filename: str, owner: User, fmt: PackageFormat
+    ) -> ImportSummary:
+        archive = await asyncio.to_thread(SafeArchive, data, filename)
+        if fmt == PackageFormat.POLYGON:
+            manifest_names = ("problem.xml",)
+            parser = parse_polygon
+        else:
+            manifest_names = ("problem.yaml", "problem.yml")
+            parser = parse_icpc
+        roots: list[str] = []
+        for manifest in manifest_names:
+            for root in archive.roots_for(manifest):
+                if root not in roots:
+                    roots.append(root)
+        if not roots:
+            raise FpsError("压缩包内没有题目清单文件")
+        results: list[ImportOutcome] = []
+        parsed: list[ParsedProblem] = []
+        for root in roots:
+            try:
+                parsed.append(await asyncio.to_thread(parser, archive, root, ParseOptions()))
+            except PackageError as exc:
+                results.append(ImportOutcome(
+                    title=root or Path(filename).name,
+                    status=ImportStatus.FAILED,
+                    message=str(exc)[:200],
+                ))
+        if not parsed:
+            if results:
+                raise FpsError(results[0].message or "题目包解析失败")
+            raise FpsError("没有解析出任何题目")
+        await _ensure_storage_for(parsed)
+        signatures = await self.problem_repo.get_existing_title_signatures()
+        outcomes, truncated = await import_parsed_problems(
+            self.db, owner, parsed, spj_mode="staged", known_signatures=signatures,
+        )
+        return ImportSummary(
+            total_parsed=len(parsed), results=results + outcomes,
+            truncated=truncated, format=fmt.value,
+        )
+
+    async def export_single(
+        self,
+        problem_id: uuid_mod.UUID,
+        package_format: str = "fps",
+        version: str = "2025-09",
+    ) -> tuple[bytes, str, str]:
+        """单题导出 → (内容, 文件名, media_type)；题目不存在 → 3001。"""
+        try:
+            fmt = PackageFormat(package_format)
+        except ValueError as exc:
+            raise APIError(PARAM_FORMAT_INVALID, "format 仅支持 fps / polygon / icpc", 400) from exc
+        if fmt == PackageFormat.LOJ:
+            raise APIError(PARAM_FORMAT_INVALID, "LOJ FPS 仅用于导入，不支持导出", 400)
+        if fmt == PackageFormat.FPS:
+            items, missing = await load_export_items(self.db, [problem_id])
+            if missing:
+                raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+            xml = await asyncio.to_thread(build_fps_xml, items)
+            return xml, f"fps-{str(problem_id)[:8]}.xml", "application/xml"
+        items, missing = await load_export_items(self.db, [problem_id], embed_images=False)
         if missing:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        xml = await asyncio.to_thread(build_fps_xml, items)
-        return xml, f"fps-{str(problem_id)[:8]}.xml"
+        try:
+            if fmt == PackageFormat.POLYGON:
+                payload = await asyncio.to_thread(build_polygon_package, items[0])
+                filename = f"polygon-{str(problem_id)[:8]}.zip"
+            else:
+                payload = await asyncio.to_thread(build_icpc_package, items[0], version)
+                filename = f"icpc-{str(problem_id)[:8]}.zip"
+        except PackageError as exc:
+            raise APIError(PARAM_FORMAT_INVALID, str(exc), 400) from exc
+        return payload, filename, "application/zip"
 
-    async def export_batch(self, problem_ids: list[uuid_mod.UUID]) -> tuple[bytes, str, int]:
-        """批量导出 → (zip 字节, 附件文件名, 题数)；ZIP 内含单文件 fps.xml（一题一 item）。
-
-        超过单次上限 → 1001；全部不存在 → 3001；部分存在时跳过缺失项继续导出。
-        """
+    async def export_batch(
+        self,
+        problem_ids: list[uuid_mod.UUID],
+        package_format: str = "fps",
+        version: str = "2025-09",
+    ) -> tuple[bytes, str, int]:
+        """批量导出 → (zip 字节, 附件文件名, 题数)。"""
         if len(problem_ids) > MAX_EXPORT_PROBLEMS:
             raise APIError(
                 PARAM_FORMAT_INVALID, f"单次最多导出 {MAX_EXPORT_PROBLEMS} 题，请分批导出", 400
             )
-        items, _missing = await load_export_items(self.db, problem_ids)
+        try:
+            fmt = PackageFormat(package_format)
+        except ValueError as exc:
+            raise APIError(PARAM_FORMAT_INVALID, "format 仅支持 fps / polygon / icpc", 400) from exc
+        if fmt == PackageFormat.LOJ:
+            raise APIError(PARAM_FORMAT_INVALID, "LOJ FPS 仅用于导入，不支持导出", 400)
+        if fmt == PackageFormat.FPS:
+            items, _missing = await load_export_items(self.db, problem_ids)
+            if not items:
+                raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+            xml = await asyncio.to_thread(build_fps_xml, items)
+
+            def _zip_payload() -> bytes:
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr("fps.xml", xml)
+                return buf.getvalue()
+
+            payload = await asyncio.to_thread(_zip_payload)
+            date = datetime.now(timezone.utc).strftime("%Y%m%d")
+            return payload, f"fps-export-{date}.zip", len(items)
+        items, _missing = await load_export_items(self.db, problem_ids, embed_images=False)
         if not items:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        xml = await asyncio.to_thread(build_fps_xml, items)
-
-        def _zip_payload() -> bytes:
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr("fps.xml", xml)
-            return buf.getvalue()
-
-        payload = await asyncio.to_thread(_zip_payload)
+        try:
+            payload = await asyncio.to_thread(build_batch_package, items, fmt.value, version)
+        except PackageError as exc:
+            raise APIError(PARAM_FORMAT_INVALID, str(exc), 400) from exc
         date = datetime.now(timezone.utc).strftime("%Y%m%d")
-        return payload, f"fps-export-{date}.zip", len(items)
+        return payload, f"{fmt.value}-export-{date}.zip", len(items)
 
 
 # ---------- 导出（FPS XML 构建，与导入共用格式语义） ----------
 
 
-@dataclass
-class ExportItem:
-    """单题导出载荷（生效集数据；build_fps_xml 消费）。"""
-
-    problem_id: uuid_mod.UUID
-    title: str
-    time_limit_ms: int
-    memory_limit_mb: int
-    description: str
-    input_description: str | None
-    output_description: str | None
-    note: str | None
-    background: str | None
-    solution: str | None
-    samples: list[dict]
-    tests: list[dict]  # [{"name", "input"(bytes), "expected_output"(bytes)}] 按生效集顺序
-    spj_code: str | None
-    difficulty: int | None = None
-    tags: list[str] = field(default_factory=list)
-
-
 async def load_export_items(
-    db: AsyncSession, problem_ids: list[uuid_mod.UUID]
+    db: AsyncSession, problem_ids: list[uuid_mod.UUID], *, embed_images: bool = True
 ) -> tuple[list[ExportItem], list[uuid_mod.UUID]]:
     """读取题目与**生效集**数据 → ExportItem 列表；返回 (可导出项, 未找到的 id)。
 
     只导出生效内容（active_case_ids / spj_oss_id / samples），暂存未晋升改动不导出。
+    embed_images=True 时把站内插图转成 base64（FPS 自包含 XML）；
+    False 时保留站内 URL，并返回原始图片字节供 Polygon/ICPC 包写入附件。
     """
     storage = get_storage()
     items: list[ExportItem] = []
@@ -780,15 +1033,33 @@ async def load_export_items(
             raw = await _fetch(problem.spj_oss_id)
             spj_code = raw.decode("utf-8", errors="replace")
             total_bytes += len(raw)
-        # 站内插图 → base64 data URI（自包含 XML，跨站可迁移）；字节数计入总量护栏
-        converted_fields, image_bytes = await embed_export_images(storage, {
+        fields = {
             "description": problem.description,
             "input_description": problem.input_description,
             "output_description": problem.output_description,
             "note": problem.note,
             "background": problem.background,
-        })
-        total_bytes += image_bytes
+        }
+        images: dict[str, tuple[bytes, str]] = {}
+        if embed_images:
+            # 站内插图 → base64 data URI（自包含 XML，跨站可迁移）；字节数计入总量护栏
+            converted_fields, image_bytes = await embed_export_images(storage, fields)
+            total_bytes += image_bytes
+        else:
+            converted_fields = fields
+            for value in fields.values():
+                for match in _SITE_IMAGE_ANY_RE.finditer(value or ""):
+                    key = match.group(1)
+                    url = f"/api/v1/files/{key}"
+                    if url in images:
+                        continue
+                    try:
+                        content, content_type = await storage.get_bytes(key)
+                    except (OSError, S3Error):
+                        continue
+                    if content and (content_type or "").startswith("image/"):
+                        images[url] = (content, content_type)
+                        total_bytes += len(content)
         if total_bytes > MAX_EXPORT_TOTAL_BYTES:
             raise FpsError("导出内容超过 256MB 上限，请分批导出")
         items.append(ExportItem(
@@ -803,7 +1074,11 @@ async def load_export_items(
             background=converted_fields["background"],
             solution=problem.solution,
             samples=[
-                {"input": s.get("input") or "", "output": s.get("output") or ""}
+                {
+                    "input": s.get("input") or "",
+                    "output": s.get("output") or "",
+                    **({"explanation": s.get("explanation")} if s.get("explanation") else {}),
+                }
                 for s in (problem.samples or [])
                 if isinstance(s, dict)
             ],
@@ -811,6 +1086,7 @@ async def load_export_items(
             spj_code=spj_code,
             difficulty=problem.difficulty,
             tags=[tag.name for tag in tag_rows.get(pid, [])],
+            images=images,
         ))
     return items, missing
 

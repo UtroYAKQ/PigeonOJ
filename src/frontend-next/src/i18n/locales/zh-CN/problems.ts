@@ -274,15 +274,15 @@ export default {
     },
     importFps: {
       button: '导入 / 导出',
-      title: 'FPS 题库导入 / 导出',
+      title: '题目包导入 / 导出',
       tabImport: '导入',
       tabExport: '导出',
       hint:
-        '上传 ZIP 压缩包（内含 FPS 格式 XML，HUSTOJ 题库交换格式）或单个 XML 文件（无大小限制）。' +
+        '上传本 OJ 标准 FPS、LOJ FPS、Polygon 题目包或 Kattis / ICPC 题目包。' +
         '有测试点的题直接发布；带特判程序的导入为草稿（checker 进入暂存集，验题后生效）；' +
-        '与现有题目同标题的自动跳过；单次最多导入 20 题，超出请分批上传。',
+        '与现有题目同标题的自动跳过；压缩包 ≤64MB，题目数不限。',
       exportHint:
-        '在列表中勾选题目后导出（仅导出生效集内容：测试点、生效特判、样例）；批量导出为 ZIP（内含 fps.xml），单题可导出 fps.xml；单次最多 20 题。',
+        '在列表中勾选题目后导出（仅导出生效集内容：测试点、生效特判、样例）；FPS 导出 fps.xml / 批量 ZIP，Polygon 与 Kattis / ICPC 导出单题题目包 ZIP；单次最多 20 题。',
       exportNone: '尚未勾选题目——请先在列表左侧勾选要导出的题目。',
       selectedCount: '已选 {count} 题',
       exportZip: '导出 ZIP',
@@ -293,12 +293,22 @@ export default {
       summary: '解析 {parsed} 题，成功导入 {imported} 题',
       truncated: '本次已达单次上限（20 题），剩余题目请分批导入',
       failed: '导入失败',
-      invalidType: '仅支持 .zip / .xml 文件',
+      invalidType: '仅支持 .zip / .xml / .fps / .kpp 文件',
+      formatAuto: '自动识别',
+      formatFps: '本 OJ 标准 FPS',
+      formatLoj: 'LOJ FPS（LibreOJ）',
+      formatPolygon: 'Polygon 题目包',
+      formatIcpc: 'Kattis / ICPC 题目包',
+      version2025: 'Kattis 2025-09',
+      versionLegacy: 'ICPC legacy',
+      exportPackage: '导出题目包',
+      detectedFormat: '识别格式：{format}',
       status_published: '已发布',
       status_draft: '草稿',
       status_draft_spj: '草稿（含特判）',
       status_duplicate: '重复跳过',
       status_skipped_spj: '跳过（无特判源码）',
+      status_unsupported: '不支持',
       status_failed: '失败',
     },
     manage: {

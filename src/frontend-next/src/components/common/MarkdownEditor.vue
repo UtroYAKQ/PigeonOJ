@@ -29,8 +29,10 @@ const props = withDefaults(
     placeholder?: string
     minHeight?: string
     compact?: boolean
+    /** 题面等受管内容开启；社区用户内容保持 false */
+    enableHtml?: boolean
   }>(),
-  { placeholder: '', minHeight: '240px', compact: false },
+  { placeholder: '', minHeight: '240px', compact: false, enableHtml: false },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
@@ -263,7 +265,7 @@ function withSelectionLink(): void {
       @paste="onPaste"
     />
     <div v-show="tab === 'preview'" :style="{ minHeight }" class="overflow-auto p-4">
-      <MarkdownView v-if="value" :source="value" />
+      <MarkdownView v-if="value" :source="value" :enable-html="enableHtml" />
       <p v-else class="text-sm text-muted-foreground">{{ placeholder || t('editor.empty') }}</p>
     </div>
 

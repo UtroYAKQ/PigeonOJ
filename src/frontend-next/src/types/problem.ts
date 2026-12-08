@@ -87,22 +87,32 @@ export interface ProblemSpj {
   staged: boolean
 }
 
-/** FPS 导入单题结果（POST /admin/problems/import；docs/contracts.md §7.8） */
-export interface FpsImportItem {
+export type ProblemPackageFormat = 'fps' | 'polygon' | 'icpc'
+export type ProblemImportFormat = 'auto' | 'fps' | 'loj' | 'polygon' | 'icpc'
+export type KattisPackageVersion = '2025-09' | 'legacy-icpc'
+
+/** 题目包导入单题结果（POST /admin/problems/import；docs/contracts.md §7.8） */
+export interface ProblemImportItem {
   title: string
-  /** published / draft / draft_spj / duplicate / skipped_spj / failed */
+  /** published / draft / draft_spj / duplicate / skipped_spj / unsupported / failed */
   status: string
   problem_id?: string | null
   message?: string | null
+  warnings?: string[]
 }
 
-/** FPS 导入汇总：单次最多尝试 20 题（超出 truncated=true，分批导入） */
-export interface FpsImportResult {
+/** 题目包导入汇总（FPS / Polygon / Kattis-ICPC） */
+export interface ProblemImportResult {
   total_parsed: number
   imported: number
   truncated: boolean
-  results: FpsImportItem[]
+  format?: string
+  results: ProblemImportItem[]
 }
+
+/** Backward-compatible FPS aliases */
+export type FpsImportItem = ProblemImportItem
+export type FpsImportResult = ProblemImportResult
 
 /** 测试点列表（独立管理端点 GET /problems/:id/test-cases；仅题目管理者可读） */
 export interface ProblemTestCaseList {

@@ -40,7 +40,7 @@ class VerificationStatus(StrEnum):
 
 
 class ImportStatus(StrEnum):
-    """FPS 批量导入单题结果（schemas/problem.py FpsImportItemOut.status，
+    """Problem package import item status (schemas/problem.py ProblemImportItemOut,
     docs/contracts.md §7.8）。"""
 
     PUBLISHED = "published"
@@ -48,6 +48,7 @@ class ImportStatus(StrEnum):
     DRAFT_SPJ = "draft_spj"
     DUPLICATE = "duplicate"
     SKIPPED_SPJ = "skipped_spj"
+    UNSUPPORTED = "unsupported"
     FAILED = "failed"
 
 

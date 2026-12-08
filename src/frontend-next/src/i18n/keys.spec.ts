@@ -62,9 +62,9 @@ describe('i18n 静态键完整性', () => {
       ...['private', 'public', 'org_visible'].map(
         (visibility) => `problems.visibility.${visibility}`,
       ),
-      ...['published', 'draft', 'draft_spj', 'duplicate', 'skipped_spj', 'failed'].map(
-        (status) => `problems.importFps.status_${status}`,
-      ),
+      ...[
+        'published', 'draft', 'draft_spj', 'duplicate', 'skipped_spj', 'unsupported', 'failed',
+      ].map((status) => `problems.importFps.status_${status}`),
       ...Array.from({ length: 10 }, (_, index) => `home.tips.t${index + 1}`),
       ...['site', 'auth_email', 'team', 'contest', 'sandbox', 'log', 'community'].map(
         (category) => `dictionary.category.${category}`,

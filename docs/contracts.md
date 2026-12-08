@@ -483,13 +483,13 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | --- | --- | --- | --- |
 | id | UUID | PK | |
 | title | VARCHAR(255) | NOT NULL | |
-| background | TEXT | NOT NULL DEFAULT '无' | 题目背景（Markdown，**必填**，渲染于题面之前） |
-| description | TEXT | NOT NULL | 题面（Markdown） |
-| input_description | TEXT | NULL | 输入说明（Markdown，**必填**；列可空以兼容存量） |
+| background | TEXT | NOT NULL DEFAULT '无' | 题目背景（Markdown + sanitized HTML 子集，**必填**） |
+| description | TEXT | NOT NULL | 题面（Markdown + sanitized HTML 子集） |
+| input_description | TEXT | NULL | 输入说明（Markdown + sanitized HTML 子集） |
 | output_description | TEXT | NULL | 输出说明（同上） |
-| note | TEXT | NULL | 题面说明（可选，渲染于题面最后；PUT 空串 = 清空） |
-| solution | TEXT | NULL | 官方题解（Markdown，仅管理者可读写） |
-| samples | JSONB | NOT NULL DEFAULT '[]' | 展示样例 `[{input, output, explanation?}]`，≤10 组、各 ≤64KB；**不参与判题** |
+| note | TEXT | NULL | 题面说明（Markdown + sanitized HTML 子集；PUT 空串 = 清空） |
+| solution | TEXT | NULL | 官方题解（Markdown + sanitized HTML 子集，仅管理者可读写） |
+| samples | JSONB | NOT NULL DEFAULT '[]' | 展示样例 `[{input, output, explanation?}]`（文本，≤10 组、各 ≤64KB；explanation 可含 sanitized HTML）；**不参与判题** |
 | samples_updated_at | TIMESTAMPTZ | NOT NULL DEFAULT now() | 重验判定依据 |
 | active_case_ids | JSONB | NOT NULL DEFAULT '[]' | 生效测试点 id（判题唯一数据来源） |
 | pending_case_ids | JSONB | NULL | 暂存测试点 id；**NULL = 无暂存改动**，数组（含 `'[]'`）= 有改动 |
@@ -606,28 +606,39 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 | GET | /verify-invites/{token} | public | 解析验题邀请（返回题面与样例，不含测试点与题解） |
 | POST | /problems/{id}/publish | 题目管理者 | 发布（须已验 + active 非空 + 无暂存改动 + 样例未晚于 verified_at） |
 | POST | /problems/{id}/archive | 题目管理者 | 归档 |
-| POST | /admin/problems/import | admin | FPS 题库导入（ZIP / XML） |
-| GET | /admin/problems/{id}/export | admin | 单题导出 fps.xml |
-| GET | /admin/problems/export | admin | 批量导出 ZIP（`ids` ≤20） |
+| POST | /admin/problems/import | admin | 题目包导入（FPS / Polygon / Kattis-ICPC；`format=auto` 自动识别） |
+| GET | /admin/problems/{id}/export | admin | 单题导出（`format=fps` XML / `polygon` / `icpc` ZIP） |
+| GET | /admin/problems/export | admin | 批量导出 ZIP（`ids` ≤20；`format=fps/polygon/icpc`） |
 
 > 测试点 / 样例不走独立上传：`input` / `expected_output` 内容（各 ≤8MB）由后端生成 key 并上传 MinIO；样例直接存库（≤64KB）。不生成测试点归档 ZIP，前端 ZIP 只在浏览器内解压。
 
-### 7.8 FPS 导入 / 导出
+### 7.8 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC）
 
-导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps_problems` 共用核心），逐题建库：
+详细目录结构、字段映射与限制见 `docs/problem-formats.md`。导入端点支持
+`format=auto|fps|loj|polygon|icpc`，默认 `auto`；导出端点支持
+`format=fps|polygon|icpc`，Kattis-ICPC 额外支持 `version=2025-09|legacy-icpc`；缺少可导出标程时导出不完整迁移包并附 `WARNING.txt`。
+
+FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps_problems` 共用核心），逐题建库：
 
 - 有测试点且无特判 → `published`（回填 verified_at / published_at）
 - 无测试点 → `draft`
 - `<sample_input>` / `<sample_output>` → 写 `problems.samples`
 - `<spj>` 带源码 → **恒 `draft`** 且写入暂存（走验题 → apply）
 - `<spj>` 仅标记无源码 → 跳过（无法重建 checker）
-- `<difficulty>` → 写 `difficulty`；同标题 → 跳过；单题失败不阻断
+- `<difficulty>` → 写 `difficulty`；同标题默认不再无条件跳过（仅标题 + 题面 sha256 都相同才 duplicate）；单题失败不阻断
 - `<tag>` / `<tags><tag>` → 自动关联题目标签：已存在标签复用，未知名按名新建（启用、无颜色），同名已归档标签恢复为启用后关联；每 item ≤8 个
 - 导入人即 owner，可见性 public；不设题目数上限；导入压缩包 ≤64MB、单 XML ≤64MB、累计解压 ≤256MB
 
 导出**只导出生效集**（active 测试点、生效 SPJ、samples）；字段反向映射（`note`→`hint`、`background`→`source`、`difficulty`→`<difficulty>`）；题目标签写回 `<tag>`（与导入往返一致）；单次 ≤20 题、总量 ≤256MB；附件下载为原始响应不经信封。
 
-**题面图片双向转换**（只认 Markdown `![](url)`）：导入时 base64 落 MinIO 换站内 URL（单张 ≤5MB、单题 ≤20MB）；导出时站内插图转回 base64（自包含、可跨站迁移）。
+**题面图片双向转换**：FPS 支持 Markdown `![](url)` 的 base64 内嵌图；Polygon / Kattis-ICPC 包支持题面目录中的相对图片文件，导入时上传到导入人 `users/{owner}/images/` 并改写引用。单张 ≤5MB、单题 ≤20MB；导出时站内插图转回自包含/包内文件（FPS 为 base64，Polygon / ICPC 为包内图片文件）。
+
+**题目包格式补充**：
+- Polygon：`problem.xml` + `problem-properties.json` / `problem.html`；记忆限制单位为**字节**；`assets/checker` C++17 testlib checker 写暂存 SPJ；`assets/interactor` / 交互题为 `unsupported`。
+- Kattis-ICPC：`problem.yaml` + `data/{sample,secret}` + 题面 + `submissions/accepted`；支持 `legacy` / `legacy-icpc` / `2025-09`；`scoring` / `interactive` / `custom output validator` 为 `unsupported`；测试分组拍平。
+- 状态新增 `unsupported`；单题结果可带 `warnings: string[]`；导入汇总带 `format`（`fps` / `loj` / `polygon` / `icpc`）。
+- `loj` 为 LibreOJ FPS 专用解析：从 `description` 的 Semantic-UI HTML 拆出 description / input / output / note 与 `samples`；`fps` 保持本 OJ 标准 FPS 语义。
+- 包内 `build` / `run` / 校验器不执行；ZIP 路径穿越、符号链接、超限解压、DTD/实体拒绝，详见 `docs/problem-formats.md`。
 
 ### 7.9 错误码
 
@@ -1079,7 +1090,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口；进程内 15s 采样，端点只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
 | GET / PUT | /admin/solutions*、/admin/plaza*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
-| 见 §7.7 | /admin/problems/import、/export | FPS 导入 / 导出 |
+| 见 §7.7 | /admin/problems/import、/export | 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC） |
 | 见 §7.7 | /admin/tags* | 标签管理 |
 | 见 §5.5、§6.5、§9.3、§8.2 | /admin/orgs*、/admin/teams*、/admin/contests、/admin/problem-sets | 各模块管理视图 |
 

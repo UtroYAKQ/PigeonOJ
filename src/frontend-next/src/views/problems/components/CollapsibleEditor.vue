@@ -23,8 +23,9 @@ const props = withDefaults(
     minHeight?: string
     compact?: boolean
     defaultOpen?: boolean
+    enableHtml?: boolean
   }>(),
-  { minHeight: '180px', compact: false, defaultOpen: false },
+  { minHeight: '180px', compact: false, defaultOpen: false, enableHtml: false },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -65,6 +66,7 @@ watch(
           :model-value="props.modelValue"
           :min-height="props.minHeight"
           :compact="props.compact"
+          :enable-html="props.enableHtml"
           @update:model-value="emit('update:modelValue', $event)"
         />
       </div>

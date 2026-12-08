@@ -31,6 +31,7 @@ def _fps_item(
     tests: int = 2,
     spj_code: str | None = None,
     tags: list[str] | None = None,
+    description: str = "求 A+B",
 ) -> str:
     test_xml = "".join(
         f"<test_input name='case{i + 1}.in'><![CDATA[{i + 1} 2]]>"
@@ -45,7 +46,7 @@ def _fps_item(
         f"{tags_xml}"
         "<time_limit unit='s'>1</time_limit>"
         "<memory_limit unit='mb'>256</memory_limit>"
-        "<description><![CDATA[求 A+B]]></description>"
+        f"<description><![CDATA[{description}]]></description>"
         f"{test_xml}"
         f"{spj_xml}"
         "</item>"
@@ -269,6 +270,24 @@ async def test_import_duplicate_title_skipped(client, admin_headers, fake_storag
 
 
 @pytest.mark.asyncio
+async def test_same_title_different_statement_imported(client, admin_headers, fake_storage):
+    """同名题不再无条件跳过；题面不同则正常导入为新题。"""
+    first = {"file": ("first.zip", _zip_bytes(_fps_xml([_fps_item("同名题", description="题面 A")])), "application/zip")}
+    resp = await client.post("/api/v1/admin/problems/import", files=first, headers=admin_headers)
+    assert resp.json()["data"]["imported"] == 1
+
+    second = {"file": ("second.zip", _zip_bytes(_fps_xml([_fps_item("同名题", description="题面 B")])), "application/zip")}
+    resp = await client.post("/api/v1/admin/problems/import", files=second, headers=admin_headers)
+    data = resp.json()["data"]
+    assert data["imported"] == 1
+    assert data["results"][0]["status"] == "published"
+
+    async with SessionLocal() as db:
+        rows = (await db.execute(select(Problem).where(Problem.title == "同名题"))).scalars().all()
+    assert len(rows) == 2
+
+
+@pytest.mark.asyncio
 async def test_import_spj_checker_staged_and_flag_without_source_skipped(
     client, admin_headers, fake_storage,
 ):
@@ -469,8 +488,8 @@ async def test_export_guards(client, admin_headers, user_headers, fake_storage):
 
 @pytest.mark.asyncio
 async def test_import_inline_base64_image(client, admin_headers, fake_storage, monkeypatch):
-    """导入：Markdown 内嵌图（Hydro 系 fps 形态）小图落 MinIO（导入人 images 空间）；
-    超限 / 不支持格式（svg）替换为占位文本；HTML <img> 形态不识别（原样保留）。"""
+    """导入：Markdown 与 HTML <img> 内嵌图均落 MinIO（导入人 images 空间）；
+    超限 / 不支持格式（svg）替换为占位文本。"""
     import base64 as b64mod
 
     from app.services.problem import importer as problem_import
@@ -506,12 +525,13 @@ async def test_import_inline_base64_image(client, admin_headers, fake_storage, m
         for key, value in fake_storage.store.items()
         if key.startswith("users/") and value[0] == b"\x89PNG-fake-img"
     ]
-    assert len(hits) == 1  # 仅 Markdown 形态被转换（HTML img 不识别，不重复入库）
+    assert len(hits) == 1  # Markdown / HTML 共用同一 payload，去重后只入库一次
     (key, (_content, content_type)) = hits[0]
     assert content_type == "image/png"
     assert f"![](/api/v1/files/{key})" in row.description
+    assert f"<img src='/api/v1/files/{key}'>" in row.description
     assert row.description.count("（图片无法迁移") == 2  # 超限 jpeg + svg
-    assert row.description.count("base64,") == 1  # 仅未识别的 HTML img 原样保留
+    assert "base64," not in row.description
 
 
 @pytest.mark.asyncio

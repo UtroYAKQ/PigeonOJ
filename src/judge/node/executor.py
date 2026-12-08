@@ -1002,8 +1002,9 @@ class PreparedSubmission:
         _make_readable(spj_dir)
         # 与 cpp17 提交编译同款工具链参数（绝对路径，见 _commands 注释）
         command = [
-            "/usr/bin/g++", "-B/usr/bin/", "-std=c++17", "-O2", "-pipe",
-            "-o", f"{OUT_DIR}/{_SPJ_BINARY_NAME}", f"{_PROG}/{_SPJ_SOURCE_NAME}",
+            "/usr/bin/g++", "-B/usr/bin/", "-I/opt/judge-node", "-std=c++17",
+            "-O2", "-pipe", "-o", f"{OUT_DIR}/{_SPJ_BINARY_NAME}",
+            f"{_PROG}/{_SPJ_SOURCE_NAME}",
         ]
         result = self.worker.executor.run(
             command,

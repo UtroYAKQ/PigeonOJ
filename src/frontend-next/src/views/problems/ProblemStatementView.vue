@@ -270,7 +270,7 @@ onMounted(() => {
               {{ t('problems.create.background') }}
               <span class="text-destructive">*</span>
             </Label>
-            <MarkdownEditor v-model="form.background" min-height="180px" compact />
+            <MarkdownEditor v-model="form.background" min-height="180px" compact enable-html />
           </div>
 
           <div class="grid gap-2">
@@ -278,7 +278,7 @@ onMounted(() => {
               {{ t('problems.create.statement') }}
               <span class="text-destructive">*</span>
             </Label>
-            <MarkdownEditor v-model="form.description" min-height="360px" />
+            <MarkdownEditor v-model="form.description" min-height="360px" enable-html />
           </div>
 
           <div class="grid gap-6 lg:grid-cols-2">
@@ -287,14 +287,14 @@ onMounted(() => {
                 {{ t('problems.create.inputDescription') }}
                 <span class="text-destructive">*</span>
               </Label>
-              <MarkdownEditor v-model="form.input_description" min-height="180px" compact />
+              <MarkdownEditor v-model="form.input_description" min-height="180px" compact enable-html />
             </div>
             <div class="grid gap-2">
               <Label class="text-sm font-medium">
                 {{ t('problems.create.outputDescription') }}
                 <span class="text-destructive">*</span>
               </Label>
-              <MarkdownEditor v-model="form.output_description" min-height="180px" compact />
+              <MarkdownEditor v-model="form.output_description" min-height="180px" compact enable-html />
             </div>
           </div>
 
@@ -307,6 +307,8 @@ onMounted(() => {
               :default-open="noteDefaultOpen"
               min-height="160px"
               compact
+              enable-html
+
             />
             <CollapsibleEditor
               v-model="form.solution"
@@ -314,6 +316,8 @@ onMounted(() => {
               :add-label="t('problems.create.solutionAdd')"
               :hide-label="t('problems.create.solutionHide')"
               min-height="200px"
+              enable-html
+
             />
           </div>
         </div>

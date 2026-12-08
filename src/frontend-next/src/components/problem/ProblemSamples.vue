@@ -94,7 +94,7 @@ async function copyText(text: string, key: string): Promise<void> {
         <p class="mb-1 text-[12px] font-semibold text-muted-foreground">
           {{ t('problems.detail.explanation') }}
         </p>
-        <MarkdownView :source="sample.explanation" class="text-[13px]" />
+        <MarkdownView :source="sample.explanation" class="text-[13px]" enable-html />
       </div>
     </div>
   </div>

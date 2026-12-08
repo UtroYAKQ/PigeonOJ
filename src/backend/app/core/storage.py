@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import socket
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
@@ -63,6 +64,8 @@ class MinioStorage:
             raise OSError("MinIO SDK is not installed") from exc
         settings = get_settings()
         self.bucket = settings.minio_bucket
+        self.endpoint = settings.minio_endpoint
+        self.secure = settings.minio_secure
         self._bucket_ready = False
         self.client: Any = Minio(
             settings.minio_endpoint,
@@ -78,6 +81,25 @@ class MinioStorage:
         if not self.client.bucket_exists(self.bucket):
             self.client.make_bucket(self.bucket)
         self._bucket_ready = True
+
+    async def ensure_ready(self) -> None:
+        """Preflight object storage with a short TCP probe and bucket check."""
+        await asyncio.to_thread(self._ensure_ready)
+
+    def _ensure_ready(self) -> None:
+        endpoint = self.endpoint
+        parsed = urlsplit(endpoint if "://" in endpoint else f"//{endpoint}")
+        host = parsed.hostname or "localhost"
+        port = parsed.port or (443 if self.secure else 9000)
+        try:
+            with socket.create_connection((host, port), timeout=2):
+                pass
+        except OSError as exc:
+            raise OSError("对象存储不可用（MinIO 未启动或地址不可达）") from exc
+        try:
+            self._ensure_bucket()
+        except Exception as exc:
+            raise OSError("对象存储不可用（无法访问桶）") from exc
 
     async def put_bytes(
         self, object_key: str, content: bytes, content_type: str

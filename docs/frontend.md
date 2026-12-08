@@ -126,11 +126,12 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ## 4. Markdown
 
-- 渲染统一 `MarkdownView`（markdown-it `html:false` + DOMPurify 白名单 + KaTeX）
-- 编辑统一 `MarkdownEditor`（textarea + 工具栏 + 写 / 预览切换 + 粘贴 / 选择图片上传）；存储仍为纯 Markdown
+- 渲染统一 `MarkdownView`（默认 markdown-it `html:false`；题面 / 官方题解等受管内容通过 `enable-html` 开启 HTML，仍经 DOMPurify 严格白名单 + KaTeX）
+- LibreOJ FPS 的预渲染旧版 KaTeX HTML 会由 `upgradeLegacyKatex()` 优先抽取 LaTeX 源并用当前 KaTeX 重新渲染；无法抽取时回退到 `scriptstyle` / `baseline-fix` 兼容 CSS，再经 DOMPurify inline-style 过滤
+- 编辑统一 `MarkdownEditor`（textarea + 工具栏 + 写 / 预览切换 + 粘贴 / 选择图片上传）；存储为 Markdown + sanitized HTML 子集
 - 评论输入用 Tiptap 所见即所得（`@tiptap/vue-3` + `tiptap-markdown`）：图片内联在文字流，提交仍输出 Markdown；展示统一 `renderCommentMarkdown`（图片仅允许站内 `/api/v1/files/`，外部图床退回 alt）
 - 插图：`POST /files/upload/image`（登录用户，≤5MB）；题面展示限宽 50%
-- **禁止对用户可控内容直接 `v-html`**（仅 `MarkdownView` / `renderCommentMarkdown` 内部经白名单渲染）
+- **禁止对用户可控内容直接 `v-html`**（仅 `MarkdownView` / `renderCommentMarkdown` 内部经白名单渲染）；社区评论 / 题解 / 广场保持 `html:false`，不得传 `enable-html`；题面 HTML 允许标签见 `docs/problem-formats.md`
 
 ## 5. 国际化
 

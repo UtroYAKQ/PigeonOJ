@@ -529,6 +529,21 @@ body.is-console-resizing {
   padding: 4px 0;
 }
 
+/* LibreOJ / HUSTOJ legacy KaTeX HTML compatibility (pre-rendered in FPS descriptions). */
+.markdown .katex .scriptstyle {
+  font-size: 70%;
+}
+
+.markdown .katex .scriptscriptstyle {
+  font-size: 50%;
+}
+
+.markdown .katex .baseline-fix {
+  display: inline-block;
+  height: 0;
+  vertical-align: baseline;
+}
+
 
 @media (prefers-reduced-motion: reduce) {
   *,

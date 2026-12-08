@@ -30,13 +30,18 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
-from app.models.problem import Problem
 from app.models.user import Role, User, UserRole
+from app.services.problem.formats.archive import SafeArchive, detect_format
+from app.services.problem.formats.base import PackageError, PackageFormat, ParseOptions
+from app.services.problem.formats.icpc import parse_icpc
+from app.services.problem.formats.loj import is_loj_fps_xml, normalize_loj_items
+from app.services.problem.formats.polygon import parse_polygon
 from app.services.problem.importer import (
     FpsError,
     FpsItem,
     import_parsed_problems,
     parse_fps,
+    read_archive,
 )
 
 USER_AGENT = "pigeonoj-fps-import/1.0"
@@ -94,10 +99,7 @@ def http_get(url: str) -> bytes:
 
 
 def extract_if_zip(data: bytes, name: str) -> list[tuple[str, bytes]]:
-    from app.services.problem.importer import extract_zip_xmls
-
-    if name.lower().endswith(".zip") or data[:2] == b"PK":
-        return extract_zip_xmls(data, name)
+    """Keep ZIP packages intact; plain XML/FPS files stay as-is."""
     return [(name, data)]
 
 
@@ -116,7 +118,7 @@ def load_source(src: str) -> list[tuple[str, bytes]]:
     if path.is_dir():
         out = []
         for f in sorted(path.rglob("*")):
-            if f.is_file() and f.suffix.lower() in (".xml", ".fps", ".zip"):
+            if f.is_file() and f.suffix.lower() in (".xml", ".fps", ".zip", ".kpp"):
                 try:
                     out += extract_if_zip(f.read_bytes(), f.name)
                 except FpsError as exc:
@@ -166,11 +168,42 @@ async def run(args: argparse.Namespace) -> int:
         print("没有可解析的数据源", file=sys.stderr)
         return 1
 
-    parsed_all: list[FpsItem] = []
+    parsed_all: list[FpsItem | object] = []
     for name, data in xml_files:
         try:
-            parsed_all.extend(parse_fps(data))
-        except FpsError as exc:
+            fmt = PackageFormat(args.format) if args.format != "auto" else detect_format(data, name)
+            if fmt == PackageFormat.LOJ:
+                raw_items: list = []
+                for _entry_name, xml in read_archive(data, name):
+                    raw_items.extend(parse_fps(xml))
+                parsed_all.extend(await asyncio.to_thread(normalize_loj_items, raw_items))
+            elif fmt in (PackageFormat.POLYGON, PackageFormat.ICPC):
+                archive = SafeArchive(data, name)
+                manifest = "problem.xml" if fmt == PackageFormat.POLYGON else "problem.yaml"
+                roots = archive.roots_for(manifest)
+                if not roots and fmt == PackageFormat.ICPC:
+                    roots = archive.roots_for("problem.yml")
+                if not roots:
+                    raise PackageError(f"题目包缺少 {manifest}")
+                parser = parse_polygon if fmt == PackageFormat.POLYGON else parse_icpc
+                options = ParseOptions(
+                    language=args.language,
+                    testset=args.testset,
+                    include_samples_as_tests=args.include_samples,
+                )
+                parsed_all.extend(await asyncio.to_thread(
+                    lambda: [parser(archive, root, options) for root in roots]
+                ))
+            else:
+                xml_items: list = []
+                raw_xmls = read_archive(data, name)
+                for _entry_name, xml in raw_xmls:
+                    xml_items.extend(parse_fps(xml))
+                if args.format == "auto" and any(is_loj_fps_xml(xml) for _n, xml in raw_xmls):
+                    parsed_all.extend(await asyncio.to_thread(normalize_loj_items, xml_items))
+                else:
+                    parsed_all.extend(xml_items)
+        except (FpsError, PackageError) as exc:
             print(f"[解析失败] {name}: {exc}", file=sys.stderr)
     if not parsed_all:
         print("没有解析出任何题目", file=sys.stderr)
@@ -189,12 +222,13 @@ async def run(args: argparse.Namespace) -> int:
 
     async with SessionLocal() as db:
         owner = await resolve_owner(db, args.owner_email)
-        titles = set((await db.execute(select(Problem.title))).scalars().all())
+        from app.repositories.problem import ProblemRepository
+        signatures = await ProblemRepository(db).get_existing_title_signatures()
         outcomes, _truncated = await import_parsed_problems(
             db, owner, parsed_all,
             spj_mode="staged" if args.include_spj else "skip",
             limit=args.limit,
-            known_titles=titles,
+            known_signatures=signatures,
         )
     counts: dict[str, int] = {}
     for outcome in outcomes:
@@ -217,6 +251,12 @@ def main() -> int:
     ap.add_argument("--include-spj", action="store_true", help="导入带 spj 的题（checker 写暂存集并导入为草稿）")
     ap.add_argument("--owner-email", default=None, help="题目归属用户邮箱（缺省取首个全局 admin）")
     ap.add_argument("--limit", type=int, default=None, help="可选：本次最多导入 N 题（默认不限）")
+    ap.add_argument("--format", choices=["auto", "fps", "loj", "polygon", "icpc"], default="auto",
+                    help="题目包格式（fps=本 OJ 标准 FPS；loj=LibreOJ FPS；默认 auto 自动识别）")
+    ap.add_argument("--language", default="en", help="题面语言（默认 en）")
+    ap.add_argument("--testset", default=None, help="Polygon testset 名称（默认自动）")
+    ap.add_argument("--include-samples", action="store_true",
+                    help="把样例同时作为判题测试点导入")
     args = ap.parse_args()
     return asyncio.run(run(args))
 

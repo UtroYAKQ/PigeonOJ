@@ -1,7 +1,7 @@
 import { apiRequest, downloadBinary, requestUpload } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
-  FpsImportResult,
+  ProblemImportResult,
   PageResult,
   ProblemCreatePayload,
   ProblemDetail,
@@ -103,22 +103,55 @@ export function deleteProblemSpj(id: string): Promise<null> {
   return apiRequest('DELETE', `/problems/${id}/spj`)
 }
 
-/** FPS 题库一键导入（admin）：ZIP（内含 fps XML）或单个 XML，无大小限制；
- * 单次最多尝试 20 题，超出分批上传（docs/contracts.md §7.8） */
-export function importFpsProblems(file: File): Promise<FpsImportResult> {
+export type ProblemPackageFormat = 'fps' | 'polygon' | 'icpc'
+export type ProblemImportFormat = 'auto' | 'fps' | 'loj' | 'polygon' | 'icpc'
+export type KattisPackageVersion = '2025-09' | 'legacy-icpc'
+
+/** 题目包一键导入（admin）：FPS / Polygon / Kattis-ICPC，format=auto 自动识别 */
+export function importProblems(
+  file: File,
+  format: ProblemImportFormat = 'auto',
+): Promise<ProblemImportResult> {
   const form = new FormData()
   form.append('file', file)
-  return requestUpload<FpsImportResult>('/admin/problems/import', form)
+  return requestUpload<ProblemImportResult>(
+    `/admin/problems/import${buildQuery({ format })}`,
+    form,
+  )
+}
+
+/** Backward-compatible FPS import helper */
+export function importFpsProblems(file: File): Promise<ProblemImportResult> {
+  return importProblems(file, 'auto')
 }
 
 /** 批量导出为 ZIP（admin；ids ≤20，附件下载触发浏览器保存） */
-export function exportProblemsZip(ids: string[]): Promise<void> {
-  return downloadBinary(`/admin/problems/export?ids=${ids.join(',')}`, 'fps-export.zip')
+export function exportProblemsZip(
+  ids: string[],
+  format: ProblemPackageFormat = 'fps',
+  version: KattisPackageVersion = '2025-09',
+): Promise<void> {
+  return downloadBinary(
+    `/admin/problems/export${buildQuery({ ids: ids.join(','), format, version })}`,
+    `${format}-export.zip`,
+  )
 }
 
 /** 单题导出为 fps.xml 附件（admin） */
 export function exportProblemXml(id: string): Promise<void> {
   return downloadBinary(`/admin/problems/${id}/export`, 'fps.xml')
+}
+
+/** 单题导出为指定题目包（Polygon / Kattis-ICPC ZIP） */
+export function exportProblemPackage(
+  id: string,
+  format: ProblemPackageFormat,
+  version: KattisPackageVersion = '2025-09',
+): Promise<void> {
+  return downloadBinary(
+    `/admin/problems/${id}/export${buildQuery({ format, version })}`,
+    `${format}.zip`,
+  )
 }
 
 /** 全量替换展示样例（存 problems.samples，不参与判题；≤10 组、单项各 ≤64KB，explanation 选填） */

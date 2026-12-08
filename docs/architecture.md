@@ -276,7 +276,9 @@ src/backend/
 ### 5.7 上传与文件
 
 - 文件统一按内容 sha256 寻址写入 MinIO（`blobs/public|private/{sha256}`），上传先 `stat` 命中即复用（秒传 / 去重），不信任客户端路径
-- 类型白名单 + 大小上限（头像 ≤2MB、测试点 ≤8MB、插图 ≤5MB、FPS 导入 ZIP ≤64MB 仅 admin）
+- 类型白名单 + 大小上限（头像 ≤2MB、测试点 ≤8MB、插图 ≤5MB、题目包导入 ZIP ≤64MB 仅 admin）
+- 题目包（FPS / Polygon / Kattis-ICPC）统一经安全 ZIP 读取：拒绝路径穿越 / 符号链接 / DTD 与实体 / 自定义 YAML 标签；解压总量 ≤256MB、文件数 ≤10000；包内 build / run / validator 一律不执行，SPJ 仅落库由判题节点在 isolate 内编译执行
+- Polygon HTML 题面在导入侧经 nh3 白名单净化；Markdown 题面保留代码块原样，由渲染侧 DOMPurify 净化。用户内容仍保持 markdown-it `html:false`，仅题面 / 官方题解等受管内容启用 HTML
 - 图片解码预算 40MP（宽×高，头部校验先于 `img.load()`），上传与按需缩略图共用 2 路解码信号量；超限拒绝（防 5MB 压缩包构造的像素炸弹）
 - 上传频控按用户 Redis 固定窗口（头像 / Logo ≤10 次/小时、公共图片 ≤30 次/小时，超次 4002）；校验失败不计配额
 - 共享 blob 不随单次引用删除：测试点历史按保留期修剪后，由周期性 storage GC 扫描 DB 引用回收无引用对象（含缩略图派生 key）；事务内 `object_cleanup` 只处理非 blob 旧对象
@@ -309,7 +311,7 @@ src/backend/
 | 改前端 | `frontend.md`（涉及 API / 权限时加读本文件 + `contracts.md`） |
 | 改表结构 / API / 错误码 | `contracts.md` |
 | 改配置 / 环境 / 测试 / 部署 | `operations.md` |
-| 改 FPS 导入 / 导出格式 | `fps-format.md` + `contracts.md` §7.8 |
+| 改题目导入 / 导出格式 | `problem-formats.md` + `contracts.md` §7.8 |
 | 涉及越权 / 安全 | 本文件 §5 |
 
 信息不足先提问，不猜测。
@@ -335,7 +337,7 @@ src/backend/
 | 编码 / 分层规范 | 本文件 §2 / §4 |
 | 前端设计系统、布局、组件交互、i18n | `frontend.md` |
 | 测试命令 / 策略、环境变量、部署、Redis Key | `operations.md` |
-| FPS 交换格式字段 / 导入导出语义 | `fps-format.md` + `contracts.md` §7.8 |
+| 题目包格式 / 导入导出语义 | `problem-formats.md` + `contracts.md` §7.8 |
 
 ### 6.4 输出报告格式
 

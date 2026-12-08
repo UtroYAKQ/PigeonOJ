@@ -35,7 +35,7 @@ const { t } = useI18n()
       <h3 class="mt-0 border-0 pt-0 text-[15px] font-semibold">
         {{ t('problems.detail.background') }}
       </h3>
-      <MarkdownView :source="problem.background" />
+      <MarkdownView :source="problem.background" enable-html />
     </template>
 
     <h3
@@ -44,17 +44,17 @@ const { t } = useI18n()
     >
       {{ t('problems.detail.description') }}
     </h3>
-    <MarkdownView :source="problem.description" />
+    <MarkdownView :source="problem.description" enable-html />
 
     <h3 class="mb-2 mt-6 border-t border-border pt-4 text-[15px] font-semibold">
       {{ t('problems.detail.inputDescription') }}
     </h3>
-    <MarkdownView :source="problem.input_description || ''" />
+    <MarkdownView :source="problem.input_description || ''" enable-html />
 
     <h3 class="mb-2 mt-6 border-t border-border pt-4 text-[15px] font-semibold">
       {{ t('problems.detail.outputDescription') }}
     </h3>
-    <MarkdownView :source="problem.output_description || ''" />
+    <MarkdownView :source="problem.output_description || ''" enable-html />
 
     <template v-if="problem.samples?.length">
       <h3 class="mb-2 mt-6 border-t border-border pt-4 text-[15px] font-semibold">
@@ -71,14 +71,14 @@ const { t } = useI18n()
       <h3 class="mb-2 mt-6 border-t border-border pt-4 text-[15px] font-semibold">
         {{ t('problems.detail.note') }}
       </h3>
-      <MarkdownView :source="problem.note" />
+      <MarkdownView :source="problem.note" enable-html />
     </template>
 
     <template v-if="showSolution && problem.solution">
       <h3 class="mb-2 mt-6 border-t border-border pt-4 text-[15px] font-semibold">
         {{ t('problems.detail.solution') }}
       </h3>
-      <MarkdownView :source="problem.solution" />
+      <MarkdownView :source="problem.solution" enable-html />
     </template>
   </div>
 </template>

@@ -47,11 +47,30 @@ if errorlevel 1 (
     echo Starting MinIO container...
     docker start pigeonoj-minio >nul 2>&1
     if errorlevel 1 (
-        docker run -d --name pigeonoj-minio -e MINIO_ROOT_USER=pigeonoj -e MINIO_ROOT_PASSWORD=pigeonoj-minio-secret -p 9000:9000 -p 9001:9001 -v miniodata:/data docker.m.daocloud.io/minio/minio:latest server /data --console-address ":9001"
+        docker run -d --name pigeonoj-minio -e MINIO_ROOT_USER=pigeonoj -e MINIO_ROOT_PASSWORD=pigeonoj-minio-secret -p 9000:9000 -p 9001:9001 -v miniodata:/data docker.m.daocloud.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data --console-address ":9001"
+        if errorlevel 1 docker run -d --name pigeonoj-minio -e MINIO_ROOT_USER=pigeonoj -e MINIO_ROOT_PASSWORD=pigeonoj-minio-secret -p 9000:9000 -p 9001:9001 -v miniodata:/data minio/minio:RELEASE.2025-09-07T16-13-09Z server /data --console-address ":9001"
     )
 ) else (
     echo MinIO is already running
 )
+
+rem ---------- Wait for MinIO ----------
+set /a mi=0
+:wait_minio
+set /a mi+=1
+if !mi! gtr 30 (
+    echo [ERROR] MinIO is not ready after 30 attempts. Importing problems with test cases requires object storage.
+    echo [HINT] Start MinIO yourself, or point MINIO_ENDPOINT to a reachable S3-compatible service.
+    docker logs --tail 30 pigeonoj-minio
+    pause
+    exit /b 1
+)
+powershell -NoProfile -Command "$c=New-Object Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',9000);$c.Close();exit 0}catch{exit 1}" >nul 2>&1
+if errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    goto wait_minio
+)
+echo MinIO is ready
 
 rem ---------- Redis (only start if port 6379 is free) ----------
 netstat -ano | findstr /c:":6379 " | findstr /c:"LISTENING" >nul 2>&1

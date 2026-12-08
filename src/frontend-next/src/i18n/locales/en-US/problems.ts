@@ -278,15 +278,15 @@ list: {
     },
     importFps: {
       button: 'Import / Export',
-      title: 'FPS Import / Export',
+      title: 'Problem package import / export',
       tabImport: 'Import',
       tabExport: 'Export',
       hint:
-        'Upload a ZIP archive containing FPS-format XML (HUSTOJ problem exchange format) or a single XML file (no size limit). ' +
+        'Upload a standard FPS XML / ZIP, LibreOJ FPS package, Polygon package, or Kattis/ICPC package. ' +
         'Problems with test cases are published directly; problems with a checker are imported as drafts (checker goes to the staged set, effective after verification); ' +
-        'titles duplicating existing problems are skipped; at most 20 problems per import — split large archives into batches.',
+        'titles duplicating existing problems are skipped; archive size ≤64MB, no limit on the number of problems.',
       exportHint:
-        'Select problems in the list to export (only active-set content: test cases, effective checker, samples). Batch export downloads a ZIP containing fps.xml; a single selected problem can be exported as fps.xml; at most 20 problems per export.',
+        'Select problems to export (active-set content only: test cases, effective checker, samples). FPS exports fps.xml / a batch ZIP; Polygon and Kattis/ICPC export one problem package ZIP. At most 20 problems per export.',
       exportNone: 'No problems selected — check problems in the list first.',
       selectedCount: '{count} selected',
       exportZip: 'Export ZIP',
@@ -297,12 +297,22 @@ list: {
       summary: 'Parsed {parsed} problems, imported {imported}',
       truncated: 'Per-import limit reached (20 problems) — import the rest in batches',
       failed: 'Import failed',
-      invalidType: 'Only .zip / .xml files are supported',
+      invalidType: 'Only .zip / .xml / .fps / .kpp files are supported',
+      formatAuto: 'Auto detect',
+      formatFps: 'Standard FPS',
+      formatLoj: 'LibreOJ FPS',
+      formatPolygon: 'Polygon package',
+      formatIcpc: 'Kattis / ICPC package',
+      version2025: 'Kattis 2025-09',
+      versionLegacy: 'ICPC legacy',
+      exportPackage: 'Export package',
+      detectedFormat: 'Detected format: {format}',
       status_published: 'Published',
       status_draft: 'Draft',
       status_draft_spj: 'Draft (with checker)',
       status_duplicate: 'Duplicate, skipped',
       status_skipped_spj: 'Skipped (no checker source)',
+      status_unsupported: 'Unsupported',
       status_failed: 'Failed',
     },
     manage: {

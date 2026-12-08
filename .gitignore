@@ -54,3 +54,6 @@ Desktop.ini
 # ---- 题库爬取产物（本地数据，不入库） ----
 loj_problems/
 nk_problems/
+# ---- 本地临时验证工具 / 安全扫描产物 ----
+.localbin/
+.security/

@@ -317,26 +317,33 @@ class SpjOut(BaseModel):
     staged: bool = False
 
 
-class FpsImportItemOut(BaseModel):
-    """FPS 导入单题结果（POST /admin/problems/import；docs/contracts.md §7.8）。
+class ProblemImportItemOut(BaseModel):
+    """题目包导入单题结果（POST /admin/problems/import；docs/contracts.md §7.8）。
 
-    status：published（有测试点，直接可做）/ draft（无测试点）/ draft_spj（带 checker，
-    暂存待验题晋升）/ duplicate（库内已有同标题）/ skipped_spj（无法重建特判程序）/ failed。
+    status: published / draft / draft_spj / duplicate / skipped_spj /
+    unsupported / failed.
     """
 
     title: str
     status: str
     problem_id: str | None = None
     message: str | None = None
+    warnings: list[str] = Field(default_factory=list)
 
 
-class FpsImportResult(BaseModel):
-    """FPS 导入汇总：单次最多尝试 20 题（超出 truncated，分批导入）。"""
+class ProblemImportResult(BaseModel):
+    """题目包导入汇总（FPS / Polygon / Kattis-ICPC）。"""
 
     total_parsed: int
     imported: int
     truncated: bool
-    results: list[FpsImportItemOut]
+    format: str = "fps"
+    results: list[ProblemImportItemOut]
+
+
+# Backward-compatible names used by older imports/tests.
+FpsImportItemOut = ProblemImportItemOut
+FpsImportResult = ProblemImportResult
 
 
 class ProblemDetail(BaseModel):

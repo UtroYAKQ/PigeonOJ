@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, Upload } from '@lucide/vue'
+import { FileArchive, Loader2, Upload } from '@lucide/vue'
 
-import { exportProblemXml, exportProblemsZip, importFpsProblems } from '@/api/problems'
+import {
+  exportProblemPackage,
+  exportProblemXml,
+  exportProblemsZip,
+  importProblems,
+} from '@/api/problems'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
@@ -14,10 +19,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { TagType } from '@/constants/dict'
 import { message } from '@/utils/feedback'
-import type { FpsImportResult } from '@/types'
+import type {
+  KattisPackageVersion,
+  ProblemImportFormat,
+  ProblemImportResult,
+  ProblemPackageFormat,
+} from '@/types'
 
 const props = defineProps<{
   open: boolean
@@ -37,8 +54,11 @@ const tab = ref<'import' | 'export'>('import')
 const importing = ref(false)
 const exporting = ref(false)
 const importFile = ref<File | null>(null)
-const importResult = ref<FpsImportResult | null>(null)
+const importResult = ref<ProblemImportResult | null>(null)
 const importInput = ref<HTMLInputElement>()
+const importFormat = ref<ProblemImportFormat>('auto')
+const exportFormat = ref<ProblemPackageFormat>('fps')
+const exportVersion = ref<KattisPackageVersion>('2025-09')
 
 const STATUS_TONES: Record<string, TagType> = {
   published: 'success',
@@ -47,11 +67,18 @@ const STATUS_TONES: Record<string, TagType> = {
   draft_spj: 'warning',
   duplicate: 'info',
   skipped_spj: 'info',
+  unsupported: 'warning',
 }
 
 const summaryTone = computed(() =>
   importResult.value && importResult.value.imported > 0 ? 'success' : 'warning',
 )
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
 
 watch(
   () => props.open,
@@ -60,6 +87,7 @@ watch(
     tab.value = 'import'
     importFile.value = null
     importResult.value = null
+    importFormat.value = 'auto'
   },
 )
 
@@ -68,7 +96,7 @@ function chooseImportFile(event: Event): void {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  if (!/\.(zip|xml|fps)$/i.test(file.name)) {
+  if (!/\.(zip|xml|fps|kpp)$/i.test(file.name)) {
     message.error(t('problems.importFps.invalidType'))
     return
   }
@@ -80,8 +108,9 @@ async function doImport(): Promise<void> {
   if (!importFile.value || importing.value) return
   importing.value = true
   try {
-    importResult.value = await importFpsProblems(importFile.value)
-    if (importResult.value.imported > 0) emit('imported')
+    const result = await importProblems(importFile.value, importFormat.value)
+    importResult.value = result
+    if (result.imported > 0) emit('imported')
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.importFps.failed'))
   } finally {
@@ -89,16 +118,23 @@ async function doImport(): Promise<void> {
   }
 }
 
-/** 批量导出 ZIP；单题 fps.xml 仅在恰好勾选 1 题时可用 */
-async function doExport(kind: 'zip' | 'xml'): Promise<void> {
+/** 批量导出 ZIP；fps 单题可导出 fps.xml；polygon / icpc 要求单题 */
+async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
   if (exporting.value || !props.selectedIds.length) return
-  if (kind === 'xml' && props.selectedIds.length !== 1) return
+  if (kind === 'xml' && (props.selectedIds.length !== 1 || exportFormat.value !== 'fps')) return
+  if (kind === 'package' && (props.selectedIds.length !== 1 || exportFormat.value === 'fps')) return
   exporting.value = true
   try {
-    if (kind === 'zip') {
-      await exportProblemsZip(props.selectedIds)
-    } else {
+    if (kind === 'xml') {
       await exportProblemXml(props.selectedIds[0]!)
+    } else if (kind === 'package') {
+      await exportProblemPackage(
+        props.selectedIds[0]!,
+        exportFormat.value,
+        exportVersion.value,
+      )
+    } else {
+      await exportProblemsZip(props.selectedIds, exportFormat.value, exportVersion.value)
     }
     message.success(t('problems.importFps.exportSuccess'))
   } catch (error) {
@@ -111,7 +147,7 @@ async function doExport(kind: 'zip' | 'xml'): Promise<void> {
 
 <template>
   <Dialog :open="props.open" @update:open="emit('update:open', $event)">
-    <DialogContent class="max-h-[85vh] w-full max-w-[600px] gap-4 overflow-y-auto">
+    <DialogContent class="max-h-[85vh] w-full max-w-[640px] gap-4 overflow-y-auto">
       <DialogHeader>
         <DialogTitle class="text-[15px] font-semibold">
           {{ t('problems.importFps.title') }}
@@ -137,29 +173,62 @@ async function doExport(kind: 'zip' | 'xml'): Promise<void> {
           </p>
 
           <div class="flex flex-wrap items-center gap-2.5">
+            <Select v-model="importFormat">
+              <SelectTrigger class="h-9 w-[190px] text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">{{ t('problems.importFps.formatAuto') }}</SelectItem>
+                <SelectItem value="fps">{{ t('problems.importFps.formatFps') }}</SelectItem>
+                <SelectItem value="loj">{{ t('problems.importFps.formatLoj') }}</SelectItem>
+                <SelectItem value="polygon">
+                  {{ t('problems.importFps.formatPolygon') }}
+                </SelectItem>
+                <SelectItem value="icpc">{{ t('problems.importFps.formatIcpc') }}</SelectItem>
+              </SelectContent>
+            </Select>
+
             <input
               ref="importInput"
               type="file"
-              accept=".zip,.xml,.fps"
+              accept=".zip,.xml,.fps,.kpp"
               class="hidden"
               @change="chooseImportFile"
             />
-            <Button variant="outline" size="sm" @click="importInput?.click()">
+            <Button
+              variant="outline"
+              size="sm"
+              class="shrink-0 whitespace-nowrap"
+              @click="importInput?.click()"
+            >
               <Upload class="size-4" />
               {{ t('problems.importFps.choose') }}
             </Button>
-            <span v-if="importFile" class="min-w-0 flex-1 truncate text-[13px]">
-              {{ importFile.name }}
-            </span>
             <Button
               size="sm"
-              class="ml-auto"
+              class="ml-auto shrink-0 whitespace-nowrap"
               :disabled="!importFile || importing"
               @click="doImport"
             >
-              <Loader2 v-if="importing" class="size-4 animate-spin" />
+              <Loader2
+                class="size-4"
+                :class="importing ? 'animate-spin' : 'invisible'"
+              />
               {{ t('problems.importFps.start') }}
             </Button>
+          </div>
+
+          <div
+            v-if="importFile"
+            class="flex min-w-0 items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-[12.5px]"
+          >
+            <FileArchive class="size-4 shrink-0 text-muted-foreground" />
+            <span class="min-w-0 flex-1 truncate" :title="importFile.name">
+              {{ importFile.name }}
+            </span>
+            <span class="shrink-0 tabular-nums text-[11.5px] text-muted-foreground">
+              {{ formatFileSize(importFile.size) }}
+            </span>
           </div>
 
           <template v-if="importResult">
@@ -171,6 +240,9 @@ async function doExport(kind: 'zip' | 'xml'): Promise<void> {
                     imported: importResult.imported,
                   })
                 }}
+              </p>
+              <p v-if="importResult.format">
+                {{ t('problems.importFps.detectedFormat', { format: importResult.format }) }}
               </p>
               <p v-if="importResult.truncated">{{ t('problems.importFps.truncated') }}</p>
             </InlineNotice>
@@ -206,6 +278,35 @@ async function doExport(kind: 'zip' | 'xml'): Promise<void> {
             {{ t('problems.importFps.exportHint') }}
           </p>
 
+          <div class="flex flex-wrap items-center gap-2.5">
+            <Select v-model="exportFormat">
+              <SelectTrigger class="h-9 w-[190px] text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="fps">{{ t('problems.importFps.formatFps') }}</SelectItem>
+                <SelectItem value="loj">{{ t('problems.importFps.formatLoj') }}</SelectItem>
+                <SelectItem value="polygon">
+                  {{ t('problems.importFps.formatPolygon') }}
+                </SelectItem>
+                <SelectItem value="icpc">{{ t('problems.importFps.formatIcpc') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select v-if="exportFormat === 'icpc'" v-model="exportVersion">
+              <SelectTrigger class="h-9 w-[170px] text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="2025-09">
+                  {{ t('problems.importFps.version2025') }}
+                </SelectItem>
+                <SelectItem value="legacy-icpc">
+                  {{ t('problems.importFps.versionLegacy') }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <div
             v-if="!props.selectedIds.length"
             class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground"
@@ -219,6 +320,7 @@ async function doExport(kind: 'zip' | 'xml'): Promise<void> {
             </p>
             <div class="flex justify-end gap-2">
               <Button
+                v-if="exportFormat === 'fps'"
                 variant="outline"
                 size="sm"
                 :disabled="props.selectedIds.length !== 1 || exporting"
@@ -226,9 +328,25 @@ async function doExport(kind: 'zip' | 'xml'): Promise<void> {
               >
                 {{ t('problems.importFps.exportXml') }}
               </Button>
-              <Button size="sm" :disabled="exporting" @click="doExport('zip')">
-                <Loader2 v-if="exporting" class="size-4 animate-spin" />
+              <Button
+                v-if="exportFormat === 'fps'"
+                size="sm"
+                class="shrink-0 whitespace-nowrap"
+                :disabled="exporting"
+                @click="doExport('zip')"
+              >
+                <Loader2 class="size-4" :class="exporting ? 'animate-spin' : 'invisible'" />
                 {{ t('problems.importFps.exportZip') }}
+              </Button>
+              <Button
+                v-else
+                size="sm"
+                class="shrink-0 whitespace-nowrap"
+                :disabled="props.selectedIds.length !== 1 || exporting"
+                @click="doExport('package')"
+              >
+                <Loader2 class="size-4" :class="exporting ? 'animate-spin' : 'invisible'" />
+                {{ t('problems.importFps.exportPackage') }}
               </Button>
             </div>
           </template>

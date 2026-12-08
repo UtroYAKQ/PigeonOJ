@@ -25,6 +25,11 @@ bcrypt==5.0.0          # 密码哈希
 # ============ IP 地理位置（离线 xdb，省市级；数据文件 app/data/ip2region.xdb 随仓库分发）============
 py-ip2region==3.0.4
 
+# ============ 题目包解析 ============
+PyYAML==6.0.4           # Kattis/ICPC problem.yaml
+nh3==0.3.8              # Polygon HTML 白名单净化（Rust wheel）
+beautifulsoup4==4.15.0  # LibreOJ FPS 题面 / 样例区块解析
+
 # ============ 对象存储 ============
 minio==7.2.20          # MinIO SDK（生产部署）
 python-multipart==0.0.32   # FastAPI multipart/form-data 上传

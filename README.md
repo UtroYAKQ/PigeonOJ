@@ -70,6 +70,7 @@ PigeonOJ 是一个面向编程学习、训练和竞赛的平台：
 | [docs/operations.md](docs/operations.md) | 运行、测试、部署、Redis/调度/存储、判题节点 | 改配置 / 环境 / 测试时 |
 | [docs/frontend.md](docs/frontend.md) | 前端设计系统、布局、i18n 与质量门禁 | 改前端时必读 |
 | [docs/fps-format.md](docs/fps-format.md) | FPS 题库交换格式、字段映射、标签扩展、导入/导出语义 | 改 FPS 导入/导出或做题库迁移时 |
+| [docs/problem-formats.md](docs/problem-formats.md) | FPS / Polygon / Kattis-ICPC 题目包导入导出契约、安全限制 | 改题目包导入/导出或做题库迁移时 |
 
 ## 仓库结构
 
@@ -81,6 +82,7 @@ PigeonOJ 是一个面向编程学习、训练和竞赛的平台：
 | `docs/operations.md` | 运行、测试、部署、Redis/调度/存储、判题节点 |
 | `docs/frontend.md` | 前端设计系统、布局、i18n 与质量门禁 |
 | `docs/fps-format.md` | FPS 题库交换格式、标签扩展与导入/导出语义 |
+| `docs/problem-formats.md` | Polygon / Kattis-ICPC 题目包契约与格式总览 |
 | `docker/` | Docker Compose 编排（生产 `docker-compose.yml` 与判题节点 `docker-compose-node.yml`） |
 | `src/backend` / `src/frontend-next` / `src/judge` | 后端 / 前端（shadcn-vue） / 判题节点 |
 

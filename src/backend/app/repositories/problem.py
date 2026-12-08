@@ -1,5 +1,6 @@
 """题目仓储：Problem 数据访问。"""
 from __future__ import annotations
+import hashlib
 import uuid
 from sqlalchemy import and_, false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -103,8 +104,17 @@ class ProblemRepository:
         await self.db.flush()
 
     async def get_existing_titles(self) -> set[str]:
-        """库内全部题目标题（导入去重用）。"""
+        """库内全部题目标题（保留给旧调用方；导入去重已改为标题+题面指纹）。"""
         return set((await self.db.execute(select(Problem.title))).scalars().all())
+
+    async def get_existing_title_signatures(self) -> dict[str, set[str]]:
+        """标题 -> 题面 sha256 集合；同名但内容不同的题允许导入。"""
+        rows = (await self.db.execute(select(Problem.title, Problem.description))).all()
+        result: dict[str, set[str]] = {}
+        for title, description in rows:
+            digest = hashlib.sha256((description or "").encode("utf-8")).hexdigest()
+            result.setdefault(title, set()).add(digest)
+        return result
 
 
     async def bump_counters(self, problem_id: uuid.UUID, *, accepted: bool) -> None:

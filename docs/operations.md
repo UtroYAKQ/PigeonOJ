@@ -17,6 +17,36 @@
 
 **停止服务**：双击 `stop-local.bat`——按端口结束后端与前端、`docker compose down` 判题节点容器（镜像保留）。关窗口可能留下孤儿 reload worker，不是可靠停止手段。
 
+### 1.1.1 题目导入失败与对象存储（MinIO）
+
+症状：管理页导入任何带测试点的题目包时，单题状态全部是“失败”，后端日志反复出现：
+
+```text
+HTTPConnection(host='localhost', port=9000): Failed to establish a new connection:
+[WinError 10061] 由于目标计算机积极拒绝，无法连接
+```
+
+原因：**MinIO 容器没有启动**。FPS / Polygon / Kattis-ICPC 的测试点、SPJ 与题面图片都写入对象存储；
+测试点写入失败时整题回退，所以 CSV/XML 解析成功但导入仍全部失败。`fps-loj-small-pics.zip`
+本身解析正常（219 题、3480 测试点），不是格式问题。
+
+自检：
+
+```bash
+curl -s -o /dev/null -w "%{http_code}
+" http://localhost:9000
+docker ps --format "{{.Names}}	{{.Status}}" | grep pigeonoj-minio
+```
+
+处理：
+1. 启动任何可达的 S3 兼容服务（生产使用 MinIO / 对象存储网关），确保 9000 端口可连；或把
+   `MINIO_ENDPOINT` 改为实际 S3 端点。
+2. 本地没有 MinIO 镜像时，可用临时 S3 兼容服务（如 `s3rver`）做开发验证，并把
+   `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` 设为该服务凭证；这不是生产方案。
+3. `run-local.bat` 现在会等待 9000 端口，未就绪直接报错退出，不再静默继续启动后端。
+4. 后端在导入前会对需要对象存储的题目包做 2 秒预检；不可用时返回 1001
+   “对象存储不可用（MinIO 未启动或地址不可达）”，不再让每道题逐条超时失败。
+
 ### 1.2 手动运行
 
 依赖：Python 3.12+、Node 20+、本地 PostgreSQL / Redis / MinIO。
@@ -269,11 +299,15 @@ python -m scripts.smoke_test              # 端到端冒烟
 python scripts/verify_db.py               # 校验迁移与种子数据
 python scripts/check_import_rules.py      # 分层导入规则机械检查
 python scripts/check_i18n_messages.py     # 中文错误消息的英文登记检查
-python -m scripts.import_fps_problems <xml|zip|URL> ...   # FPS 题库导入
+python -m scripts.import_fps_problems <xml|zip|kpp|URL> ... # 题目包导入（FPS/Polygon/Kattis-ICPC，--format 可选）
+python -m scripts.import_fps_problems --format polygon --dry-run <polygon.zip>
+python -m scripts.import_fps_problems --format icpc --language en <kattis.zip>
+python -m scripts.import_fps_problems --format loj <loj-fps.zip>   # LibreOJ FPS 专用解析
 python -m scripts.crawl_loj --begin 100 --end 199         # LibreOJ 题目爬取
 ```
 
-> 详细用法见 `src/backend/scripts/README_import_fps_problems.md` 与 `README_crawl_loj.md`。
+> 详细用法见 `src/backend/scripts/README_import_fps_problems.md`、`docs/problem-formats.md` 与 `README_crawl_loj.md`。
+> 判题镜像内置 `src/judge/node/testlib.h`（Polygon checker 常用头文件），SPJ 编译命令带 `-I/opt/judge-node`。
 
 ## 10. 生产检查清单
 
