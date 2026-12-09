@@ -7,7 +7,7 @@ banned / deleted 用户不出现在关注 / 粉丝列表，也不计入数量，
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert

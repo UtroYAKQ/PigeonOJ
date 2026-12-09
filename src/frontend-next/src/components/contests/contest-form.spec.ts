@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { createContestBasicForm, validateContestTimes } from './contest-form'
 
+const NOW = Date.now()
+
 function hoursFromNow(hours: number): number {
-  return Date.now() + hours * 60 * 60 * 1000
+  return NOW + hours * 60 * 60 * 1000
 }
 
 function makeForm(overrides: Partial<ReturnType<typeof createContestBasicForm>> = {}) {

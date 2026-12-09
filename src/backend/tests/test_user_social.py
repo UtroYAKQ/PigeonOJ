@@ -105,7 +105,7 @@ async def test_follow_rejects_self_missing_and_invisible(client: httpx.AsyncClie
     user_id = await _user_id("self@pigeonoj.dev")
     gone_id = await _user_id("gone@pigeonoj.dev")
     headers = await _login(client, "self@pigeonoj.dev")
-    gone_headers = await _login(client, "gone@pigeonoj.dev")
+    await _login(client, "gone@pigeonoj.dev")
 
     # 未登录 → 2001
     resp = await client.post(f"/api/v1/users/{user_id}/follow")
