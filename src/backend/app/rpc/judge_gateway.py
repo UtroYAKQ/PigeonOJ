@@ -803,15 +803,6 @@ async def maintenance_once(scan_interval: int, now: datetime | None = None) -> N
                 )
             ).scalars().all()
         )
-        pending_ids = list(
-            (
-                await db.execute(
-                    select(Submission.id).where(
-                        Submission.status == SubmissionStatus.PENDING,
-                    ).order_by(Submission.updated_at, Submission.id).limit(_MAINTENANCE_SCAN_LIMIT)
-                )
-            ).scalars().all()
-        )
 
     async def _recover(submission_id: uuid.UUID) -> bool:
         lock_key = f"{JUDGE_REQUEUE_KEY_PREFIX}{submission_id}"
@@ -840,6 +831,17 @@ async def maintenance_once(scan_interval: int, now: datetime | None = None) -> N
 
     if free_slots <= 0:
         return
+    # 有空位才查 pending：满载时这一轮省掉一次 200 行的索引扫描。
+    async with SessionLocal() as db:
+        pending_ids = list(
+            (
+                await db.execute(
+                    select(Submission.id).where(
+                        Submission.status == SubmissionStatus.PENDING,
+                    ).order_by(Submission.updated_at, Submission.id).limit(_MAINTENANCE_SCAN_LIMIT)
+                )
+            ).scalars().all()
+        )
     # 候选循环：遍历 pending 直到填满空闲槽位，锁冲突 / 派发失败的条目跳过继续，
     # 避免队首被锁住的条目把整轮预算吃光（旧实现固定只试前 free_slots+4 条）。
     dispatched = 0
@@ -906,12 +908,14 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
     SPJ 题只派给 supports_spj 节点（旧节点会忽略 spj 标记、退化为默认比对静默误判）；
     完全无支持节点时由 fail_no_spj_node 原子认领后落 system_error（docs/contracts.md §10.6）。
     """
+    # 先看本地有没有可用节点：无节点时提交保持 pending，没必要装配上下文
+    # （提交 / 题目 / 沙箱配置 / 全部测试点元数据 + 指纹，共 4~5 条查询）。
+    nodes = _available_nodes()
+    if not nodes:
+        return None
     async with SessionLocal() as db:
         context = await jobs.load_dispatch_context(db, submission_id)
         if context is None:
-            return None
-        nodes = _available_nodes()
-        if not nodes:
             return None
         if context.spj:
             nodes = _available_nodes([n for n in nodes if n.supports_spj])

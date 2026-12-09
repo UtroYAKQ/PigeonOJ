@@ -104,7 +104,7 @@ src/backend/
     services/community/       # 社区域：service + base / solutions / comments / plaza_posts / reports / admin / presenters / cooldown / constants
     services/team/            # 团队域：service + base / scope / crud / queries / views / summary / invites / applications / members
     services/org/             # 组织域：service + base / crud / queries / views / members / teams / problems / admin
-    services/user/            # 用户域：service + base / profile / admin + auth_base / auth_cases / constants / email
+    services/user/            # 用户域：service + base / profile / social / admin + auth_base / auth_cases / constants / email
     services/ports.py         # 跨上下文 Protocol 端口（*Port）集中定义
     repositories/             # 聚合仓储 + 查询仓储（role / contest_lifecycle / contest_ranking / contest_submission / audit / ...）
     rpc/                      # judge_gateway.py judge_jobs.py + gen/（生成代码，勿手改）
@@ -121,7 +121,7 @@ src/backend/
 
 | 模块 | 职责 | 主要实体 |
 | --- | --- | --- |
-| 认证 / 用户中心（users） | 注册登录、账号生命周期、偏好、全局角色、封禁 | `users`、`user_sessions`、`roles`、`user_roles` |
+| 认证 / 用户中心（users） | 注册登录、账号生命周期、偏好、全局角色、封禁、社交关注 | `users`、`user_sessions`、`user_follows`、`roles`、`user_roles` |
 | 组织（orgs） | 组织、成员、组织题库（组织 = 内容所有者） | `organizations`、`org_members` |
 | 团队（teams） | 团队、邀请、成员、角色（挂在组织下） | `teams`、`team_members`、`team_member_applications` |
 | 题库（problems） | 题目统一管理 | `problems`、`test_cases`、`problem_tags`、`problem_verifications` |
@@ -231,7 +231,7 @@ src/backend/
 
 ### 5.4 越权规则
 
-- 所有用户数据查询必须带 `WHERE user_id = ?`（当前登录用户）
+- 用户**私有数据**查询必须带 `WHERE user_id = ?`（当前登录用户）；公开社交字段与关注 / 粉丝列表按 `contracts.md` §4.2.1 显式公开，不适用本人所有权约束，但不得返回邮箱、账号状态、登录信息或编辑器偏好
 - 团队资源查询必须带 `WHERE team_id = ?`；全站比赛详情 / 榜单的团队门对全局 admin 放行只读兜底，团队前缀端点仍仅按团队角色判定
 - 提交 `contest_id` 由服务端从请求上下文推导，不信任客户端传入
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
@@ -239,7 +239,8 @@ src/backend/
 - 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单
 - 预设题单仅组织成员可见，owner 身份不得绕过组织成员门；全局 `GET /problem-sets/{id}` 不返回预设题单
 - 团队导入预设题单必须双门：团队管理者 + 来源组织管理员；目标团队必须归属来源组织（跨组织不互通），同团队同来源只导入一次
-- 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段，不提供模糊用户搜索
+- 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段；社交昵称搜索 `GET /users/search` 仅登录用户可用，按昵称模糊匹配、最多 20 条、只返回公开社交字段（不含邮箱与账号状态），不得用于邮箱枚举
+- **关注是纯关系信号**：`user_follows` 不参与任何 `app/access` 策略；不得以关注关系放行题目 / 题单 / 比赛 / 团队 / 提交详情，也不得生成通知或动态流。关注 / 粉丝列表只展示 active / frozen 账号，封禁 / 注销账号的关系行保留但隐藏，恢复后重新出现
 - 返回用户对象必须排除 `password` 字段
 - 权限判定统一走 `app/access`（授权内核）：`Actor × AccessRequest(Resource / Action / Scope / Environment) → AccessDecision`；题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`、团队 `TeamPolicy`、内容 `ContentPolicy` 派生策略必须声明 `actions`，`PolicySet` 对未声明动作默认拒绝（fail-closed）；业务服务只经 `require(...)` / `PolicySet.decide(...)` 执行，不各自拼可见性条件
 - 多个策略经 `PolicySet(resource, *scope_policies)` 组合，`ScopePolicy` 按 `scope_kinds` 自动应用且只允许收紧（`tighten`），不得扩大权限；字段裁剪统一用 `AccessField`，入口可见性用 `AccessDecision.entry_visible`

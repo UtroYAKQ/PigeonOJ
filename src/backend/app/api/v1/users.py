@@ -16,6 +16,7 @@ from app.api.deps import (
     get_bearer_token,
     get_current_token_hash,
     get_current_user,
+    get_optional_user,
 )
 from app.models.user import User
 from app.schemas.problem import ProblemDetail
@@ -23,6 +24,7 @@ from app.schemas.user import (
     ChangeEmailRequest,
     ChangePasswordRequest,
     EmailCodeRequest,
+    FollowStateOut,
     LoginRequest,
     LoginResult,
     PasswordConfirm,
@@ -32,6 +34,7 @@ from app.schemas.user import (
     RecentSubmissionOut,
     SessionOut,
     UserPublic,
+    UserSocialItemOut,
     UserStatsOut,
 )
 from app.utils.pagination import PaginatedResponse
@@ -219,6 +222,77 @@ async def revoke_other_sessions(
     """下线其他设备：**物理删除**除当前会话外的全部会话行（与登出同语义），保留当前登录。"""
     await service.revoke_other_sessions(current_user, current_token_hash)
     return ok(None)
+
+
+# ---- 用户社交（docs/contracts.md §4.2） ----
+
+
+@_users.get("/search", response_model=ApiResponse[list[UserSocialItemOut]])
+async def search_users(
+    service: UserServiceDep,
+    keyword: str = Query(min_length=1, max_length=64),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[list[UserSocialItemOut]]:
+    """按昵称模糊搜索可见用户（仅登录；不返回邮箱，避免邮箱枚举）。"""
+    return ok(await service.search_users(current_user, keyword))
+
+
+@_users.get(
+    "/{user_id}/following",
+    response_model=ApiResponse[PaginatedResponse[UserSocialItemOut]],
+)
+async def list_user_following(
+    user_id: uuid.UUID,
+    service: UserServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=64),
+    viewer: User | None = Depends(get_optional_user),
+) -> ApiResponse[PaginatedResponse[UserSocialItemOut]]:
+    """某用户关注的人（公开；按关注时间倒序，仅可见账号）。"""
+    items, total = await service.list_following(
+        user_id, viewer, page=page, page_size=page_size, keyword=keyword
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@_users.get(
+    "/{user_id}/followers",
+    response_model=ApiResponse[PaginatedResponse[UserSocialItemOut]],
+)
+async def list_user_followers(
+    user_id: uuid.UUID,
+    service: UserServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=64),
+    viewer: User | None = Depends(get_optional_user),
+) -> ApiResponse[PaginatedResponse[UserSocialItemOut]]:
+    """某用户的粉丝（公开；按关注时间倒序，仅可见账号）。"""
+    items, total = await service.list_followers(
+        user_id, viewer, page=page, page_size=page_size, keyword=keyword
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@_users.post("/{user_id}/follow", response_model=ApiResponse[FollowStateOut])
+async def follow_user(
+    user_id: uuid.UUID,
+    service: UserServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[FollowStateOut]:
+    """关注用户（幂等）。关注是纯关系信号，不授予任何权限。"""
+    return ok(await service.follow(current_user, user_id))
+
+
+@_users.delete("/{user_id}/follow", response_model=ApiResponse[FollowStateOut])
+async def unfollow_user(
+    user_id: uuid.UUID,
+    service: UserServiceDep,
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[FollowStateOut]:
+    """取消关注（幂等）。"""
+    return ok(await service.unfollow(current_user, user_id))
 
 
 router.include_router(_auth)

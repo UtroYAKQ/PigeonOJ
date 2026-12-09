@@ -47,6 +47,31 @@ class UserLookupOut(BaseModel):
     avatar_url: str | None = None
 
 
+class UserSocialItemOut(BaseModel):
+    """关注 / 粉丝 / 用户搜索结果项（社交公开字段，不含邮箱与账号状态）。"""
+
+    id: uuid.UUID
+    nickname: str
+    avatar_url: str | None = None
+    signature: str | None = None
+    # 关注发生时间；用户搜索结果无此值
+    followed_at: datetime | None = None
+    # 当前 viewer 是否关注该用户
+    is_following: bool = False
+    # 该用户是否关注当前 viewer（用于「互相关注 / 回关」）
+    is_followed_by: bool = False
+    is_self: bool = False
+
+
+class FollowStateOut(BaseModel):
+    """一次关注 / 取关后的目标用户关系状态与计数。"""
+
+    is_following: bool
+    is_followed_by: bool
+    followers_count: int
+    following_count: int
+
+
 class LoginResult(BaseModel):
     """登录成功响应：会话 token + 用户公开信息。"""
 

@@ -35,6 +35,8 @@ const props = withDefaults(
     emptyText?: string
     skeletonCount?: number
     rowClick?: (row: any) => void
+    /** 行悬停 / 聚焦：预取详情页资源等轻量动作，不改变点击语义 */
+    rowHover?: (row: any) => void
     rowClass?: (row: any) => string
     selectable?: boolean
     rowKey?: (row: any) => string | number
@@ -171,6 +173,8 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
               :role="rowClick ? 'button' : undefined"
               :tabindex="rowClick ? 0 : undefined"
               @click="rowClick?.(item)"
+              @mouseenter="rowHover?.(item)"
+              @focus="rowHover?.(item)"
               @keydown="onRowKeydown($event, item)"
             >
               <TableCell v-if="selectable" class="w-10" @click.stop>

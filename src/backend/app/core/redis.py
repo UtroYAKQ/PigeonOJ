@@ -9,6 +9,7 @@ Key 约定见 docs/operations.md「Redis 约定」：
 - `rank:contest:<id>`             榜单读缓存（权威在 contest_rankings，写路径主动失效）
 - `sandbox:node:<id>`             沙箱节点运行时状态
 - `upload:rate:<kind>:<user_id>`  文件上传固定窗口计数（频控）
+- `social:rate:<kind>:<user_id>`  社交操作固定窗口计数（关注 / 取关 / 用户搜索）
 - `verify_invite:<token>`         验题邀请链接载荷（problem_id + TTL）
 - `verify_invite_problem:<pid>`   验题邀请反向索引（problem_id → token）
 
@@ -41,6 +42,7 @@ EMAIL_RESEND_KEY_PREFIX = "email:resend:"
 RANK_CONTEST_KEY_PREFIX = "rank:contest:"
 LOGIN_FAIL_KEY_PREFIX = "login:fail:"
 UPLOAD_RATE_KEY_PREFIX = "upload:rate:"
+SOCIAL_RATE_KEY_PREFIX = "social:rate:"
 TEAM_INVITE_KEY_PREFIX = "team:invite:"
 JUDGE_SELFTEST_KEY_PREFIX = "judge:selftest:"
 JUDGE_COOLDOWN_KEY_PREFIX = "judge:cooldown:"

@@ -71,6 +71,19 @@ function onToggleMine(value: boolean): void {
   onSearch()
 }
 
+/**
+ * 行悬停 / 聚焦时预取写题页与编辑器 chunk。
+ * 点击后路由组件和 CodeMirror 都已命中浏览器缓存，避免「点开才开始下载」。
+ * 每个题目只预取一次；模块缓存保证重复调用无副作用。
+ */
+const prefetchedProblems = new Set<string>()
+function prefetchProblem(row: ProblemSummary): void {
+  if (prefetchedProblems.has(row.id)) return
+  prefetchedProblems.add(row.id)
+  void import('@/views/problems/ProblemDetailView.vue')
+  void import('@/components/common/CodeEditorImpl.vue')
+}
+
 const isManager = computed(() => userStore.isAdmin)
 
 function numeric(value: string | number): number | undefined {
@@ -286,6 +299,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       min-width="880px"
       :empty-text="t('problems.list.empty')"
       :row-click="(row: ProblemSummary) => router.push(`/problems/${row.id}`)"
+      :row-hover="prefetchProblem"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     >

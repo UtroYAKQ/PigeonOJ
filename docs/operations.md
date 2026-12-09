@@ -93,7 +93,8 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 ### 最低资源要求
 
 - compose 顶层 `name: pigeonoj`，卷名 `pigeonoj_pgdata` 等
-- 各服务 `mem_limit`：db 384m / redis 128m / minio 384m / backend 512m / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 4g）
+- 各服务 `mem_limit`：db 1g / redis 256m / minio 384m / backend 1g / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 4g）
+- PostgreSQL 启动参数随容器内存调整：`shared_buffers=256MB`、`effective_cache_size=768MB`、`work_mem=8MB`、`maintenance_work_mem=64MB`；内存更小时按比例下调，不要超过容器 `mem_limit` 的 25%（`shared_buffers`）
 - 前端构建（vue-tsc + vite）建议 ≥2GB 内存 + ≥1GB swap；小内存注入：`docker compose build --build-arg NODE_OPTIONS=--max-old-space-size=1536 frontend`
 - Docker Hub 不可达时配置 `/etc/docker/daemon.json` 镜像加速器
 
@@ -187,13 +188,14 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | `judge:requeue:<submission_id>` | 维护循环重派互斥锁（失败 5s / 成功升级 300s 在途保护） | 5s / 300s |
 | `judge:attempts:<submission_id>` | 断线 / judging 超时回收次数；满 3 次转 system_error | 1 小时 |
 | `upload:rate:<kind>:<user_id>` | 上传固定窗口计数（kind = avatar / image / site_logo） | 1 小时 |
+| `social:rate:<kind>:<user_id>` | 社交操作固定窗口计数（kind = follow / search） | 60 秒 |
 
 ### 缓存一致性
 
 - 会话、邀请链接、判题节点状态为 Redis 唯一事实来源，不落库
 - 用户快照仅用于认证读路径；写路径（资料 / 改密 / 换绑 / 封禁 / 注销）必须回源 DB，变更后主动失效 key，Redis 异常由 15s TTL 兜底
 - 榜单以 `contest_rankings` 为权威，Redis 仅读缓存；写路径（判题回写、自动封榜、手动解冻）主动失效，且判题回写 / 封榜 / 解冻在 **DB commit 后**补删对应 key（消除「先删缓存后提交」窗口内并发读回填旧榜单；判题回写失效 live/frozen，封榜 / 解冻失效双 key）；Redis 异常时读写降级直查数据库，分级 TTL 兜底最终一致（进行中 TTL 大于前端 15s 轮询间隔，令轮询命中缓存）
-- 全局判题并发上限由网关注册表在内存统计（节点 in-flight 之和），不占 Redis
+- 全局判题并发上限由网关注册表在内存统计（节点 in-flight 之和），不占 Redis；`sandbox.judge_concurrency` 建议 ≈ 全部节点 capacity 之和，低于实际容量会让提交无谓地停在 pending，高于容量则由节点侧排队兜底
 
 ## 6. 后台调度
 

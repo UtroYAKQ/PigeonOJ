@@ -1,4 +1,4 @@
-"""用户模块数据模型：users / user_sessions / roles / user_roles。
+"""用户模块数据模型：users / user_sessions / user_follows / roles / user_roles。
 
 表结构与 docs/contracts.md §4、docs/architecture.md §5 权限设计对齐；
 唯一来源是 alembic/versions/ 下的迁移 SQL。
@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     Integer,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -87,6 +88,33 @@ class UserSession(Base):
             "last_active_at",
             postgresql_where=text("revoked_at IS NULL"),
         ),
+    )
+
+
+class UserFollow(Base):
+    """用户关注关系（docs/contracts.md §4.2）。
+
+    - 复合主键 (follower, followee) = 一行关注边；重复关注幂等；
+    - 禁止自关注（CHECK）；账号软注销时关系保留，查询按账号状态过滤；
+    - 关注是纯关系信号：不参与任何权限判定，不产生通知 / 动态流。
+    """
+
+    __tablename__ = "user_follows"
+
+    follower_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    followee_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint("follower_id <> followee_id", name="ck_user_follows_not_self"),
+        Index("ix_user_follows_follower_created", "follower_id", "created_at"),
+        Index("ix_user_follows_followee_created", "followee_id", "created_at"),
     )
 
 

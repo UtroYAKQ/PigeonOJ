@@ -161,7 +161,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 列表搜索、筛选与分页状态统一通过 `composables/useListQuery.ts` 写入 URL query（键名稳定且与列表语义一致，到 API 参数的映射由页面负责）：用户主动查询 / 切换筛选 / 翻页用 `router.push` 记录历史，浏览器前进 / 后退回填状态并重拉受影响的列表；默认值从 URL 省略，保留 `tab` 等无关 query，弹窗与勾选态不写入 URL。
 
 - **缓存**：各列表 / 工作台（题库、题单、比赛、团队、组织、广场、管理后台列表与在线用户）
-- **不缓存**：所有详情页、编辑页、上下文写题页、评测结果页、题目预览、邀请页、个人中心子页内容（主页 / 设置 / 提交详情等）。`/user` 的外层壳例外：`AppLayout` 固定 `viewKey='/user'` 并纳入 keep-alive，切 tab 不得重建外层壳（见 §6.3）
+- **不缓存**：所有详情页、编辑页、上下文写题页、评测结果页、题目预览、邀请页、个人中心子页内容（主页 / 社交 / 设置 / 提交详情等）。`/user` 的外层壳例外：`AppLayout` 固定 `viewKey='/user'` 并纳入 keep-alive，切 tab 不得重建外层壳（见 §6.3）
 - 评测结果页每次进入重新请求，不依赖 KeepAlive；在线用户列表的轮询仍须在 `onDeactivated` 暂停、`onActivated` 恢复
 - 写题代码不依赖页面缓存：按「用户 + 题目 + 语言」经 `useCodeDraft` 持久化到 localStorage
 - 新增页面默认不缓存，仅列表 / 工作台可声明 `meta.keepAlive`
@@ -187,7 +187,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 1. `/user` 必须左右两栏：左栏**整列撑满**工作台高度（`WorkbenchShell` 视口锁定，不是浮起小卡片），右栏为内容区。**禁止**上下布局、顶部横排资料，或在内容区再套第二根左侧导航。
 2. 页面顶部**不显示**「个人主页」等重复标题；`WorkbenchShell` 不传 `title`。
-3. tab 位于右栏顶部并**贴左**（`justify-start`），必须用 `ui/tabs` 的 `Tabs / TabsList / TabsTrigger`，禁止手写 tab / 按钮组。顺序固定：主页 → 最近提交 → 比赛记录 → 错题本 → 资料 → 安全 → 登录设备。
+3. tab 位于右栏顶部并**贴左**（`justify-start`），必须用 `ui/tabs` 的 `Tabs / TabsList / TabsTrigger`，禁止手写 tab / 按钮组。顺序固定：主页 → 最近提交 → 比赛记录 → 社交 → 错题本 → 资料 → 安全 → 登录设备。
 4. 左栏只放资料，不承担导航：头像（点击换头像；未上传时用 `BaseAvatar` 默认用户图，**不得用昵称 / 邮箱首字母生成**）、昵称、角色 `Badge`、签名、6 项指标行（已通过 / 总提交 / 通过率 / 活跃天数 / 错题本 / 参赛）、底部邮箱与加入时间。
 5. 一律使用 shadcn-vue 标准组件（`Card / CardContent / CardFooter / CardHeader / CardTitle / CardDescription`、`Tabs`、`Avatar`、`Badge`、`Separator`），禁止用原生 `div/header/button` 手拼卡片头与按钮样式。
 
@@ -207,6 +207,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 12. `AppLayout` 对 `/user` 子路由固定 `viewKey='/user'` 并纳入 keep-alive，切 tab 不得重建外层壳；`/users/me/stats` 结果按用户内存缓存，切 tab 或短暂重建不得出现左栏指标「先空后填」的闪烁。
 13. 统计口径：`GET /users/me/stats` 排除验题、按 `Asia/Shanghai` 切日；数据只能来自现有表（submissions / 题目标签关系 / 错题本 / 比赛报名），禁止为展示造 mock 数据。
+14. 「社交」必须是独立 tab `/user/social`：内部用 `Tabs` 切换「我的关注 / 我的粉丝」（`?view=followers`，默认不写）；列表统一用 `LineList` + `SocialUserRow`，分页与昵称过滤走服务端（`GET /users/{id}/following|followers`）；「查找用户」使用 `Dialog` + 防抖搜索（`GET /users/search`），关注 / 取关统一 `FollowButton`（先更新本地状态，失败提示）；社交页不声明 `keepAlive`。
 
 ## 7. 组织与社区
 
@@ -230,6 +231,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 | `InlineNotice` | 语义提示条（info / success / warning / danger / neutral） |
 | `DateTimeField` | 统一 `datetime-local` 输入（时间戳模型 + 清空） |
 | `SearchFilterBar` | 搜索框 + 筛选插槽 + 「查询」+ 右侧动作区 |
+| `FollowButton` / `SocialUserRow` / `FollowUserList` | 用户社交：关注 / 回关按钮、统一用户行、关注与粉丝分页列表 |
 | `RefreshButton` / `FilterCheckbox` | 刷新按钮 / 列表工具条勾选筛选 |
 | `WorkbenchShell` / `PageShell` | 视口锁定列表壳 / 自然滚动内容壳 |
 | `StatusTag` / `ToneBadge` | 提交状态 / 通用语义徽标（取自 `tone.ts`） |

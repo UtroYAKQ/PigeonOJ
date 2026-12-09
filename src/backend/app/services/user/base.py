@@ -5,6 +5,7 @@ from app.enums import UserStatus
 from app.repositories.role import RoleRepository
 from app.repositories.session import SessionRepository
 from app.repositories.user import UserRepository
+from app.repositories.follow import UserFollowRepository
 from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
@@ -26,6 +27,7 @@ class UserBase:
         self.users = UserRepository(db)
         self.sessions = SessionRepository(db)
         self.roles = RoleRepository(db)
+        self.follows = UserFollowRepository(db)
         self._problem_detail = problem_detail
 
     def _require_problem_detail(self) -> ProblemDetailPort:
