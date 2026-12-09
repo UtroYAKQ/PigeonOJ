@@ -23,6 +23,7 @@ import {
   Send,
   Trophy,
   User as UserIcon,
+  Users,
 } from '@lucide/vue'
 
 import { uploadAvatar } from '@/api/files'
@@ -145,6 +146,7 @@ const tabs = computed(() => [
   { key: '/user', label: t('user.home'), icon: Home },
   { key: '/user/submissions', label: t('userStats.recentSubmissions'), icon: History },
   { key: '/user/contests', label: t('userHome.contests'), icon: Trophy },
+  { key: '/user/social', label: t('user.social'), icon: Users },
   { key: '/user/wrong-book', label: t('wrongBook.title'), icon: Bookmark },
   { key: '/user/profile', label: t('user.account'), icon: UserIcon },
   { key: '/user/sessions', label: t('user.sessions'), icon: Monitor },

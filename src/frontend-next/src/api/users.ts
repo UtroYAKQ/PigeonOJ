@@ -4,12 +4,15 @@
  */
 import { apiRequest } from './http'
 import type {
+  FollowState,
   PageResult,
   ProblemDetail,
   ProfilePatch,
   User,
   UserRecentSubmission,
   UserSession,
+  UserSocialItem,
+  UserSocialQuery,
   UserStats,
   UserSubmissionQuery,
 } from '@/types'
@@ -63,4 +66,46 @@ export function revokeSession(sessionId: string) {
 /** DELETE /users/me/sessions — 下线其他设备（批量撤销除当前会话外的全部有效会话） */
 export function revokeOtherSessions() {
   return apiRequest<null>('DELETE', '/users/me/sessions')
+}
+
+// ---- 社交（docs/contracts.md §4.2.1） ----
+
+function socialQueryString(query: UserSocialQuery): string {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.page_size) params.set('page_size', String(query.page_size))
+  if (query.keyword) params.set('keyword', query.keyword)
+  const qs = params.toString()
+  return qs ? `?${qs}` : ''
+}
+
+/** GET /users/search — 按昵称模糊搜索用户（仅登录） */
+export function searchUsers(keyword: string): Promise<UserSocialItem[]> {
+  return apiRequest('GET', `/users/search${socialQueryString({ keyword })}`)
+}
+
+/** GET /users/{id}/following — 某用户的关注列表 */
+export function listUserFollowing(
+  userId: string,
+  query: UserSocialQuery = {},
+): Promise<PageResult<UserSocialItem>> {
+  return apiRequest('GET', `/users/${userId}/following${socialQueryString(query)}`)
+}
+
+/** GET /users/{id}/followers — 某用户的粉丝列表 */
+export function listUserFollowers(
+  userId: string,
+  query: UserSocialQuery = {},
+): Promise<PageResult<UserSocialItem>> {
+  return apiRequest('GET', `/users/${userId}/followers${socialQueryString(query)}`)
+}
+
+/** POST /users/{id}/follow — 关注用户（幂等） */
+export function followUser(userId: string): Promise<FollowState> {
+  return apiRequest('POST', `/users/${userId}/follow`)
+}
+
+/** DELETE /users/{id}/follow — 取消关注（幂等） */
+export function unfollowUser(userId: string): Promise<FollowState> {
+  return apiRequest('DELETE', `/users/${userId}/follow`)
 }

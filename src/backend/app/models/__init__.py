@@ -33,7 +33,7 @@ from app.models.team import (  # noqa: F401
     TeamProblemRef,
     TeamUserProblemStat,
 )
-from app.models.user import Role, User, UserRole, UserSession  # noqa: F401
+from app.models.user import Role, User, UserFollow, UserRole, UserSession  # noqa: F401
 
 __all__ = [
     "Report",
@@ -70,6 +70,7 @@ __all__ = [
     "SystemConfig",
     "Role",
     "User",
+    "UserFollow",
     "UserRole",
     "UserSession",
 ]

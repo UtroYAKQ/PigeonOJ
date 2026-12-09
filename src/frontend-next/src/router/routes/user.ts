@@ -96,6 +96,18 @@ export const userRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'social',
+        name: 'user-social',
+        component: () => import('@/views/user/SocialView.vue'),
+        meta: {
+          title: '社交',
+          titleKey: 'user.social',
+          icon: 'Users',
+          requiresAuth: true,
+          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
+        },
+      },
+      {
         path: 'profile',
         name: 'user-profile',
         component: () => import('@/views/user/ProfileView.vue'),

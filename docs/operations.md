@@ -188,6 +188,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | `judge:requeue:<submission_id>` | 维护循环重派互斥锁（失败 5s / 成功升级 300s 在途保护） | 5s / 300s |
 | `judge:attempts:<submission_id>` | 断线 / judging 超时回收次数；满 3 次转 system_error | 1 小时 |
 | `upload:rate:<kind>:<user_id>` | 上传固定窗口计数（kind = avatar / image / site_logo） | 1 小时 |
+| `social:rate:<kind>:<user_id>` | 社交操作固定窗口计数（kind = follow / search） | 60 秒 |
 
 ### 缓存一致性
 

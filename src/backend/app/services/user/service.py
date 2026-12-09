@@ -8,10 +8,11 @@ from app.services.user.auth_cases import AuthCases
 from app.services.user.base import UserBase
 from app.services.user.problem_entry import UserProblemEntryCases
 from app.services.user.profile import UserProfileCases
+from app.services.user.social import UserSocialCases
 from app.services.user.stats import UserStatsCases
 
 
-class UserService(UserBase, UserProfileCases, UserStatsCases, UserAdminCases):
+class UserService(UserBase, UserProfileCases, UserStatsCases, UserAdminCases, UserSocialCases):
     pass
 
 

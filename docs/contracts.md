@@ -240,6 +240,21 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 索引：INDEX(`user_id`, `expires_at`, `revoked_at`)
 
+### 4.2.1 `user_follows`
+
+用户关注关系（纯关系信号，不参与权限判定）。
+
+| 字段 | 类型 | 约束/默认 | 说明 |
+| --- | --- | --- | --- |
+| follower_id | UUID | PK（复合）, FK → users.id（ON DELETE CASCADE） | 关注发起人 |
+| followee_id | UUID | PK（复合）, FK → users.id（ON DELETE CASCADE） | 被关注人 |
+| created_at | TIMESTAMPTZ | NOT NULL DEFAULT now() | 关注时间 |
+
+约束：PRIMARY KEY(`follower_id`, `followee_id`)、CHECK(`follower_id <> followee_id`)。
+
+索引：INDEX(`follower_id`, `created_at`)、INDEX(`followee_id`, `created_at`)、
+`users.nickname` GIN `gin_trgm_ops`（用户昵称模糊搜索）。
+
 ### 4.3 账号状态
 
 | 状态 | 触发 | 恢复 | 登录 |
@@ -262,6 +277,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 只能读写本人资料与会话：SQL 必须带 `WHERE user_id = ?`
 - 注销为软注销：`status='deleted'`，`email` 替换为脱敏值（`u<id>@invalid.local`）释放邮箱并保持唯一
 - 会话撤销仅本人可执行；返回用户对象必须排除 `password`
+- 公开社交字段（昵称 / 头像 / 签名 / 关注时间）与关注、粉丝列表是显式公开数据，不适用上述本人所有权约束；但**不得**返回邮箱、账号状态、登录信息或编辑器偏好
 
 ### 4.6 端点
 
@@ -282,6 +298,11 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/me/sessions | auth | 会话列表（带 `current` / `online`——5 分钟活跃窗口） | - |
 | DELETE | /users/me/sessions/{sid} | owner | 注销指定会话 | - |
 | DELETE | /users/me/sessions | auth | 下线其他设备（**物理删除**除当前外全部会话行 + 清缓存） | - |
+| GET | /users/search | auth | 按昵称模糊搜索可见用户（最多 20 条；只返回公开社交字段，不返回邮箱；限频 4002） | keyword |
+| GET | /users/{id}/following | public | 某用户关注的人（分页，按关注时间倒序；只展示 active / frozen 账号） | page, page_size, keyword |
+| GET | /users/{id}/followers | public | 某用户的粉丝（分页，按关注时间倒序；只展示 active / frozen 账号） | page, page_size, keyword |
+| POST | /users/{id}/follow | auth | 关注用户（幂等）；自关注 1001、目标不可见 3001、超上限 3002、频控 4002 | - |
+| DELETE | /users/{id}/follow | auth | 取消关注（幂等；目标封禁 / 注销后仍可清理关系） | - |
 
 ### 4.7 关键行为
 
@@ -291,6 +312,11 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
    **会话撤销**：修改密码保留当前会话、撤销其他设备会话；重置密码撤销全部会话；均清理 Redis 热点与节流缓存。
 3. **同设备去重**：同 `user_id + device_info` 的旧有效会话在新登录时失效（revoked + 清缓存）。顺序为**先建新会话、后清理同设备旧会话（排除新 token）**——并发登录下收敛为一设备一会话；UA 无法识别的会话不参与去重。
 4. **会话活跃回写**：Redis `session:active:<token_hash>`（TTL 5 分钟）做节流阀，窗口到期才回写 `last_active_at`；「在线中」= 最近 5 分钟有活动。
+5. **关注（社交）**：
+   - 关注是**纯关系信号**：不授予任何题目 / 题单 / 比赛 / 团队 / 提交详情权限，不触发站内通知，不生成动态流。
+   - 关注 / 取关均幂等；单用户关注上限 1000（`3002`）；自关注 `1001`；目标 `banned` / `deleted` 按 `3001` 处理且不出现在列表与计数中。
+   - 关注、粉丝列表与计数只统计 `active` / `frozen` 账号；账号封禁 / 注销后关系行保留但隐藏，恢复后重新出现。
+   - 用户搜索仅登录可用，按昵称模糊匹配（不按邮箱），结果不返回邮箱与账号状态；固定窗口频控超限 `4002`。
 
 ---
 

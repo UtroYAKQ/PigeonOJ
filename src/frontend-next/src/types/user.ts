@@ -131,3 +131,33 @@ export interface UserSubmissionQuery {
   page?: number
   page_size?: number
 }
+
+/** 关注 / 粉丝 / 用户搜索结果项（公开社交字段，不含邮箱与账号状态） */
+export interface UserSocialItem {
+  id: string
+  nickname: string
+  avatar_url: string | null
+  signature: string | null
+  /** 关注发生时间；用户搜索结果为空 */
+  followed_at: string | null
+  /** 当前 viewer 是否关注该用户 */
+  is_following: boolean
+  /** 该用户是否关注当前 viewer（用于互相关注 / 回关） */
+  is_followed_by: boolean
+  is_self: boolean
+}
+
+/** 关注 / 取关后的关系状态（目标用户视角的计数） */
+export interface FollowState {
+  is_following: boolean
+  is_followed_by: boolean
+  followers_count: number
+  following_count: number
+}
+
+export interface UserSocialQuery {
+  page?: number
+  page_size?: number
+  keyword?: string
+}
+
