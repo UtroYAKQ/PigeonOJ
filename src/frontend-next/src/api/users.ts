@@ -6,9 +6,13 @@ import { apiRequest } from './http'
 import type {
   FollowState,
   PageResult,
+  PlazaPostSummary,
   ProblemDetail,
   ProfilePatch,
+  SolutionSummary,
   User,
+  UserPublicActivity,
+  UserPublicProfile,
   UserRecentSubmission,
   UserSession,
   UserSocialItem,
@@ -108,4 +112,44 @@ export function followUser(userId: string): Promise<FollowState> {
 /** DELETE /users/{id}/follow — 取消关注（幂等） */
 export function unfollowUser(userId: string): Promise<FollowState> {
   return apiRequest('DELETE', `/users/${userId}/follow`)
+}
+// ---- 对外个人主页（docs/contracts.md §4.6） ----
+
+function publicPageString(page?: number, pageSize?: number): string {
+  const params = new URLSearchParams()
+  if (page) params.set('page', String(page))
+  if (pageSize) params.set('page_size', String(pageSize))
+  const qs = params.toString()
+  return qs ? `?${qs}` : ''
+}
+
+/** GET /users/{id} — 对外个人主页资料（匿名可访问） */
+export function getUserPublicProfile(userId: string): Promise<UserPublicProfile> {
+  return apiRequest('GET', `/users/${userId}`)
+}
+
+/** GET /users/{id}/activity — 对外个人主页题海星图 */
+export function getUserPublicActivity(userId: string): Promise<UserPublicActivity> {
+  return apiRequest('GET', `/users/${userId}/activity`)
+}
+
+/** GET /users/{id}/solutions — 某作者的公开题解 */
+export function listUserPublicSolutions(
+  userId: string,
+  page = 1,
+  pageSize = 20,
+): Promise<PageResult<SolutionSummary>> {
+  return apiRequest('GET', `/users/${userId}/solutions${publicPageString(page, pageSize)}`)
+}
+
+/** GET /users/{id}/plaza-posts — 某作者已发布的广场内容 */
+export function listUserPublicPlazaPosts(
+  userId: string,
+  page = 1,
+  pageSize = 20,
+): Promise<PageResult<PlazaPostSummary>> {
+  return apiRequest(
+    'GET',
+    `/users/${userId}/plaza-posts${publicPageString(page, pageSize)}`,
+  )
 }

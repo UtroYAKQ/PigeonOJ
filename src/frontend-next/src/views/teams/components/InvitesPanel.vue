@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { UserPlus, Loader2 } from '@lucide/vue'
 
@@ -75,10 +76,18 @@ const columns = computed<AppTableColumn<TeamApplicationItem>[]>(() => [
     key: 'applicant',
     title: t('teams.applications.applicant'),
     cell: (row) =>
-      h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
-        h(BaseAvatar, { name: row.nickname, size: 30 }),
-        h('span', { class: 'truncate text-[13px] font-medium' }, row.nickname),
-      ]),
+      h(
+        RouterLink,
+        {
+          to: `/users/${row.user_id}`,
+          class:
+            'flex min-w-0 items-center gap-2.5 py-0.5 transition-colors hover:text-primary',
+        },
+        () => [
+          h(BaseAvatar, { name: row.nickname, size: 30 }),
+          h('span', { class: 'truncate text-[13px] font-medium' }, row.nickname),
+        ],
+      ),
   },
   {
     key: 'source',

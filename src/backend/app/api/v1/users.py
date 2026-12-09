@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import (
     AuthServiceDep,
+    CommunityServiceDep,
     UserEntryServiceDep,
     UserServiceDep,
     get_bearer_token,
@@ -19,6 +20,7 @@ from app.api.deps import (
     get_optional_user,
 )
 from app.models.user import User
+from app.schemas.community import PlazaPostSummary, SolutionSummary
 from app.schemas.problem import ProblemDetail
 from app.schemas.user import (
     ChangeEmailRequest,
@@ -34,6 +36,8 @@ from app.schemas.user import (
     RecentSubmissionOut,
     SessionOut,
     UserPublic,
+    UserPublicActivityOut,
+    UserPublicProfileOut,
     UserSocialItemOut,
     UserStatsOut,
 )
@@ -293,6 +297,58 @@ async def unfollow_user(
 ) -> ApiResponse[FollowStateOut]:
     """取消关注（幂等）。"""
     return ok(await service.unfollow(current_user, user_id))
+
+
+# ---- 对外个人主页（公开；docs/contracts.md §4.3） ----
+
+
+@_users.get("/{user_id}", response_model=ApiResponse[UserPublicProfileOut])
+async def get_user_public_profile(
+    user_id: uuid.UUID,
+    service: UserServiceDep,
+    viewer: User | None = Depends(get_optional_user),
+) -> ApiResponse[UserPublicProfileOut]:
+    """对外个人主页资料（匿名可访问；仅公开社交字段与关注计数）。"""
+    return ok(await service.get_public_profile(user_id, viewer))
+
+
+@_users.get("/{user_id}/activity", response_model=ApiResponse[UserPublicActivityOut])
+async def get_user_public_activity(
+    user_id: uuid.UUID,
+    service: UserServiceDep,
+) -> ApiResponse[UserPublicActivityOut]:
+    """对外个人主页题海星图（仅每日提交 / 通过聚合，不含提交明细）。"""
+    return ok(await service.get_public_activity(user_id))
+
+
+@_users.get(
+    "/{user_id}/solutions",
+    response_model=ApiResponse[PaginatedResponse[SolutionSummary]],
+)
+async def list_user_public_solutions(
+    user_id: uuid.UUID,
+    service: CommunityServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> ApiResponse[PaginatedResponse[SolutionSummary]]:
+    """某作者的公开题解（仅 published 且题目全站公开可见）。"""
+    items, total = await service.list_author_solutions(user_id, page, page_size)
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@_users.get(
+    "/{user_id}/plaza-posts",
+    response_model=ApiResponse[PaginatedResponse[PlazaPostSummary]],
+)
+async def list_user_public_plaza_posts(
+    user_id: uuid.UUID,
+    service: CommunityServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> ApiResponse[PaginatedResponse[PlazaPostSummary]]:
+    """某作者已发布的广场内容（removed 不展示）。"""
+    items, total = await service.list_author_plaza_posts(user_id, page, page_size)
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 
 router.include_router(_auth)

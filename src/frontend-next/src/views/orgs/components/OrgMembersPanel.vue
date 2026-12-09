@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Plus } from '@lucide/vue'
 
@@ -208,8 +209,22 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
       title: t('teams.members.user'),
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
-          h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 30 }),
-          h('span', { class: 'truncate text-[13px] font-medium', title: row.nickname }, row.nickname),
+          h(
+            RouterLink,
+            {
+              to: `/users/${row.user_id}`,
+              class:
+                'flex min-w-0 items-center gap-2.5 transition-colors hover:text-primary',
+            },
+            () => [
+              h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 30 }),
+              h(
+                'span',
+                { class: 'truncate text-[13px] font-medium', title: row.nickname },
+                row.nickname,
+              ),
+            ],
+          ),
           row.user_id === userStore.user?.id
             ? h(
                 'span',

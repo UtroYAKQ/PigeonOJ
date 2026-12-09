@@ -7,8 +7,15 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.enums import PlazaPostStatus, CommentTargetType, SolutionStatus
+from app.enums import (
+    PlazaPostStatus,
+    CommentTargetType,
+    ProblemStatus,
+    ProblemVisibility,
+    SolutionStatus,
+)
 from app.models.community import PlazaPost, Comment, Solution
+from app.models.problem import Problem
 
 
 class SolutionRepository:
@@ -62,6 +69,38 @@ class SolutionRepository:
         if keyword:
             conditions.append(Solution.title.ilike(f"%{keyword}%"))
         return await self._page(conditions, page, page_size)
+
+    async def list_by_author(
+        self, author_id: uuid.UUID, page: int, page_size: int
+    ) -> tuple[list[Solution], int]:
+        """某作者的公开题解（对外主页用）。
+
+        仅 published 且题目为全站公开（visibility=public）、已发布（status=published）：
+        组织题 / 私有题 / 草稿题 / 已归档题的题解都属于题目门控范围，不出现在公开主页。
+        """
+        conditions = [
+            Solution.user_id == author_id,
+            Solution.status == SolutionStatus.PUBLISHED,
+            Problem.visibility == ProblemVisibility.PUBLIC,
+            Problem.status == ProblemStatus.PUBLISHED,
+        ]
+        count_stmt = (
+            select(func.count())
+            .select_from(Solution)
+            .join(Problem, Problem.id == Solution.problem_id)
+            .where(*conditions)
+        )
+        total = (await self.db.execute(count_stmt)).scalar_one()
+        stmt = (
+            select(Solution)
+            .join(Problem, Problem.id == Solution.problem_id)
+            .where(*conditions)
+            .order_by(Solution.created_at.desc(), Solution.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        rows = list((await self.db.execute(stmt)).scalars().all())
+        return rows, int(total)
 
     async def list_admin(
         self,
@@ -258,6 +297,16 @@ class PlazaPostRepository:
                     PlazaPost.description.ilike(f"%{keyword}%"),
                 )
             )
+        return await self._page(conditions, page, page_size)
+
+    async def list_by_author(
+        self, author_id: uuid.UUID, page: int, page_size: int
+    ) -> tuple[list[PlazaPost], int]:
+        """某作者已发布的广场内容（对外主页用；removed 不展示）。"""
+        conditions = [
+            PlazaPost.user_id == author_id,
+            PlazaPost.status == PlazaPostStatus.PUBLISHED,
+        ]
         return await self._page(conditions, page, page_size)
 
     async def list_admin(

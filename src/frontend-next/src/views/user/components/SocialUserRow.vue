@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 社交用户行：头像 / 昵称 / 签名 / 互关标识 / 关注按钮，列表与搜索弹窗共用。 */
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -28,24 +29,31 @@ function onFollowChange(state: FollowState): void {
 </script>
 
 <template>
-  <div class="flex min-w-0 items-center gap-3 px-3 py-3 sm:px-4">
-    <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="40" bordered />
+  <div
+    class="flex min-w-0 items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4"
+  >
+    <RouterLink
+      :to="`/users/${item.id}`"
+      class="flex min-w-0 flex-1 items-center gap-3 rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="40" bordered />
 
-    <div class="min-w-0 flex-1">
-      <div class="flex min-w-0 items-center gap-1.5">
-        <span class="truncate text-[13px] font-medium">{{ item.nickname }}</span>
-        <Badge
-          v-if="item.is_following && item.is_followed_by"
-          variant="secondary"
-          class="shrink-0"
-        >
-          {{ t('social.mutual') }}
-        </Badge>
+      <div class="min-w-0 flex-1">
+        <div class="flex min-w-0 items-center gap-1.5">
+          <span class="truncate text-[13px] font-medium">{{ item.nickname }}</span>
+          <Badge
+            v-if="item.is_following && item.is_followed_by"
+            variant="secondary"
+            class="shrink-0"
+          >
+            {{ t('social.mutual') }}
+          </Badge>
+        </div>
+        <p class="mt-0.5 truncate text-[12px] text-muted-foreground">
+          {{ item.signature || t('userHome.noSignature') }}
+        </p>
       </div>
-      <p class="mt-0.5 truncate text-[12px] text-muted-foreground">
-        {{ item.signature || t('userHome.noSignature') }}
-      </p>
-    </div>
+    </RouterLink>
 
     <span
       v-if="showFollowedAt && item.followed_at"

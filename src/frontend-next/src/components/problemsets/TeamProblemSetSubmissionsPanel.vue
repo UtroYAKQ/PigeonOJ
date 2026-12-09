@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { listTeamProblemSetSubmissions } from '@/api/teams'
@@ -81,10 +81,19 @@ const columns = computed<AppTableColumn<TeamSetSubmissionItem>[]>(() => [
     title: t('problemSets.submissions.user'),
     width: '170px',
     cell: (row) =>
-      h('div', { class: 'flex min-w-0 items-center gap-2' }, [
-        h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 24 }),
-        h('span', { class: 'truncate' }, row.nickname),
-      ]),
+      h(
+        RouterLink,
+        {
+          to: `/users/${row.user_id}`,
+          class:
+            'flex min-w-0 items-center gap-2 transition-colors hover:text-primary',
+          onClick: (event: MouseEvent) => event.stopPropagation(),
+        },
+        () => [
+          h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 24 }),
+          h('span', { class: 'truncate' }, row.nickname),
+        ],
+      ),
   },
   {
     key: 'status',

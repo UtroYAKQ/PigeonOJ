@@ -278,6 +278,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 注销为软注销：`status='deleted'`，`email` 替换为脱敏值（`u<id>@invalid.local`）释放邮箱并保持唯一
 - 会话撤销仅本人可执行；返回用户对象必须排除 `password`
 - 公开社交字段（昵称 / 头像 / 签名 / 关注时间）与关注、粉丝列表是显式公开数据，不适用上述本人所有权约束；但**不得**返回邮箱、账号状态、登录信息或编辑器偏好
+- 对外个人主页（`/users/{id}`）可公开展示：公开社交字段、关注 / 粉丝计数、做题活跃聚合（每日提交 / 通过数）以及该用户的公开题解 / 广场内容；做题明细、错题本、参赛记录、具体提交内容仍属私有，不得输出
 
 ### 4.6 端点
 
@@ -303,6 +304,10 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/{id}/followers | public | 某用户的粉丝（分页，按关注时间倒序；只展示 active / frozen 账号） | page, page_size, keyword |
 | POST | /users/{id}/follow | auth | 关注用户（幂等）；自关注 1001、目标不可见 3001、超上限 3002、频控 4002 | - |
 | DELETE | /users/{id}/follow | auth | 取消关注（幂等；目标封禁 / 注销后仍可清理关系） | - |
+| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
+| GET | /users/{id}/activity | public | 对外个人主页题海星图（每日提交 / 通过聚合；目标不可见 404） | - |
+| GET | /users/{id}/solutions | public | 该用户公开题解（仅 published 且题目全站公开可见，分页） | page, page_size |
+| GET | /users/{id}/plaza-posts | public | 该用户已发布的广场内容（分页） | page, page_size |
 
 ### 4.7 关键行为
 

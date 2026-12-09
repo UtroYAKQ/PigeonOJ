@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
 
@@ -99,7 +99,12 @@ onMounted(load)
                   {{ solution.title }}
                 </h1>
                 <p class="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-                  <span>{{ solution.author.nickname }}</span>
+                  <RouterLink
+                    :to="`/users/${solution.author.id}`"
+                    class="transition-colors hover:text-primary"
+                  >
+                    {{ solution.author.nickname }}
+                  </RouterLink>
                   <span aria-hidden="true">·</span>
                   <span>{{ t('problems.solutions.editedAt', { time: formatDateTime(solution.updated_at) }) }}</span>
                   <ToneBadge

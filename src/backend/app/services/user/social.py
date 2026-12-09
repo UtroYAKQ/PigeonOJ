@@ -19,7 +19,7 @@ from app.core.exceptions import (
 from app.core.redis import SOCIAL_RATE_KEY_PREFIX, redis_incr
 from app.models.user import User, UserFollow
 from app.repositories.follow import VISIBLE_USER_STATUSES
-from app.schemas.user import FollowStateOut, UserSocialItemOut
+from app.schemas.user import FollowStateOut, UserPublicProfileOut, UserSocialItemOut
 from app.services.user.constants import (
     MAX_FOLLOWING,
     SOCIAL_FOLLOW_RATE_MAX,
@@ -91,6 +91,30 @@ class UserSocialCases:
             target.id, page=page, page_size=page_size, keyword=keyword
         )
         return await self._to_items(rows, viewer), total
+
+    async def get_public_profile(
+        self, target_id: uuid.UUID, viewer: User | None
+    ) -> UserPublicProfileOut:
+        """对外个人主页资料：仅公开社交字段 + 关注计数 + viewer 关系状态。
+
+        匿名 viewer 的关系全部为 False；目标不可见（banned / deleted / 不存在）→ 404。
+        """
+        target = await self._get_visible_user(target_id)
+        viewer_id = viewer.id if viewer is not None else None
+        relations = await self.follows.relations_with(viewer_id, [target.id])
+        is_following, is_followed_by = relations.get(target.id, (False, False))
+        return UserPublicProfileOut(
+            id=target.id,
+            nickname=target.nickname,
+            avatar_url=target.avatar_url,
+            signature=target.signature,
+            created_at=target.created_at,
+            followers_count=await self.follows.count_followers(target.id),
+            following_count=await self.follows.count_following(target.id),
+            is_following=is_following,
+            is_followed_by=is_followed_by,
+            is_self=viewer_id is not None and viewer_id == target.id,
+        )
 
     async def search_users(
         self, viewer: User, keyword: str, *, limit: int = SOCIAL_SEARCH_LIMIT

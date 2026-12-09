@@ -5,17 +5,19 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UsersRound } from '@lucide/vue'
+import { UserPlus, UsersRound } from '@lucide/vue'
 
 import { listUserFollowers, listUserFollowing } from '@/api/users'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LineList from '@/components/common/LineList.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import type { FollowState, UserSocialItem } from '@/types'
+import UserSearchDialog from './UserSearchDialog.vue'
 import SocialUserRow from './SocialUserRow.vue'
 
 type FollowListMode = 'following' | 'followers'
@@ -35,7 +37,8 @@ const { t } = useI18n()
 const loading = ref(false)
 const rows = ref<UserSocialItem[]>([])
 const keyword = ref('')
-const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isCurrent } =
+const searchOpen = ref(false)
+const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } =
   usePagination()
 
 async function load(silent = false): Promise<void> {
@@ -73,17 +76,12 @@ function onPageChange(value: number): void {
   void load()
 }
 
-function onPageSizeChange(value: number): void {
-  if (value === pageSize.value) return
-  changeSize(value)
-  void load()
-}
 
-/** 关注 / 取关后就地更新，再静默重拉保证 total 与「我的关注」移除语义准确 */
+/** 关注 / 取关只就地更新，不立即重拉列表：
+ *  误点取关后该行不会被移除，可直接在同一行再关注回来；翻页 / 刷新 / 切换时才重新同步。 */
 function onFollowChange(item: UserSocialItem, state: FollowState): void {
   item.is_following = state.is_following
   item.is_followed_by = state.is_followed_by
-  void load(true)
 }
 
 const emptyText = computed(() => {
@@ -116,6 +114,10 @@ watch(
       @reset="onSearch"
     >
       <template #actions>
+        <Button variant="outline" size="sm" @click="searchOpen = true">
+          <UserPlus class="size-3.5" />
+          {{ t('social.addUser') }}
+        </Button>
         <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load()" />
       </template>
     </SearchFilterBar>
@@ -126,13 +128,12 @@ watch(
       :total="total"
       :page="page"
       :page-size="pageSize"
-      :page-sizes="[20, 50]"
-      show-size-picker
+
       show-pager
       :get-key="rowKey"
       :empty-text="emptyText"
       @update:page="onPageChange"
-      @update:page-size="onPageSizeChange"
+
     >
       <template #skeleton>
         <div
@@ -161,5 +162,7 @@ watch(
         <span class="tabular-nums">{{ t('social.total', { count: total }) }}</span>
       </template>
     </LineList>
+
+    <UserSearchDialog v-model:open="searchOpen" @changed="onSearch" />
   </div>
 </template>

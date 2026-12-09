@@ -15,6 +15,17 @@ export const frontRoutes: RouteRecordRaw[] = [
     meta: { title: '首页', titleKey: 'nav.home', icon: 'HomeFilled' },
   },
   {
+    path: 'users/:id',
+    name: 'user-public-profile',
+    component: () => import('@/views/user/UserPublicView.vue'),
+    meta: {
+      title: '用户主页',
+      titleKey: 'userProfile.title',
+      hidden: true,
+      breadcrumbParent: { titleKey: 'nav.home', path: '/' },
+    },
+  },
+  {
     path: 'problems',
     redirect: '/problems/list',
     meta: { title: '题库', titleKey: 'nav.problems', icon: 'Collection' },

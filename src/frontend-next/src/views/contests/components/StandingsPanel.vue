@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { getContestBoard, listContestCellAccepted } from '@/api/contests'
 import { getTeamContestBoard, listTeamContestCellAccepted } from '@/api/teams'
+import { listUserFollowing } from '@/api/users'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import FilterCheckbox from '@/components/common/FilterCheckbox.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 
@@ -55,7 +57,38 @@ const loading = ref(false)
 const loaded = ref(false)
 const keyword = ref('')
 const page = ref(1)
+const onlyFollowing = ref(false)
+const followingIds = ref<Set<string>>(new Set())
 let pollTimer: number | null = null
+
+/** 登录态下拉取自己的关注用户 id 集合（分页取全量），供榜单标记与「只看关注」。
+ *  仅前端标注，不写入共享榜单缓存；失败时静默降级为不标记。 */
+async function loadFollowing(): Promise<void> {
+  const me = userStore.user?.id
+  if (!me) {
+    followingIds.value = new Set()
+    return
+  }
+  const ids = new Set<string>()
+  try {
+    for (let current = 1; current <= 50; current += 1) {
+      const result = await listUserFollowing(me, { page: current, page_size: 100 })
+      if (!result.items.length) break
+      for (const item of result.items) ids.add(item.id)
+      if (current * 100 >= result.total) break
+    }
+  } catch {
+    // 关注集合拉取失败：不标记关注，榜单照常展示
+  }
+  followingIds.value = ids
+}
+
+function onOnlyFollowingChange(value: boolean): void {
+  onlyFollowing.value = value
+  page.value = 1
+}
+
+watch(() => userStore.user?.id, () => void loadFollowing(), { immediate: true })
 
 const isAcm = computed(() => board.value?.rule_type === 'ACM')
 
@@ -120,9 +153,16 @@ const rows = computed<BoardRowView[]>(() => {
 })
 
 const filteredRows = computed<BoardRowView[]>(() => {
+  const meId = userStore.user?.id
+  let list = rows.value
+  if (onlyFollowing.value) {
+    list = list.filter(
+      (row) => row.user_id !== meId && followingIds.value.has(row.user_id),
+    )
+  }
   const needle = keyword.value.trim().toLowerCase()
-  if (!needle) return rows.value
-  return rows.value.filter((row) => row.nickname.toLowerCase().includes(needle))
+  if (!needle) return list
+  return list.filter((row) => row.nickname.toLowerCase().includes(needle))
 })
 
 const pagedRows = computed<BoardRowView[]>(() => {
@@ -169,9 +209,20 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       width: '170px',
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
-          h('span', { class: 'truncate font-medium' }, row.nickname),
+          h(
+            RouterLink,
+            {
+              to: `/users/${row.user_id}`,
+              class: 'truncate font-medium transition-colors hover:text-primary',
+            },
+            () => row.nickname,
+          ),
           row === meRow.value
-            ? h('span', { class: 'shrink-0 text-[11px] text-muted-foreground' }, t('contests.board.meTag'))
+            ? h(
+                'span',
+                { class: 'shrink-0 text-[11px] text-muted-foreground' },
+                t('contests.board.meTag'),
+              )
             : null,
         ]),
     },
@@ -337,6 +388,12 @@ onBeforeUnmount(stopPolling)
       @reset="onSearch"
     >
       <template #actions>
+        <FilterCheckbox
+          v-if="userStore.isLoggedIn && showMe !== false"
+          :model-value="onlyFollowing"
+          :label="t('contests.board.onlyFollowing')"
+          @update:model-value="onOnlyFollowingChange"
+        />
         <RefreshButton :loading="loading" :label="t('action.refresh')" @click="loadBoard()" />
       </template>
     </SearchFilterBar>
@@ -356,7 +413,7 @@ onBeforeUnmount(stopPolling)
       :total="filteredRows.length"
       :page="page"
       :page-size="BOARD_PAGE_SIZE"
-      :empty-text="t('contests.board.empty')"
+      :empty-text="onlyFollowing ? t('contests.board.noFollowing') : t('contests.board.empty')"
 
       @update:page="page = $event"
     >

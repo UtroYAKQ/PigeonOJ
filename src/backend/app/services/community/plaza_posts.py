@@ -91,6 +91,30 @@ class PlazaPostCases:
         ]
         return items, total
 
+    async def list_author_plaza_posts(
+        self, author_id: uuid.UUID, page: int, page_size: int
+    ) -> tuple[list[PlazaPostSummary], int]:
+        """对外主页：某作者已发布的广场内容（removed 不展示）。"""
+        await self._require_visible_author(author_id)
+        rows, total = await self.plaza_posts.list_by_author(author_id, page, page_size)
+        authors = await self._author_briefs([r.user_id for r in rows])
+        items = [
+            PlazaPostSummary(
+                id=row.id,
+                author=authors.get(
+                    row.user_id,
+                    AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME),
+                ),
+                title=row.title,
+                description_excerpt=_plaza_post_excerpt(row),
+                status=row.status,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+            )
+            for row in rows
+        ]
+        return items, total
+
     async def get_plaza_post(self, share_id: uuid.UUID, user: User | None) -> PlazaPostDetail:
         row = await self._require_plaza_post(share_id)
         await self._require_plaza_post_readable(row, user)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ImagePlus, Loader2, MessageSquare, MessageSquarePlus, Send, Smile, X } from '@lucide/vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
@@ -393,7 +394,14 @@ onUnmounted(() => {
               <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-[12.5px] font-medium">{{ authorName(node) }}</span>
+                  <RouterLink
+                    v-if="!node.is_deleted && node.author?.id"
+                    :to="`/users/${node.author.id}`"
+                    class="text-[12.5px] font-medium transition-colors hover:text-primary"
+                  >
+                    {{ authorName(node) }}
+                  </RouterLink>
+                  <span v-else class="text-[12.5px] font-medium">{{ authorName(node) }}</span>
                   <span class="text-[11.5px] tabular-nums text-muted-foreground">
                     {{ formatDateTime(node.created_at) }}
                   </span>
@@ -480,7 +488,14 @@ onUnmounted(() => {
                       />
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                          <span class="font-medium">{{ authorName(reply) }}</span>
+                          <RouterLink
+                            v-if="!reply.is_deleted && reply.author?.id"
+                            :to="`/users/${reply.author.id}`"
+                            class="font-medium transition-colors hover:text-primary"
+                          >
+                            {{ authorName(reply) }}
+                          </RouterLink>
+                          <span v-else class="font-medium">{{ authorName(reply) }}</span>
                           <span class="tabular-nums text-muted-foreground">
                             {{ formatDateTime(reply.created_at) }}
                           </span>

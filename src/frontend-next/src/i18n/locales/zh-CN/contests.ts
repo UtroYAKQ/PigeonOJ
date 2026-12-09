@@ -181,6 +181,9 @@
       successfulSubmissions: '成功提交',
       cellClickableHint: '查看该题成功提交',
       emptyCellSubmissions: '暂无成功提交',
+
+      onlyFollowing: '只看关注',
+      noFollowing: '还没有关注到榜上的选手',
     },
     submissions: {
       user: '提交人',

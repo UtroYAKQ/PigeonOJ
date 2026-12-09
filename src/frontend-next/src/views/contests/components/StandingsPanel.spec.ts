@@ -17,6 +17,9 @@ vi.mock('@/api/teams', () => ({
   getTeamContestBoard: vi.fn(),
   listTeamContestCellAccepted: vi.fn(),
 }))
+vi.mock('@/api/users', () => ({
+  listUserFollowing: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+}))
 vi.mock('@/components/common/PaginatedTable.vue', () => ({
   default: {
     props: ['data'],

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { BookOpen, MessageSquare, PenLine } from '@lucide/vue'
 
@@ -255,7 +255,13 @@ onMounted(() => {
                     <div
                       class="flex items-center gap-1.5 text-[11.5px] text-muted-foreground"
                     >
-                      <span class="min-w-0 truncate">{{ solution.author.nickname }}</span>
+                      <RouterLink
+                        :to="`/users/${solution.author.id}`"
+                        class="min-w-0 truncate transition-colors hover:text-primary"
+                        @click.stop
+                      >
+                        {{ solution.author.nickname }}
+                      </RouterLink>
                       <span aria-hidden="true">·</span>
                       <span class="shrink-0 tabular-nums">
                         {{ formatDate(solution.updated_at) }}

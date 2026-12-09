@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import (
     APIError,
-
+    RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
 from app.enums import (
@@ -16,6 +16,7 @@ from app.repositories.community import (
     CommentRepository,
     SolutionRepository,
 )
+from app.repositories.follow import VISIBLE_USER_STATUSES
 from app.repositories.problem import ProblemRepository
 from app.repositories.user import UserRepository
 from app.access import require_team_role
@@ -107,6 +108,12 @@ class CommunityBase(ActorScope):
     async def _require_plaza_enabled(self) -> None:
         if not await self._feature_enabled("plaza"):
             raise APIError(RESOURCE_STATE_CONFLICT, "广场功能未开放", 409)
+
+    async def _require_visible_author(self, user_id: uuid.UUID) -> None:
+        """对外主页聚合的入口门：作者须为 active / frozen，否则 404。"""
+        user = await self.users.get_by_id(user_id)
+        if user is None or user.status not in VISIBLE_USER_STATUSES:
+            raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
 
     async def _author_briefs(
         self, user_ids: list[uuid.UUID]

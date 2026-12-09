@@ -193,6 +193,9 @@
       successfulSubmissions: 'Accepted submissions',
       cellClickableHint: 'View accepted submissions',
       emptyCellSubmissions: 'No accepted submissions',
+
+      onlyFollowing: 'Following only',
+      noFollowing: 'No followed contestants on the board yet',
     },
     submissions: {
       user: 'Submitter',

@@ -86,6 +86,27 @@ class SolutionCases:
         ]
         return items, total
 
+    async def list_author_solutions(
+        self, author_id: uuid.UUID, page: int, page_size: int
+    ) -> tuple[list[SolutionSummary], int]:
+        """对外主页：某作者的公开题解（仅 published 且题目全站公开可见）。"""
+        await self._require_visible_author(author_id)
+        rows, total = await self.solutions.list_by_author(author_id, page, page_size)
+        counts = await self.solutions.count_comments([r.id for r in rows])
+        authors = await self._author_briefs([r.user_id for r in rows])
+        items = [
+            _solution_summary(
+                row,
+                authors.get(
+                    row.user_id,
+                    AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME),
+                ),
+                counts.get(row.id, 0),
+            )
+            for row in rows
+        ]
+        return items, total
+
     async def _require_solution(self, solution_id: uuid.UUID) -> Solution:
         row = await self.solutions.get_by_id(solution_id)
         if row is None:

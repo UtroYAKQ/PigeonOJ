@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
 
@@ -91,7 +91,12 @@ onMounted(load)
                 {{ share.title }}
               </h1>
               <p class="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-                <span>{{ share.author.nickname }}</span>
+                <RouterLink
+                  :to="`/users/${share.author.id}`"
+                  class="transition-colors hover:text-primary"
+                >
+                  {{ share.author.nickname }}
+                </RouterLink>
                 <span aria-hidden="true">·</span>
                 <span>{{ formatDateTime(share.updated_at) }}</span>
 

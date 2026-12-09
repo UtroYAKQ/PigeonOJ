@@ -14,17 +14,21 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, distinct, func, select
 
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.core.redis import get_redis
 from app.enums import SubmissionStatus, SubmitType
 from app.models.contest import ContestRegistration
 from app.models.judge import Submission
 from app.models.problem import Problem, ProblemTag, ProblemTagRelation, UserProblemBookmark
 from app.models.user import User
+from app.repositories.follow import VISIBLE_USER_STATUSES
 from app.schemas.user import (
     ActivityDayOut,
     LanguageStatOut,
     RecentSubmissionOut,
     TagStatOut,
+    UserPublicActivityOut,
+    UserPublicSummaryOut,
     UserStatsOut,
     UserStatsSummaryOut,
 )
@@ -180,6 +184,65 @@ class UserStatsCases:
                 LanguageStatOut(language=row[0], count=int(row[1]))
                 for row in language_rows
             ],
+        )
+
+    async def get_public_activity(self, user_id: uuid.UUID) -> UserPublicActivityOut:
+        """对外主页题海星图：仅每日提交 / 通过的聚合计数与精简汇总。
+
+        只读聚合，不含提交内容 / 题目 / 代码；目标不可见 → 404。
+        """
+        target = await self.users.get_by_id(user_id)
+        if target is None or target.status not in VISIBLE_USER_STATUSES:
+            raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
+
+        accepted_cond = Submission.status == SubmissionStatus.ACCEPTED
+        base = (
+            Submission.user_id == target.id,
+            Submission.submit_type != SubmitType.VERIFY,
+        )
+        total, accepted, solved = (
+            await self.db.execute(
+                select(
+                    func.count(),
+                    func.count().filter(accepted_cond),
+                    func.count(
+                        distinct(case((accepted_cond, Submission.problem_id), else_=None))
+                    ),
+                ).where(*base)
+            )
+        ).one()
+
+        local_date = func.date(func.timezone(_STATS_LOCAL_ZONE, Submission.created_at))
+        cutoff = datetime.now(timezone.utc) - timedelta(days=_ACTIVITY_DAYS)
+        rows = (
+            await self.db.execute(
+                select(
+                    local_date.label("day"),
+                    func.count(),
+                    func.count().filter(accepted_cond),
+                )
+                .where(*base, Submission.created_at >= cutoff)
+                .group_by(local_date)
+                .order_by(local_date)
+            )
+        ).all()
+        activity = [
+            ActivityDayOut(
+                date=row[0].isoformat(), submissions=int(row[1]), accepted=int(row[2])
+            )
+            for row in rows
+        ]
+        total = int(total)
+        accepted = int(accepted)
+        return UserPublicActivityOut(
+            summary=UserPublicSummaryOut(
+                solved_problems=int(solved),
+                total_submissions=total,
+                accepted_submissions=accepted,
+                pass_rate=round(accepted / total * 100, 1) if total else 0.0,
+                active_days=sum(1 for day in activity if day.submissions > 0),
+            ),
+            activity=activity,
         )
 
     async def list_my_submissions(

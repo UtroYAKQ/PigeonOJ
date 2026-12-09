@@ -161,3 +161,32 @@ export interface UserSocialQuery {
   keyword?: string
 }
 
+/** 对外个人主页资料（GET /users/:id；匿名可访问，仅公开社交字段） */
+export interface UserPublicProfile {
+  id: string
+  nickname: string
+  avatar_url: string | null
+  signature: string | null
+  created_at: string
+  followers_count: number
+  following_count: number
+  is_following: boolean
+  is_followed_by: boolean
+  is_self: boolean
+}
+
+/** 对外主页做题汇总（公开聚合，不含错题本 / 参赛等私有统计） */
+export interface UserPublicSummary {
+  solved_problems: number
+  total_submissions: number
+  accepted_submissions: number
+  pass_rate: number
+  active_days: number
+}
+
+/** 对外主页题海星图数据（每日提交 / 通过聚合） */
+export interface UserPublicActivity {
+  summary: UserPublicSummary
+  activity: UserActivityDay[]
+}
+

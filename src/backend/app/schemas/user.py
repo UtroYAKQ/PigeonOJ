@@ -72,6 +72,25 @@ class FollowStateOut(BaseModel):
     following_count: int
 
 
+class UserPublicProfileOut(BaseModel):
+    """对外个人主页资料（GET /users/{id}，匿名可访问）。
+
+    只含公开社交字段与关系状态；不得携带邮箱、账号状态、登录信息或编辑器偏好
+    （docs/contracts.md §4.5）。
+    """
+
+    id: uuid.UUID
+    nickname: str
+    avatar_url: str | None = None
+    signature: str | None = None
+    created_at: datetime
+    followers_count: int
+    following_count: int
+    is_following: bool = False
+    is_followed_by: bool = False
+    is_self: bool = False
+
+
 class LoginResult(BaseModel):
     """登录成功响应：会话 token + 用户公开信息。"""
 
@@ -178,6 +197,26 @@ class UserStatsOut(BaseModel):
 
     tag_stats: list[TagStatOut] = []
     language_stats: list[LanguageStatOut] = []
+
+
+class UserPublicSummaryOut(BaseModel):
+    """对外主页做题汇总（公开聚合口径，不含错题本 / 参赛等私有统计）。"""
+
+    solved_problems: int
+    total_submissions: int
+    accepted_submissions: int
+    pass_rate: float
+    active_days: int
+
+
+class UserPublicActivityOut(BaseModel):
+    """对外主页「题海星图」数据（GET /users/{id}/activity）。
+
+    仅为每日提交 / 通过的聚合计数，不含提交内容、题目、代码等明细。
+    """
+
+    summary: UserPublicSummaryOut
+    activity: list[ActivityDayOut] = []
 
 
 # ---- 认证（原 auth 模块，docs/contracts.md §4 /auth* 端点） ----
