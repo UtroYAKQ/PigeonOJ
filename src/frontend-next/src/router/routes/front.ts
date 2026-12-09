@@ -23,7 +23,7 @@ export const frontRoutes: RouteRecordRaw[] = [
         path: 'list',
         name: 'problems',
         component: () => import('@/views/problems/ProblemListView.vue'),
-        meta: { title: '题库', titleKey: 'nav.problems', icon: 'Collection', keepAlive: true },
+        meta: { title: '题库', titleKey: 'nav.problems', icon: 'Collection' },
       },
       buildProblemContextRoutes({
         groupPath: ':problemId',
@@ -44,7 +44,7 @@ export const frontRoutes: RouteRecordRaw[] = [
         path: 'list',
         name: 'problem-sets',
         component: () => import('@/views/problemsets/ProblemSetListView.vue'),
-        meta: { title: '题单', titleKey: 'nav.problemSets', icon: 'Document', keepAlive: true },
+        meta: { title: '题单', titleKey: 'nav.problemSets', icon: 'Document' },
       },
       {
         path: ':id',
@@ -87,7 +87,7 @@ export const frontRoutes: RouteRecordRaw[] = [
         path: 'list',
         name: 'contests',
         component: () => import('@/views/contests/ContestListView.vue'),
-        meta: { title: '比赛', titleKey: 'nav.contests', icon: 'Trophy', keepAlive: true },
+        meta: { title: '比赛', titleKey: 'nav.contests', icon: 'Trophy' },
       },
       {
         path: ':id',
@@ -149,7 +149,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.teams',
           icon: 'UserFilled',
           requiresAuth: true,
-          keepAlive: true,
         },
       },
       {
@@ -478,7 +477,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           title: '广场',
           titleKey: 'nav.plaza',
           icon: 'Plaza',
-          keepAlive: true,
         },
       },
       {
@@ -551,7 +549,6 @@ export const frontRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.orgs',
           icon: 'OfficeBuilding',
           requiresAuth: true,
-          keepAlive: true,
           breadcrumbParent: { titleKey: 'user.home', path: '/user' },
         },
       },

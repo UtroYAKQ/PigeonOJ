@@ -86,7 +86,6 @@ export function buildProblemContextRoutes(def: ProblemContextDef): RouteRecordRa
           requiresAuth: true,
           hidden: true,
           contextPage: true,
-          keepAlive: true,
           contestGate,
           breadcrumbParent: [...def.contextParents, problemDetailParent],
         },

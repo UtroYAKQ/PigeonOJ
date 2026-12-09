@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onActivated, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -69,12 +69,6 @@ function openOrg(org: OrgSummary): void {
 
 onMounted(load)
 
-// 组织归属可能在别处变化（管理端创建 / 加入），缓存页重新激活时刷新
-let activatedOnce = false
-onActivated(() => {
-  if (activatedOnce) void load()
-  else activatedOnce = true
-})
 </script>
 
 <template>

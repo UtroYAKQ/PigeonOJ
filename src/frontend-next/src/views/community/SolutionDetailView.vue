@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
 
 import { deleteSolution, getSolution } from '@/api/community'
-import CommentThread from '@/components/community/CommentThread.vue'
+import CommentThread from '@/components/community/CommentThreadAsync'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'

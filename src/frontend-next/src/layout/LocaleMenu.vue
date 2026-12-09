@@ -17,7 +17,7 @@ const { locale, t } = useI18n()
 const label = computed(() => (locale.value === 'zh-CN' ? t('app.localeZh') : 'EN'))
 
 function choose(value: 'zh-CN' | 'en-US'): void {
-  setLocale(value)
+  void setLocale(value)
 }
 </script>
 

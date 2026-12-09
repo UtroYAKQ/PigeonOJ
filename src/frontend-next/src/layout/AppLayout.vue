@@ -151,7 +151,7 @@ const cacheScope = computed(() => userStore.user?.id ?? 'anon')
 /** 个人中心所有子路由共用同一个外层壳实例，避免切 tab 时重建导致左栏数据闪空 */
 const isUserRoute = computed(() => route.path === '/user' || route.path.startsWith('/user/'))
 const viewKey = computed(() => (isUserRoute.value ? '/user' : route.path))
-const viewKeepAlive = computed(() => route.meta?.keepAlive || isUserRoute.value)
+const viewKeepAlive = computed(() => isUserRoute.value)
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {

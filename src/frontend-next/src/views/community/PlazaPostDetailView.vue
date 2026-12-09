@@ -12,7 +12,7 @@ import InlineNotice from '@/components/common/InlineNotice.vue'
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import CommentThread from '@/components/community/CommentThread.vue'
+import CommentThread from '@/components/community/CommentThreadAsync'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import { Button } from '@/components/ui/button'
 

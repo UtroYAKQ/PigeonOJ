@@ -2,9 +2,9 @@
 /**
  * 团队中心（/teams/mine）：默认公开团队列表（可申请加入）；
  * 「我的团队」切换为在册团队（公开 + 私有，含我的角色）。
- * 退出 / 解散团队后经 stores/teams 脏标记在 onActivated 时重拉，避免角色标签过期。
+ * 退出 / 解散团队后回退本页会重新挂载并加载，角色标签不会过期。
  */
-import { onActivated, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -17,7 +17,7 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import TeamCard from '@/components/teams/TeamCard.vue'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
-import { useTeamsStore } from '@/stores/teams'
+
 import { message } from '@/utils/feedback'
 import type { TeamSummary } from '@/types'
 import JoinTeamDialog from './components/JoinTeamDialog.vue'
@@ -108,10 +108,6 @@ function onApplied(teamId: string): void {
 
 onMounted(load)
 
-// keepAlive 缓存页：退出 / 解散后回退本页时（脏标记）重拉
-onActivated(() => {
-  if (useTeamsStore().consumeMembershipDirty()) void load()
-})
 </script>
 
 <template>

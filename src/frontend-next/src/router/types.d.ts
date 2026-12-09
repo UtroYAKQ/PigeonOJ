@@ -18,12 +18,7 @@ declare module 'vue-router' {
     requiresAuth?: boolean
     /** 公开页面（登录 / 注册），跳过登录校验 */
     public?: boolean
-    /**
-     * 是否 KeepAlive 缓存页面实例（仅列表 / 工作台使用）：
-     * 从上下文页返回时保留筛选、页码和已加载数据；
-     * 详情、编辑、写题页与评测结果页一律不缓存，进入即重新拉取（写题代码由 useCodeDraft 草稿保留）。
-     */
-    keepAlive?: boolean
+    
     /** 占位页配置（尚未实现的模块页面） */
     placeholder?: {
       title?: string

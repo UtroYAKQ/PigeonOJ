@@ -17,7 +17,7 @@ import {
 } from '@/api/community'
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageShell from '@/components/common/PageShell.vue'
-import CommentThread from '@/components/community/CommentThread.vue'
+import CommentThread from '@/components/community/CommentThreadAsync'
 import { message } from '@/utils/feedback'
 import type {
   AdminPlazaPostDetail,

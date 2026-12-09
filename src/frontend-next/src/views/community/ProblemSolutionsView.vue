@@ -57,6 +57,7 @@ const mineOnly = ref(false)
 const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
 
 async function loadEditorial(): Promise<void> {
+  if (!problemId.value) return
   editorialLoading.value = true
   try {
     editorial.value = await getEditorial(problemId.value, contestId.value)
@@ -68,6 +69,7 @@ async function loadEditorial(): Promise<void> {
 }
 
 async function loadSolutions(): Promise<void> {
+  if (!problemId.value) return
   const seq = beginLoad()
   loading.value = true
   try {

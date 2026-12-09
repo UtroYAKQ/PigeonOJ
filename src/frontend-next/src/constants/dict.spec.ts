@@ -12,8 +12,8 @@ import {
 } from './dict'
 
 describe('constants/dict（随 locale 动态翻译）', () => {
-  beforeAll(() => {
-    setLocale('zh-CN')
+  beforeAll(async () => {
+    await setLocale('zh-CN')
   })
 
   it('角色名映射', () => {
@@ -71,14 +71,14 @@ describe('constants/dict（随 locale 动态翻译）', () => {
     expect(categories[0].label).toBe('站点配置')
   })
 
-  it('切换语言后字典即时更新', () => {
+  it('切换语言后字典即时更新', async () => {
     try {
-      setLocale('en-US')
+      await setLocale('en-US')
       expect(ROLE_NAME.admin).toBe('Administrator')
       expect(USER_STATUS.banned.label).toBe('Banned')
       expect(REPORT_TYPE.post).toBe('Post')
     } finally {
-      setLocale('zh-CN')
+      await setLocale('zh-CN')
     }
   })
 })

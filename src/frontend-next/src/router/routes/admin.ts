@@ -41,7 +41,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               icon: 'Collection',
               roles: ['admin'],
               requiresAuth: true,
-              keepAlive: true,
             },
           },
           {
@@ -124,7 +123,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               requiresAuth: true,
               hidden: true,
               contextPage: true,
-              keepAlive: true,
               breadcrumbParent: { titleKey: 'nav.problemsManage', path: '/admin/problems' },
             },
           },
@@ -139,7 +137,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               requiresAuth: true,
               hidden: true,
               contextPage: true,
-              keepAlive: true,
               breadcrumbParent: {
                 titleKey: 'problems.submissionsManage.title',
                 path: (route) => `/admin/problems/${String(route.params.id)}/submissions`,
@@ -168,7 +165,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               icon: 'Document',
               roles: ['admin'],
               requiresAuth: true,
-              keepAlive: true,
             },
           },
           {
@@ -242,7 +238,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.contestsManage',
           icon: 'Trophy',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -340,7 +335,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               icon: 'UserFilled',
               roles: ['admin'],
               requiresAuth: true,
-              keepAlive: true,
             },
           },
           {
@@ -379,7 +373,6 @@ export const adminRoutes: RouteRecordRaw[] = [
               icon: 'OfficeBuilding',
               roles: ['admin'],
               requiresAuth: true,
-              keepAlive: true,
             },
           },
           {
@@ -406,7 +399,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.solutionsManage',
           icon: 'Document',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -439,7 +431,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.plazaManage',
           icon: 'Plaza',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -469,7 +460,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.users',
           icon: 'User',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -494,7 +484,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.onlineUsers',
           icon: 'Aim',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -507,7 +496,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.submissionsManage',
           icon: 'Document',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -578,7 +566,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.serverStatus',
           icon: 'Server',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
       {
@@ -620,7 +607,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           titleKey: 'nav.tags',
           icon: 'PriceTag',
           roles: ['admin'],
-          keepAlive: true,
         },
       },
     ],

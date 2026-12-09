@@ -1,5 +1,5 @@
 import { createApp, h, nextTick } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import MarkdownView from './MarkdownView.vue'
 
@@ -14,7 +14,7 @@ describe('MarkdownView', () => {
         }),
     })
     app.mount(host)
-    await nextTick()
+    await vi.dynamicImportSettled()
     await nextTick()
 
     expect(host.querySelector('.hljs-keyword')).toBeTruthy()

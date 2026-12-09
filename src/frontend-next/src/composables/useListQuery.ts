@@ -1,4 +1,11 @@
-import { watch, type Ref } from 'vue'
+import {
+  getCurrentInstance,
+  onActivated,
+  onDeactivated,
+  ref,
+  watch,
+  type Ref,
+} from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 export interface ListQueryField<T = any> {
@@ -93,11 +100,26 @@ export function useListQuery(fields: ListQueryField[], options: UseListQueryOpti
 
   apply(route.query)
 
+  // KeepAlive 页面失活后仍会保留 watcher；若继续监听 route.query，
+  // 其它页面的翻页 / 搜索会被误当成自己的筛选变化并发请求。
+  const active = ref(true)
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      active.value = false
+    })
+    onActivated(() => {
+      active.value = true
+      const changed = apply(route.query)
+      if (changed.length) options.onChange?.(changed)
+    })
+  }
+
   let syncingSignature: string | null = null
 
   watch(
     () => route.query,
     (query) => {
+      if (!active.value) return
       const changed = apply(query)
       if (!changed.length) return
       // 页面内 sync → 路由更新会再次进入本 watcher；此时数据已由页面显式 load，

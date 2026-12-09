@@ -23,7 +23,7 @@ import { ApiError } from '@/api/http'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { useTeamsStore } from '@/stores/teams'
+
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import type { TeamDetail } from '@/types'
@@ -121,8 +121,7 @@ function onRosterChanged(): void {
 }
 
 function onLeft(): void {
-  // 成员关系已变更：列表页经脏标记重拉
-  useTeamsStore().markMembershipChanged()
+
   void router.push('/teams/mine')
 }
 
