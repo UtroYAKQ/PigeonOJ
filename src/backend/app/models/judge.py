@@ -91,6 +91,9 @@ class Submission(Base):
         Index("ix_submissions_user_problem_created", "user_id", "problem_id", "created_at"),
         Index("ix_submissions_problem_created", "problem_id", "created_at"),
         Index("ix_submissions_contest_created", "contest_id", "created_at"),
+        # 管理端全站提交列表：按来源 / 提交类型过滤后按时间倒序分页
+        Index("ix_submissions_context_created", "context_type", "created_at"),
+        Index("ix_submissions_submit_type_created", "submit_type", "created_at"),
         Index("ix_submissions_status", "status"),
         # 维护巡检按 status + updated_at 过滤排序；用户提交列表按 user + created_at 分页
         Index("ix_submissions_status_updated", "status", "updated_at"),

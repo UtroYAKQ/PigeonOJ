@@ -52,7 +52,7 @@ CONFIG_SEEDS = [
     ("team", "team.apply.review_rule", "manual", "加入团队审批规则（manual / auto）"),
     ("contest", "contest.freeze_default_seconds", 3600, "封榜默认时长（秒）"),
     ("contest", "contest.penalty_factor_minutes", 20, "罚时系数（分钟）"),
-    ("sandbox", "sandbox.judge_concurrency", 8, "全局判题并发上限"),
+    ("sandbox", "sandbox.judge_concurrency", 32, "全局判题并发上限（建议 ≈ 全部节点 capacity 之和）"),
     ("sandbox", "sandbox.cooldown_seconds", 10, "提交冷却时长（秒）"),
     ("log", "log.retention_days", 30, "日志保留天数"),
     ("community", "community.feature_switches", {"solution": True, "post": True, "comment": True}, "社区功能开关"),

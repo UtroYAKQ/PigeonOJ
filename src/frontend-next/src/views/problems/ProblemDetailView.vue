@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from '@lucide/vue'
 
 import { createSubmission } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
@@ -24,11 +23,12 @@ import {
 import ContestNoticeDialog from '@/components/problem/ContestNoticeDialog.vue'
 import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
 import ProblemWorkbench from '@/components/problem/ProblemWorkbench.vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useCodeDraft } from '@/composables/useCodeDraft'
 import { useContestNotice } from '@/composables/useContestNotice'
 import { useSelfTest } from '@/composables/useSelfTest'
 import { confirmDialog, message } from '@/utils/feedback'
-import type { ProblemDetail, ProblemLanguage } from '@/types'
+import type { ContestDetail, ProblemDetail, ProblemLanguage } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -114,6 +114,29 @@ const isContestContext = computed(
   () => context.value === 'contests' || context.value === 'team-contests',
 )
 
+/**
+ * 比赛详情并发去重：开赛窗口判断与公告检查在挂载时同时发起，
+ * 共享同一个 in-flight 请求；请求结束即清除，后续公告轮询仍取最新内容。
+ */
+let contestInflight: { key: string; promise: Promise<ContestDetail> } | null = null
+function fetchContestDetail(): Promise<ContestDetail> {
+  const key = `${context.value}:${contextId.value}`
+  if (contestInflight?.key === key) return contestInflight.promise
+  const entry = {
+    key,
+    promise: null as unknown as Promise<ContestDetail>,
+  }
+  const request =
+    context.value === 'team-contests'
+      ? getTeamContest(String(route.params.teamId), contextId.value)
+      : getContest(contextId.value)
+  entry.promise = request.finally(() => {
+    if (contestInflight === entry) contestInflight = null
+  })
+  contestInflight = entry
+  return entry.promise
+}
+
 const {
   open: noticeOpen,
   content: noticeContent,
@@ -122,10 +145,7 @@ const {
 } = useContestNotice({
   enabled: () => isContestContext.value,
   contestId: () => contextId.value,
-  fetchDetail: () =>
-    context.value === 'team-contests'
-      ? getTeamContest(String(route.params.teamId), contextId.value)
-      : getContest(contextId.value),
+  fetchDetail: fetchContestDetail,
 })
 
 const solutionsHref = computed(() => {
@@ -197,10 +217,7 @@ async function load(): Promise<void> {
 async function loadContestWindow(): Promise<void> {
   if (context.value !== 'contests' && context.value !== 'team-contests') return
   try {
-    const contest =
-      context.value === 'contests'
-        ? await getContest(contextId.value)
-        : await getTeamContest(String(route.params.teamId), contextId.value)
+    const contest = await fetchContestDetail()
     contestEnded.value = Date.parse(contest.end_time) <= Date.now()
   } catch {
     contestEnded.value = false
@@ -280,6 +297,9 @@ async function runSelfTest(): Promise<void> {
 }
 
 onMounted(() => {
+  // 编辑器 chunk 与题目请求并行下载：CodeEditor 挂载时会命中同一模块缓存，
+  // 不再等 API 返回、Workbench 挂载后才开始拉 CodeMirror。
+  void import('@/components/common/CodeEditorImpl.vue')
   restoreDraft()
   void loadContestWindow()
   void load()
@@ -289,8 +309,41 @@ onMounted(() => {
 
 <template>
   <div class="min-h-[60vh] p-3 min-[900px]:h-[calc(100dvh-3.5rem)]">
-    <div v-if="problemLoading" class="grid h-full place-items-center">
-      <Loader2 class="size-6 animate-spin text-muted-foreground" />
+    <!-- 骨架屏保持写题页布局：用户点开后立即看到结构，而不是空白转圈 -->
+    <div
+      v-if="problemLoading"
+      class="grid h-full min-h-[420px] gap-3 min-[900px]:grid-cols-2"
+      aria-busy="true"
+    >
+      <div class="rounded-xl border border-border bg-card p-4">
+        <Skeleton class="h-6 w-2/3" />
+        <div class="mt-5 space-y-2.5">
+          <Skeleton
+            v-for="n in 8"
+            :key="n"
+            class="h-3.5"
+            :class="n % 4 === 0 ? 'w-3/5' : 'w-full'"
+          />
+        </div>
+        <Skeleton class="mt-6 h-4 w-24" />
+        <div class="mt-3 space-y-2.5">
+          <Skeleton
+            v-for="n in 4"
+            :key="`b-${n}`"
+            class="h-3.5"
+            :class="n % 3 === 0 ? 'w-1/2' : 'w-full'"
+          />
+        </div>
+      </div>
+      <div class="flex min-h-[360px] flex-col gap-2">
+        <div class="flex items-center gap-2">
+          <Skeleton class="h-8 w-28" />
+          <Skeleton class="ml-auto h-8 w-20" />
+          <Skeleton class="h-8 w-20" />
+        </div>
+        <Skeleton class="min-h-[220px] flex-1 rounded-xl" />
+        <Skeleton class="h-10 rounded-lg" />
+      </div>
     </div>
 
     <ProblemWorkbench

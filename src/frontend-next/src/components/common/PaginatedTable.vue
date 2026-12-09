@@ -14,6 +14,7 @@ withDefaults(
     showSizePicker?: boolean
     emptyText?: string
     rowClick?: (row: any) => void
+    rowHover?: (row: any) => void
     rowClass?: (row: any) => string
     selectable?: boolean
     rowKey?: (row: any) => string | number

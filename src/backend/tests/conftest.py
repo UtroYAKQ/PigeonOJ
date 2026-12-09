@@ -84,7 +84,7 @@ CONFIG_SEEDS = [
     ("team", "team.apply.review_rule", "manual", "加入审批规则"),
     ("contest", "contest.freeze_default_seconds", 3600, "封榜默认时长（秒）"),
     ("contest", "contest.penalty_factor_minutes", 20, "罚时系数（分钟）"),
-    ("sandbox", "sandbox.judge_concurrency", 8, "全局判题并发上限"),
+    ("sandbox", "sandbox.judge_concurrency", 32, "全局判题并发上限"),
     # 测试默认关闭提交冷却；需要验证频控的用例自行把配置改为目标值
     ("sandbox", "sandbox.cooldown_seconds", 0, "提交冷却时长（秒）"),
     ("log", "log.retention_days", 30, "日志保留天数"),

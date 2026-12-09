@@ -7,7 +7,19 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    mem_limit: 384m
+    # PostgreSQL 的默认 shared_buffers 很小，384m 下大量「慢 SQL」其实是缓存不足。
+    # 1g 容器内存给 256m shared_buffers，其余留给连接与排序。
+    mem_limit: 1g
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pigeonoj}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pigeonoj}
@@ -23,7 +35,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    mem_limit: 128m
+    # 榜单 / 会话 / 节点心跳缓存；128m 在比赛高峰容易触发淘汰，留出余量。
+    mem_limit: 256m
     command: redis-server --appendonly yes
     volumes:
       - redisdata:/data
@@ -55,7 +68,8 @@ services:
       context: ../src/backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    mem_limit: 512m
+    # 512m 对判题结果落库 / 大测试点 JSON 偏紧，容易在高峰被 OOM kill。
+    mem_limit: 1g
     env_file: ../.env
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pigeonoj}:${POSTGRES_PASSWORD:-pigeonoj}@db:5432/${POSTGRES_DB:-pigeonoj}

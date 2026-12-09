@@ -830,6 +830,8 @@ CHECK (register_end_time <= end_time)
 
 性能索引（0059）：`submissions(status, updated_at)`（维护巡检）、`submissions(user_id, created_at)`（个人提交分页）、`user_sessions(last_active_at) WHERE revoked_at IS NULL`（在线用户）、`problems.title gin_trgm_ops`（题库标题模糊搜索）。
 
+性能索引（0064）：`submissions(context_type, created_at)`（管理端按来源过滤 + 时间分页）、`submissions(submit_type, created_at)`（按提交类型过滤 + 分页）。同迁移把仍为旧默认值的 `sandbox.judge_concurrency` 从 8 提升到 32。
+
 ```sql
 CHECK (
   (submit_type='practice' AND contest_id IS NULL     AND verification_id IS NULL) OR

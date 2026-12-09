@@ -97,11 +97,18 @@ async function toggleBookmark(): Promise<void> {
   }
 }
 
-watch(
-  () => props.problem?.id,
-  () => void loadBookmark(),
-  { immediate: true },
-)
+// 书签状态不参与首屏渲染：延后到题面 / 编辑器开始稳定后再请求，
+// 避免和题目详情、CodeMirror chunk 抢带宽与连接。
+let bookmarkTimer: number | null = null
+function scheduleBookmarkLoad(): void {
+  if (bookmarkTimer !== null) window.clearTimeout(bookmarkTimer)
+  bookmarkTimer = window.setTimeout(() => {
+    bookmarkTimer = null
+    void loadBookmark()
+  }, 400)
+}
+
+watch(() => props.problem?.id, scheduleBookmarkLoad, { immediate: true })
 
 const settingsOpen = ref(false)
 const persistedEditorPreferences = computed<EditorPreferences>(() => {
@@ -370,6 +377,7 @@ watch(consoleHeight, () => {
 
 onBeforeUnmount(() => {
   if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame)
+  if (bookmarkTimer !== null) window.clearTimeout(bookmarkTimer)
   document.body.classList.remove('is-console-resizing')
 })
 
@@ -487,7 +495,10 @@ function importSampleInput(input: string): void {
             />
           </button>
           <div class="flex min-h-0 flex-1 flex-col">
-            <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2.5 py-1.5">
+            <div
+              class="flex shrink-0 flex-wrap items-center gap-2 px-2.5 py-1.5"
+              :class="consoleCollapsed ? '' : 'border-b border-border'"
+            >
               <div role="tablist" class="flex items-center gap-1">
                 <Button
                   :variant="activeTab === 'result' ? 'secondary' : 'ghost'"
