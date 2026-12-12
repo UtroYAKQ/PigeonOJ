@@ -1,4 +1,4 @@
-export default {
+﻿export default {
   user: {
     home: 'Profile home',
     settings: 'Settings',
@@ -224,3 +224,4 @@ export default {
     attempted: 'To review',
   },
 }
+

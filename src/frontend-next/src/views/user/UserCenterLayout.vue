@@ -12,12 +12,13 @@ import {
   CalendarDays,
   Camera,
   CircleCheckBig,
+  FileText,
   Flame,
   History,
   Home,
   Loader2,
-
   Mail,
+  MessagesSquare,
   Monitor,
   Percent,
   Send,
@@ -145,6 +146,8 @@ async function onAvatarChosen(event: Event): Promise<void> {
 const tabs = computed(() => [
   { key: '/user', label: t('user.home'), icon: Home },
   { key: '/user/submissions', label: t('userStats.recentSubmissions'), icon: History },
+  { key: '/user/solutions', label: t('userProfile.mySolutions'), icon: FileText },
+  { key: '/user/posts', label: t('userProfile.myPosts'), icon: MessagesSquare },
   { key: '/user/contests', label: t('userHome.contests'), icon: Trophy },
   { key: '/user/social', label: t('user.social'), icon: Users },
   { key: '/user/wrong-book', label: t('wrongBook.title'), icon: Bookmark },

@@ -1,4 +1,4 @@
-export default {
+﻿export default {
   user: {
     home: '个人主页',
     settings: '设置',
@@ -55,8 +55,12 @@ export default {
     galaxy: '题海星图',
     solutions: '公开题解',
     plazaPosts: '广场帖子',
+    mySolutions: '我的题解',
+    myPosts: '我的帖子',
     noSolutions: '还没有公开题解',
     noPosts: '还没有公开帖子',
+    noMySolutions: '还没有发布题解',
+    noMyPosts: '还没有发布帖子',
     loadMore: '加载更多',
     solved: '已解',
     submissions: '提交',
@@ -220,3 +224,4 @@ export default {
     attempted: '待复习',
   },
 }
+

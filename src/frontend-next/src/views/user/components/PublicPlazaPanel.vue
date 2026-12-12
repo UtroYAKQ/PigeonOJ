@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { formatDate } from '@/utils/format'
 import type { PlazaPostSummary } from '@/types'
 
-const props = defineProps<{ userId: string }>()
+const props = withDefaults(defineProps<{ userId: string; emptyTextKey?: string }>(), { emptyTextKey: 'userProfile.noPosts' })
 
 const { t } = useI18n()
 
@@ -53,7 +53,7 @@ watch(() => props.userId, reload)
       <Loader2 class="size-5 animate-spin text-muted-foreground" />
     </div>
     <div v-else-if="loaded && items.length === 0" class="flex flex-1 items-center justify-center">
-      <EmptyState :text="t('userProfile.noPosts')" />
+      <EmptyState :text="t(props.emptyTextKey)" />
     </div>
     <div v-else class="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(270px,1fr))]">
       <RouterLink

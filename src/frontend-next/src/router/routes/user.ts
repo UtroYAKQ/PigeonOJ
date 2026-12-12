@@ -40,6 +40,30 @@ export const userRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'solutions',
+        name: 'user-solutions',
+        component: () => import('@/views/user/UserSolutionsView.vue'),
+        meta: {
+          title: '我的题解',
+          titleKey: 'userProfile.mySolutions',
+          icon: 'Document',
+          requiresAuth: true,
+          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
+        },
+      },
+      {
+        path: 'posts',
+        name: 'user-posts',
+        component: () => import('@/views/user/UserPlazaPostsView.vue'),
+        meta: {
+          title: '我的帖子',
+          titleKey: 'userProfile.myPosts',
+          icon: 'Message',
+          requiresAuth: true,
+          breadcrumbParent: { titleKey: 'user.home', path: '/user' },
+        },
+      },
+      {
         // 最近提交详情：个人中心单一子路由，不跳题库上下文
         path: 'submissions/:id',
         name: 'user-submission-detail',
