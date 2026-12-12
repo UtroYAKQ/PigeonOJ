@@ -21,6 +21,9 @@ const userStore = useUserStore()
 
 const shareId = route.params.id ? String(route.params.id) : null
 const isEdit = computed(() => shareId !== null)
+const inUserCenter = computed(() => route.path.startsWith('/user/'))
+const listPath = computed(() => (inUserCenter.value ? '/user/posts' : '/plaza'))
+const detailPath = (id: string) => (inUserCenter.value ? `/user/posts/${id}` : `/plaza/${id}`)
 const loading = ref(false)
 const saving = ref(false)
 const removed = ref(false)
@@ -36,7 +39,7 @@ async function loadExisting(): Promise<void> {
     const share = await getPlazaPost(shareId)
     if (share.author.id !== userStore.user?.id) {
       message.error(t('plaza.notOwner'))
-      void router.replace('/plaza')
+      void router.replace(listPath.value)
       return
     }
     form.title = share.title
@@ -44,7 +47,7 @@ async function loadExisting(): Promise<void> {
     removed.value = share.status === 'removed'
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
-    void router.replace('/plaza')
+    void router.replace(listPath.value)
   } finally {
     loading.value = false
   }

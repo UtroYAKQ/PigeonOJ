@@ -8,5 +8,10 @@ const userId = computed(() => userStore.user?.id ?? '')
 </script>
 
 <template>
-  <PublicPlazaPanel v-if="userId" :user-id="userId" empty-text-key="userProfile.noMyPosts" />
+  <PublicPlazaPanel
+    v-if="userId"
+    :user-id="userId"
+    empty-text-key="userProfile.noMyPosts"
+    link-base="/user/posts"
+  />
 </template>

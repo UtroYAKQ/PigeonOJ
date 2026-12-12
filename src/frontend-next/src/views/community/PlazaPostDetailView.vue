@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 
 import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
+import { goBackOrFallback } from '@/utils/navigation'
 import { formatDateTime } from '@/utils/format'
 import type { PlazaPostDetail } from '@/types'
 
@@ -60,7 +61,7 @@ async function remove(): Promise<void> {
   try {
     await deletePlazaPost(shareId)
     message.success(t('common.success'))
-    void router.push('/plaza')
+    goBackOrFallback(router, route.path.startsWith('/user/') ? '/user/posts' : '/plaza')
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   }

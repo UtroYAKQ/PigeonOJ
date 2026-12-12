@@ -1,65 +1,67 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
 import { listUserPublicPlazaPosts } from '@/api/users'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { Button } from '@/components/ui/button'
+import Pager from '@/components/common/Pager.vue'
 import { formatDate } from '@/utils/format'
 import type { PlazaPostSummary } from '@/types'
 
-const props = withDefaults(defineProps<{ userId: string; emptyTextKey?: string }>(), { emptyTextKey: 'userProfile.noPosts' })
+const props = withDefaults(
+  defineProps<{
+    userId: string
+    emptyTextKey?: string
+    linkBase?: string
+  }>(),
+  { emptyTextKey: 'userProfile.noPosts', linkBase: '/plaza' },
+)
 
 const { t } = useI18n()
 
-const PAGE_SIZE = 20
+const pageSize = 20
 const items = ref<PlazaPostSummary[]>([])
 const total = ref(0)
 const page = ref(1)
 const loading = ref(false)
-const loaded = ref(false)
-const hasMore = computed(() => items.value.length < total.value)
 
-async function load(nextPage: number): Promise<void> {
+async function load(): Promise<void> {
   if (!props.userId) return
   loading.value = true
   try {
-    const result = await listUserPublicPlazaPosts(props.userId, nextPage, PAGE_SIZE)
-    items.value = nextPage === 1 ? result.items : [...items.value, ...result.items]
+    const result = await listUserPublicPlazaPosts(props.userId, page.value, pageSize)
+    items.value = result.items
     total.value = result.total
-    page.value = nextPage
-    loaded.value = true
   } finally {
     loading.value = false
   }
 }
 
-function reload(): Promise<void> {
-  items.value = []
-  total.value = 0
-  loaded.value = false
-  return load(1)
+function onPageChange(p: number): void {
+  if (p === page.value) return
+  page.value = p
+  void load()
 }
 
-onMounted(reload)
-watch(() => props.userId, reload)
+onMounted(load)
+watch(() => props.userId, () => { page.value = 1; void load() })
 </script>
 
 <template>
   <div class="flex min-h-full flex-col">
-    <div v-if="loading && !loaded" class="flex flex-1 items-center justify-center">
+    <div v-if="loading && !items.length" class="flex flex-1 items-center justify-center">
       <Loader2 class="size-5 animate-spin text-muted-foreground" />
     </div>
-    <div v-else-if="loaded && items.length === 0" class="flex flex-1 items-center justify-center">
+    <div v-else-if="!items.length" class="flex flex-1 items-center justify-center">
       <EmptyState :text="t(props.emptyTextKey)" />
     </div>
     <div v-else class="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(270px,1fr))]">
       <RouterLink
         v-for="item in items"
         :key="item.id"
-        :to="`/plaza/${item.id}`"
+        :to="`${props.linkBase}/${item.id}`"
         class="flex flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40"
       >
         <p class="truncate text-sm font-medium">{{ item.title }}</p>
@@ -72,11 +74,8 @@ watch(() => props.userId, reload)
       </RouterLink>
     </div>
 
-    <div v-if="hasMore" class="mt-4 flex justify-center">
-      <Button variant="outline" size="sm" :disabled="loading" @click="load(page + 1)">
-        <Loader2 v-if="loading" class="size-3.5 animate-spin" />
-        {{ t('userProfile.loadMore') }}
-      </Button>
+    <div v-if="total > pageSize" class="mt-4">
+      <Pager :page="page" :page-size="pageSize" :total="total" @update:page="onPageChange" />
     </div>
   </div>
 </template>
