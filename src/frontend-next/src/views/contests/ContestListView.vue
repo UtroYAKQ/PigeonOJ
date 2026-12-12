@@ -9,6 +9,7 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import ContestCard from '@/components/contests/ContestCard.vue'
+import { safePush } from '@/utils/navigation'
 import {
   Select,
   SelectContent,
@@ -81,8 +82,14 @@ function onPageChange(value: number): void {
   void load()
 }
 
+const prefetched = new Set<string>()
+function prefetchContest(row: ContestSummary): void {
+  if (prefetched.has(row.id)) return
+  prefetched.add(row.id)
+  void import('@/views/contests/ContestDetailView.vue')
+}
 function openContest(row: ContestSummary): void {
-  void router.push(`/contests/${row.id}`)
+  void safePush(router, `/contests/${row.id}`)
 }
 
 onMounted(() => {
@@ -129,7 +136,9 @@ onMounted(() => {
       @update:page="onPageChange"
     >
       <template #default="{ item }">
-        <ContestCard :contest="item" @open="openContest" />
+        <div @mouseenter="prefetchContest(item)" @focusin="prefetchContest(item)">
+          <ContestCard :contest="item" @open="openContest" />
+        </div>
       </template>
       <template #pager-left>
         <span class="tabular-nums">{{ t('contests.list.totalCount', { count: total }) }}</span>

@@ -4,13 +4,14 @@ import { onMounted, watch } from 'vue'
 import ConfirmDialogHost from '@/components/feedback/ConfirmDialogHost.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { refreshDocumentTitle } from '@/router'
+import { refreshDocumentTitle, warmRouteChunks } from '@/router'
 import { useAppStore } from '@/stores/app'
 
 const appStore = useAppStore()
 
 onMounted(() => {
   appStore.loadSiteConfig()
+  warmRouteChunks()
 })
 
 watch(

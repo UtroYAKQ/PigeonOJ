@@ -12,6 +12,7 @@ import ThemeToggle from '@/layout/ThemeToggle.vue'
 import { resolveIcon } from '@/layout/icons'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { TooltipHint } from '@/components/ui/tooltip'
+import { routeLoading } from '@/router/state'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 
@@ -201,6 +202,12 @@ watch(
     </aside>
 
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div class="h-0.5 shrink-0 overflow-hidden bg-transparent" aria-hidden="true">
+        <div
+          class="h-full w-1/3 bg-primary/70 transition-opacity duration-150"
+          :class="routeLoading ? 'animate-pulse opacity-100' : 'opacity-0'"
+        />
+      </div>
       <header class="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 sm:px-4">
         <TooltipHint :text="railCollapsed ? t('app.expandRail') : t('app.collapseRail')">
           <button

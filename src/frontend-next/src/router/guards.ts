@@ -6,23 +6,28 @@ import { i18n } from '@/i18n'
 import { getContest } from '@/api/contests'
 import { getTeamContest } from '@/api/teams'
 import { message } from '@/utils/feedback'
+import { routeLoading } from './state'
 
 function translate(key: string): string {
   return (i18n as unknown as { global: { t: (key: string) => string } }).global.t(key)
 }
 
+const contestGateCache = new Map<string, { until: number; locked: boolean }>()
 
-/** 比赛上下文题解门禁：比赛结束前不允许在比赛页查看题解 / 评论。 */
 async function isContestSolutionLocked(to: RouteLocationNormalized): Promise<boolean> {
   if (!to.meta.contestGate) return false
   const contestId = String(to.params.cid ?? '')
   if (!contestId) return false
+  const teamId = to.params.teamId ? String(to.params.teamId) : ''
+  const key = `${teamId}:${contestId}`
+  const now = Date.now()
+  const cached = contestGateCache.get(key)
+  if (cached && cached.until > now) return cached.locked
   try {
-    const teamId = to.params.teamId ? String(to.params.teamId) : ''
-    const contest = teamId
-      ? await getTeamContest(teamId, contestId)
-      : await getContest(contestId)
-    return contest.status !== 'finished' && Date.parse(contest.end_time) > Date.now()
+    const contest = teamId ? await getTeamContest(teamId, contestId) : await getContest(contestId)
+    const locked = contest.status !== 'finished' && Date.parse(contest.end_time) > now
+    contestGateCache.set(key, { until: now + (locked ? 15000 : 60000), locked })
+    return locked
   } catch {
     return false
   }
@@ -35,9 +40,9 @@ export function setDocumentTitle(meta: { titleKey?: string; title?: string }) {
   document.title = title ? `${title} · ${siteName}` : siteName
 }
 
-/** 注册路由守卫：会话恢复 + 登录校验 + 角色校验 + 动态标题。 */
 export function registerGuards(router: Router) {
-  router.beforeEach(async (to) => {
+  router.beforeEach(async (to, from) => {
+    if (to.fullPath !== from.fullPath) routeLoading.value = true
     const userStore = useUserStore()
     if (!userStore.initialized) {
       await userStore.init()
@@ -56,8 +61,13 @@ export function registerGuards(router: Router) {
     return true
   })
 
-  router.afterEach((to) => setDocumentTitle(to.meta))
-  // 语言切换 / 站点配置加载完成都可能改变标题组成部分，均重设 tab 标题
+  router.afterEach((to) => {
+    routeLoading.value = false
+    setDocumentTitle(to.meta)
+  })
+  router.onError(() => {
+    routeLoading.value = false
+  })
   window.addEventListener('pigeonoj:locale-change', () =>
     setDocumentTitle(router.currentRoute.value.meta),
   )

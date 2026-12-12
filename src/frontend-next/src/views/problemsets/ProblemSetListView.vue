@@ -11,6 +11,7 @@ import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
+import { safePush } from '@/utils/navigation'
 
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
@@ -88,6 +89,12 @@ function onPageSizeChange(value: number): void {
 }
 
 onMounted(load)
+const prefetched = new Set<string>()
+function prefetchSet(row: ProblemSetSummary): void {
+  if (prefetched.has(row.id)) return
+  prefetched.add(row.id)
+  void import('@/views/problemsets/ProblemSetDetailView.vue')
+}
 
 const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
@@ -153,8 +160,10 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
+      min-width="680px"
       :empty-text="t('problemSets.list.empty')"
-      :row-click="(row) => router.push(`/problem-sets/${row.id}`)"
+      :row-click="(row: ProblemSetSummary) => void safePush(router, `/problem-sets/${row.id}`)"
+      :row-hover="prefetchSet"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     >
