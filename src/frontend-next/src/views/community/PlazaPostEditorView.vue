@@ -77,7 +77,7 @@ async function submit(): Promise<void> {
         ? await updatePlazaPost(shareId, payload)
         : await createPlazaPost(payload)
     message.success(t('common.success'))
-    void router.replace(`/plaza/${share.id}`)
+    void router.replace(detailPath(share.id))
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {

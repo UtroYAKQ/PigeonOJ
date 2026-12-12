@@ -110,7 +110,7 @@ onMounted(load)
               v-if="isOwner && !removed"
               variant="outline"
               size="sm"
-              @click="router.push(`/plaza/${share.id}/edit`)"
+              @click="router.push(route.path.startsWith('/user/') ? `/user/posts/${share.id}/edit` : `/plaza/${share.id}/edit`)"
             >
               <PenLine class="size-4" />
               {{ t('plaza.edit') }}
