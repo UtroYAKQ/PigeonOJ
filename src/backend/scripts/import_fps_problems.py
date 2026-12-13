@@ -5,9 +5,9 @@ POST /admin/problems/import 管理端点共用，docs/contracts.md §7.8）。
 本脚本补充 CLI 特有能力：URL（含 github blob 回退）/ 目录批量扫描 / dry-run。
 
 状态语义（docs/contracts.md §7）：
-- 有测试点且无 SPJ → published 直接可做；无测试点 → draft（待人工补点验题）
-- 带 spj：默认跳过；--include-spj 时 checker 源码写暂存集并导入为草稿
-  （验题通过后 apply 晋升，不再按标准比对导入）
+- 有测试点 → published 直接可做；无测试点 → draft（待人工补点验题）
+- 带 spj：默认跳过；--include-spj 时 checker 源码写生效集并随题发布
+  （不再走暂存 / 验题晋升；仅标记无源码仍跳过）
 
 用法（src/backend 目录，需本地 PG / MinIO 已启动、迁移已执行）：
   python -m scripts.import_fps_problems <fps.xml | fps.zip | URL> ...
@@ -150,7 +150,6 @@ async def resolve_owner(db, owner_email: str | None) -> User:
 _STATUS_LABELS = {
     "published": "发布",
     "draft": "草稿（无测试点，待人工补点验题）",
-    "draft_spj": "草稿（带特判程序，暂存待验题晋升）",
     "duplicate": "跳过-重复",
     "skipped_spj": "跳过-SPJ",
     "failed": "失败",
@@ -226,7 +225,7 @@ async def run(args: argparse.Namespace) -> int:
         signatures = await ProblemRepository(db).get_existing_title_signatures()
         outcomes, _truncated = await import_parsed_problems(
             db, owner, parsed_all,
-            spj_mode="staged" if args.include_spj else "skip",
+            spj_mode="import" if args.include_spj else "skip",
             limit=args.limit,
             known_signatures=signatures,
         )
@@ -248,7 +247,7 @@ def main() -> int:
     )
     ap.add_argument("sources", nargs="+", help="fps .xml / .zip 本地路径或 URL（支持 github blob 链接）")
     ap.add_argument("--dry-run", action="store_true", help="只解析打印，不写库")
-    ap.add_argument("--include-spj", action="store_true", help="导入带 spj 的题（checker 写暂存集并导入为草稿）")
+    ap.add_argument("--include-spj", action="store_true", help="导入带 spj 的题（checker 写生效集，有测试点即发布）")
     ap.add_argument("--owner-email", default=None, help="题目归属用户邮箱（缺省取首个全局 admin）")
     ap.add_argument("--limit", type=int, default=None, help="可选：本次最多导入 N 题（默认不限）")
     ap.add_argument("--format", choices=["auto", "fps", "loj", "polygon", "icpc"], default="auto",

@@ -144,9 +144,8 @@ print("hello")
 
 | 条件 | 导入结果状态 |
 | --- | --- |
-| 有测试点且无 `<spj>` | `published`（回填 `verified_at` / `published_at`） |
-| 无测试点且无 `<spj>` | `draft` |
-| `<spj>` 带 checker 源码（staged 模式） | `draft_spj`（恒草稿，源码写暂存集） |
+| 有测试点 | `published`（回填 `verified_at` / `published_at`；带源码 `<spj>` 直接写生效集） |
+| 无测试点 | `draft` |
 | `<spj>` 仅标记、无源码 | `skipped_spj`（无法重建 checker） |
 | 标题与库内已有题目重复 | `duplicate`（跳过） |
 | 解析或入库异常 | `failed`（单题失败不阻断后续题目） |
@@ -155,7 +154,7 @@ print("hello")
 
 - 导入人即题目 `owner`，可见性固定 `public`。
 - 无测试点的题无法判题，须人工补点并走验题 / 发布流程。
-- SPJ staged 模式把 checker 写入暂存集，验题通过后 apply 晋升为生效集。
+- `<spj>` 带 checker 源码时随题导入生效集（`spj_oss_id`），有测试点即发布，无需重新验题。
 
 ### 5.2 样例与测试点
 
@@ -190,8 +189,8 @@ print("hello")
 
 | 项 | 上限 |
 | --- | --- |
-| 上传压缩包 | 64MB |
-| 单个 XML | 64MB |
+| 上传压缩包 | 256MB |
+| 单个 XML | 256MB |
 | ZIP 累计解压 | 256MB |
 | 单次导入题目数 | 不设上限（受包体积 / 解压上限约束） |
 | 展示样例 | 10 组，单侧 64KB |

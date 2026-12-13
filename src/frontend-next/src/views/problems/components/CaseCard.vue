@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Trash2 } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Trash2 } from '@lucide/vue'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,39 @@ const output = defineModel<string>('output', { required: true })
 const explanation = defineModel<string>('explanation', { default: '' })
 
 const { t } = useI18n()
+
+/**
+ * 内容较长时默认折叠为截断预览：textarea 会随内容自适应高度，
+ * 大测试点直出会把页面拉得极长且拖慢渲染；展开后才渲染完整可编辑内容。
+ */
+const FOLD_LINES = 8
+const FOLD_CHARS = 400
+
+interface ContentPreview {
+  text: string
+  truncated: boolean
+}
+
+function makePreview(value: string): ContentPreview {
+  const text = value.split('\n').slice(0, FOLD_LINES).join('\n').slice(0, FOLD_CHARS)
+  return { text, truncated: text !== value }
+}
+
+const previews = computed(() => ({
+  input: makePreview(input.value),
+  output: makePreview(output.value),
+  explanation: makePreview(explanation.value),
+}))
+
+const foldable = computed(
+  () =>
+    previews.value.input.truncated ||
+    previews.value.output.truncated ||
+    previews.value.explanation.truncated,
+)
+
+const expanded = ref(false)
+const folded = computed(() => foldable.value && !expanded.value)
 </script>
 
 <template>
@@ -52,6 +86,20 @@ const { t } = useI18n()
       />
       <ToneBadge v-if="props.staged" tone="warning" :label="t('problems.create.stagedBadge')" />
       <div class="flex-1" />
+      <Button
+        v-if="foldable"
+        variant="ghost"
+        size="xs"
+        class="text-muted-foreground"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+      >
+        <ChevronUp v-if="expanded" class="size-3.5" />
+        <ChevronDown v-else class="size-3.5" />
+        {{
+          expanded ? t('problems.create.collapseContent') : t('problems.create.expandContent')
+        }}
+      </Button>
       <TooltipHint :text="t('problems.create.removeCase')">
         <Button
           variant="ghost"
@@ -65,7 +113,30 @@ const { t } = useI18n()
       </TooltipHint>
     </div>
 
-    <div class="mt-3 grid gap-3 md:grid-cols-2">
+    <div v-if="folded" class="mt-3 grid gap-3 md:grid-cols-2">
+      <div class="min-w-0">
+        <p class="mb-1 text-[11px] text-muted-foreground">
+          {{ t('problems.create.inputContent') }}
+        </p>
+        <pre
+          class="max-h-[150px] overflow-hidden whitespace-pre-wrap break-all rounded-md border border-border bg-card px-2.5 py-2 font-mono text-[12.5px] leading-5 text-muted-foreground"
+          :aria-label="t('problems.create.inputContent')"
+          >{{ previews.input.text }}<span v-if="previews.input.truncated">…</span></pre
+        >
+      </div>
+      <div class="min-w-0">
+        <p class="mb-1 text-[11px] text-muted-foreground">
+          {{ t('problems.create.outputContent') }}
+        </p>
+        <pre
+          class="max-h-[150px] overflow-hidden whitespace-pre-wrap break-all rounded-md border border-border bg-card px-2.5 py-2 font-mono text-[12.5px] leading-5 text-muted-foreground"
+          :aria-label="t('problems.create.outputContent')"
+          >{{ previews.output.text }}<span v-if="previews.output.truncated">…</span></pre
+        >
+      </div>
+    </div>
+
+    <div v-else class="mt-3 grid gap-3 md:grid-cols-2">
       <Textarea
         v-model="input"
         :rows="3"
@@ -82,13 +153,23 @@ const { t } = useI18n()
       />
     </div>
 
-    <Textarea
-      v-if="props.showExplanation"
-      v-model="explanation"
-      :rows="2"
-      class="mt-3 min-h-[56px] resize-y text-[12.5px] leading-5"
-      :placeholder="t('problems.create.explanationPlaceholder')"
-      :aria-label="t('problems.create.explanationPlaceholder')"
-    />
+    <template v-if="props.showExplanation">
+      <div v-if="folded" class="mt-3 min-w-0">
+        <p class="mb-1 text-[11px] text-muted-foreground">{{ t('problems.detail.explanation') }}</p>
+        <pre
+          class="max-h-[120px] overflow-hidden whitespace-pre-wrap break-all rounded-md border border-border bg-card px-2.5 py-2 text-[12.5px] leading-5 text-muted-foreground"
+          :aria-label="t('problems.detail.explanation')"
+          >{{ previews.explanation.text }}<span v-if="previews.explanation.truncated">…</span></pre
+        >
+      </div>
+      <Textarea
+        v-else
+        v-model="explanation"
+        :rows="2"
+        class="mt-3 min-h-[56px] resize-y text-[12.5px] leading-5"
+        :placeholder="t('problems.create.explanationPlaceholder')"
+        :aria-label="t('problems.create.explanationPlaceholder')"
+      />
+    </template>
   </div>
 </template>

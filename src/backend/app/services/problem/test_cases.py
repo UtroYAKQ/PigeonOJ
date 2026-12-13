@@ -70,6 +70,7 @@ class ProblemTestCases:
         stale = [k for k in (problem.pending_spj_oss_id,) if k and k != key]
         problem.pending_spj_oss_id = key
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
+        problem.case_status = derive_case_status(problem)
         problem.updated_at = utcnow()
         await self.db.flush()
         schedule_object_cleanup(stale)
@@ -84,6 +85,7 @@ class ProblemTestCases:
         stale = [k for k in (problem.pending_spj_oss_id,) if k]
         problem.pending_spj_oss_id = ""
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
+        problem.case_status = derive_case_status(problem)
         problem.updated_at = utcnow()
         await self.db.flush()
         schedule_object_cleanup(stale)

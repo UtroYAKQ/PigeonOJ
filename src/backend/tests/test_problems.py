@@ -1630,9 +1630,10 @@ async def test_spj_crud_staged_semantics(client, admin_headers, fake_storage):
     assert resp.json()["code"] == 0, resp.text
     body = await _get_spj(client, admin_headers, pid)
     assert body == {"code": SPJ_CODE, "staged": True}
-    # 生效集未变 → 详情仍非 SPJ 题
+    # 生效集未变 → 详情仍非 SPJ 题；仅 SPJ 暂存也进入待验状态
     resp = await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)
     assert resp.json()["data"]["has_spj"] is False
+    assert resp.json()["data"]["case_status"] == "to_verify"
 
     # 覆盖暂存（key 变化，旧暂存对象清理）
     code2 = SPJ_CODE + "// v2\n"
@@ -1644,6 +1645,8 @@ async def test_spj_crud_staged_semantics(client, admin_headers, fake_storage):
     assert resp.json()["code"] == 0, resp.text
     body = await _get_spj(client, admin_headers, pid)
     assert body == {"code": None, "staged": True}
+    resp = await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)
+    assert resp.json()["data"]["case_status"] == "to_verify"
     resp = await client.delete(f"/api/v1/problems/{pid}/spj", headers=admin_headers)
     assert resp.json()["code"] == 0, resp.text
 
@@ -1682,8 +1685,10 @@ async def test_spj_apply_promotion_and_removal(client, admin_headers, fake_stora
     data = await _create_problem(client, admin_headers)
     pid = data["id"]
 
-    # 仅暂存 SPJ（无测试点暂存改动）：未验题不可晋升（3002）
+    # 仅暂存 SPJ（无测试点暂存改动）：未验题不可晋升（3002）；状态进入待验
     await client.put(f"/api/v1/problems/{pid}/spj", json={"code": SPJ_CODE}, headers=admin_headers)
+    resp = await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)
+    assert resp.json()["data"]["case_status"] == "to_verify"
     resp = await client.post(f"/api/v1/problems/{pid}/test-cases/apply", headers=admin_headers)
     assert resp.json()["code"] == 3002
 
@@ -1692,6 +1697,8 @@ async def test_spj_apply_promotion_and_removal(client, admin_headers, fake_stora
     await _apply_pending(client, admin_headers, pid)
     body = await _get_spj(client, admin_headers, pid)
     assert body == {"code": SPJ_CODE, "staged": False}
+    resp = await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)
+    assert resp.json()["data"]["case_status"] == "empty"
     async with SessionLocal() as db:
         row = await db.get(Problem, uuid.UUID(pid))
         assert row.spj_oss_id and row.pending_spj_oss_id is None
@@ -1707,6 +1714,77 @@ async def test_spj_apply_promotion_and_removal(client, admin_headers, fake_stora
         assert row.spj_oss_id is None and row.pending_spj_oss_id is None
     resp = await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)
     assert resp.json()["data"]["has_spj"] is False
+
+
+@pytest.mark.asyncio
+async def test_spj_only_staged_verification_marks_verified(client, admin_headers, fake_storage):
+    """已生效测试点 + 仅暂存 SPJ：重验通过后 case_status=verified（驱动「使测试点生效」入口）。
+
+    回归：SPJ 暂存改动不写 pending_case_ids，若 case_status 只按测试点集合推导，
+    验题通过后仍是 to_reverify/ok，前端不显示生效入口且发布被 pending_spj 门禁卡死。
+    """
+    data = await _create_problem(client, admin_headers)
+    pid = data["id"]
+
+    # 先落一个生效测试点（首次验题 + apply）
+    resp = await client.put(
+        f"/api/v1/problems/{pid}/test-cases",
+        json={"cases": [{"name": "c1", "input": "1", "expected_output": "2"}]},
+        headers=admin_headers,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    await _pass_verification(pid)
+    await _apply_pending(client, admin_headers, pid)
+
+    # 仅改 SPJ → 待重验，发布门禁拒绝
+    resp = await client.put(
+        f"/api/v1/problems/{pid}/spj", json={"code": SPJ_CODE}, headers=admin_headers
+    )
+    assert resp.json()["code"] == 0, resp.text
+    detail = (await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)).json()["data"]
+    assert detail["case_status"] == "to_reverify"
+    assert detail["needs_reverification"] is True
+    resp = await client.post(f"/api/v1/problems/{pid}/publish", headers=admin_headers)
+    assert resp.json()["code"] == 3002
+
+    # 先发起验题（创建 pending 记录），否则提交代码会 404「无进行中的验题记录」
+    resp = await client.post(
+        f"/api/v1/problems/{pid}/verify",
+        json={"invite_expires_hours": 1},
+        headers=admin_headers,
+    )
+    assert resp.json()["code"] == 0, resp.text
+
+    # 真实验题通过 → 已验待生效
+    resp = await client.post(
+        f"/api/v1/problems/{pid}/verify",
+        json={"code": "print(1)", "language": "python3.12"},
+        headers=admin_headers,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    submission_id = resp.json()["data"]["submission_id"]
+    async with SessionLocal() as db:
+        submission = (
+            await db.execute(
+                select(Submission).where(Submission.id == uuid.UUID(submission_id))
+            )
+        ).scalar_one()
+        submission.status = "accepted"
+        from app.services.problem import complete_verification
+
+        await complete_verification(
+            db, submission.verification_id, passed=True, verifier_id=submission.user_id
+        )
+        await db.commit()
+
+    detail = (await client.get(f"/api/v1/problems/{pid}", headers=admin_headers)).json()["data"]
+    assert detail["case_status"] == "verified"
+    assert detail["is_verified"] is True
+
+    # 晋升后可发布
+    await _apply_pending(client, admin_headers, pid)
+    resp = await client.post(f"/api/v1/problems/{pid}/publish", headers=admin_headers)
+    assert resp.json()["code"] == 0, resp.text
 
 
 @pytest.mark.asyncio

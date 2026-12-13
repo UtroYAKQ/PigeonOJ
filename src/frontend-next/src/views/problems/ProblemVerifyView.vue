@@ -12,19 +12,20 @@ import {
   publishProblem,
   submitVerifyCode,
 } from '@/api/problems'
+
 import { getTeamProblem } from '@/api/teams'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
 import ProblemWorkbench from '@/components/problem/ProblemWorkbench.vue'
 import { Button } from '@/components/ui/button'
 import { TooltipHint } from '@/components/ui/tooltip'
+import { useCodeDraft } from '@/composables/useCodeDraft'
 import { useSelfTest } from '@/composables/useSelfTest'
 import { readPreferredLanguage } from '@/composables/usePreferredLanguage'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import type { ProblemDetail, ProblemLanguage } from '@/types'
 import VerifyInviteDialog from '@/views/problems/components/VerifyInviteDialog.vue'
-import WizardSteps from '@/views/problems/components/WizardSteps.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -43,6 +44,12 @@ const detail = ref<ProblemDetail | null>(null)
 // ---- 工作台状态（v-model 双向绑定给 ProblemWorkbench）----
 const code = ref('')
 const language = ref<ProblemLanguage>(readPreferredLanguage())
+// 验题代码本地草稿 + 语言偏好：按「用户+题目+语言」持久化，切换 / 刷新 / 提交后不丢
+const { restore: restoreDraft } = useCodeDraft({
+  problemId: () => problemId,
+  code,
+  language,
+})
 
 // ---- 用户自测（控制台面板；验题人调试代码用，与做题页同款）----
 const {
@@ -53,16 +60,19 @@ const {
 } = useSelfTest(() => problemId)
 
 // ---- 验题状态标签与发布门禁（以后端 needs_reverification 为准）----
-type VerifyState = 'verified' | 'stale' | 'unverified'
+type VerifyState = 'verified' | 'pending' | 'stale' | 'unverified'
 
 const state = computed<VerifyState>(() => {
   if (!detail.value?.is_verified) return 'unverified'
+  // 已验待生效：needs_reverification 此时为真，但不需要重验，只差显式生效
+  if (detail.value.case_status === 'verified') return 'pending'
   return detail.value.needs_reverification ? 'stale' : 'verified'
 })
 
 /** 卡片头只放短标签（与「我的题目」列表口径一致）；通过时间 / 变更原因收进悬停提示 */
 const stateLabel = computed(() => {
   if (state.value === 'verified') return t('problems.manage.verifiedTag')
+  if (state.value === 'pending') return t('problems.manage.pendingApplyTag')
   return state.value === 'stale'
     ? t('problems.manage.reverifyTag')
     : t('problems.manage.unverifiedTag')
@@ -73,11 +83,17 @@ const stateHint = computed(() => {
       ? t('problems.manage.verifiedAt', { time: formatDateTime(detail.value.verified_at) })
       : ''
   }
+  if (state.value === 'pending') return t('problems.manage.pendingApplyHint')
   return state.value === 'stale' ? t('problems.manage.reverifyRequired') : ''
 })
 
 const publishBlocked = computed(
   () => !detail.value?.is_verified || Boolean(detail.value?.needs_reverification),
+)
+const publishHint = computed(() =>
+  state.value === 'pending'
+    ? t('problems.manage.publishNeedApply')
+    : t('problems.manage.publishNeedVerified'),
 )
 
 /** 上下文内题目基路径（我的提交弹窗按 基路径/submissions/:id 跳转） */
@@ -142,6 +158,7 @@ async function onPublish(): Promise<void> {
   if (!ok) return
   publishing.value = true
   try {
+
     await publishProblem(problemId)
     message.success(t('problems.detail.publishSuccess'))
     // 发布成功后回到管理工作台（前台详情页不承载管理动线）
@@ -200,41 +217,79 @@ function cancelEdit(): void {
   void router.push(isOrg ? `/orgs/${orgId}` : isTeam ? `/teams/${teamId}` : '/admin/problems')
 }
 
-onMounted(() => void loadExisting())
+onMounted(() => {
+  restoreDraft()
+  void loadExisting()
+})
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-xl font-semibold leading-tight tracking-tight">
-            {{ t('problems.wizard.verifyPublish') }}
-          </h1>
-          <!-- 验题状态短标签：详情（通过时间 / 变更原因）收进悬停提示 -->
-          <TooltipHint :text="stateHint">
-            <ToneBadge
-              v-if="state !== 'unverified'"
-              :tone="state === 'verified' ? 'success' : 'warning'"
-              :label="stateLabel"
-            />
-            <ToneBadge v-else tone="default" :label="stateLabel" />
-          </TooltipHint>
-        </div>
-        <div class="mt-2">
-          <WizardSteps :current="3" />
-        </div>
+  <div
+    class="mx-auto flex w-full max-w-[1200px] flex-col px-4 pb-4 pt-4 sm:px-6 min-[900px]:h-full min-[900px]:min-h-0"
+  >
+    <!-- 三步向导统一：不展示步骤条，导航 / 操作按钮收进标题栏，把高度让给工作台 -->
+    <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <h1 class="text-xl font-semibold leading-tight tracking-tight">
+          {{ t('problems.wizard.verifyPublish') }}
+        </h1>
+        <!-- 验题状态短标签：详情（通过时间 / 变更原因）收进悬停提示 -->
+        <TooltipHint :text="stateHint">
+          <ToneBadge
+            v-if="state !== 'unverified'"
+            :tone="state === 'verified' ? 'success' : state === 'pending' ? 'info' : 'warning'"
+            :label="stateLabel"
+          />
+          <ToneBadge v-else tone="default" :label="stateLabel" />
+        </TooltipHint>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" :disabled="loading" @click="goPrev">
+          {{ t('problems.wizard.prev') }}
+        </Button>
+        <Button variant="ghost" @click="cancelEdit">{{ t('action.cancel') }}</Button>
+        <Button variant="outline" :disabled="loading" @click="inviteOpen = true">
+          <KeyRound class="size-4" />
+          {{ t('problems.manage.inviteVerify') }}
+        </Button>
+
+        <!-- 已验证的暂存测试点：显式生效入口（点了保存才晋升，验题与晋升解耦） -->
+        <Button
+          v-if="detail?.case_status === 'verified'"
+          :variant="state === 'pending' ? 'default' : 'outline'"
+          :disabled="applying"
+          @click="onApply"
+        >
+          <Loader2 v-if="applying" class="size-4 animate-spin" />
+          {{ t('problems.manage.applyStaged') }}
+        </Button>
+
+        <!-- 已发布题目无发布动作（重新发布场景走重新验题 → 门禁自动恢复按钮） -->
+        <TooltipHint
+          v-if="detail?.status !== 'published'"
+          :text="publishHint"
+          :disabled="!publishBlocked"
+        >
+          <!-- span 作为触发器：禁用态按钮不派发指针事件，直接包 Button 会让提示失效 -->
+          <span class="inline-flex">
+            <Button :disabled="publishBlocked || loading || publishing" @click="onPublish">
+              <Loader2 v-if="publishing" class="size-4 animate-spin" />
+              {{ t('problems.detail.publish') }}
+            </Button>
+          </span>
+        </TooltipHint>
       </div>
     </header>
 
-    <div class="my-5 h-px bg-border" role="separator" />
+    <div class="my-5 h-px shrink-0 bg-border" role="separator" />
 
-    <div v-if="loading" class="grid h-[320px] place-items-center">
+    <div v-if="loading" class="grid h-[320px] place-items-center min-[900px]:h-auto min-[900px]:flex-1">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <!-- 双栏工作台：左题面 + 右编辑器；无卡片外壳 -->
-    <div v-else-if="detail" class="min-[900px]:h-[calc(100dvh-15rem)] min-[900px]:min-h-[520px]">
+    <!-- 双栏工作台：左题面 + 右编辑器；高度自适应填满标题下方剩余空间 -->
+    <div v-else-if="detail" class="min-[900px]:min-h-0 min-[900px]:flex-1">
       <ProblemWorkbench
         v-model:code="code"
         v-model:language="language"
@@ -251,40 +306,11 @@ onMounted(() => void loadExisting())
       />
     </div>
 
-    <div v-else class="grid h-[320px] place-items-center text-[13px] text-muted-foreground">
+    <div
+      v-else
+      class="grid h-[320px] place-items-center text-[13px] text-muted-foreground min-[900px]:h-auto min-[900px]:flex-1"
+    >
       {{ t('problems.detail.loadFailed') }}
-    </div>
-
-    <div class="mt-8 flex flex-wrap justify-start gap-2">
-      <!-- 已验证的暂存测试点：显式生效入口（点了保存才晋升，验题与晋升解耦） -->
-      <Button v-if="detail?.case_status === 'verified'" :disabled="applying" @click="onApply">
-        <Loader2 v-if="applying" class="size-4 animate-spin" />
-        {{ t('problems.manage.applyStaged') }}
-      </Button>
-
-      <!-- 已发布题目无发布动作（重新发布场景走重新验题 → 门禁自动恢复按钮） -->
-      <TooltipHint
-        v-if="detail?.status !== 'published'"
-        :text="t('problems.manage.publishNeedVerified')"
-        :disabled="!publishBlocked"
-      >
-        <!-- span 作为触发器：禁用态按钮不派发指针事件，直接包 Button 会让提示失效 -->
-        <span class="inline-flex">
-          <Button :disabled="publishBlocked || loading || publishing" @click="onPublish">
-            <Loader2 v-if="publishing" class="size-4 animate-spin" />
-            {{ t('problems.detail.publish') }}
-          </Button>
-        </span>
-      </TooltipHint>
-
-      <Button variant="outline" :disabled="loading" @click="goPrev">
-        {{ t('problems.wizard.prev') }}
-      </Button>
-      <Button variant="outline" :disabled="loading" @click="inviteOpen = true">
-        <KeyRound class="size-4" />
-        {{ t('problems.manage.inviteVerify') }}
-      </Button>
-      <Button variant="ghost" @click="cancelEdit">{{ t('action.cancel') }}</Button>
     </div>
 
     <MySubmissionsDialog

@@ -6,9 +6,9 @@
 
 入库语义：
 - 解析 fps XML → 逐题建题（题面 / 样例 / 标程留档 → 测试点上传 MinIO → active_case_ids）
-- 有测试点且无 SPJ → published（回填 verified_at，种子语义；同标题且同题面 sha256 才跳过）
+- 有测试点 → published（回填 verified_at，种子语义；同标题且同题面 sha256 才跳过）
 - 无测试点 → draft
-- `<spj>` 携带源码（staged 模式）→ 恒为 draft + 特判程序写暂存集（验题通过后 apply 晋升）
+- `<spj>` 携带源码 → 随题写生效集（spj_oss_id），有测试点即 published，无需重新验题
 - `<spj>` 仅有标记无源码 → 跳过（无法重建 checker，按标准比对会误判）
 - `<difficulty>` 携带 CF 难度分 → 写入 problems.difficulty（NULL 或 >=0；导入/导出双向）
 """
@@ -62,9 +62,9 @@ MAX_SOLUTION_BYTES = 256 * 1024
 MAX_SPJ_BYTES = 256 * 1024
 
 # 上传压缩包大小上限（需同步调整网关 client_max_body_size）
-MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
-# ZIP 解压炸弹护栏：单 XML ≤64MB、累计解压 ≤256MB
-MAX_XML_BYTES = 64 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
+# ZIP 解压炸弹护栏：单 XML ≤256MB、累计解压 ≤256MB
+MAX_XML_BYTES = 256 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 256 * 1024 * 1024
 # 导出上限：单次最多 20 题；原始内容总量护栏（XML 内存构建）
 MAX_EXPORT_PROBLEMS = 20
@@ -552,12 +552,8 @@ async def import_one(db: AsyncSession, storage, owner_id,
     """单题入库；返回 (结果状态, 题目 id)。失败时回滚并清理已上传对象。"""
     tests = parsed.tests
     has_checker = bool(parsed.spj_code.strip())
-    # 有测试点且无特判 → published（种子语义）；无测试点 / 带特判 → draft
-    status = (
-        ProblemStatus.PUBLISHED
-        if tests and not parsed.has_spj
-        else ProblemStatus.DRAFT
-    )
+    # 有测试点 → published（种子语义，含带 SPJ 的题）；无测试点 → draft
+    status = ProblemStatus.PUBLISHED if tests else ProblemStatus.DRAFT
 
     solution_text = build_solution(parsed.solutions) or getattr(parsed, "solution_text", "") or None
     problem = Problem(
@@ -638,8 +634,8 @@ async def import_one(db: AsyncSession, storage, owner_id,
                                             "text/x-c++src; charset=utf-8")
             spj_key = stored.object_key
             uploaded.append(spj_key)
-            # 特判程序写暂存集：验题通过后 apply 晋升生效（problems.md「SPJ 特判程序」）
-            problem.pending_spj_oss_id = spj_key
+            # 导入即可信：checker 直接写生效集（不再走暂存 → 验题 apply）
+            problem.spj_oss_id = spj_key
         for idx, case in enumerate(tests):
             name = (case.name or "").strip()
             for suffix in (".in", ".out", ".txt"):
@@ -675,8 +671,6 @@ async def import_one(db: AsyncSession, storage, owner_id,
             except Exception:  # noqa: S110 —— 清理尽力而为
                 pass
         raise
-    if has_checker:
-        return ImportStatus.DRAFT_SPJ, problem.id
     return ImportStatus.PUBLISHED if tests else ImportStatus.DRAFT, problem.id
 
 
@@ -836,7 +830,7 @@ class ProblemImportService:
         await _ensure_storage_for(imported)
         signatures = await self.problem_repo.get_existing_title_signatures()
         outcomes, truncated = await import_parsed_problems(
-            self.db, owner, imported, spj_mode="staged", known_signatures=signatures,
+            self.db, owner, imported, spj_mode="import", known_signatures=signatures,
         )
         return ImportSummary(
             total_parsed=len(imported), results=results + outcomes,
@@ -879,7 +873,7 @@ class ProblemImportService:
         await _ensure_storage_for(parsed)
         signatures = await self.problem_repo.get_existing_title_signatures()
         outcomes, truncated = await import_parsed_problems(
-            self.db, owner, parsed, spj_mode="staged", known_signatures=signatures,
+            self.db, owner, parsed, spj_mode="import", known_signatures=signatures,
         )
         return ImportSummary(
             total_parsed=len(parsed), results=results + outcomes,
@@ -1096,7 +1090,7 @@ def build_fps_xml(items: list[ExportItem]) -> bytes:
 
     字段映射与导入反向一致：time_limit unit=ms（导入原样取 ms）、memory_limit unit=mb、
     note → hint、background → source、官方题解 → solution language=markdown、
-    生效特判源码 → spj（导入侧按 staged 语义重建）、difficulty → <difficulty>（CF 难度分）。
+    生效特判源码 → spj（导入侧直接写生效集）、difficulty → <difficulty>（CF 难度分）。
     """
     fps = ET.Element("fps")
     for it in items:

@@ -130,6 +130,8 @@ export default {
       addSample: '添加样例',
       samplesHint: '样例仅用于展示与自测，不参与判题；正式测试点请在下方配置。',
       casesHint: '至少配置一个正式测试点；输入与输出不能同时为空，支持 ZIP 批量导入。',
+      expandContent: '展开内容',
+      collapseContent: '收起内容',
       ioRequired: '输入说明与输出说明为必填项',
       inputContent: '输入内容',
       outputContent: '期望输出内容',
@@ -280,7 +282,7 @@ export default {
       hint:
         '上传本 OJ 标准 FPS、LOJ FPS、Polygon 题目包或 Kattis / ICPC 题目包。' +
         '有测试点的题直接发布；带特判程序的导入为草稿（checker 进入暂存集，验题后生效）；' +
-        '与现有题目同标题的自动跳过；压缩包 ≤64MB，题目数不限。',
+        '与现有题目同标题的自动跳过；压缩包 ≤256MB，题目数不限。',
       exportHint:
         '在列表中勾选题目后导出（仅导出生效集内容：测试点、生效特判、样例）；FPS 导出 fps.xml / 批量 ZIP，Polygon 与 Kattis / ICPC 导出单题题目包 ZIP；单次最多 20 题。',
       exportNone: '尚未勾选题目——请先在列表左侧勾选要导出的题目。',
@@ -312,7 +314,7 @@ export default {
       status_failed: '失败',
     },
     manage: {
-      applyStaged: '使测试点生效',
+      applyStaged: '测试点生效',
       applySuccess: '测试点已生效，判题将使用新测试点',
       shareTitle: '发布与验题',
       inviteVerify: '邀请验题',
@@ -325,7 +327,10 @@ export default {
       expiry72: '72 小时',
       expiry168: '7 天',
       publishNeedVerified: '发布前需通过验题；测试点或样例变更后须重新验题。',
+      publishNeedApply: '验题已通过，请先「测试点生效」再发布。',
       verifiedTag: '已验题',
+      pendingApplyTag: '已验题 · 待生效',
+      pendingApplyHint: '验题已通过，点击「测试点生效」后即可发布。',
       unverifiedTag: '未验题',
       reverifyTag: '需重新验题',
       verifiedAt: '已于 {time} 通过验题',
@@ -342,6 +347,7 @@ export default {
       submit: '提交验题',
       submitConfirm: '提交后将按该题测试点判题，结果计入验题记录。确定提交？',
       submitted: '验题代码已提交',
+
       backHome: '返回首页',
     },
   },

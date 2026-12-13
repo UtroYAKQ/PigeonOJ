@@ -315,7 +315,7 @@ def parse_polygon(
         except (ValueError, PackageError):
             pass
 
-    # Checker: testlib-style C++ source is staged as SPJ.
+    # Checker: testlib-style C++ source is imported as the active SPJ.
     has_spj = False
     spj_code = ""
     checker = problem.find("assets/checker")

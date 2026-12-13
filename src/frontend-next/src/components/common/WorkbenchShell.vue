@@ -3,14 +3,20 @@ withDefaults(
   defineProps<{
     title?: string
     description?: string
+    fill?: boolean
   }>(),
-  { title: '', description: '' },
+  { title: '', description: '', fill: false },
 )
 </script>
 
 <template>
   <div
-    class="flex min-h-[calc(100dvh-3.5rem)] flex-col px-4 pb-4 pt-3 md:px-6 lg:h-[calc(100dvh-3.5rem)]"
+    class="flex flex-col px-4 pb-4 pt-3 md:px-6"
+    :class="
+      fill
+        ? 'h-full min-h-0'
+        : 'min-h-[calc(100dvh-3.5rem)] lg:h-[calc(100dvh-3.5rem)]'
+    "
   >
     <header
       v-if="title || $slots.actions || $slots.title"

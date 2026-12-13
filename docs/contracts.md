@@ -651,21 +651,21 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 
 FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps_problems` 共用核心），逐题建库：
 
-- 有测试点且无特判 → `published`（回填 verified_at / published_at）
+- 有测试点 → `published`（回填 verified_at / published_at；含带可重建 checker 的题）
 - 无测试点 → `draft`
 - `<sample_input>` / `<sample_output>` → 写 `problems.samples`
-- `<spj>` 带源码 → **恒 `draft`** 且写入暂存（走验题 → apply）
+- `<spj>` 带源码 → 写生效 SPJ（`spj_oss_id`），有测试点即 published，无需重新验题
 - `<spj>` 仅标记无源码 → 跳过（无法重建 checker）
 - `<difficulty>` → 写 `difficulty`；同标题默认不再无条件跳过（仅标题 + 题面 sha256 都相同才 duplicate）；单题失败不阻断
 - `<tag>` / `<tags><tag>` → 自动关联题目标签：已存在标签复用，未知名按名新建（启用、无颜色），同名已归档标签恢复为启用后关联；每 item ≤8 个
-- 导入人即 owner，可见性 public；不设题目数上限；导入压缩包 ≤64MB、单 XML ≤64MB、累计解压 ≤256MB
+- 导入人即 owner，可见性 public；不设题目数上限；导入压缩包 ≤256MB、单 XML ≤256MB、累计解压 ≤256MB
 
 导出**只导出生效集**（active 测试点、生效 SPJ、samples）；字段反向映射（`note`→`hint`、`background`→`source`、`difficulty`→`<difficulty>`）；题目标签写回 `<tag>`（与导入往返一致）；单次 ≤20 题、总量 ≤256MB；附件下载为原始响应不经信封。
 
 **题面图片双向转换**：FPS 支持 Markdown `![](url)` 的 base64 内嵌图；Polygon / Kattis-ICPC 包支持题面目录中的相对图片文件，导入时上传到导入人 `users/{owner}/images/` 并改写引用。单张 ≤5MB、单题 ≤20MB；导出时站内插图转回自包含/包内文件（FPS 为 base64，Polygon / ICPC 为包内图片文件）。
 
 **题目包格式补充**：
-- Polygon：`problem.xml` + `problem-properties.json` / `problem.html`；记忆限制单位为**字节**；`assets/checker` C++17 testlib checker 写暂存 SPJ；`assets/interactor` / 交互题为 `unsupported`。
+- Polygon：`problem.xml` + `problem-properties.json` / `problem.html`；记忆限制单位为**字节**；`assets/checker` C++17 testlib checker 写生效 SPJ；`assets/interactor` / 交互题为 `unsupported`。
 - Kattis-ICPC：`problem.yaml` + `data/{sample,secret}` + 题面 + `submissions/accepted`；支持 `legacy` / `legacy-icpc` / `2025-09`；`scoring` / `interactive` / `custom output validator` 为 `unsupported`；测试分组拍平。
 - 状态新增 `unsupported`；单题结果可带 `warnings: string[]`；导入汇总带 `format`（`fps` / `loj` / `polygon` / `icpc`）。
 - `loj` 为 LibreOJ FPS 专用解析：从 `description` 的 Semantic-UI HTML 拆出 description / input / output / note 与 `samples`；`fps` 保持本 OJ 标准 FPS 语义。

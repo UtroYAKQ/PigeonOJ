@@ -15,7 +15,6 @@ import { message } from '@/utils/feedback'
 import type { ProblemCreatePayload, ProblemDetail, ProblemTagItem } from '@/types'
 import CollapsibleEditor from '@/views/problems/components/CollapsibleEditor.vue'
 import StatementMetaGrid from '@/views/problems/components/StatementMetaGrid.vue'
-import WizardSteps from '@/views/problems/components/WizardSteps.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -201,14 +200,21 @@ onMounted(() => {
 
 <template>
   <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <div class="min-w-0">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
           {{ isEdit ? t('problems.create.editTitle') : t('problems.create.title') }}
         </h1>
-        <div class="mt-2">
-          <WizardSteps :current="1" />
-        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="ghost" :disabled="saving || loading" @click="saveAndExit">
+          <Loader2 v-if="savingAction === 'exit'" class="size-4 animate-spin" />
+          {{ t('problems.wizard.saveExit') }}
+        </Button>
+        <Button type="button" :disabled="saving || loading" @click="goNext">
+          <Loader2 v-if="savingAction === 'next'" class="size-4 animate-spin" />
+          {{ t('problems.wizard.next') }}
+        </Button>
       </div>
     </header>
 
@@ -322,17 +328,6 @@ onMounted(() => {
           </div>
         </div>
       </section>
-
-      <div class="flex flex-wrap justify-start gap-2 pt-2">
-        <Button type="submit" :disabled="saving || loading">
-          <Loader2 v-if="savingAction === 'next'" class="size-4 animate-spin" />
-          {{ t('problems.wizard.next') }}
-        </Button>
-        <Button type="button" variant="outline" :disabled="saving || loading" @click="saveAndExit">
-          <Loader2 v-if="savingAction === 'exit'" class="size-4 animate-spin" />
-          {{ t('problems.wizard.saveExit') }}
-        </Button>
-      </div>
     </form>
   </div>
 </template>

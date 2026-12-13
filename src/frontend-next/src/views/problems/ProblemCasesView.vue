@@ -22,7 +22,6 @@ import { confirmDialog, message } from '@/utils/feedback'
 import type { ProblemDetail, ProblemTestCase, TestCaseDraft, TestCaseUpsertPayload } from '@/types'
 import SamplesSection from '@/views/problems/components/SamplesSection.vue'
 import TestCasesSection from '@/views/problems/components/TestCasesSection.vue'
-import WizardSteps from '@/views/problems/components/WizardSteps.vue'
 
 interface SampleDraft {
   input: string
@@ -262,14 +261,23 @@ onMounted(loadExisting)
 
 <template>
   <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <div class="min-w-0">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
           {{ t('problems.wizard.cases') }}
         </h1>
-        <div class="mt-2">
-          <WizardSteps :current="2" />
-        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" :disabled="saving || loading" @click="goPrev">
+          {{ t('problems.wizard.prev') }}
+        </Button>
+        <Button variant="ghost" :disabled="saving || loading" @click="saveAndExit">
+          {{ t('problems.wizard.saveExit') }}
+        </Button>
+        <Button :disabled="saving || loading" @click="goNext">
+          <Loader2 v-if="saving" class="size-4 animate-spin" />
+          {{ t('problems.wizard.next') }}
+        </Button>
       </div>
     </header>
 
@@ -318,19 +326,6 @@ onMounted(loadExisting)
           <CodeEditor v-model="spjCode" language="cpp17" />
         </div>
       </section>
-
-      <div class="flex flex-wrap justify-start gap-2 pt-2">
-        <Button :disabled="saving || loading" @click="goNext">
-          <Loader2 v-if="saving" class="size-4 animate-spin" />
-          {{ t('problems.wizard.next') }}
-        </Button>
-        <Button variant="outline" :disabled="saving || loading" @click="goPrev">
-          {{ t('problems.wizard.prev') }}
-        </Button>
-        <Button variant="ghost" :disabled="saving || loading" @click="saveAndExit">
-          {{ t('problems.wizard.saveExit') }}
-        </Button>
-      </div>
     </div>
   </div>
 </template>

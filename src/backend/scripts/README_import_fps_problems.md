@@ -27,7 +27,7 @@ python -m scripts.import_fps_problems --format auto --include-samples --limit 50
 | `--language` | 题面语言，默认 `en`；Polygon 对应 `statements/<lang>` |
 | `--testset` | Polygon testset 名称，默认自动优先 `tests` |
 | `--include-samples` | 将样例同时作为判题测试点导入（默认只作展示样例） |
-| `--include-spj` | 导入带 checker 的题；源码写暂存集并保持草稿 |
+| `--include-spj` | 导入带 checker 的题；源码写生效集（有测试点即发布） |
 | `--owner-email` | 归属用户；缺省取首个全局 admin |
 | `--limit N` | 本次最多导入 N 题 |
 | `--dry-run` | 只解析打印，不写库 |
@@ -36,9 +36,9 @@ python -m scripts.import_fps_problems --format auto --include-samples --limit 50
 
 - 题面 / 说明按原文存 Markdown + sanitized HTML 子集；标程以代码块形式存入官方题解；
   `hint` → 题面说明，`source` → 题目背景
-- **有测试点 → published**（无 SPJ 时回填 `verified_at`）；**无测试点 → draft**
-- 带 SPJ：默认跳过；`--include-spj` 时 checker 源码写**暂存集**并导入为 `draft_spj`
-  （验题通过后 apply 晋升；仅标记无源码的题仍跳过）
+- **有测试点 → published**（回填 `verified_at`，含带 SPJ 的题）；**无测试点 → draft**
+- 带 SPJ：默认跳过；`--include-spj` 时 checker 源码写**生效集**，有测试点即发布
+  （无需重新验题；仅标记无源码的题仍跳过）
 - Kattis `scoring` / `interactive` / custom output validator 与 Polygon interactive
   标记为 `unsupported`；测试分组拍平
 - 同标题且题面相同时跳过（幂等，可重跑）；同标题但题面不同则导入；标签自动创建 / 恢复；每 item ≤8 个

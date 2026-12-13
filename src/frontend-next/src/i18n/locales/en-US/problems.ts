@@ -135,6 +135,8 @@ list: {
         'Samples are for display and self-testing only; configure formal test cases below.',
       casesHint:
         'Add at least one formal test case; input and output cannot both be empty. ZIP import is supported.',
+      expandContent: 'Expand content',
+      collapseContent: 'Collapse content',
       ioRequired: 'Input description and output description are required',
       inputContent: 'Input content',
       outputContent: 'Expected output content',
@@ -284,7 +286,7 @@ list: {
       hint:
         'Upload a standard FPS XML / ZIP, LibreOJ FPS package, Polygon package, or Kattis/ICPC package. ' +
         'Problems with test cases are published directly; problems with a checker are imported as drafts (checker goes to the staged set, effective after verification); ' +
-        'titles duplicating existing problems are skipped; archive size ≤64MB, no limit on the number of problems.',
+        'titles duplicating existing problems are skipped; archive size ≤256MB, no limit on the number of problems.',
       exportHint:
         'Select problems to export (active-set content only: test cases, effective checker, samples). FPS exports fps.xml / a batch ZIP; Polygon and Kattis/ICPC export one problem package ZIP. At most 20 problems per export.',
       exportNone: 'No problems selected — check problems in the list first.',
@@ -331,7 +333,10 @@ list: {
       expiry168: '7 days',
       publishNeedVerified:
         'Publishing requires a passed verification; re-verify after test case or sample changes.',
+      publishNeedApply: 'Verification passed. Apply the staged cases before publishing.',
       verifiedTag: 'Verified',
+      pendingApplyTag: 'Verified · apply pending',
+      pendingApplyHint: 'Verification passed. Apply the staged cases to enable publishing.',
       unverifiedTag: 'Not verified',
       reverifyTag: 'Re-verify needed',
       verifiedAt: 'Verified at {time}',
@@ -358,6 +363,7 @@ list: {
       submitConfirm:
         "Your code will be judged against this problem's test cases and recorded as the verification result. Submit?",
       submitted: 'Verification code submitted',
+
       backHome: 'Back to home',
     },
   },

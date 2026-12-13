@@ -106,6 +106,9 @@ _META_NAME = "meta"
 _SPJ_SOURCE_NAME = "spj.cpp"
 SPJ_SOURCE_NAME = _SPJ_SOURCE_NAME
 _SPJ_BINARY_NAME = "spj"
+# SPJ 编译依赖 testlib.h（位于 /opt/judge-node）：isolate 默认只挂 /usr 等，/opt 不在其内，
+# 编译期必须显式只读挂载该目录，否则 #include "testlib.h" 在沙箱内找不到。
+_SPJ_INCLUDE_DIR = "/opt/judge-node"
 # 题目数据缓存目录内的已编译特判二进制（按 problem_id-data_version 隔离）
 SPJ_CACHE_NAME = "spj.bin"
 
@@ -1002,7 +1005,7 @@ class PreparedSubmission:
         _make_readable(spj_dir)
         # 与 cpp17 提交编译同款工具链参数（绝对路径，见 _commands 注释）
         command = [
-            "/usr/bin/g++", "-B/usr/bin/", "-I/opt/judge-node", "-std=c++17",
+            "/usr/bin/g++", "-B/usr/bin/", f"-I{_SPJ_INCLUDE_DIR}", "-std=c++17",
             "-O2", "-pipe", "-o", f"{OUT_DIR}/{_SPJ_BINARY_NAME}",
             f"{_PROG}/{_SPJ_SOURCE_NAME}",
         ]
@@ -1014,6 +1017,7 @@ class PreparedSubmission:
             output_limit=compile_limits.output_limit_kb * 1024,
             as_limit_mb=compile_limits.memory_limit_mb,
             artifacts_out=spj_dir,
+            extra_mounts=[(Path(_SPJ_INCLUDE_DIR), _SPJ_INCLUDE_DIR)],
             mode="compile",
         )
         if result.status != "ok":

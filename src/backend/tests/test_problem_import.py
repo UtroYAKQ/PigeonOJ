@@ -288,10 +288,10 @@ async def test_same_title_different_statement_imported(client, admin_headers, fa
 
 
 @pytest.mark.asyncio
-async def test_import_spj_checker_staged_and_flag_without_source_skipped(
+async def test_import_spj_checker_imported_active_and_flag_without_source_skipped(
     client, admin_headers, fake_storage,
 ):
-    """<spj> 带源码 → draft_spj + 特判程序写暂存集；仅标记无源码 → skipped_spj。"""
+    """<spj> 带源码 → 生效集 + published；仅标记无源码 → skipped_spj。"""
     xml = _fps_xml([
         _fps_item("FPS 特判题", spj_code="int main(){return 0;}"),
         _fps_item("FPS 标记特判", spj_code=""),
@@ -303,14 +303,15 @@ async def test_import_spj_checker_staged_and_flag_without_source_skipped(
     )
     data = resp.json()["data"]
     by_title = {item["title"]: item for item in data["results"]}
-    assert by_title["FPS 特判题"]["status"] == "draft_spj"
+    assert by_title["FPS 特判题"]["status"] == "published"
     assert by_title["FPS 标记特判"]["status"] == "skipped_spj"
 
     row = await _problem_by_title("FPS 特判题")
     assert row is not None
-    assert row.status == "draft"  # 带特判恒为草稿，验题晋升后发布
-    assert row.pending_spj_oss_id and row.pending_spj_oss_id in fake_storage.store
-    assert row.spj_oss_id is None  # 生效集未动（验题-晋升解耦）
+    assert row.status == "published"  # 带 checker 与普通题同语义：有测试点即发布
+    assert row.spj_oss_id and row.spj_oss_id in fake_storage.store
+    assert row.pending_spj_oss_id is None  # 不再写暂存集
+    assert row.verified_at is not None
 
 
 @pytest.mark.asyncio

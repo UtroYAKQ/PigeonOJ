@@ -18,8 +18,12 @@ def _uuid_list(raw: list | None) -> list[uuid.UUID]:
 
 
 def derive_case_status(problem: Problem) -> str:
-    """case_status 缓存值：由两集合与已验标记推导。"""
-    if problem.pending_case_ids is None:
+    """case_status 缓存值：由两集合与已验标记推导（特判程序暂存改动同样算暂存）。"""
+    has_pending = (
+        problem.pending_case_ids is not None
+        or getattr(problem, "pending_spj_oss_id", None) is not None
+    )
+    if not has_pending:
         return CaseStatus.OK if problem.active_case_ids else CaseStatus.EMPTY
     if getattr(problem, "pending_verified", False):
         return CaseStatus.VERIFIED

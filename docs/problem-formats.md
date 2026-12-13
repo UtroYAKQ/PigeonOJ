@@ -13,14 +13,14 @@ FPS 的字段细节仍以 `docs/fps-format.md` 为准。
 | Kattis / ICPC problem package | ZIP 根目录或一层目录内 `problem.yaml` | 支持 `legacy` / `legacy-icpc` / `2025-09` | `2025-09`（默认）或 `legacy-icpc` |
 
 `POST /api/v1/admin/problems/import?format=auto|fps|loj|polygon|icpc` 默认 `auto`：
-按 `problem.xml` → `problem.yaml` → `<fps>` 的顺序识别；`<fps>` 内容带 LibreOJ 标记时自动落入 `loj`。单次上传上限 64MB，
+按 `problem.xml` → `problem.yaml` → `<fps>` 的顺序识别；`<fps>` 内容带 LibreOJ 标记时自动落入 `loj`。单次上传上限 256MB，
 解压总量上限 256MB，文件数上限 10000。
 
 ## 2. 通用入库语义
 
-- 有测试点且无 SPJ → `published`（回填 `verified_at` / `published_at`，与 FPS 种子语义一致）
+- 有测试点 → `published`（含带可重建 checker 的题；回填 `verified_at` / `published_at`，与 FPS 种子语义一致）
 - 无测试点 → `draft`
-- 有可重建 checker → 写暂存集并导入为 `draft_spj`
+- 有可重建 checker → 随题写生效 SPJ（`spj_oss_id`），不再走暂存 / 验题晋升；仅标记无源码 → 跳过
 - 同标题且题面 sha256 相同 → `duplicate`；同标题不同题面正常导入
 - 包格式识别成功但含平台不支持能力 → `unsupported`（逐题不阻断其他题）
 - 测试点内容落 MinIO（原样字节，不经过 UTF-8 转换）；展示样例存 `problems.samples`
@@ -74,7 +74,7 @@ LibreOJ FPS 与标准 FPS 共用 `<item>` / `test_input` / `test_output` 骨架�
 | `problem-properties.json` 的 `sampleTests` | `problems.samples` |
 | `tests/test[*]` + `input-path-pattern` / `answer-path-pattern` | 判题测试点（原样字节） |
 | `tests/test[@sample='true']` | 若 JSON 未提供样例，则作为展示样例 |
-| `assets/checker[source]`（C++ testlib） | 暂存 SPJ（`draft_spj`） |
+| `assets/checker[source]`（C++ testlib） | 生效 SPJ（`spj_oss_id`；有测试点即 `published`） |
 | `assets/interactor` | `unsupported`（平台暂不支持交互题） |
 | `assets/solutions/solution[@tag='main'/'correct'/'ok']` | `problems.solution` 标程代码块 |
 | `tags/tag[@value]` 或 `problem-properties.json.tags` | 题目标签（≤8） |

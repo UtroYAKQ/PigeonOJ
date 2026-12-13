@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
+import { useCodeDraft } from '@/composables/useCodeDraft'
 import { readPreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
@@ -49,6 +50,12 @@ const invite = ref<InviteResolution | null>(null)
 const language = ref<ProblemLanguage>(readPreferredLanguage())
 const code = ref('')
 const submitting = ref(false)
+// 验题代码本地草稿 + 语言偏好：按「用户+题目+语言」持久化，切换 / 刷新不丢
+const { restore: restoreDraft } = useCodeDraft({
+  problemId: () => invite.value?.problem_id ?? '',
+  code,
+  language,
+})
 
 const token = computed(() => String(route.params.token ?? ''))
 const loginRedirect = computed(() => `/verify/${token.value}`)
@@ -58,6 +65,7 @@ async function resolve(): Promise<void> {
   failed.value = ''
   try {
     invite.value = await resolveVerifyInvite(token.value)
+    restoreDraft()
   } catch (error) {
     failed.value = error instanceof Error ? error.message : t('problems.verify.invalid')
   } finally {

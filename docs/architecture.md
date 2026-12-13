@@ -277,7 +277,7 @@ src/backend/
 ### 5.7 上传与文件
 
 - 文件统一按内容 sha256 寻址写入 MinIO（`blobs/public|private/{sha256}`），上传先 `stat` 命中即复用（秒传 / 去重），不信任客户端路径
-- 类型白名单 + 大小上限（头像 ≤2MB、测试点 ≤8MB、插图 ≤5MB、题目包导入 ZIP ≤64MB 仅 admin）
+- 类型白名单 + 大小上限（头像 ≤2MB、测试点 ≤8MB、插图 ≤5MB、题目包导入 ZIP ≤256MB 仅 admin）
 - 题目包（FPS / Polygon / Kattis-ICPC）统一经安全 ZIP 读取：拒绝路径穿越 / 符号链接 / DTD 与实体 / 自定义 YAML 标签；解压总量 ≤256MB、文件数 ≤10000；包内 build / run / validator 一律不执行，SPJ 仅落库由判题节点在 isolate 内编译执行
 - Polygon HTML 题面在导入侧经 nh3 白名单净化；Markdown 题面保留代码块原样，由渲染侧 DOMPurify 净化。用户内容仍保持 markdown-it `html:false`，仅题面 / 官方题解等受管内容启用 HTML
 - 图片解码预算 40MP（宽×高，头部校验先于 `img.load()`），上传与按需缩略图共用 2 路解码信号量；超限拒绝（防 5MB 压缩包构造的像素炸弹）

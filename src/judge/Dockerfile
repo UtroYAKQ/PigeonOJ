@@ -63,7 +63,10 @@ RUN mkdir -p /workspace /cache /var/local/lib/isolate /run/isolate/locks \
     && python3.12 -c "import sys; print(sys.version)"
 
 COPY node/requirements.txt /tmp/node-requirements.txt
-RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/node-requirements.txt
+RUN pip3 install --no-cache-dir --break-system-packages \
+      --retries 10 --timeout 120 \
+      -i https://pypi.tuna.tsinghua.edu.cn/simple \
+      -r /tmp/node-requirements.txt
 
 COPY node /opt/judge-node
 WORKDIR /opt/judge-node
