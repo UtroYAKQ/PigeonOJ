@@ -124,7 +124,7 @@ onMounted(loadProfile)
               </TabsTrigger>
             </TabsList>
 
-            <div class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
+            <div class="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
               <TabsContent value="galaxy" class="space-y-4">
                 <PublicGalaxyPanel :user-id="userId" />
               </TabsContent>

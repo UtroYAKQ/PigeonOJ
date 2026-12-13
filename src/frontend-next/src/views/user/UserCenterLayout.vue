@@ -251,7 +251,7 @@ function go(value: string | number): void {
           </Tabs>
         </div>
 
-        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
+        <div class="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
           <RouterView />
         </div>
       </section>

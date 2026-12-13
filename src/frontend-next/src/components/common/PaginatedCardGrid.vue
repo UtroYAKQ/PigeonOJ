@@ -22,8 +22,9 @@ withDefaults(
     showSizePicker?: boolean
     emptyText?: string
     skeletonCount?: number
+    hideScrollbar?: boolean
   }>(),
-  { loading: false, skeletonCount: 6 },
+  { loading: false, skeletonCount: 6, hideScrollbar: false },
 )
 
 const emit = defineEmits<{
@@ -36,7 +37,10 @@ const { t } = useI18n()
 
 <template>
   <div class="flex min-h-[320px] flex-1 flex-col gap-3">
-    <div class="flex min-h-0 flex-1 flex-col overflow-auto pr-0.5">
+    <div
+      class="flex min-h-0 flex-1 flex-col overflow-auto pr-0.5"
+      :class="{ 'scrollbar-none': hideScrollbar }"
+    >
       <div
         v-if="loading"
         class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]"

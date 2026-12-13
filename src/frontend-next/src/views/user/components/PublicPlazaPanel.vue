@@ -58,6 +58,7 @@ watch(() => props.userId, () => {
     :page="page"
     :page-size="pageSize"
     :empty-text="t(props.emptyTextKey)"
+    hide-scrollbar
     @update:page="onPageChange"
   >
     <template #default="{ item }">
