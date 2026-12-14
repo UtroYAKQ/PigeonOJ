@@ -115,6 +115,8 @@
       containerMemory: '容器内存',
       threads: '线程数',
       requestsTotal: '近 5 分钟请求',
+      avgLatency: '平均请求耗时',
+      dbPool: '数据库连接（占用 / 上限）',
       requestsError: '5xx 请求',
       window: '{seconds} 秒窗口',
       judge: '判题集群',

@@ -45,6 +45,24 @@ describe('useSubmissionPolling', () => {
     vi.useRealTimers()
   })
 
+  it('本人提交只在首次和终态读取完整详情', async () => {
+    const detail = vi.fn()
+      .mockResolvedValueOnce({ status: 'pending', code: 'sample' })
+      .mockResolvedValueOnce({ status: 'accepted', score: 100 })
+    const status = vi.fn()
+      .mockResolvedValueOnce({ status: 'judging' })
+      .mockResolvedValueOnce({ status: 'accepted' })
+    const { submission, load } = useSubmissionPolling(detail, status)
+    await load()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(detail).toHaveBeenCalledTimes(1)
+    expect(submission.value).toMatchObject({ status: 'judging', code: 'sample' })
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(status).toHaveBeenCalledTimes(2)
+    expect(detail).toHaveBeenCalledTimes(2)
+    expect(submission.value?.score).toBe(100)
+  })
+
   it('运行中按 2s 轮询，隐藏时暂停，恢复可见立即补拉', async () => {
     const fetcher = vi.fn().mockResolvedValue({ status: 'judging' } as unknown as Submission)
     const { load } = useSubmissionPolling(fetcher)

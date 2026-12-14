@@ -120,6 +120,8 @@
       containerMemory: 'Container memory',
       threads: 'Threads',
       requestsTotal: 'Requests (5 min)',
+      avgLatency: 'Average request time',
+      dbPool: 'DB connections (used / limit)',
       requestsError: '5xx requests',
       window: '{seconds}s window',
       judge: 'Judge cluster',

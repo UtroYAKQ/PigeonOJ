@@ -826,5 +826,9 @@ async def test_admin_system_status(
     assert data["requests"]["window_seconds"] == 300
     assert data["requests"]["total"] >= 0
     assert data["process"]["uptime_seconds"] >= 0
+    assert data["process"]["db_checked_out"] >= 0
+    assert data["process"]["db_capacity"] > 0
+    assert data["requests"]["avg_ms"] >= 0
+    assert data["requests"]["p99_ms"] >= data["requests"]["p95_ms"] >= 0
     for field in ("cpu_percent", "memory_used_bytes", "load_1"):
         assert field in data["server"]

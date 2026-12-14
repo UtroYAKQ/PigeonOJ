@@ -2,14 +2,15 @@
 import { onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { getSubmission } from '@/api/judge'
+import { getSubmission, getSubmissionStatus } from '@/api/judge'
 import SubmissionResultPage from '@/components/submission/SubmissionResultPage.vue'
 import { useSubmissionPolling } from '@/composables/useSubmissionPolling'
 
 const route = useRoute()
 
-const { submission, loading, pollingStopped, load, refreshNow } = useSubmissionPolling(() =>
-  getSubmission(String(route.params.id)),
+const { submission, loading, pollingStopped, load, refreshNow } = useSubmissionPolling(
+  () => getSubmission(String(route.params.id)),
+  () => getSubmissionStatus(String(route.params.id)),
 )
 
 onMounted(() => {

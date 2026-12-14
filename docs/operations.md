@@ -235,6 +235,9 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 - `exception_logs`：level（`error` / `warning` / `fatal`）+ traceback + request_id
 - 服务器状态采样：lifespan 内 15s 协程读取宿主 `/proc`、cgroup v2、PG / Redis（协议 ping）与 MinIO（TCP 端口探活，避免 SDK 同步超时不可控）探活（2s 超时）与 `submissions` 队列聚合，快照只存进程内存；`GET /admin/system/status` 只读快照，**不在请求路径探测**（MinIO SDK 同步，现场探测会阻塞事件循环）。请求窗口为进程内 5 分钟滑动计数：当前单 uvicorn worker 即全站量，多 worker 时各进程独立
 
+- 请求按秒聚合，耗时仅保留近 5 分钟内最新 10000 条毫秒样本，采样时计算平均值、P95、P99（最近秩法）。数据库连接占用在探测前读取，是瞬时值。Redis 与 MinIO 并行探测，完成网络探测后再查询数据库。调整连接池前应结合比赛高峰期占用、请求延迟和连接超时记录，保留判题回写余量。
+- 实时榜重建只读计分行，缓存中不含昵称或个人行。读取时按用户批量补齐最新昵称，封榜仍走独立快照。
+
 ## 9. 测试
 
 ```bash

@@ -137,6 +137,10 @@ function latencyText(data: SystemDependency): string {
   return t('admin.serverStatus.latency', { ms: data.latency_ms })
 }
 
+function durationMs(value: number | null): string {
+  return value == null ? '—' : `${value} ms`
+}
+
 function percent(value: number | null): string {
   return value == null ? '—' : `${value.toFixed(0)}%`
 }
@@ -363,6 +367,16 @@ const containerMemory = computed(() => {
               :label="t('admin.serverStatus.requestsError')"
               :value="String(status.requests.server_errors)"
               :icon="Zap"
+            />
+            <MetricTile
+              :label="t('admin.serverStatus.avgLatency')"
+              :value="durationMs(status.requests.avg_ms)"
+            />
+            <MetricTile label="P95" :value="durationMs(status.requests.p95_ms)" />
+            <MetricTile label="P99" :value="durationMs(status.requests.p99_ms)" />
+            <MetricTile
+              :label="t('admin.serverStatus.dbPool')"
+              :value="`${status.process.db_checked_out ?? '—'} / ${status.process.db_capacity ?? '—'}`"
             />
           </div>
         </Card>

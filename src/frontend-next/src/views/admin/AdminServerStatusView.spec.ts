@@ -55,6 +55,8 @@ const snapshot: SystemStatus = {
     container_memory_limit_bytes: 1024 * 1024 * 512,
     rss_bytes: 1024 * 1024 * 128,
     threads: 17,
+    db_checked_out: 3,
+    db_capacity: 50,
   },
   services: {
     database: { status: 'up', latency_ms: 1.2 },
@@ -71,7 +73,7 @@ const snapshot: SystemStatus = {
     oldest_pending_seconds: 65,
 
   },
-  requests: { window_seconds: 300, total: 42, server_errors: 1 },
+  requests: { window_seconds: 300, total: 42, server_errors: 1, avg_ms: 12, p95_ms: 45, p99_ms: 98 },
   meta: {
     sampled_at: '2026-12-04T12:00:00Z',
     sampler_ok: true,
@@ -103,6 +105,9 @@ describe('AdminServerStatusView', () => {
     expect(host.textContent).toContain('admin.serverStatus.pending')
     expect(host.textContent).toContain('13%')
     expect(host.textContent).toContain('42')
+    expect(host.textContent).toContain('45 ms')
+    expect(host.textContent).toContain('98 ms')
+    expect(host.textContent).toContain('3 / 50')
     expect(host.textContent).toContain('1m')
 
 

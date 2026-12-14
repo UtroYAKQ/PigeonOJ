@@ -762,6 +762,13 @@ async def test_submission_history_and_detail(client, admin_headers, user_headers
     assert history["items"][0]["status"] in {"pending", "judging"}
     assert history["items"][0]["score"] is not None
 
+    status_url = f"/api/v1/submissions/{submission_id}/status"
+    response = await client.get(status_url, headers=admin_headers)
+    assert response.json()["data"] == {"status": history["items"][0]["status"]}
+    denied = await client.get(status_url, headers=user_headers)
+    assert denied.status_code == 404
+    assert denied.json()["code"] == 3001
+
     # 详情含代码与测试点明细骨架
     resp = await client.get(f"/api/v1/submissions/{submission_id}", headers=admin_headers)
     detail = resp.json()["data"]

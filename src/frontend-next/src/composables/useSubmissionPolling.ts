@@ -13,12 +13,16 @@ const POLL_INTERVALS_MS = [2000, 5000, 10000]
  * 页面隐藏时暂停，恢复可见时立即补拉一次；组件卸载自动清理。
  * 调用方负责首次 load() 与路由/返回按钮。
  */
-export function useSubmissionPolling(fetcher: () => Promise<Submission>) {
+export function useSubmissionPolling(
+  fetcher: () => Promise<Submission>,
+  fetchStatus?: () => Promise<Pick<Submission, 'status'>>,
+) {
   const { t } = useI18n()
   const submission = ref<Submission | null>(null)
   const loading = ref(false)
   const pollCount = ref(0)
 
+  let generation = 0
   let timer: number | null = null
 
   const isRunning = computed(
@@ -45,17 +49,32 @@ export function useSubmissionPolling(fetcher: () => Promise<Submission>) {
   }
 
   async function load(silent = false): Promise<void> {
+    stopTimer()
+    const current = ++generation
     if (!silent) loading.value = true
     try {
-      submission.value = await fetcher()
+      if (silent && fetchStatus && submission.value && isRunning.value) {
+        const { status } = await fetchStatus()
+        if (current !== generation) return
+        if (status === 'pending' || status === 'judging') {
+          submission.value.status = status
+          pollCount.value += 1
+          scheduleNextPoll()
+          return
+        }
+      }
+      const detail = await fetcher()
+      if (current !== generation) return
+      submission.value = detail
       if (isRunning.value && !pollingStopped.value) {
         pollCount.value += 1
         scheduleNextPoll()
       }
     } catch (error) {
+      if (current !== generation) return
       message.error(error instanceof Error ? error.message : t('problems.submission.loadFailed'))
     } finally {
-      if (!silent) loading.value = false
+      if (current === generation) loading.value = false
     }
   }
 
@@ -74,6 +93,7 @@ export function useSubmissionPolling(fetcher: () => Promise<Submission>) {
 
   document.addEventListener('visibilitychange', onVisibilityChange)
   onBeforeUnmount(() => {
+    generation += 1
     stopTimer()
     document.removeEventListener('visibilitychange', onVisibilityChange)
   })

@@ -40,6 +40,13 @@ class SubmissionRepository:
     async def get_by_id(self, submission_id: uuid.UUID) -> Submission | None:
         return await self.db.get(Submission, submission_id)
 
+    async def owned_status(self, submission_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
+        return await self.db.scalar(
+            select(Submission.status).where(
+                Submission.id == submission_id, Submission.user_id == user_id
+            )
+        )
+
     async def list_case_results(
         self, submission_id: uuid.UUID
     ) -> list[SubmissionTestCaseResult]:

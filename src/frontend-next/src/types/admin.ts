@@ -181,6 +181,8 @@ export interface SystemProcessMetrics {
   container_memory_limit_bytes: number | null
   rss_bytes: number | null
   threads: number | null
+  db_checked_out: number | null
+  db_capacity: number | null
 }
 
 export interface SystemServicesMetrics {
@@ -204,6 +206,9 @@ export interface SystemRequestMetrics {
   window_seconds: number
   total: number
   server_errors: number
+  avg_ms: number | null
+  p95_ms: number | null
+  p99_ms: number | null
 }
 
 export interface SystemStatusMeta {

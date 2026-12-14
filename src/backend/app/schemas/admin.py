@@ -194,6 +194,8 @@ class SystemProcessOut(BaseModel):
     container_memory_limit_bytes: int | None = None
     rss_bytes: int | None = None
     threads: int | None = None
+    db_checked_out: int | None = None
+    db_capacity: int | None = None
 
 
 class SystemServicesOut(BaseModel):
@@ -223,6 +225,9 @@ class SystemRequestsOut(BaseModel):
     window_seconds: int
     total: int
     server_errors: int
+    avg_ms: float | None = None
+    p95_ms: int | None = None
+    p99_ms: int | None = None
 
 
 class SystemMetaOut(BaseModel):

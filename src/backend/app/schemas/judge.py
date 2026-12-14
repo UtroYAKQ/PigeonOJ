@@ -216,6 +216,10 @@ class SubmissionDetailOut(SubmissionDetail):
     cases: list[TestCaseResult] = []
 
 
+class SubmissionStatusOut(BaseModel):
+    status: SubmissionStatus
+
+
 class SubmissionCreatedResponse(BaseModel):
     """提交创建响应。"""
 

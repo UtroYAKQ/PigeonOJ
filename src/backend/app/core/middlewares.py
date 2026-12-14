@@ -318,7 +318,7 @@ class RequestLoggingMiddleware:
         finally:
             try:
                 duration_ms = int((time.perf_counter() - start) * 1000)
-                record_request(status_code)
+                record_request(status_code, duration_ms)
                 path = _mask_request_path(scope.get("path", ""))[:512]
                 # 认证依赖（_load_user）成功时写入 request.state；匿名请求无此属性 → None
                 state = scope.get("state") or {}

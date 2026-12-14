@@ -30,6 +30,7 @@ from app.schemas.judge import (
     SubmissionCreate,
     SubmissionCreatedResponse,
     SubmissionDetailOut,
+    SubmissionStatusOut,
     SubmissionQuery,
     SubmissionSummary,
     VerifyRequest,
@@ -98,6 +99,15 @@ async def list_submissions(
         raise APIError.bad_query(exc) from exc
     items, total = await service.list_summaries(user, query)
     return ok(PaginatedResponse(items=items, total=total, page=query.page, page_size=query.page_size))
+
+
+@router.get("/submissions/{submission_id}/status", response_model=ApiResponse[SubmissionStatusOut])
+async def get_submission_status(
+    submission_id: uuid.UUID,
+    service: SubmissionServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[SubmissionStatusOut]:
+    return ok(SubmissionStatusOut(status=await service.get_status(user.id, submission_id)))
 
 
 @router.get("/submissions/{submission_id}", response_model=ApiResponse[SubmissionDetailOut])

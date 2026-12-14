@@ -9,7 +9,7 @@ from app.models.contest import (
     ContestBoardSnapshot,
     ContestRanking,
 )
-from app.models.user import User
+
 
 class ContestRankingRepository:
     def __init__(self, db: AsyncSession) -> None:
@@ -107,15 +107,12 @@ class ContestRankingRepository:
         self.db.add_all(rows)
         await self.db.flush()
 
-    async def list_rows_with_users(
-        self, contest_id: uuid.UUID
-    ) -> list[tuple[ContestRanking, User]]:
-        rows = await self.db.execute(
-            select(ContestRanking, User)
-            .join(User, User.id == ContestRanking.user_id)
-            .where(ContestRanking.contest_id == contest_id)
+    async def list_rows(self, contest_id: uuid.UUID) -> list[ContestRanking]:
+        rows = await self.db.scalars(
+            select(ContestRanking).where(ContestRanking.contest_id == contest_id)
         )
-        return [(row, user) for row, user in rows.all()]
+        return list(rows)
+
     async def save_board_snapshot(
         self, contest_id: uuid.UUID, frozen_at: datetime, rows: list[dict]
     ) -> None:

@@ -23,7 +23,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import host_metrics
-from app.core.metrics import APP_VERSION, request_window, uptime_seconds
+from app.core.metrics import APP_VERSION, latency_window, request_window, uptime_seconds
 from app.core.redis import get_redis
 from app.enums import SubmissionStatus
 from app.models.judge import Submission
@@ -86,9 +86,12 @@ class SystemStatusService:
         now = utcnow()
         degraded: list[str] = []
 
+        # 在采样查询签出连接之前记录业务占用。网络探测不占用数据库连接。
+        settings = get_settings()
+        checked_out = db.get_bind().pool.checkedout()
+        redis_status, minio = await asyncio.gather(self._probe_redis(), self._probe_minio())
+        nodes_online = await self._count_online_nodes(degraded)
         database = await self._probe_database(db)
-        redis_status = await self._probe_redis()
-        minio = await self._probe_minio()
         for name, dependency in (
             ("database", database),
             ("redis", redis_status),
@@ -103,7 +106,6 @@ class SystemStatusService:
         if database.status != "up":
             degraded.append("queue")
 
-        nodes_online = await self._count_online_nodes(degraded)
         capacity, running_tasks, free_slots = self._judge_counters()
 
         host_cpu, host_cpu_available = self._sample_host_cpu()
@@ -130,6 +132,7 @@ class SystemStatusService:
                 memory_percent = round(memory_used / memory.total_bytes * 100, 1)
 
         requests_total, server_errors = request_window()
+        avg_ms, p95_ms, p99_ms = latency_window()
         _snapshot = SystemStatusOut(
             server=SystemServerOut(
                 cpu_percent=host_cpu,
@@ -153,6 +156,11 @@ class SystemStatusService:
                 ),
                 rss_bytes=rss,
                 threads=threads,
+                db_checked_out=checked_out,
+                db_capacity=(
+                    settings.db_pool_size + settings.db_max_overflow
+                    if settings.db_pool_size > 0 and settings.db_max_overflow >= 0 else None
+                ),
             ),
             services=SystemServicesOut(
                 database=database,
@@ -172,6 +180,9 @@ class SystemStatusService:
                 window_seconds=_REQUEST_WINDOW_SECONDS,
                 total=requests_total,
                 server_errors=server_errors,
+                avg_ms=avg_ms,
+                p95_ms=p95_ms,
+                p99_ms=p99_ms,
             ),
             meta=SystemMetaOut(
                 sampled_at=now.isoformat(),
@@ -257,7 +268,7 @@ class SystemStatusService:
             return 0, 0, None
         try:
             rows = await db.execute(
-                select(Submission.status, func.count())
+                select(Submission.status, func.count(), func.min(Submission.created_at))
                 .where(
                     Submission.status.in_(
                         [
@@ -268,14 +279,12 @@ class SystemStatusService:
                 )
                 .group_by(Submission.status)
             )
-            counts = {row[0]: int(row[1]) for row in rows.all()}
-            oldest = (
-                await db.execute(
-                    select(func.min(Submission.created_at)).where(
-                        Submission.status == SubmissionStatus.PENDING.value
-                    )
-                )
-            ).scalar()
+            counts = {}
+            oldest = None
+            for status, count, created_at in rows:
+                counts[status] = int(count)
+                if status == SubmissionStatus.PENDING.value:
+                    oldest = created_at
         except Exception:  # noqa: BLE001 - 聚合失败只影响队列卡片
             logger.exception("提交队列聚合失败")
             try:

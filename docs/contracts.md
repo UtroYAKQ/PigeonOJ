@@ -932,6 +932,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | POST | /submissions | auth | 提交判题 |
+| GET | /submissions/{id}/status | owner | 轻量轮询，成功数据仅含 `{ status }`，枚举与详情一致。不存在或非本人均返回 404 / 3001 |
 | GET | /submissions/{id} | owner | 提交详情（逐测试点状态 / 用量 / SPJ 信息；不含运行输出与期望输出） |
 | GET | /submissions | auth | 本人提交历史 |
 | GET | /problems/{id}/submissions | 题目管理者 | 题目全员提交列表 |
@@ -1120,7 +1121,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /files/{object_key} | 公开文件读取（仅 `blobs/public/`、`users/`、`site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
-| GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口；进程内 15s 采样，端点只读内存快照） |
+| GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；进程内 15s 采样，端点只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
 | GET / PUT | /admin/solutions*、/admin/plaza*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC） |

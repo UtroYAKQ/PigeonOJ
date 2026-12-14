@@ -579,6 +579,12 @@ class SubmissionService(ActorScope):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return await self.build_detail(submission)
 
+    async def get_status(self, user_id: uuid.UUID, submission_id: uuid.UUID) -> SubmissionStatus:
+        status = await self.submissions.owned_status(submission_id, user_id)
+        if status is None:
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        return SubmissionStatus(status)
+
     async def get_detail(self, user: object, submission_id: uuid.UUID) -> SubmissionDetailOut:
         submission = await self.submissions.get_by_id(submission_id)
         if submission is None:
@@ -596,6 +602,8 @@ class SubmissionService(ActorScope):
         不作为排序依据；不在集合内的历史行（测试点已被替换 / 删除）按落库顺序排尾。
         """
         results = await self.submissions.list_case_results(submission.id)
+        if not results:
+            return SubmissionDetailOut.model_validate(submission)
         position_by_case = await self._judged_case_position(submission)
         results.sort(key=lambda r: position_by_case.get(r.test_case_id, len(position_by_case)))
         case_ids = [r.test_case_id for r in results if r.test_case_id]

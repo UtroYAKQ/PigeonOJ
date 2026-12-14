@@ -137,9 +137,8 @@ class ContestBoardCases:
                 return await self._compute_board(contest)
 
             result = await self._compute_board(contest)
-            await self._store_board_cache(
-                contest, self._without_private_fields(result), mode=mode, ttl=ttl
-            )
+            # 实时榜此时尚未附加昵称与 me，无需逐行复制。
+            await self._store_board_cache(contest, result, mode=mode, ttl=ttl)
             return result
         finally:
             if acquired:
@@ -285,18 +284,11 @@ class ContestBoardCases:
         封榜由 board() 选择只读快照，本方法只负责实时榜（contest_rankings）。
         """
         contest_problems = await self.repo.list_contest_problems(contest.id)
-        rows = await self.rankings.list_rows_with_users(contest.id)
+        rows = await self.rankings.list_rows(contest.id)
 
-        # 预建索引：(user, problem) → 榜单行、user → 昵称、user 出现顺序
-        # 避免逐格 next() 线性扫描（旧实现 O(users × rows) 嵌套，随规模二次增长）
-        cell_by_key: dict[tuple[uuid.UUID, uuid.UUID], ContestRanking] = {}
-        nickname_by_user: dict[uuid.UUID, str] = {}
-        user_order: list[uuid.UUID] = []
-        for row, user in rows:
-            cell_by_key[(row.user_id, row.problem_id)] = row
-            if row.user_id not in nickname_by_user:
-                nickname_by_user[row.user_id] = user.nickname
-                user_order.append(row.user_id)
+        # 与缓存命中路径共用 _attach_me 的批量昵称查询，避免每个计分格重复加载用户。
+        cell_by_key = {(row.user_id, row.problem_id): row for row in rows}
+        user_order = dict.fromkeys(row.user_id for row in rows)
 
         board_rows: list[BoardRow] = []
         for user_id in user_order:
@@ -321,7 +313,7 @@ class ContestBoardCases:
                 BoardRow(
                     rank=0,
                     user_id=user_id,
-                    nickname=nickname_by_user[user_id],
+                    nickname="",
                     solved=sum(1 for c in cells if c.accepted),
                     total_penalty=sum(c.penalty for c in cells),
                     total_score=sum(c.score for c in cells),

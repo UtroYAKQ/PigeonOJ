@@ -18,6 +18,10 @@ export function createSubmission(
 export function listSubmissions(query: SubmissionListQuery = {}): Promise<PageResult<Submission>> {
   return apiRequest('GET', `/submissions${buildQuery(query)}`)
 }
+export function getSubmissionStatus(id: string): Promise<Pick<Submission, 'status'>> {
+  return apiRequest('GET', `/submissions/${id}/status`)
+}
+
 export function getSubmission(id: string): Promise<Submission> {
   return apiRequest('GET', `/submissions/${id}`)
 }

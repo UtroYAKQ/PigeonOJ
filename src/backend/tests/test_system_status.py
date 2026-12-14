@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.core import metrics
 from app.core.metrics import record_request, request_window, uptime_seconds
 from app.services.admin import SandboxService, SystemStatusService
 from app.services.admin import system as system_module
@@ -31,3 +32,20 @@ def test_request_window_counts_5xx() -> None:
     total_after, errors_after = request_window()
     assert total_after >= total_before + 2
     assert errors_after >= errors_before + 1
+
+
+@pytest.mark.no_db
+def test_request_latency_window(monkeypatch):
+    from collections import deque
+    from types import SimpleNamespace
+
+    clock = SimpleNamespace(monotonic=lambda: 0)
+    monkeypatch.setattr(metrics, "time", clock)
+    monkeypatch.setattr(metrics, "_buckets", deque())
+    monkeypatch.setattr(metrics, "_latencies", deque())
+    for ms in range(1, 101):
+        record_request(200, ms)
+    assert metrics.latency_window() == (50.5, 95, 99)
+    clock.monotonic = lambda: 300
+    assert request_window() == (0, 0)
+    assert metrics.latency_window() == (None, None, None)
