@@ -75,7 +75,7 @@ function openBanner(banner: SiteBanner): void {
 
 <template>
   <div
-    class="mx-auto flex w-full max-w-[1920px] flex-col px-4 pb-6 pt-4 sm:px-6 lg:min-h-full lg:min-h-[calc(100dvh-3.5rem)]"
+    class="mx-auto flex w-full max-w-[1920px] flex-col px-4 pb-6 pt-4 sm:px-6 lg:min-h-full"
   >
 
 <!-- 主视觉：左轮播海报（2fr）+ 右系统公告（1fr），两列高度由左列内容决定 -->

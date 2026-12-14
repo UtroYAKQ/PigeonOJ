@@ -12,11 +12,7 @@ withDefaults(
 <template>
   <div
     class="flex flex-col px-4 pb-4 pt-3 md:px-6"
-    :class="
-      fill
-        ? 'h-full min-h-0'
-        : 'min-h-[calc(100dvh-3.5rem)] lg:h-[calc(100dvh-3.5rem)]'
-    "
+    :class="fill ? 'h-full min-h-0' : 'min-h-full lg:h-full'"
   >
     <header
       v-if="title || $slots.actions || $slots.title"

@@ -308,7 +308,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-[60vh] p-3 min-[900px]:h-[calc(100dvh-3.5rem)]">
+  <div class="min-h-[60vh] p-3 min-[900px]:h-full">
     <!-- 骨架屏保持写题页布局：用户点开后立即看到结构，而不是空白转圈 -->
     <div
       v-if="problemLoading"
