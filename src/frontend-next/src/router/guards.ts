@@ -6,7 +6,6 @@ import { i18n } from '@/i18n'
 import { getContest } from '@/api/contests'
 import { getTeamContest } from '@/api/teams'
 import { message } from '@/utils/feedback'
-import { routeLoading } from './state'
 
 function translate(key: string): string {
   return (i18n as unknown as { global: { t: (key: string) => string } }).global.t(key)
@@ -41,8 +40,7 @@ export function setDocumentTitle(meta: { titleKey?: string; title?: string }) {
 }
 
 export function registerGuards(router: Router) {
-  router.beforeEach(async (to, from) => {
-    if (to.fullPath !== from.fullPath) routeLoading.value = true
+  router.beforeEach(async (to) => {
     const userStore = useUserStore()
     if (!userStore.initialized) {
       await userStore.init()
@@ -62,11 +60,7 @@ export function registerGuards(router: Router) {
   })
 
   router.afterEach((to) => {
-    routeLoading.value = false
     setDocumentTitle(to.meta)
-  })
-  router.onError(() => {
-    routeLoading.value = false
   })
   window.addEventListener('pigeonoj:locale-change', () =>
     setDocumentTitle(router.currentRoute.value.meta),

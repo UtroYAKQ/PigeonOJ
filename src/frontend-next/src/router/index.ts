@@ -5,10 +5,8 @@ import { adminRoutes } from './routes/admin'
 import { userRoutes } from './routes/user'
 import { publicRoutes } from './routes/public'
 import { registerGuards, setDocumentTitle } from './guards'
-import { routeLoading } from './state'
 
 export const layoutChildren = [...frontRoutes, ...adminRoutes, ...userRoutes]
-export { routeLoading }
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -27,7 +25,6 @@ const router = createRouter({
 registerGuards(router)
 
 router.onError((error, to) => {
-  routeLoading.value = false
   const msg = error instanceof Error ? error.message : String(error)
   if (/loading chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg)) {
     window.location.assign(to.fullPath)
