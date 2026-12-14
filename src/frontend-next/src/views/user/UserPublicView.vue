@@ -70,7 +70,7 @@ onMounted(loadProfile)
 </script>
 
 <template>
-  <WorkbenchShell fill>
+  <WorkbenchShell>
     <div
       class="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]"
     >

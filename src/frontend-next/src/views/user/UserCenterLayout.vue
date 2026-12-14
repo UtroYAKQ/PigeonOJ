@@ -163,7 +163,7 @@ function go(value: string | number): void {
 
 <template>
   <RouterView v-if="isContextPage" />
-  <WorkbenchShell v-else fill>
+  <WorkbenchShell v-else>
     <div class="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside class="min-h-0">
         <Card v-if="user" class="flex h-full flex-col">
