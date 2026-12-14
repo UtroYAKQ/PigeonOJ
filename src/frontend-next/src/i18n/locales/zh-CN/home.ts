@@ -2,7 +2,8 @@ export default {
   home: {
     explore: '探索平台',
     welcomeBack: '欢迎回来，{name}',
-    intro: '融合传统 OJ 能力与 AI 辅助的编程学习、训练与竞赛平台。',
+    pageTitle: '算法刷题与编程竞赛平台',
+    intro: '练习算法，在线评测，参加编程比赛。',
     unauth: '尚未登录 —— 点击右上角登录，或',
     createAccount: '注册新账号',
     problems: '海量题目 · 在线评测',

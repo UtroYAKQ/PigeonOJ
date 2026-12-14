@@ -4,7 +4,7 @@
  */
 import { isRenderableLogo } from '@/utils/logo'
 
-const DEFAULT_FAVICON = '/brand/favicon.png'
+const DEFAULT_FAVICON = '/favicon.ico'
 
 let lastApplied = ''
 

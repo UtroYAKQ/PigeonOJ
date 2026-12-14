@@ -36,6 +36,10 @@ async function isContestSolutionLocked(to: RouteLocationNormalized): Promise<boo
 export function setDocumentTitle(meta: { titleKey?: string; title?: string }) {
   const title = meta.titleKey ? translate(String(meta.titleKey)) : meta.title
   const siteName = useAppStore().siteName
+  if (meta.titleKey === 'nav.home') {
+    document.title = `${siteName} - ${translate('home.pageTitle')}`
+    return
+  }
   document.title = title ? `${title} · ${siteName}` : siteName
 }
 

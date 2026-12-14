@@ -1,7 +1,7 @@
 {
-  "name": "PigeonOJ · 在线编程与竞赛平台",
+  "name": "PigeonOJ - 算法刷题与编程竞赛平台",
   "short_name": "PigeonOJ",
-  "description": "PigeonOJ 是融合传统 OJ 与 AI 辅助的在线编程学习、训练与竞赛平台。",
+  "description": "用 C++、Python 或 Java 在线刷题，提交后查看评测结果和题解。按题单练习算法，参加 ACM 或 IOI 赛制的编程比赛。",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

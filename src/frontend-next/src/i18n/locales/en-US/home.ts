@@ -2,7 +2,8 @@ export default {
   home: {
     explore: 'Explore the platform',
     welcomeBack: 'Welcome back, {name}',
-    intro: 'A programming learning, practice, and contest platform combining OJ and AI assistance.',
+    pageTitle: 'Algorithm Practice and Programming Contests',
+    intro: 'Practice algorithms, get feedback on your code, and compete.',
     unauth: 'You are not logged in — sign in from the top-right corner, or',
     createAccount: 'create an account',
     problems: 'Problems · online judging',
