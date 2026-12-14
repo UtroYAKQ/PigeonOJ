@@ -206,7 +206,6 @@ export default {
       bookmarkRemoved: '已移出错题本',
       submitConfirm: '确认提交当前代码进行评测？',
       codeRequired: '请先输入代码',
-      spjBadge: 'SPJ 特判',
       hideTags: '隐藏标签',
       showTags: '展示标签',
       loadingEditor: '编辑器加载中',

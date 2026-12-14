@@ -214,7 +214,6 @@ list: {
       bookmarkRemoved: 'Removed from wrong book',
       submitConfirm: 'Submit the current code for judging?',
       codeRequired: 'Please enter your code first',
-      spjBadge: 'Special Judge',
       hideTags: 'Hide tags',
       showTags: 'Show tags',
       loadingEditor: 'Loading editor',

@@ -22,7 +22,6 @@ const props = defineProps<{
     | 'difficulty'
     | 'submission_count'
     | 'accepted_count'
-    | 'has_spj'
   >
   showTitle?: boolean
   hidePublishedStatus?: boolean
@@ -88,7 +87,6 @@ function toggleTags(): void {
         {{ t('problems.list.difficulty') }} {{ problem.difficulty }}
       </span>
       <span v-if="passRate">{{ t('problems.list.passRate') }} {{ passRate }}</span>
-      <ToneBadge v-if="problem.has_spj" tone="info" :label="t('problems.detail.spjBadge')" />
       <ToneBadge
         v-if="statusVisible"
         :tone="statusTone"
