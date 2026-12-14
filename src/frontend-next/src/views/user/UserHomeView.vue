@@ -113,7 +113,7 @@ const statCards = computed(() => [
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-4">
+  <div class="flex flex-col gap-4 xl:min-h-0 xl:flex-1">
     <div class="grid shrink-0 grid-cols-2 gap-4 xl:grid-cols-4">
       <Card v-for="card in statCards" :key="card.key">
         <CardHeader class="gap-1 p-5">
@@ -123,7 +123,7 @@ const statCards = computed(() => [
       </Card>
     </div>
 
-    <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div class="grid grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <Card class="flex min-h-0 flex-col">
         <CardHeader class="flex-row items-center justify-between gap-2 p-5 pb-3">
           <CardTitle class="text-sm">{{ t('userStats.activity') }}</CardTitle>
@@ -137,7 +137,7 @@ const statCards = computed(() => [
         </CardContent>
       </Card>
 
-      <div class="grid min-h-0 grid-rows-2 gap-4">
+      <div class="grid gap-4 xl:min-h-0 xl:grid-rows-2">
         <Card class="flex min-h-0 flex-col">
           <CardHeader class="p-5 pb-3">
             <CardTitle class="text-sm">{{ t('userStats.tagStats') }}</CardTitle>
