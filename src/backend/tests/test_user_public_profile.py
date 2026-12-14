@@ -16,6 +16,7 @@ from app.models.problem import Problem
 from app.models.user import User
 
 from .conftest import api_login, register_user
+from .test_community import _flush_redis
 
 PASSWORD = "Pass@123"
 
@@ -128,6 +129,7 @@ async def test_public_activity_solutions_and_plaza(client, admin_headers) -> Non
             headers=dave_headers,
         )
         assert resp.json()["code"] == 0, resp.text
+        await _flush_redis()
 
     await _hide_problem(hidden_pid)
 
