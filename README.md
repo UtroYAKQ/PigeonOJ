@@ -1,93 +1,114 @@
 <p align="center">
-  <img alt="Docs First" src="https://img.shields.io/badge/Docs--First-blue?style=flat-square" />
-  <img alt="OJ + AI" src="https://img.shields.io/badge/OJ%20%2B%20AI-teal?style=flat-square" />
-  <img alt="Platform" src="https://img.shields.io/badge/Type-Platform-purple?style=flat-square" />
+  <img src="src/frontend-next/public/brand/pigeon-mark.png" width="112" height="112" alt="PigeonOJ 鸽子标志" />
 </p>
 
 <h1 align="center">PigeonOJ</h1>
 
 <p align="center">
-  <b>融合传统 Online Judge 能力与 AI 辅助能力的编程学习、训练与竞赛平台。</b><br/>
-  <em>题库 · 题单 · 比赛 · 团队空间 · 沙箱判题 · AI 改码 / 编译纠错 / 出题（AI 能力规划中）。</em>
+  <strong>面向算法学习、团队训练与编程竞赛的在线评测平台</strong>
 </p>
 
 <p align="center">
-  <a href="#这是什么">这是什么</a> ·
+  <a href="#平台功能">平台功能</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="#技术栈">技术栈</a> ·
-  <a href="#文档索引">文档索引</a> ·
-  <a href="#仓库结构">仓库结构</a>
+  <a href="#生产部署">生产部署</a> ·
+  <a href="#系统架构">系统架构</a> ·
+  <a href="#开发文档">开发文档</a>
 </p>
 
 ---
 
-## 这是什么
+PigeonOJ 将题目管理、在线编程、自动评测和竞赛组织集成在同一平台。学习者可以按题单练习、运行自测并查看评测结果。教练和赛事组织者可以维护题库、安排团队训练，并按 ACM 或 IOI 赛制举办比赛。
 
-PigeonOJ 是一个面向编程学习、训练和竞赛的平台：
+**评测语言**　C++17 · Python 3.12 · Java 21
 
-- **传统 OJ 能力**：用户管理、题库、题单、公开/团队比赛、团队空间、代码编辑与沙箱判题。
-- **AI 能力（规划中，暂缓实现）**：AI 聊天辅助、AI 修改代码（用户确认后应用）、编译错误纠错、AI 生成题目。
+## 平台功能
 
-本项目以**文档驱动**方式开发：`docs/` 下的架构、契约、运维与工作流文档是产品契约，代码、测试与文档保持同步。
+| 模块 | 主要能力 |
+| --- | --- |
+| 题库与题单 | 按标签筛选题目，编排专题题单，收藏题目并整理错题 |
+| 在线评测 | 在浏览器中编辑代码、自定义输入进行自测，查看提交记录与各测试点结果 |
+| 竞赛管理 | 举办公开或团队比赛，配置 ACM / IOI 计分规则，管理榜单封榜与解冻 |
+| 组织与团队 | 管理成员与角色，维护团队题库，从组织导入预设题单 |
+| 出题与验题 | 管理测试数据、邀请验题、配置特殊评测程序（SPJ），导入和导出题目包 |
+| 社区与运维 | 发布题解、参与讨论，查看判题节点、提交队列和系统运行状态 |
+
+题目包支持 FPS、Polygon 和 Kattis / ICPC 格式。各格式的版本、导入范围和导出规则见[题目包交换规范](docs/problem-formats.md)。
+
+AI 辅助编程、编译纠错与出题功能仍在规划中。
 
 ## 快速开始
 
-- **Windows 一键启动（推荐）**：双击根目录 `run-local.bat` —— 自动拉起 PostgreSQL / MinIO / Redis，检测并安装缺失的前后端依赖，判题节点镜像缺失时才构建，并在独立窗口启动 1 个本地判题节点，执行数据库迁移与演示账号引导，随后弹出后端（默认 8000，可经 `.env` 的 `SERVER_PORT` 覆盖）与前端（5173）窗口。启动前自动清理端口上的残留进程（重复运行脚本即等价于重启）；**停止服务用 `stop-local.bat`**（直接关窗口可能留下孤儿 reload worker 占用端口）。
-- **生产环境**（后端 + 前端 + 基础设施）：
+### Windows 本地运行
 
-  ```bash
-  docker compose --env-file .env -f docker/docker-compose.yml up -d --build
-  ```
+准备好 Python 3.12、Node.js 22（含 npm）和 Docker Desktop，启动 Docker 并切换至 Linux 容器模式。
 
-- **判题节点**（默认本机 1 个；配置模板 `.env.node.example` → 复制为 `.env.node`）：
+1. 在仓库根目录双击 [`run-local.bat`](run-local.bat)。首次运行会安装依赖、构建判题节点镜像、执行数据库迁移并初始化演示账号。
+2. 等待前后端和判题节点启动，访问 [http://localhost:5173](http://localhost:5173)。后端默认监听 8000 端口，可通过 `SERVER_PORT` 调整。
+3. 结束开发时运行 [`stop-local.bat`](stop-local.bat)，停止前端、后端和本地判题节点。
 
-  ```bash
-  docker compose --env-file .env.node --project-directory . -f docker/docker-compose-node.yml up -d --build
-  ```
+> 本地脚本会先清理占用前后端端口的监听进程。启动前请确认这些端口没有被其他服务使用。
 
-详细命令见 [docs/operations.md](docs/operations.md)。后端配置主文件为 [src/backend/backend.toml](src/backend/backend.toml)（`.env` / 环境变量可覆盖，模板见 [.env.example](.env.example)，本地使用 `cp .env.example .env`）。
+其他环境或需要单独启动各组件时，请参阅[手动运行指南](docs/operations.md#12-手动运行)。
 
-## 技术栈
+## 生产部署
 
-| 类别 | 选型 |
+平台服务和判题节点分别通过 Docker Compose 部署。以下命令均在仓库根目录执行。
+
+### 1. 配置并启动平台
+
+首次部署时，将 [`.env.example`](.env.example) 复制为 `.env`。将 `ENVIRONMENT` 设为 `production`，配置主密钥、允许访问的前端来源、数据库及对象存储凭证。上线前请核对[生产检查清单](docs/operations.md#10-生产检查清单)。
+
+| 变量 | 用途 |
 | --- | --- |
-| 后端 | FastAPI · SQLAlchemy · Alembic · gRPC（判题节点网关） |
-| 存储 | PostgreSQL · Redis · MinIO |
-| 沙箱 | isolate（IOI 官方沙箱，cgroup v2 记账 + namespace 隔离） |
-| 前端 | Vue 3 · Pinia · shadcn-vue · Tailwind CSS v4 · vue-i18n · CodeMirror 6（highlight.js 展示侧高亮） |
-| 部署 | Docker Compose |
+| `API_WORKERS` | API 工作进程数，默认 4。调整前请核算[数据库连接预算](docs/operations.md#2-docker-部署) |
+| `JUDGE_INTERNAL_TOKEN` | API、网关和调度器共用的内部凭证。使用至少 32 位可打印 ASCII 随机字符，与主密钥和节点令牌分开设置 |
+| `JUDGE_GATEWAY_TOKENS` | 允许判题节点注册的令牌列表，多个令牌用逗号分隔。留空时不启动节点监听端口 |
 
-完整选型与「明确不使用的技术」见 [docs/architecture.md](docs/architecture.md)。
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml up -d --build
+docker compose --env-file .env -f docker/docker-compose.yml ps -a
+```
 
-## 文档索引
+确认 `migrate` 以退出码 0 完成，常驻服务状态正常。前端默认通过宿主机的 8080 端口提供访问。
 
-> 按任务范围读相关文档；AI 协作工作流见 [docs/architecture.md](docs/architecture.md) §6。
+### 2. 接入判题节点
 
-| 文档 | 内容 | 何时读 |
+将 [`.env.node.example`](.env.node.example) 复制为 `.env.node`，设置节点可访问的网关地址，并将 `SERVER_TOKEN` 设为平台允许的一个节点令牌。跨主机部署时，请先阅读[判题节点组网与 TLS 配置](docs/operations.md#3-判题节点)。
+
+```bash
+docker compose --env-file .env.node --project-directory . -f docker/docker-compose-node.yml up -d --build
+```
+
+在管理后台确认节点在线，再提交一道已有测试数据的题目，验证从提交到结果回写的完整流程。
+
+## 系统架构
+
+前端使用 Vue 3、Pinia、Tailwind CSS 和 CodeMirror 6。后端基于 FastAPI、SQLAlchemy 和 Alembic，生产环境将 HTTP 请求、判题派发和后台调度分开运行。
+
+| 组件 | 默认规模 | 职责 |
 | --- | --- | --- |
-| [docs/architecture.md](docs/architecture.md) | 技术栈、分层架构、编码规范、安全与权限、AI 工作流 | 写代码前必读 |
-| [docs/contracts.md](docs/contracts.md) | 数据模型、API 契约、错误码、所有权 / 可见性规则 | 改表结构 / API / 错误码时 |
-| [docs/operations.md](docs/operations.md) | 运行、测试、部署、Redis/调度/存储、判题节点 | 改配置 / 环境 / 测试时 |
-| [docs/frontend.md](docs/frontend.md) | 前端设计系统、布局、i18n 与质量门禁 | 改前端时必读 |
-| [docs/fps-format.md](docs/fps-format.md) | FPS 题库交换格式、字段映射、标签扩展、导入/导出语义 | 改 FPS 导入/导出或做题库迁移时 |
-| [docs/problem-formats.md](docs/problem-formats.md) | FPS / Polygon / Kattis-ICPC 题目包导入导出契约、安全限制 | 改题目包导入/导出或做题库迁移时 |
+| API | 4 个 Worker | 处理请求、校验权限、保存提交并通知网关 |
+| 判题网关 | 1 个实例 | 维护节点双向 gRPC 连接，按可用容量派发任务并回写结果 |
+| 后台调度器 | 1 个实例 | 推进比赛状态、维护对象存储、汇总各 Worker 的请求指标 |
+| 判题节点 | 按需部署 | 在 isolate 沙箱中编译和运行用户代码 |
 
-## 仓库结构
+PostgreSQL 保存提交及评测结果，Redis 负责缓存与派发通知，MinIO 存储测试数据和上传文件。正式提交先写入数据库，网关收到通知后认领任务。即使通知丢失，网关也会定期扫描待评测的提交。
 
-| 位置 | 内容 |
+**用户代码仅在判题节点的 isolate 沙箱内执行。** 增加 API Worker 可以扩展 HTTP 请求处理能力。需要同时评测更多提交时，应根据 CPU 和内存余量调整节点容量或增加判题节点。
+
+## 开发文档
+
+| 文档 | 内容 |
 | --- | --- |
-| `AGENTS.md` | AI 统·一入口（必读顺序 + 任务→文档映射 + 工作规则） |
-| `docs/architecture.md` | 技术栈、分层架构、编码规范、安全与权限、AI 工作流 |
-| `docs/contracts.md` | 数据模型、API 契约、错误码、所有权 / 可见性规则 |
-| `docs/operations.md` | 运行、测试、部署、Redis/调度/存储、判题节点 |
-| `docs/frontend.md` | 前端设计系统、布局、i18n 与质量门禁 |
-| `docs/fps-format.md` | FPS 题库交换格式、标签扩展与导入/导出语义 |
-| `docs/problem-formats.md` | Polygon / Kattis-ICPC 题目包契约与格式总览 |
-| `docker/` | Docker Compose 编排（生产 `docker-compose.yml` 与判题节点 `docker-compose-node.yml`） |
-| `src/backend` / `src/frontend-next` / `src/judge` | 后端 / 前端（shadcn-vue） / 判题节点 |
+| [架构与编码规范](docs/architecture.md) | 技术选型、模块边界、权限模型与沙箱安全 |
+| [数据模型与 API 契约](docs/contracts.md) | 数据表、接口、错误码与业务规则 |
+| [运行与维护](docs/operations.md) | 环境配置、部署、测试、监控与故障排查 |
+| [前端设计规范](docs/frontend.md) | 设计系统、布局、国际化与质量检查 |
+| [题目包交换规范](docs/problem-formats.md) · [FPS 格式说明](docs/fps-format.md) | 题目迁移、字段映射与格式兼容性 |
 
-## 说明
+### 源码导航
 
-- 当前阶段：**后端 users / files / problems / problem-sets / contests / judge / teams / orgs / community / admin 模块均已实现**（含 Alembic 迁移与集成测试；分层导入规则由 `src/backend/scripts/check_import_rules.py` 检查）；**前端为 `src/frontend-next`**（Vue 3 + shadcn-vue + Tailwind v4）：中后台统一应用壳（侧栏 / 命令面板 / 列表 URL 查询状态）、题库与出题向导、题单、比赛、团队、组织、社区、用户设置与管理后台均已迁移，直连真实后端 API，并建立 ESLint / Prettier / Vitest（含 i18n key 完整性）质量门禁。判题链路为「后端 gRPC 网关 + 判题节点双向流注册/心跳负载 + 维护循环兜底重调度」架构——后端进程不执行任何用户代码，本地由 `run-local.bat` 一键拉起。模块详情见 [docs/contracts.md](docs/contracts.md) §13。
-- 沙箱执行环境首批支持 Python 3.12、C++17、Java 21。
-- 本地一键脚本 `run-local.bat` 与 compose 均指向 `src/frontend-next`。
+[后端服务](src/backend/) · [Web 前端](src/frontend-next/) · [判题节点](src/judge/) · [gRPC 协议](protos/) · [部署配置](docker/) · [AI 协作指南](AGENTS.md)
+
+修改接口、数据模型、运行配置或命令时，请同步更新相关文档，并按[测试指南](docs/operations.md#9-测试)验证变更。
