@@ -4,6 +4,10 @@ import 'vue-router'
 
 declare module 'vue-router' {
   interface RouteMeta {
+    /** 业务上下文根路径模板，关联页面在该层平铺。 */
+    context?: string
+    /** 侧栏归属，未声明时按最长路径前缀匹配。 */
+    activeMenu?: string
     /** 菜单 / 页面 / 浏览器标题 */
     title?: string
     /** vue-i18n 文案 key，存在时优先用于布局标题 */

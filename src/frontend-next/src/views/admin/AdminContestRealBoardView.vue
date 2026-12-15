@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Loader2 } from '@lucide/vue'
 
+import { contextRoot } from '@/router/contextNavigation'
 import { getContest } from '@/api/contests'
 import { getTeamContest } from '@/api/teams'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
@@ -25,14 +26,8 @@ const teamId = route.params.teamId ? String(route.params.teamId) : null
 const detail = ref<ContestDetail | null>(null)
 const loading = ref(true)
 
-const contextBase = computed(() =>
-  teamId ? `/teams/${teamId}/contests/${contestId}` : `/contests/${contestId}`,
-)
-const toolsPath = computed(() =>
-  teamId
-    ? `/teams/${teamId}/contests/${contestId}/tools`
-    : `/admin/contests/${contestId}/tools`,
-)
+const contextBase = computed(() => contextRoot(route))
+const toolsPath = computed(() => `${contextBase.value}/tools`)
 
 async function load(): Promise<void> {
   loading.value = true

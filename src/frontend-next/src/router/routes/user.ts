@@ -1,12 +1,44 @@
+import { withRelatedPages, userContexts } from './relatedPages'
 import type { RouteRecordRaw } from 'vue-router'
 
+import { contextRoot } from '../contextNavigation'
 import { buildProblemContextRoutes } from './problemContextRoutes'
 
-/**
- * 个人中心路由（hidden：不在前台侧栏显示；入口在头像菜单）。
- * 仿 /admin：父路由仅作分组容器（无组件），个人主页 / 资料 / 安全 / 会话为其子页；
- * 进入 /user 区后 AppLayout 把侧栏切换为「个人中心」独立导航。
- */
+/** 个人中心复用 UserCenterLayout，详情页保留 /user 上下文，侧栏仍为前台导航。 */
+function contestChildren(kind: 'team' | 'public'): RouteRecordRaw[] {
+  const team = kind === 'team'
+  const base = team ? 'contests/team/:teamId/:cid' : 'contests/public/:cid'
+  const name = team ? 'user-team-contest' : 'user-public-contest'
+  return [
+    buildProblemContextRoutes({
+      groupPath: `${base}/problems/:problemId`,
+      problemName: `${name}-problem`,
+      submissionName: `${name}-problem-submission`,
+      solutionPrefix: name,
+      contestGate: true,
+      problemRoutePath: (route) => `${contextRoot(route)}/problems/${route.params.problemId}`,
+      contextParents: [
+        { titleKey: 'userHome.contests', path: '/user/contests' },
+        { titleKey: 'contests.detail.title', path: (route) => `${contextRoot(route)}?tab=problems` },
+      ],
+    }),
+    {
+      path: `${base}/submissions/:sid`,
+      name: `${name}-submission`,
+      component: () => import('@/views/contests/ContestSubmissionView.vue'),
+      meta: {
+        titleKey: 'problems.submission.title',
+        hidden: true,
+        contextPage: true,
+        breadcrumbParent: {
+          titleKey: 'contests.detail.title',
+          path: (route) => `${contextRoot(route)}?tab=submissions`,
+        },
+      },
+    },
+  ]
+}
+
 export const userRoutes: RouteRecordRaw[] = [
   {
     path: 'user',
@@ -15,7 +47,7 @@ export const userRoutes: RouteRecordRaw[] = [
       requiresAuth: true,
       hidden: true,
     },
-    children: [
+    children: withRelatedPages([
       {
         path: '',
         name: 'user-home',
@@ -169,6 +201,8 @@ export const userRoutes: RouteRecordRaw[] = [
           breadcrumbParent: { titleKey: 'userHome.contests', path: '/user/contests' },
         },
       },
+      ...contestChildren('public'),
+      ...contestChildren('team'),
       {
         path: 'social',
         name: 'user-social',
@@ -242,6 +276,6 @@ export const userRoutes: RouteRecordRaw[] = [
           breadcrumbParent: { titleKey: 'user.home', path: '/user' },
         },
       },
-    ],
+    ], userContexts, '/user'),
   },
 ]

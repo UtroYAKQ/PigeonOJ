@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { UserPlus, Loader2 } from '@lucide/vue'
 
@@ -77,9 +77,10 @@ const columns = computed<AppTableColumn<TeamApplicationItem>[]>(() => [
     title: t('teams.applications.applicant'),
     cell: (row) =>
       h(
-        RouterLink,
+        UserProfileLink,
         {
-          to: `/users/${row.user_id}`,
+          userId: row.user_id,
+          nickname: row.nickname,
           class:
             'flex min-w-0 items-center gap-2.5 py-0.5 transition-colors hover:text-primary',
         },

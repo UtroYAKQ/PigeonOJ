@@ -6,7 +6,7 @@ const push = vi.fn()
 let currentPath = '/'
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: currentPath, fullPath: currentPath }),
+  useRoute: () => ({ path: currentPath, fullPath: currentPath, meta: {} }),
   useRouter: () => ({ push }),
 }))
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 /** 社交用户行：头像 / 昵称 / 签名 / 互关标识 / 关注按钮，列表与搜索弹窗共用。 */
-import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -32,8 +32,9 @@ function onFollowChange(state: FollowState): void {
   <div
     class="flex min-w-0 items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4"
   >
-    <RouterLink
-      :to="`/users/${item.id}`"
+    <UserProfileLink
+      :user-id="item.id"
+      :nickname="item.nickname"
       class="flex min-w-0 flex-1 items-center gap-3 rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="40" bordered />
@@ -53,7 +54,7 @@ function onFollowChange(state: FollowState): void {
           {{ item.signature || t('userHome.noSignature') }}
         </p>
       </div>
-    </RouterLink>
+    </UserProfileLink>
 
     <span
       v-if="showFollowedAt && item.followed_at"

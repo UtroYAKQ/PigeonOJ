@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Plus } from '@lucide/vue'
 
@@ -210,9 +210,10 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
           h(
-            RouterLink,
+            UserProfileLink,
             {
-              to: `/users/${row.user_id}`,
+              userId: row.user_id,
+              nickname: row.nickname,
               class:
                 'flex min-w-0 items-center gap-2.5 transition-colors hover:text-primary',
             },

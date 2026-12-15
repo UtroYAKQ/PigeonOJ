@@ -19,7 +19,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
-const { problemId, solutionsBase } = useSolutionContext()
+const { problemId, solutionsBase, fallback } = useSolutionContext()
 const contestId = computed(() =>
   route.params.cid ? String(route.params.cid) : undefined,
 )
@@ -38,7 +38,7 @@ async function loadExisting(): Promise<void> {
     const solution = await getSolution(solutionId, contestId.value)
     if (solution.author.id !== userStore.user?.id && !userStore.isAdmin) {
       message.error(t('problems.solutions.notOwner'))
-      void router.replace(solutionsBase.value)
+      void router.replace(fallback.value)
       return
     }
     form.title = solution.title
@@ -46,7 +46,7 @@ async function loadExisting(): Promise<void> {
     removed.value = solution.status === 'removed'
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
-    void router.replace(solutionsBase.value)
+    void router.replace(fallback.value)
   } finally {
     loading.value = false
   }

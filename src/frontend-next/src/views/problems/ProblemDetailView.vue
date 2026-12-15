@@ -80,33 +80,8 @@ const contextId = computed(() =>
 const teamContextId = computed(() =>
   context.value === 'team-sets' || context.value === 'teams' ? String(route.params.teamId) : '',
 )
-const submissionsBase = computed(() => {
-  if (route.path.startsWith('/user/problems/')) {
-    return `/user/problems/${problemId.value}`
-  }
-  if (context.value === 'wrong-book') {
-    return `/user/wrong-book/${problemId.value}`
-  }
-  if (context.value === 'orgs') {
-    return `/orgs/${orgId.value}/problems/${problemId.value}`
-  }
-  if (context.value === 'contests') {
-    return `/contests/${contextId.value}/problems/${problemId.value}`
-  }
-  if (context.value === 'team-contests') {
-    return `/teams/${String(route.params.teamId)}/contests/${contextId.value}/problems/${problemId.value}`
-  }
-  if (context.value === 'team-sets') {
-    return `/teams/${teamContextId.value}/sets/${contextId.value}/problems/${problemId.value}`
-  }
-  if (context.value === 'problem-sets') {
-    return `/problem-sets/${contextId.value}/problems/${problemId.value}`
-  }
-  if (context.value === 'teams') {
-    return `/teams/${contextId.value}/problems/${problemId.value}`
-  }
-  return `/problems/${problemId.value}`
-})
+// 当前写题页即评测与题解子树的根，沿用已编码路径，避免重新拼装各业务前缀。
+const submissionsBase = computed(() => route.path.replace(/\/$/, ''))
 
 const contestEnded = ref(false)
 

@@ -39,12 +39,7 @@ const { t } = useI18n()
 
 const contestId = computed(() => String(route.params.cid ?? route.params.id))
 const teamId = computed(() => (route.params.teamId ? String(route.params.teamId) : null))
-/** 上下文基路径：团队比赛路由内导航不跳出团队前缀 */
-const contextBase = computed(() =>
-  teamId.value
-    ? `/teams/${teamId.value}/contests/${contestId.value}`
-    : `/contests/${contestId.value}`,
-)
+const contextBase = computed(() => route.path.replace(/\/$/, ''))
 
 const detail = ref<ContestDetail | null>(null)
 const loading = ref(true)

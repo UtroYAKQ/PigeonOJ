@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink, useRoute } from 'vue-router'
+import { profilePath } from '@/router/contextNavigation'
 
 const route = useRoute()
 
@@ -12,10 +13,7 @@ defineProps<{
 <template>
   <RouterLink
     v-if="userId && nickname"
-    :to="{
-      name: route.path.startsWith('/admin/') ? 'admin-user-profile' : 'user-public-profile',
-      params: { id: userId },
-    }"
+    :to="profilePath(route, userId)"
     :aria-label="nickname"
     class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm align-middle transition-colors hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     @click.stop

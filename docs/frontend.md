@@ -115,7 +115,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
   - 样例区「标准输入」旁提供「导入到自测输入」按钮（仅 `ProblemWorkbench` 开启，`ProblemSamples.allowImport`）：点击把该样例输入写入自测输入框并展开到「自测输入」分区
   - 自测控制台常驻编辑器下方：顶部中央 64×14 凹口把手（单击开合、按住拖拽调高，位移 <3px 视为单击；方向键 / Home 微调与复位），默认展开 520px、拖拽下限 140px（展开时沿用上次高度，含手动压缩后的较小值，不强制抬到固定下限）；上限统一为「右栏可用高度 − 工具栏 − 64px 编辑器残留」（拖拽与展开必须同一口径，否则窄屏展开会把拖拽保存的高度压小并写回 localStorage，看起来像「高度没记忆」）；收起态只留约 47px 控制条；点当前已展开的 tab 会收起面板；控制条内 tab 后紧接「自测运行」，右侧「提交代码」**必须始终可见**（控制条允许换行）；高度按 px 持久化到 `pigeonoj.problems.consoleHeight.v2`，拖拽 / 键盘 / 展开 / 切 tab / 自测 / 窗口自适应引起的变化都要写入，保证再次打开沿用同一高度；容器首帧测量只记录基准、不压缩；控制台输入区聚焦（移动端软键盘）期间冻结高度
   - CodeMirror 在 ≤640px 自动开启换行（`EditorView.lineWrapping`）
-  - 题目上下文统一用 `buildProblemContextRoutes`（`router/routes/problemContextRoutes.ts`）生成一棵子树：无 title 的分组节点 + 默认子路由写题页（`ProblemDetailView`）+ `submissions/:id` 评测 + `solutions...` 题解。题库 / 题单 / 比赛 / 团队 / 团队题单 / 团队比赛 / 组织 / 错题本共 8 个上下文都走它，禁止再逐条手写 problem/submission/solutions 路由（避免重复与面包屑错位）。面包屑仍由各 `ProblemContextDef.contextParents` 声明上下文详情链；题解列表 `keepAlive`、比赛题解 `contestGate` 由工厂统一带上
+  - 题目上下文统一用 `buildProblemContextRoutes`（`router/routes/problemContextRoutes.ts`）生成一棵子树：无 title 的分组节点 + 默认子路由写题页（`ProblemDetailView`）+ `submissions/:id` 评测 + `solutions...` 题解。题库 / 题单 / 比赛 / 团队 / 团队题单 / 团队比赛 / 组织 / 错题本以及个人中心最近提交和比赛记录下的题目都走它，禁止再逐条手写 problem/submission/solutions 路由（避免重复与面包屑错位）。面包屑仍由各 `ProblemContextDef.contextParents` 声明上下文详情链；题解列表 `keepAlive`、比赛题解 `contestGate` 由工厂统一带上
 - 提交历史经 `MySubmissionsDialog` 懒加载分页（`sm:max-w-[760px]`、高 `min(72vh,520px)`），行点击进入上下文内评测结果页
 - 题目预览与评测结果同为 `PageShell` 无框分区：标题 + 灰色说明 + 细分隔线，刷新 / 返回放页头，统计用纯文本，代码与测试点各自成段
 
@@ -143,9 +143,9 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 - 公开个人主页和本人主页共用四张统计卡、左侧题海星图、右侧双环图布局。公开页仅使用公开汇总展示提交分布和近一年活跃日分布，保留关注功能。公开个人主页的「公开题解」和「广场帖子」列表撑满右栏剩余高度，分页靠底，空态在列表区域内居中。长列表在分页上方滚动。
 
-- 展示用户身份时，昵称与头像均可访问公开主页。后台使用用户管理子路由 `/admin/users/:id`（仅 admin），保留后台导航，主页内的题解和广场内容也使用后台详情路由。前台使用 `/users/:id`。新增入口复用 `UserProfileLink`，只使用现有用户标识，不按昵称猜测用户。团队管理、举报、比赛提交列表直接使用响应中的 `creator_id`、`reporter_id`、`user_id`，无需额外查询详情。已删除评论和缺少用户标识的记录保持静态。点击链接不触发行操作。用户选择器在新标签页打开主页以保留表单，账户菜单和头像上传保持原操作。
+- 展示用户身份时，昵称与头像均可访问公开主页。用户链接遵循 §6.2 的上下文规则。后台始终走管理员路由，用户管理原地址 `/admin/users/:id`、前台独立主页 `/users/:id` 保持可用。新增入口复用 `UserProfileLink`，只使用现有用户标识，不按昵称猜测用户。团队管理、举报、比赛提交列表直接使用响应中的 `creator_id`、`reporter_id`、`user_id`，无需额外查询详情。已删除评论和缺少用户标识的记录保持静态。点击链接不触发行操作。用户选择器在新标签页打开主页以保留表单，账户菜单和头像上传保持原操作。
 
-- 一级侧栏是业务区块入口；子路由激活时一级菜单保持激活
+- 一级侧栏是业务区块入口；子路由激活时一级菜单保持激活。桌面和移动侧栏共用 `activeMenu()`，优先使用可见菜单中的 `meta.activeMenu`，未指定时按完整路径段做最长前缀匹配
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
 - 路由标题 / 菜单标题设 `meta.titleKey`，由 i18n 生成；无 `titleKey` 的路由不得进导航目录
 - 比赛详情的内容分区 tab（主页 / 题目 / 榜单 / 提交记录）同步到 URL query `?tab=`，切换 tab 用 `router.push`，浏览器回退可回到上一个 tab；不可见 tab 回落主页用 `router.replace`，不污染历史。倒计时归零时按开始 / 结束时刻实时开放 tab 并自动重拉详情（不等后端 status 快照）
@@ -186,6 +186,14 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 4. **配套后端上下文端点**：上下文内读写调用本上下文的专属端点，不跨模块直调（见 `contracts.md` §3.4）
 5. **面包屑真实层级**：`breadcrumbParent` 支持函数动态解析路径与数组多级父链，中间级必须可点击回跳；比赛 / 团队顶级列表与详情平级，声明 `meta.breadcrumbSkip` 不进入面包屑。比赛题目页的「比赛详情」回跳必须带 `?tab=problems`（提交结果带 `?tab=submissions`），回到当前比赛上下文而不是公共列表
 6. **管理端只读隔离**：管理后台浏览页点击资源仅打开只读预览，管理操作收敛在 `/admin`
+
+#### 6.2.1 关联页面与导航归属
+
+- `router/routes/relatedPages.ts` 的 `withRelatedPages` 在注册阶段按路由模板匹配最具体的业务根，兼容详情 `:id` 与下级 `:teamId`、`:cid` 等参数别名，写入 `meta.context` 和 `meta.activeMenu`。导航归属只用于展示和生成路径，权限仍由现有角色、比赛题解守卫与服务端校验。组织和个人中心不新增侧栏入口。
+- 昵称、头像与表格渲染函数均复用 `UserProfileLink`。用户、题解和帖子链接通过 `router/contextNavigation.ts` 生成，保持完整页面、原生链接和前进后退，不复制来源 query。浏览器返回时由原页面恢复 URL 中的筛选、分页和 tab。
+- 关联页面在业务根下平铺。例如 `/admin/submissions` → `/admin/submissions/users/:id` → `/admin/submissions/solutions/:id` → `/admin/submissions/users/:id`，始终选中提交查看。后台复用管理端题解与广场详情。真实榜单的提交在 `/admin/contests/:cid/submissions/:sid` 查看，举报题目进入 `/admin/reports/problems/:problemId/preview`。
+- 前台保留题库、题单、比赛、团队、团队题单、团队比赛、组织、组织题单、广场和个人中心各自的业务根。以团队赛为例，用户、关联题解、帖子分别位于 `/teams/:teamId/contests/:cid` 下的 `users/:id`、`solutions/:solutionId`、`posts/:id`。比赛关联题解仍带 `contestGate`，团队题解只读。由写题页进入的题解继续走原题目路由树。
+- 个人中心的全站赛和团队赛详情下，题目、评测、题解及提交仍在原比赛路径下，复用比赛 API。显式进入管理工具及复制公开比赛链接保留既有语义。新增上下文同时补充 `router/contextNavigation.spec.ts` 的连续导航、直达和权限用例。
 
 ### 6.3 个人中心（/user）布局与跳转契约（契约级）
 

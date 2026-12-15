@@ -1,3 +1,4 @@
+import { withRelatedPages, frontContexts } from './relatedPages'
 import type { RouteRecordRaw } from 'vue-router'
 
 import { buildProblemContextRoutes } from './problemContextRoutes'
@@ -7,7 +8,7 @@ import { buildProblemContextRoutes } from './problemContextRoutes'
  * 前台布局子路由（侧边栏菜单数据源）。
  * meta.titleKey 驱动侧栏 / 浏览器标题；meta.hidden 从侧栏隐藏。
  */
-export const frontRoutes: RouteRecordRaw[] = [
+export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
   {
     path: '',
     name: 'home',
@@ -21,6 +22,7 @@ export const frontRoutes: RouteRecordRaw[] = [
     meta: {
       title: '用户主页',
       titleKey: 'userProfile.title',
+      contextPage: true,
       hidden: true,
       breadcrumbParent: { titleKey: 'nav.home', path: '/' },
     },
@@ -724,4 +726,4 @@ export const frontRoutes: RouteRecordRaw[] = [
       },
     ],
   },
-]
+], frontContexts)

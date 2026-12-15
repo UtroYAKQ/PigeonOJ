@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { adminRoutes } from '@/router/routes/admin'
 import UserProfileLink from './UserProfileLink.vue'
 
+vi.mock('@/views/admin/AdminSubmissionsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/user/UserPublicView.vue', () => ({ default: { template: '<div />' } }))
 
 it('头像和昵称进入对应用户主页，不触发行点击，缺少用户 ID 时只展示文本', async () => {
@@ -34,6 +35,14 @@ it('头像和昵称进入对应用户主页，不触发行点击，缺少用户 
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/users/one'))
     links[1]!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/users/two'))
+    const source = '/admin/submissions?page=3&status=wa'
+    await router.push(source)
+    expect(links[0]?.getAttribute('href')).toBe('/admin/submissions/users/one')
+    links[0]!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/admin/submissions/users/one'))
+    expect(router.currentRoute.value.meta.activeMenu).toBe('/admin/submissions')
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(source))
     await router.push('/admin/test')
     expect(links[0]?.getAttribute('href')).toBe('/admin/users/one')
     expect(links[1]?.getAttribute('href')).toBe('/admin/users/two')

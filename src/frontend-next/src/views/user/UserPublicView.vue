@@ -20,7 +20,6 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 
-const inAdmin = computed(() => route.name === 'admin-user-profile')
 const userId = computed(() => String(route.params.id ?? ''))
 const profile = ref<UserPublicProfile | null>(null)
 const loading = ref(false)
@@ -130,16 +129,10 @@ onMounted(loadProfile)
                 <PublicGalaxyPanel :user-id="userId" />
               </TabsContent>
               <TabsContent value="solutions" class="flex min-h-0 flex-col">
-                <PublicSolutionsPanel
-                  :user-id="userId"
-                  :link-base="inAdmin ? '/admin/solutions' : undefined"
-                />
+                <PublicSolutionsPanel :user-id="userId" />
               </TabsContent>
               <TabsContent value="plaza" class="flex min-h-0 flex-col">
-                <PublicPlazaPanel
-                  :user-id="userId"
-                  :link-base="inAdmin ? '/admin/plaza' : undefined"
-                />
+                <PublicPlazaPanel :user-id="userId" />
               </TabsContent>
             </div>
           </Tabs>

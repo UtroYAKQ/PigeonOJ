@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, reactive, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { listTeamProblemSetSubmissions } from '@/api/teams'
@@ -82,12 +83,12 @@ const columns = computed<AppTableColumn<TeamSetSubmissionItem>[]>(() => [
     width: '170px',
     cell: (row) =>
       h(
-        RouterLink,
+        UserProfileLink,
         {
-          to: `/users/${row.user_id}`,
+          userId: row.user_id,
+          nickname: row.nickname,
           class:
             'flex min-w-0 items-center gap-2 transition-colors hover:text-primary',
-          onClick: (event: MouseEvent) => event.stopPropagation(),
         },
         () => [
           h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 24 }),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
 
@@ -25,7 +25,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
-const { solutionsBase } = useSolutionContext()
+const { solutionsBase, fallback } = useSolutionContext()
 
 const solution = ref<SolutionDetail | null>(null)
 const loading = ref(false)
@@ -38,7 +38,7 @@ const contestId = computed(() =>
 const isOwner = computed(() => solution.value?.author.id === userStore.user?.id)
 const canManage = computed(() => isOwner.value || userStore.isAdmin)
 const removed = computed(() => solution.value?.status === 'removed')
-const teamReadonly = computed(() => route.path.startsWith('/teams/'))
+const teamReadonly = computed(() => Boolean(route.params.teamId))
 
 async function load(): Promise<void> {
   loading.value = true
@@ -67,7 +67,7 @@ async function remove(): Promise<void> {
   try {
     await deleteSolution(solutionId)
     message.success(t('common.success'))
-    void router.push(solutionsBase.value)
+    void router.push(fallback.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   }
@@ -102,12 +102,11 @@ onMounted(load)
                   {{ solution.title }}
                 </h1>
                 <p class="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-                  <RouterLink
-                    :to="`/users/${solution.author.id}`"
+                  <UserProfileLink
+                    :user-id="solution.author.id"
+                    :nickname="solution.author.nickname"
                     class="transition-colors hover:text-primary"
-                  >
-                    {{ solution.author.nickname }}
-                  </RouterLink>
+                  />
                   <span aria-hidden="true">·</span>
                   <span>{{ t('problems.solutions.editedAt', { time: formatDateTime(solution.updated_at) }) }}</span>
                   <ToneBadge

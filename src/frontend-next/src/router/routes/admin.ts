@@ -1,3 +1,4 @@
+import { withRelatedPages, adminContexts } from './relatedPages'
 import type { RouteRecordRaw } from 'vue-router'
 
 import { useUserStore } from '@/stores/user'
@@ -20,7 +21,7 @@ export const adminRoutes: RouteRecordRaw[] = [
       roles: ['admin'],
       hidden: true,
     },
-    children: [
+    children: withRelatedPages([
       {
         path: 'problems',
         name: 'admin-problems-section',
@@ -288,6 +289,21 @@ export const adminRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'contests/:cid/submissions/:sid',
+        name: 'admin-contest-submission',
+        component: () => import('@/views/contests/ContestSubmissionView.vue'),
+        meta: {
+          titleKey: 'problems.submission.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: {
+            titleKey: 'contests.tools.realBoard',
+            path: (route) => `/admin/contests/${route.params.cid}/board`,
+          },
+        },
+      },
+      {
         path: 'contests/:cid/edit/basic',
         name: 'admin-contest-edit-basic',
         component: () => import('@/views/admin/AdminContestBasicView.vue'),
@@ -468,6 +484,7 @@ export const adminRoutes: RouteRecordRaw[] = [
             meta: {
               title: '用户主页',
               titleKey: 'userProfile.title',
+              contextPage: true,
               requiresAuth: true,
               hidden: true,
               breadcrumbParent: { titleKey: 'nav.users', path: '/admin/users' },
@@ -589,7 +606,20 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '举报管理', titleKey: 'nav.reports', icon: 'Warning', roles: ['admin'] },
       },
       {
-        // 旧详情入口统一收敛到“查看原帖”，不再单独展示举报信息页
+        path: 'reports/problems/:problemId/preview',
+        name: 'admin-report-problem-preview',
+        component: () => import('@/views/problems/ProblemPreviewView.vue'),
+        meta: {
+          titleKey: 'problems.preview.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          backFallback: '/admin/reports',
+          breadcrumbParent: { titleKey: 'nav.reports', path: '/admin/reports' },
+        },
+      },
+      {
+        // 旧详情入口统一收敛到“查看原帖”
         path: 'reports/:id',
         redirect: (to) => `/admin/reports/${String(to.params.id)}/content`,
       },
@@ -622,6 +652,6 @@ export const adminRoutes: RouteRecordRaw[] = [
           roles: ['admin'],
         },
       },
-    ],
+    ], adminContexts, '/admin'),
   },
 ]

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -15,8 +15,9 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <RouterLink
-    :to="`/users/${member.user_id}`"
+  <UserProfileLink
+    :user-id="member.user_id"
+    :nickname="member.nickname"
     class="flex min-w-0 items-center gap-2.5 py-0.5 transition-colors hover:text-primary"
   >
     <BaseAvatar :src="member.avatar_url" :name="member.nickname" :size="30" />
@@ -41,5 +42,5 @@ const { t } = useI18n()
         {{ member.note }}
       </p>
     </div>
-  </RouterLink>
+  </UserProfileLink>
 </template>

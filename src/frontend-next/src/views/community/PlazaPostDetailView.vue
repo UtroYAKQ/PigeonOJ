@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
 
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 
 import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
+import { postPath, postFallback } from '@/router/contextNavigation'
 import { goBackOrFallback } from '@/utils/navigation'
 import { formatDateTime } from '@/utils/format'
 import type { PlazaPostDetail } from '@/types'
@@ -62,7 +63,7 @@ async function remove(): Promise<void> {
   try {
     await deletePlazaPost(shareId)
     message.success(t('common.success'))
-    goBackOrFallback(router, route.path.startsWith('/user/') ? '/user/posts' : '/plaza')
+    goBackOrFallback(router, postFallback(route))
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   }
@@ -95,12 +96,11 @@ onMounted(load)
                 {{ share.title }}
               </h1>
               <p class="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-                <RouterLink
-                  :to="`/users/${share.author.id}`"
+                <UserProfileLink
+                  :user-id="share.author.id"
+                  :nickname="share.author.nickname"
                   class="transition-colors hover:text-primary"
-                >
-                  {{ share.author.nickname }}
-                </RouterLink>
+                />
                 <span aria-hidden="true">·</span>
                 <span>{{ formatDateTime(share.updated_at) }}</span>
 
@@ -113,7 +113,7 @@ onMounted(load)
               v-if="isOwner && !removed"
               variant="outline"
               size="sm"
-              @click="router.push(route.path.startsWith('/user/') ? `/user/posts/${share.id}/edit` : `/plaza/${share.id}/edit`)"
+              @click="router.push(`${postPath(route, share.id)}/edit`)"
             >
               <PenLine class="size-4" />
               {{ t('plaza.edit') }}

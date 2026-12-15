@@ -12,6 +12,5 @@ const userId = computed(() => userStore.user?.id ?? '')
     v-if="userId"
     :user-id="userId"
     empty-text-key="userProfile.noMySolutions"
-    link-base="/user/solutions"
   />
 </template>

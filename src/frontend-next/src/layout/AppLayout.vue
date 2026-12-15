@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeMenu } from '@/router/contextNavigation'
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -113,14 +114,7 @@ const allNavItems = computed<NavItem[]>(() => [
   ...adminGroups.value.flatMap((group) => group.items),
 ])
 
-const activeKey = computed(() => {
-  const path = route.path
-  const hits = allNavItems.value
-    .map((item) => item.key)
-    .filter((key) => (key === '/' ? path === '/' : path === key || path.startsWith(`${key}/`)))
-    .sort((a, b) => b.length - a.length)
-  return hits[0] ?? path
-})
+const activeKey = computed(() => activeMenu(route, allNavItems.value.map((item) => item.key)))
 
 const commandItems = computed<CommandItem[]>(() => {
   const items: CommandItem[] = allNavItems.value.map((item) => ({

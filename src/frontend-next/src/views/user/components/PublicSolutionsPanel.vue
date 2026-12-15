@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
+import { profileSolutionPath } from '@/router/contextNavigation'
 import { useI18n } from 'vue-i18n'
 import { MessageCircle } from '@lucide/vue'
 
@@ -13,12 +14,12 @@ const props = withDefaults(
   defineProps<{
     userId: string
     emptyTextKey?: string
-    linkBase?: string
   }>(),
-  { emptyTextKey: 'userProfile.noSolutions', linkBase: '' },
+  { emptyTextKey: 'userProfile.noSolutions' },
 )
 
 const { t } = useI18n()
+const route = useRoute()
 
 const pageSize = 20
 const items = ref<SolutionSummary[]>([])
@@ -45,7 +46,7 @@ function onPageChange(p: number): void {
 }
 
 function to(item: SolutionSummary): string {
-  return props.linkBase ? `${props.linkBase}/${item.id}` : `/problems/${item.problem_id}/solutions/${item.id}`
+  return profileSolutionPath(route, item.problem_id, item.id)
 }
 
 onMounted(load)

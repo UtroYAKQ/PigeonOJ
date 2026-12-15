@@ -142,7 +142,7 @@ onMounted(load)
           {{ t('admin.reports.targetUnsupported') }}
         </p>
         <RouterLink
-          :to="`/admin/problems/${report.target_id}`"
+          :to="`/admin/reports/problems/${report.target_id}/preview`"
           class="text-[13px] text-brand hover:underline"
         >
           {{ t('admin.reports.openProblem') }}

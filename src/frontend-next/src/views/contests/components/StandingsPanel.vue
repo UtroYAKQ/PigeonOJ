@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { getContestBoard, listContestCellAccepted } from '@/api/contests'
@@ -211,9 +211,10 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
           h(
-            RouterLink,
+            UserProfileLink,
             {
-              to: `/users/${row.user_id}`,
+              userId: row.user_id,
+              nickname: row.nickname,
               class: 'truncate font-medium transition-colors hover:text-primary',
             },
             () => row.nickname,

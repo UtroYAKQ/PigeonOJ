@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -18,10 +18,10 @@ const { t } = useI18n()
 <template>
   <EntityCard @select="emit('open', share)">
     <div class="flex min-w-0 items-center gap-2">
-      <RouterLink
-        :to="`/users/${share.author.id}`"
+      <UserProfileLink
+        :user-id="share.author.id"
+        :nickname="share.author.nickname"
         class="flex min-w-0 flex-1 items-center gap-2 transition-colors hover:text-primary"
-        @click.stop
       >
         <BaseAvatar
           kind="user"
@@ -32,7 +32,7 @@ const { t } = useI18n()
         <span class="min-w-0 flex-1 truncate text-[12.5px] font-medium">
           {{ share.author.nickname }}
         </span>
-      </RouterLink>
+      </UserProfileLink>
       <ToneBadge
         v-if="share.status === 'removed'"
         tone="default"

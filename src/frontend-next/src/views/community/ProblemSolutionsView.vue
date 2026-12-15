@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { BookOpen, MessageSquare, PenLine } from '@lucide/vue'
 
@@ -41,7 +41,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
-const isTeamContext = computed(() => route.path.startsWith('/teams/'))
+const isTeamContext = computed(() => Boolean(route.params.teamId))
 const { problemId, solutionsBase } = useSolutionContext()
 const contestId = computed(() =>
   route.params.cid ? String(route.params.cid) : undefined,
@@ -258,13 +258,11 @@ onMounted(() => {
                     <div
                       class="flex items-center gap-1.5 text-[11.5px] text-muted-foreground"
                     >
-                      <RouterLink
-                        :to="`/users/${solution.author.id}`"
+                      <UserProfileLink
+                        :user-id="solution.author.id"
+                        :nickname="solution.author.nickname"
                         class="min-w-0 truncate transition-colors hover:text-primary"
-                        @click.stop
-                      >
-                        {{ solution.author.nickname }}
-                      </RouterLink>
+                      />
                       <span aria-hidden="true">·</span>
                       <span class="shrink-0 tabular-nums">
                         {{ formatDate(solution.updated_at) }}

@@ -1,3 +1,4 @@
+/// <reference types="vitest/jsdom" />
 /**
  * Vitest 全局测试环境垫片（vite.config.ts test.setupFiles）。
  *
@@ -14,6 +15,14 @@ class ResizeObserverStub {
 }
 
 const win = globalThis as unknown as Record<string, unknown>
+
+// Node 的同名 Web Storage 全局可能没有配置存储文件。测试统一使用当前 jsdom 的隔离存储。
+if (typeof jsdom !== 'undefined') {
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: jsdom.window.localStorage,
+  })
+}
 
 /**
  * Shiki 的 Oniguruma wasm 内联模块在加载期调用 Blob.stream() 解压；

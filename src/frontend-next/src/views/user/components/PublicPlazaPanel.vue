@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
+import { postPath } from '@/router/contextNavigation'
 import { useI18n } from 'vue-i18n'
 
 import { listUserPublicPlazaPosts } from '@/api/users'
@@ -12,12 +13,12 @@ const props = withDefaults(
   defineProps<{
     userId: string
     emptyTextKey?: string
-    linkBase?: string
   }>(),
-  { emptyTextKey: 'userProfile.noPosts', linkBase: '/plaza' },
+  { emptyTextKey: 'userProfile.noPosts' },
 )
 
 const { t } = useI18n()
+const route = useRoute()
 
 const pageSize = 20
 const items = ref<PlazaPostSummary[]>([])
@@ -63,7 +64,7 @@ watch(() => props.userId, () => {
   >
     <template #default="{ item }">
       <RouterLink
-        :to="`${props.linkBase}/${(item as PlazaPostSummary).id}`"
+        :to="postPath(route, (item as PlazaPostSummary).id)"
         class="flex min-h-[136px] flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40"
       >
         <p class="truncate text-sm font-medium">{{ (item as PlazaPostSummary).title }}</p>
