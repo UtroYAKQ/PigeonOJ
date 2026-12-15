@@ -107,7 +107,7 @@ onMounted(loadProfile)
                 class="h-7 flex-none gap-1 px-2 text-[11.5px] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-[12.5px]"
               >
                 <Sparkles class="size-3 shrink-0 sm:size-3.5" :stroke-width="1.8" />
-                {{ t('userProfile.galaxy') }}
+                {{ t('user.home') }}
               </TabsTrigger>
               <TabsTrigger
                 value="solutions"
@@ -126,16 +126,16 @@ onMounted(loadProfile)
             </TabsList>
 
             <div class="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto pb-1">
-              <TabsContent value="galaxy" class="space-y-4">
+              <TabsContent value="galaxy" class="flex flex-col xl:min-h-[480px]">
                 <PublicGalaxyPanel :user-id="userId" />
               </TabsContent>
-              <TabsContent value="solutions">
+              <TabsContent value="solutions" class="flex min-h-0 flex-col">
                 <PublicSolutionsPanel
                   :user-id="userId"
                   :link-base="inAdmin ? '/admin/solutions' : undefined"
                 />
               </TabsContent>
-              <TabsContent value="plaza">
+              <TabsContent value="plaza" class="flex min-h-0 flex-col">
                 <PublicPlazaPanel
                   :user-id="userId"
                   :link-base="inAdmin ? '/admin/plaza' : undefined"

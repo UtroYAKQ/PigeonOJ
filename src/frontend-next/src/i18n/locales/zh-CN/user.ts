@@ -48,6 +48,12 @@
     total: '共 {count} 人',
   },
   userProfile: {
+    submissionBreakdown: '提交分布',
+    accepted: '已通过',
+    otherSubmissions: '其他提交',
+    activeBreakdown: '近一年活跃日分布',
+    acceptedDays: '有通过记录',
+    practiceDays: '仅有提交',
     title: '用户主页',
     joinedAt: '加入于',
     followers: '粉丝',

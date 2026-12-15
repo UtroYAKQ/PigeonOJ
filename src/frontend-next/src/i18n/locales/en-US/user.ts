@@ -48,6 +48,12 @@
     total: '{count} users',
   },
   userProfile: {
+    submissionBreakdown: 'Submission breakdown',
+    accepted: 'Accepted',
+    otherSubmissions: 'Other submissions',
+    activeBreakdown: 'Active days in the past year',
+    acceptedDays: 'With accepted submissions',
+    practiceDays: 'No accepted submissions',
     title: 'Public profile',
     joinedAt: 'Joined',
     followers: 'Followers',
