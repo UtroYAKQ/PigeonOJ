@@ -370,7 +370,7 @@ SandboxServiceDep = Annotated[SandboxService, Depends(get_sandbox_service)]
 
 
 def get_system_status_service() -> SystemStatusService:
-    """服务器状态服务只读进程内采样快照，不持有 db 会话。"""
+    """服务器状态服务只读采样快照，不持有 db 会话。"""
     return SystemStatusService(SandboxService())
 
 

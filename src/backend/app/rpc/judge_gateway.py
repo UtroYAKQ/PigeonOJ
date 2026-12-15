@@ -229,7 +229,7 @@ class NodeConnection:
 
 
 class GatewayRegistry:
-    """连接注册表：仅在 FastAPI 主事件循环内访问。"""
+    """连接注册表：仅在网关事件循环内访问。"""
 
     def __init__(self) -> None:
         self._connections: dict[str, NodeConnection] = {}
@@ -466,6 +466,12 @@ async def _apply_result(outcome: jobs.JudgeOutcome) -> None:
                 )
             except Exception:  # noqa: BLE001 - 重置失败留给判死巡检兜底
                 logger.exception("结果落库失败后重置 pending 失败 submission=%s", outcome.submission_id)
+
+
+async def drain_results() -> None:
+    """节点流停止后，在数据库和 Redis 关闭前等待已接收的结果落库。"""
+    if _RESULT_APPLY_TASKS:
+        await asyncio.gather(*tuple(_RESULT_APPLY_TASKS), return_exceptions=True)
 
 
 def _spawn_result_apply(outcome: jobs.JudgeOutcome) -> None:
@@ -779,6 +785,12 @@ def _send_cancel(submission_id: str) -> None:
     ))
 
 
+async def _concurrency_limit(db: AsyncSession) -> int:
+    from app.services.system_config import ConfigService
+
+    return max(1, int(await ConfigService(db).get_value("sandbox", "sandbox.judge_concurrency", 8)))
+
+
 async def maintenance_once(scan_interval: int, now: datetime | None = None) -> None:
     """单轮巡检（maintenance_loop 循环体，独立成函数便于测试注入）。
 
@@ -793,6 +805,9 @@ async def maintenance_once(scan_interval: int, now: datetime | None = None) -> N
     # 空闲槽位按活节点计算；离线节点不贡献容量。stale 复位后重派同样占一个槽位。
     free_slots = sum(max(0, conn.capacity - conn.task_count) for conn in _live_nodes())
     async with SessionLocal() as db:
+        if free_slots:
+            remaining = await _concurrency_limit(db) - await active_judge_count()
+            free_slots = min(free_slots, max(0, remaining))
         stale_ids = list(
             (
                 await db.execute(
@@ -914,6 +929,9 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
     if not nodes:
         return None
     async with SessionLocal() as db:
+        limit = await _concurrency_limit(db)
+        if not has_judge_capacity(limit):
+            return None
         context = await jobs.load_dispatch_context(db, submission_id)
         if context is None:
             return None
@@ -930,6 +948,8 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
     # 按负载顺序逐个尝试：认领与入队之间容量可能被其他派发抢占，
     # 多节点部署时换下一个节点；全部失败才回滚 pending。
     for node in ordered:
+        if not has_judge_capacity(limit):
+            break
         if await send_job(node.node_id, bundle):
             return node.node_id
     await _release_dispatch_claim(submission_id)
@@ -943,7 +963,30 @@ async def commit_and_dispatch(db: AsyncSession, submission: Submission) -> None:
     所有交题入口（题目 / 比赛 / 题单 / 团队）统一走此函数，避免复制遗漏。
     """
     await db.commit()
-    await dispatch_submission(submission.id)
+    if get_settings().backend_role == "all":
+        await dispatch_submission(submission.id)
+        return
+    try:
+        await asyncio.wait_for(get_redis().publish(NOTIFY_CHANNEL, str(submission.id)), 1)
+    except Exception:
+        logger.warning("提交 %s 已落库，通知失败，等待网关巡检", submission.id, exc_info=True)
+
+
+NOTIFY_CHANNEL = "judge:notify"
+
+
+async def listen_for_submissions() -> None:
+    """通知仅用于唤醒，启动和重连后主动补扫，PostgreSQL 是唯一队列。"""
+    while True:
+        try:
+            async with get_redis().pubsub() as subscription:
+                await subscription.subscribe(NOTIFY_CHANNEL)
+                async for message in subscription.listen():
+                    if message["type"] in ("subscribe", "message"):
+                        notify_capacity_released()
+        except Exception:
+            logger.exception("判题通知订阅中断，稍后重连")
+        await asyncio.sleep(2)
 
 
 def _fail_pending_runs(conn: NodeConnection, *, reason: str) -> None:
@@ -972,16 +1015,23 @@ async def dispatch_run_code(
     运行限制按语言比例换算（基准取题目 time_limit_ms / memory_limit_mb），
     编译预算由节点侧按运行限制独立推导（与正式判题一致）。
     """
+    if not _live_nodes():
+        raise GatewayUnavailableError("no judge node online")
+    limits, _ = jobs.resolve_limits(problem, sandbox_config)
+    return await run_with_limits(language, code, stdin_data, max_concurrent, limits)
+
+
+async def run_with_limits(language: str, code: bytes, stdin_data: bytes,
+                          max_concurrent: int, limits: jobs.ResourceLimits) -> jobs.RunCodeOutcome:
     live = _live_nodes()
     if not live:
         raise GatewayUnavailableError("no judge node online")
-    if await active_judge_count() >= max_concurrent:
+    if await active_judge_count() >= max(1, max_concurrent):
         raise GatewayBusyError("judge concurrency limit reached")
     nodes = _available_nodes(live)
     if not nodes:
         raise GatewayBusyError("judge concurrency limit reached")
 
-    limits, _compile_limits = jobs.resolve_limits(problem, sandbox_config)
     request_id = uuid.uuid4().hex
     best = min(nodes, key=lambda n: (n.task_count, n.node_id))
     fut: asyncio.Future = asyncio.get_running_loop().create_future()
@@ -1000,6 +1050,7 @@ async def dispatch_run_code(
             raise GatewayTimeoutError("selftest result timeout") from exc
     finally:
         best.pending_runs.pop(request_id, None)
+        notify_capacity_released()
 
 
 async def start_grpc_server() -> grpc.aio.Server | None:
@@ -1007,7 +1058,7 @@ async def start_grpc_server() -> grpc.aio.Server | None:
     if not settings.gateway_tokens:
         logger.warning("未配置 JUDGE_GATEWAY_TOKENS，判题网关不启动")
         return None
-    server = grpc.aio.server(options=list(_GRPC_SERVER_OPTIONS))
+    server = grpc.aio.server(options=(*_GRPC_SERVER_OPTIONS, ("grpc.so_reuseport", 0)))
     judge_pb2_grpc.add_JudgeGatewayServicer_to_server(JudgeGatewayService(), server)
     bind = f"{settings.judge_grpc_host}:{settings.judge_grpc_port}"
     _warn_plaintext_bind(settings.judge_grpc_host)

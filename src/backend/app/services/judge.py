@@ -36,9 +36,8 @@ from app.rpc.judge_gateway import (
     GatewayTimeoutError,
     GatewayUnavailableError,
     commit_and_dispatch,
-    dispatch_run_code,
-    has_judge_capacity,
 )
+from app.rpc.internal import dispatch_run_code, has_judge_capacity
 from app.schemas.judge import (
     AdminSubmissionItem,
     ProblemSubmissionItem,
@@ -209,9 +208,9 @@ class GatewaySubmissionDispatcher:
     async def dispatch(self, submission: Submission) -> None:
         await commit_and_dispatch(self.db, submission)
 
-    def has_capacity(self, max_concurrent: int) -> bool:
+    async def has_capacity(self, max_concurrent: int) -> bool:
         """全局判题并发门（JudgeCapacityPort）：无在线节点时保持 pending 不拒单。"""
-        return has_judge_capacity(max_concurrent)
+        return await has_judge_capacity(max_concurrent)
 
 
 class SubmissionService(ActorScope):
@@ -348,7 +347,7 @@ class SubmissionService(ActorScope):
             max_concurrent = int(
                 await self._config.get_value("sandbox", "sandbox.judge_concurrency", 8)
             )
-            if not self._capacity.has_capacity(max_concurrent):
+            if not await self._capacity.has_capacity(max_concurrent):
                 raise APIError(RATE_LIMITED, "全局判题并发已达上限，请稍后重试", 429)
         cooldown = int(
             await self._config.get_value("sandbox", "sandbox.cooldown_seconds", 2)

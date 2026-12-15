@@ -1,8 +1,41 @@
-# 生产环境编排：后端 API（内含判题 gRPC 网关）+ 前端 + 基础设施
+# 生产编排：API 多进程，判题网关与后台调度各一个实例。
 # 服务端口见 .env.example 与 docs/operations.md
 # ⚠️ 必须从仓库根目录加 --env-file 启动，否则 ${MINIO_ACCESS_KEY} 等插值回落到弱默认值，
 #    与后端 env_file 注入的真实密钥不一致（表现为对象存储全部 503 InvalidAccessKeyId）：
 #    docker compose --env-file .env -f docker/docker-compose.yml up -d --build
+x-python: &python
+  image: pigeonoj/backend:local
+  pull_policy: never
+  env_file: ../.env
+  restart: unless-stopped
+
+x-env: &env
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pigeonoj}:${POSTGRES_PASSWORD:-pigeonoj}@db:5432/${POSTGRES_DB:-pigeonoj}
+  REDIS_URL: redis://redis:6379/0
+  MINIO_ENDPOINT: minio:9000
+  RUN_MIGRATIONS: "0"
+  JUDGE_INTERNAL_TARGET: gateway:50052
+
+x-ready: &ready
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+
+x-background: &background
+  <<: *python
+  depends_on: *ready
+  command: ["python", "run_background.py"]
+  stop_grace_period: 20s
+  healthcheck:
+    test: ["CMD", "python", "run_background.py", "--health"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
 services:
   db:
     image: postgres:16-alpine
@@ -63,25 +96,60 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
+  migrate:
+    <<: *python
+    pull_policy: build
     build:
       context: ../src/backend
       dockerfile: Dockerfile
-    restart: unless-stopped
-    # 512m 对判题结果落库 / 大测试点 JSON 偏紧，容易在高峰被 OOM kill。
-    mem_limit: 1g
-    env_file: ../.env
+    restart: "no"
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pigeonoj}:${POSTGRES_PASSWORD:-pigeonoj}@db:5432/${POSTGRES_DB:-pigeonoj}
-      REDIS_URL: redis://redis:6379/0
-      MINIO_ENDPOINT: minio:9000
+      <<: *env
+      BACKEND_ROLE: all
     depends_on:
       db:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+
+  gateway:
+    <<: *background
+    mem_limit: 1g
+    environment:
+      <<: *env
+      BACKEND_ROLE: gateway
+      JUDGE_INTERNAL_BIND: "0.0.0.0:50052"
+      DB_POOL_SIZE: ${GATEWAY_DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${GATEWAY_DB_MAX_OVERFLOW:-10}
+    expose:
+      - "50052"
+    ports:
+      # 判题节点 gRPC 网关。默认只绑宿主机回环，配合边缘 nginx 按路径转发
+      # （location /pigeonoj.judge.v1.JudgeGateway/ → grpc_pass grpc://127.0.0.1:50051），
+      # 与 Web 共用 443 域名证书；跨机节点也可经域名直连。
+      # 若需直接暴露公网端口，改为 "50051:50051"（凭 JUDGE_GATEWAY_TOKENS 认证）
+      - "127.0.0.1:50051:50051"
+
+  scheduler:
+    <<: *background
+    mem_limit: 512m
+    environment:
+      <<: *env
+      BACKEND_ROLE: scheduler
+      DB_POOL_SIZE: ${SCHEDULER_DB_POOL_SIZE:-3}
+      DB_MAX_OVERFLOW: ${SCHEDULER_DB_MAX_OVERFLOW:-2}
+
+  backend:
+    <<: *python
+    mem_limit: 2g
+    environment:
+      <<: *env
+      BACKEND_ROLE: api
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+    depends_on: *ready
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "${API_WORKERS:-4}", "--proxy-headers", "--forwarded-allow-ips", "*"]
     healthcheck:
       # 深度健康：自身 /health + TCP 探测三个依赖（静态 /health 不反映依赖可用性，
       # 曾出现依赖挂掉仍显示 healthy 误导排障）。slim 镜像无 curl，用 python 标准库。
@@ -92,13 +160,6 @@ services:
       start_period: 30s
     expose:
       - "8000"
-    ports:
-      # 判题节点 gRPC 网关。默认只绑宿主机回环，配合边缘 nginx 按路径转发
-      # （location /pigeonoj.judge.v1.JudgeGateway/ → grpc_pass grpc://127.0.0.1:50051），
-      # 与 Web 共用 443 域名证书；跨机节点也可经域名直连。
-      # 若需直接暴露公网端口，改为 "50051:50051"（凭 JUDGE_GATEWAY_TOKENS 认证）
-      - "127.0.0.1:50051:50051"
-
   frontend:
     build:
       context: ../src/frontend-next

@@ -86,9 +86,10 @@ api/v1（路由）→ services（业务）→ repositories（仓储）→ models
 ```text
 src/backend/
   run.py                      # 开发启动入口（uvicorn app:app --reload）
+  run_background.py           # 生产 gateway / scheduler 独立进程入口
   backend.toml                # 后端配置（.env / 环境变量可覆盖）
   app/
-    __init__.py               # create_app() 工厂（lifespan 内启动判题网关与维护循环）
+    __init__.py               # create_app() 工厂（开发 all 合并运行，生产 api 仅启动 HTTP 相关任务）
     settings/config.py        # 配置加载
     api/v1/                   # 路由层（base.py + 资源文件；teams/ 与 admin/ 按子域拆包）
       base.py users.py files.py problems.py problem_sets.py contests.py
@@ -261,6 +262,8 @@ src/backend/
 - 默认禁止网络访问（禁外网 / 禁内网元数据）
 - 代码和测试点由节点从内部存储准备到本地临时目录；不提供用户可控 URL 执行接口，不接受内联测试点 payload
 - **后端进程不执行任何用户代码**；经 gRPC 网关派发到节点执行，后端仅承担注册认证、负载均衡、结果落库
+- 生产仅扩容 API Worker。单个 gateway 保存节点连接、在途任务、自测 Future 和全局容量，单个 scheduler 执行比赛推进、存储维护与系统采样。Redis Pub/Sub 只唤醒网关，持久化队列为 PostgreSQL 的 pending 提交，原子认领规则不变。
+- API 和 scheduler 经独立内部 gRPC 端口查询节点，API 自测也走该端口。内部调用携带独立随机令牌，限受信内网，不经公网反代。判题节点仅连接原节点端口。
 - 判题网关按连接校验消息归属：判题结果 / 自测结果只接受本节点 in-flight 请求；`FetchProblemData` 只允许拉取本节点在途作业对应的题目与数据版本；节点 ID 需匹配安全格式，活跃同 ID 连接不允许被新连接顶替；公网网关未启用 TLS 时节点拒绝启动、后端启动告警
 - 节点回传结果按契约枚举 / 数值范围校验（越界或非法整体判 `system_error`）；`test_case_id` 必须属于本次下发作业；每次派发生成 `dispatch_token`，结果按 `judging + 令牌` 原子消费，重派后旧执行者的迟到结果被拒；管理页写回 `node.toml` 对字符串做完整 TOML 转义
 - 节点管理页默认只绑回环（compose 映射 `127.0.0.1:18080`）；不执行用户代码、不代理任意 URL，仅 TCP 探测所填网关 host:port；注册令牌只回掩码

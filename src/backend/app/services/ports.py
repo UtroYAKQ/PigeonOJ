@@ -120,7 +120,7 @@ class UserViewPort(Protocol):
 class JudgeCapacityPort(Protocol):
     """判题容量门（提交创建前查询全局 in-flight 是否已达上限）。"""
 
-    def has_capacity(self, max_concurrent: int) -> bool: ...
+    async def has_capacity(self, max_concurrent: int) -> bool: ...
 
 
 class SelfTestPort(Protocol):

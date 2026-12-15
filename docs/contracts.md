@@ -955,7 +955,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ```
 提交 → 建 submissions(pending)（语言白名单 / 冷却 4001 / 并发 4002）
-     → dispatch：只选 task_count < capacity 的活节点，任务数最少优先
+     → commit 后发布 judge:notify（开发 all 直接派发），通知失败仍返回提交成功
+     → 网关复核全局上限，dispatch：只选 task_count < capacity 的活节点，任务数最少优先
        build_job_bundle 原子认领（UPDATE ... WHERE status='pending'）后沿双向流推 SubmitJob
        投递前复核节点容量；认领后投递失败立即回滚 pending（不占 5min 判死窗口）
      → 满载 / 无在线节点：保持 pending；节点腾容量或注册 / 重连即踢醒巡检
@@ -965,6 +966,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
        落库转后台受控并发（4）：写 submission_test_case_results + submissions
        + problem_counters（练习/比赛终态）或 verification 回写（验题）；落库异常重置 pending
 ```
+
+**分进程网关契约**：API 和调度器通过内部 gRPC `pigeonoj.internal.v1.Gateway` 的 `ListNodes` 读取未过期连接与任务数；`RunCode` 接受已校验语言、代码、输入、换算后的资源限制和并发上限，返回自测结果。两者采用 unary 调用，空查询请求或 Pydantic JSON，字节字段用 URL-safe Base64，元数据 `x-judge-token` 必填。仅网关持有节点流与自测 Future。网关不可达时正式提交可先排队，在线节点视图返回空列表，监控标记 judge 降级；自测沿用 5001，满载沿用 4002。原节点协议和 HTTP 信封不变。
 
 **维护循环**（进程内 asyncio，与网关同生命周期，无 Celery）：
 
@@ -1121,7 +1124,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /files/{object_key} | 公开文件读取（仅 `blobs/public/`、`users/`、`site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
-| GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；进程内 15s 采样，端点只读内存快照） |
+| GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；15s 采样。分进程时 requests 汇总所有 API Worker，process 为调度器及其容器和连接池，端点只读 Redis 快照，过期或不可读时 sampler_ok=false。本地 all 只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
 | GET / PUT | /admin/solutions*、/admin/plaza*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC） |

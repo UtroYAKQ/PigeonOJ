@@ -3,7 +3,7 @@
 - 统一响应信封 {code, message, data}（docs/contracts.md §1）
 - 全量请求日志 → request_logs（含 request_id 追踪，docs/contracts.md §12）
 - 未处理异常 → exception_logs
-- 业务路由统一前缀 /api/v1；判题节点 gRPC 网关（:50051）随应用生命周期启停
+- 业务路由统一前缀 /api/v1；本地 all 模式同时启停判题网关与后台任务
 - 开发启动：python run.py（等价 uvicorn app:app --reload）
 """
 from fastapi import FastAPI

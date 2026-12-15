@@ -1,14 +1,14 @@
-"""管理后台服务器状态：进程内 15s 采样快照，HTTP 端点只读内存结果。
+"""管理后台服务器状态：15s 采样，HTTP 只读共享或本地快照。
 
 数据源：
 - 宿主机 CPU / 内存 / 负载：`/proc`（容器共享宿主视角）
 - 后端容器 CPU / 内存：cgroup v2
-- 依赖健康：PostgreSQL `SELECT 1` / Redis `PING` / MinIO `bucket_exists`，统一 2s 超时
-- 判题节点：gRPC 网关注册表 + Redis 心跳快照
+- 依赖健康：PostgreSQL `SELECT 1` / Redis `PING` / MinIO TCP，统一 2s 超时
+- 判题节点：gRPC 网关实时注册表
 - 提交队列：`submissions` 按 status 单条聚合
 - 请求窗口：中间件进程内滑动计数（`app.core.metrics`）
 
-采样在 lifespan 的独立协程中执行；接口绝不现场探测——MinIO SDK 是同步实现，
+采样在调度器或本地 all 模式的独立协程中执行；接口绝不现场探测——MinIO SDK 是同步实现，
 放在请求路径会阻塞事件循环。
 """
 from __future__ import annotations
@@ -24,7 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import host_metrics
 from app.core.metrics import APP_VERSION, latency_window, request_window, uptime_seconds
-from app.core.redis import get_redis
+from app.core.redis import get_redis, redis_get_model, redis_set_model
+from app.core.metrics import shared_window
 from app.enums import SubmissionStatus
 from app.models.judge import Submission
 from app.schemas.admin import (
@@ -44,7 +45,7 @@ from app.utils.datetime import ensure_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
-_SAMPLER_INTERVAL_SECONDS = 15
+_STATUS_KEY = "system:status"
 _PROBE_TIMEOUT_SECONDS = 2.0
 _REQUEST_WINDOW_SECONDS = 300
 
@@ -76,6 +77,13 @@ class SystemStatusService:
         self._sandbox = sandbox
 
     async def snapshot(self) -> SystemStatusOut:
+        if get_settings().backend_role == "api":
+            try:
+                cached = await asyncio.wait_for(redis_get_model(_STATUS_KEY, SystemStatusOut), 2)
+                return cached or self._empty_snapshot()
+            except Exception:
+                logger.exception("读取共享系统快照失败")
+                return self._empty_snapshot()
         if _snapshot is not None:
             return _snapshot
         return self._empty_snapshot()
@@ -86,11 +94,21 @@ class SystemStatusService:
         now = utcnow()
         degraded: list[str] = []
 
-        # 在采样查询签出连接之前记录业务占用。网络探测不占用数据库连接。
+        # 在采样查询签出连接之前记录当前进程占用。网络探测不占用数据库连接。
         settings = get_settings()
         checked_out = db.get_bind().pool.checkedout()
         redis_status, minio = await asyncio.gather(self._probe_redis(), self._probe_minio())
-        nodes_online = await self._count_online_nodes(degraded)
+        nodes_online, capacity, running_tasks, free_slots = await self._judge_counters(degraded)
+        requests_total, server_errors = request_window()
+        avg_ms, p95_ms, p99_ms = latency_window()
+        if settings.backend_role == "scheduler":
+            try:
+                requests_total, server_errors, avg_ms, p95_ms, p99_ms = await asyncio.wait_for(
+                    shared_window(), 2
+                )
+            except Exception:
+                degraded.append("requests")
+                logger.exception("读取 API 请求窗口失败")
         database = await self._probe_database(db)
         for name, dependency in (
             ("database", database),
@@ -106,7 +124,6 @@ class SystemStatusService:
         if database.status != "up":
             degraded.append("queue")
 
-        capacity, running_tasks, free_slots = self._judge_counters()
 
         host_cpu, host_cpu_available = self._sample_host_cpu()
         container_cpu = self._sample_container_cpu()
@@ -131,8 +148,6 @@ class SystemStatusService:
             if memory.total_bytes:
                 memory_percent = round(memory_used / memory.total_bytes * 100, 1)
 
-        requests_total, server_errors = request_window()
-        avg_ms, p95_ms, p99_ms = latency_window()
         _snapshot = SystemStatusOut(
             server=SystemServerOut(
                 cpu_percent=host_cpu,
@@ -192,6 +207,8 @@ class SystemStatusService:
                 degraded_sources=degraded,
             ),
         )
+        if settings.backend_role == "scheduler":
+            await asyncio.wait_for(redis_set_model(_STATUS_KEY, _snapshot, 60), 2)
         return _snapshot
 
     # ---- 依赖探测 ----
@@ -299,25 +316,16 @@ class SystemStatusService:
             oldest_seconds = max(0, int((utcnow() - ensure_utc(oldest)).total_seconds()))
         return pending, judging, oldest_seconds
 
-    async def _count_online_nodes(self, degraded: list[str]) -> int:
+    async def _judge_counters(self, degraded: list[str]) -> tuple[int, int, int, int]:
         try:
-            return len(await self._sandbox.status())
-        except Exception:  # noqa: BLE001 - Redis 不可用时视为 0 个在线节点
+            nodes = await self._sandbox.list_nodes(strict=True)
+        except Exception:
             logger.exception("判题节点快照读取失败")
             degraded.append("judge")
-            return 0
-
-    def _judge_counters(self) -> tuple[int, int, int]:
-        try:
-            # 延迟导入：rpc 网关模块与 services 存在真实循环（同 SandboxService）。
-            from app.rpc.judge_gateway import REGISTRY
-
-            live = [conn for conn in REGISTRY.list_nodes() if not conn.is_stale()]
-        except Exception:  # noqa: BLE001
-            live = []
-        capacity = sum(conn.capacity for conn in live)
-        running = sum(conn.task_count for conn in live)
-        return capacity, running, max(0, capacity - running)
+            nodes = []
+        capacity = sum(node.capacity for node in nodes)
+        running = sum(node.running_tasks for node in nodes)
+        return len(nodes), capacity, running, max(0, capacity - running)
 
     # ---- 资源差分 ----
 

@@ -78,6 +78,13 @@ cd src/frontend-next && npm install && npm run dev
 
 ## 2. Docker 部署
 
+首次部署复制 `.env.example` 为 `.env`。已有部署保留原配置，新增 `JUDGE_INTERNAL_TOKEN`，可在仓库根目录执行 `.venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"` 生成。三个服务共享此值，与节点令牌和主密钥各自独立。生产设置 `ENVIRONMENT=production`、随机 `SECRET_KEY`、明确的 CORS 来源、数据库和对象存储凭证、`JUDGE_GATEWAY_TOKENS`。不要提交实际凭证。
+
+- Compose 由 migrate 构建共用后端镜像，先执行一次 `alembic upgrade head`，成功后启动 backend、gateway、scheduler。旧版升级时先停止旧一体化 backend，释放 50051，再启动全套服务。保留数据库卷。
+- backend 默认 4 个 Uvicorn Worker。调整 `API_WORKERS` 后重新执行下方 up 命令。gateway、scheduler 均保持 1 个实例。分进程手动启动时分别设置 `BACKEND_ROLE`，api 使用 `uvicorn app:app --workers 4`，其余两者使用 `python run_background.py`。本地 `run.py` 默认 all，保持单进程热重载。
+- 网关 50051 供判题节点，50052 只在 Compose 内网提供明文内部 RPC，禁止向宿主发布或转发公网。后台健康检查每 10 秒检查各自事件循环心跳（20 秒过期），API 检查 HTTP 和依赖 TCP；用 `docker compose --env-file .env -f docker/docker-compose.yml ps -a` 检查 migrate 退出码 0 和常驻服务健康状态。
+- 默认数据库连接上限合计 4 × (5 + 5) + (10 + 10) + (3 + 2) = 65。扩容时按实际进程数重算，给迁移和管理会话预留余量。已有环境若显式设置了 20 + 30 的单进程连接池，升级前调低。
+
 ```bash
 # 生产（后端 + 前端 + 基础设施）
 # ⚠️ --env-file 必须加：compose 的 ${VAR} 插值只认 compose 文件同目录的 .env
@@ -93,7 +100,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 ### 最低资源要求
 
 - compose 顶层 `name: pigeonoj`，卷名 `pigeonoj_pgdata` 等
-- 各服务 `mem_limit`：db 1g / redis 256m / minio 384m / backend 1g / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 4g）
+- 各服务 `mem_limit`：db 1g / redis 256m / minio 384m / backend 2g / gateway 1g / scheduler 512m / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 4g）
 - PostgreSQL 启动参数随容器内存调整：`shared_buffers=256MB`、`effective_cache_size=768MB`、`work_mem=8MB`、`maintenance_work_mem=64MB`；内存更小时按比例下调，不要超过容器 `mem_limit` 的 25%（`shared_buffers`）
 - 前端构建（vue-tsc + vite）建议 ≥2GB 内存 + ≥1GB swap；小内存注入：`docker compose build --build-arg NODE_OPTIONS=--max-old-space-size=1536 frontend`
 - Docker Hub 不可达时配置 `/etc/docker/daemon.json` 镜像加速器
@@ -113,7 +120,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 - **后端进程不执行任何用户代码**；执行只发生在 `pigeonoj/judge-node` 容器内，后端仅提供 gRPC 网关（`:50051`）
 - 容器内存上限 `JUDGE_NODE_MEM_LIMIT`（默认 4g）须 ≥ `CAPACITY × CASE_PARALLEL × 单题内存` 并留编译余量，否则 cgroup v2 嵌套下并发 box 会触发容器级 OOM（可能连 daemon 一起杀）
-- 组网三选一：同机（`SERVER_HOST=backend` + `SERVER_GRPC_PORT=50051`）、单域名路径复用 443（边缘 nginx 按 `/pigeonoj.judge.v1.JudgeGateway/` `grpc_pass`）、直连（改绑 `"50051:50051"`）；节点侧 `SERVER_GRPC_PORT` 须与后端 `JUDGE_GRPC_PORT` 一致（也可整体用 `SERVER_ADDRESS` 覆盖）
+- 组网三选一：同一 Docker 网络（`SERVER_HOST=gateway` + `SERVER_GRPC_PORT=50051`）、单域名路径复用 443（边缘 nginx 按 `/pigeonoj.judge.v1.JudgeGateway/` `grpc_pass`）、直连（改绑 `"50051:50051"`）；节点侧 `SERVER_GRPC_PORT` 须与后端 `JUDGE_GRPC_PORT` 一致（也可整体用 `SERVER_ADDRESS` 覆盖）
 - **需要 `privileged: true` 且 `cgroup: host`**（= `--cgroupns=host`）：isolate 要在 `/sys/fs/cgroup/isolate` 下建 box 子组并写 `memory.max`。私有 cgroup namespace 下容器根 cgroup 被 init 进程占用，写 `subtree_control` 报 EBUSY，isolate 随即报 `Cannot set .../cgroup.procs: Operation not supported`。宿主机需 cgroup v2（`/sys/fs/cgroup/cgroup.controllers` 存在），否则节点启动即失败而非降级。入口 `docker-entrypoint.sh` 建 `cg_root` 并在父层级与 isolate 根上委派 `memory` / `pids` / `cpu`。判题 gRPC 仍只出站
 - 可选本机管理页（默认 `127.0.0.1:18080`，容器内 `0.0.0.0` 但 compose 只映射宿主机回环）：改网关地址 / 令牌、TCP 探测、容量与并行度；`JUDGE_ADMIN_PORT=0` 关闭；token 掩码返回；写入 `/cache/node.runtime.toml`（挂载卷），**优先于** compose 环境变量，容器重建后保留
 - 镜像多阶段构建：`ISOLATE_VERSION` 编译 isolate 后丢弃 build-essential / git / libcap-dev；运行时仅保留 g++ / JDK / Python / libcap2
@@ -151,7 +158,13 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | `SERVER_PORT` | 后端 HTTP 端口（本地；生产容器 CMD 固定 8000） | `8000` |
 | `POSTGRES_USER/PASSWORD/DB` | PostgreSQL（仅 compose 基础设施） | `pigeonoj` |
 | `DATABASE_URL` | PostgreSQL 连接串 | `postgresql+asyncpg://pigeonoj:pigeonoj@localhost:5432/pigeonoj` |
-| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 连接池常驻 / 溢出上限（总连接 = 两者之和，需匹配 PG `max_connections` × 副本数） | `20` / `30` |
+| `BACKEND_ROLE` / `API_WORKERS` | all、api、gateway、scheduler；Worker 数仅 Compose 读取 | 本地 all / Compose 4 |
+| `RUN_MIGRATIONS` | 容器入口自动迁移，Compose 关闭并由 migrate 单独执行 | 单容器 1 / Compose 0 |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 每进程常驻 / 溢出上限 | 本地 20 / 30，Compose API 5 / 5 |
+| `GATEWAY_DB_POOL_SIZE` / `GATEWAY_DB_MAX_OVERFLOW` | Compose 网关常驻 / 溢出 | 10 / 10 |
+| `SCHEDULER_DB_POOL_SIZE` / `SCHEDULER_DB_MAX_OVERFLOW` | Compose 调度器常驻 / 溢出 | 3 / 2 |
+| `JUDGE_INTERNAL_TOKEN` | 分进程必填，独立随机令牌，至少 32 位可打印 ASCII | 无默认值 |
+| `JUDGE_INTERNAL_BIND` / `JUDGE_INTERNAL_TARGET` | 内部 RPC 监听地址 / 客户端目标 | Compose 自动注入 `0.0.0.0:50052` / `gateway:50052` |
 | `REDIS_URL` | Redis 连接串 | `redis://localhost:6379/0` |
 | `MINIO_ENDPOINT` | MinIO 端点 | `localhost:9000` |
 | `MINIO_ACCESS_KEY/SECRET_KEY` | MinIO 密钥 | `pigeonoj` |
@@ -199,7 +212,11 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 ## 6. 后台调度
 
-均以进程内 asyncio 循环实现（与网关同生命周期），不引入 Celery。
+开发 all 合并运行。生产由 gateway 运行判题与节点相关循环，scheduler 运行比赛推进、存储维护与系统采样。每个 API Worker 独立写审计日志、同步请求统计。配置缓存跨进程最迟 30s 收敛。
+
+- Redis 频道 `judge:notify` 只传已提交的 ID，订阅启动与重连时补扫。发布失败由 30s 巡检兜底。Pub/Sub 不按 Redis DB 编号隔离，独立环境宜用独立 Redis。
+- `system:requests:<worker UUID>` 每 5s 覆盖当前进程的秒桶和延迟样本，TTL 300s；调度器过滤窗口外数据，合并最近 10000 条样本。进程突然退出可能少计最后 5s。
+- 多进程回归使用隔离测试库与 Redis DB，在根目录执行 `.venv/Scripts/python -m pytest src/backend/tests/test_judge_dispatch.py src/backend/tests/test_judge_selftest.py src/backend/tests/test_system_status.py`。独立网关测试通过真实 gRPC 模拟节点响应，不执行用户代码。
 
 | 机制 | 说明 |
 | --- | --- |
@@ -233,7 +250,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 - `request_logs`：全量请求（含 `request_id` 追踪），有界队列批量落库（100 条 / 200ms，关闭时 drain）；沙箱执行日志作为子记录归入 `extra`
 - `login_logs`：登录 / 登出 / 注册 / 换绑
 - `exception_logs`：level（`error` / `warning` / `fatal`）+ traceback + request_id
-- 服务器状态采样：lifespan 内 15s 协程读取宿主 `/proc`、cgroup v2、PG / Redis（协议 ping）与 MinIO（TCP 端口探活，避免 SDK 同步超时不可控）探活（2s 超时）与 `submissions` 队列聚合，快照只存进程内存；`GET /admin/system/status` 只读快照，**不在请求路径探测**（MinIO SDK 同步，现场探测会阻塞事件循环）。请求窗口为进程内 5 分钟滑动计数：当前单 uvicorn worker 即全站量，多 worker 时各进程独立
+- 服务器状态每 15s 后台采样，依赖探测限时 2s。分进程由 scheduler 发布 `system:status`（TTL 60s），进程、连接池和容器资源对应 scheduler，请求量为 API 汇总。快照缺失时返回 sampler_ok=false。开发 all 只读进程内快照。
 
 - 请求按秒聚合，耗时仅保留近 5 分钟内最新 10000 条毫秒样本，采样时计算平均值、P95、P99（最近秩法）。数据库连接占用在探测前读取，是瞬时值。Redis 与 MinIO 并行探测，完成网络探测后再查询数据库。调整连接池前应结合比赛高峰期占用、请求延迟和连接超时记录，保留判题回写余量。
 - 实时榜重建只读计分行，缓存中不含昵称或个人行。读取时按用户批量补齐最新昵称，封榜仍走独立快照。

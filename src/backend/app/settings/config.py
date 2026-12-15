@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import tomllib
+from typing import Literal
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import (
@@ -56,6 +57,22 @@ class Settings(BaseSettings):
 
     # ---- HTTP 服务（本地开发 run.py；生产容器 CMD 固定 8000）----
     server_port: int = 8000
+    backend_role: Literal["all", "api", "gateway", "scheduler"] = "all"
+    judge_internal_target: str = ""
+    judge_internal_bind: str = "127.0.0.1:50052"
+    judge_internal_token: str = ""
+
+    @model_validator(mode="after")
+    def _validate_internal_rpc(self) -> "Settings":
+        if self.backend_role != "all":
+            token = self.judge_internal_token
+            if len(token) < 32 or not token.isascii() or not token.isprintable() or token.strip() != token:
+                raise ValueError("分进程部署需设置至少 32 位可打印 ASCII 的 JUDGE_INTERNAL_TOKEN")
+            if token in self.gateway_tokens or token == self.secret_key:
+                raise ValueError("JUDGE_INTERNAL_TOKEN 不得复用主密钥或节点令牌")
+            if self.backend_role != "gateway" and not self.judge_internal_target:
+                raise ValueError("分进程客户端需设置 JUDGE_INTERNAL_TARGET")
+        return self
 
     # ---- PostgreSQL ----
     database_url: str
@@ -114,6 +131,7 @@ class Settings(BaseSettings):
         env_file=("../.env", ".env", _REPO_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
+        hide_input_in_errors=True,
         extra="ignore",  # 忽略未声明的变量（如 VITE_API_BASE_URL、模型 Key、POSTGRES_USER）
         # TOML 候选路径（_read_files 逐个尝试，存在即加载）：
         # 本地开发 cwd=src/backend 或容器 WORKDIR=/app → ./；任意 CWD 兜底 → 按源码定位 backend 目录

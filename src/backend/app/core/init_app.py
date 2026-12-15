@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -14,44 +14,56 @@ from app.core.redis import close_redis
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """应用生命周期：启动判题网关 gRPC 服务、巡检循环与比赛状态推进，退出时优雅关闭。"""
-    from app.rpc import judge_gateway
+    from app.settings.config import get_settings
+
+    role = get_settings().backend_role
+    if role not in ("api", "all"):
+        raise RuntimeError("HTTP 进程只支持 all 或 api")
+    async with runtime(role):
+        yield
+
+
+@asynccontextmanager
+async def runtime(role: str):
+    """本地 all 共用一套生命周期，生产各角色只启动自己的协程。"""
+    from app.core.database import engine
+    from app.core.metrics import publish_loop
+    from app.rpc import internal, judge_gateway
     from app.services.storage_maintenance import storage_maintenance_loop
 
-    grpc_server = await judge_gateway.start_grpc_server()
-    await audit_log_writer.start()
-    maint_task = asyncio.create_task(judge_gateway.maintenance_loop())
-    contest_task = asyncio.create_task(contest_transition_loop())
-    status_task = asyncio.create_task(system_status_loop())
-    storage_task = asyncio.create_task(storage_maintenance_loop())
-    try:
-        yield
-    finally:
-        maint_task.cancel()
-        try:
-            await maint_task
-        except asyncio.CancelledError:
-            pass
-        contest_task.cancel()
-        try:
-            await contest_task
-        except asyncio.CancelledError:
-            pass
-        status_task.cancel()
-        try:
-            await status_task
-        except asyncio.CancelledError:
-            pass
-        storage_task.cancel()
-        try:
-            await storage_task
-        except asyncio.CancelledError:
-            pass
-        if grpc_server is not None:
-            await grpc_server.stop(grace=5)
-        # 停 gRPC 后、关 Redis 前 drain 日志队列（写库仍可用）
-        await audit_log_writer.close()
-        await close_redis()
+    async with AsyncExitStack() as stack:
+        stack.push_async_callback(engine.dispose)
+        stack.push_async_callback(close_redis)
+        stack.push_async_callback(internal.close_channel)
+        if role in ("api", "all"):
+            await audit_log_writer.start()
+            stack.push_async_callback(audit_log_writer.close)
+        if role in ("gateway", "all"):
+            stack.push_async_callback(judge_gateway.drain_results)
+            server = await judge_gateway.start_grpc_server()
+            if server is not None:
+                stack.push_async_callback(server.stop, 5)
+        if role == "gateway":
+            server = await internal.start_server()
+            stack.push_async_callback(server.stop, 5)
+
+        async with asyncio.TaskGroup() as group:
+            tasks = []
+            if role in ("gateway", "all"):
+                tasks.append(group.create_task(judge_gateway.maintenance_loop()))
+            if role == "gateway":
+                tasks.append(group.create_task(judge_gateway.listen_for_submissions()))
+            if role in ("scheduler", "all"):
+                tasks.extend(group.create_task(loop()) for loop in (
+                    contest_transition_loop, system_status_loop, storage_maintenance_loop,
+                ))
+            if role == "api":
+                tasks.append(group.create_task(publish_loop()))
+            try:
+                yield
+            finally:
+                for task in tasks:
+                    task.cancel()
 
 
 async def contest_transition_loop(interval: int = 30) -> None:
@@ -72,7 +84,7 @@ async def contest_transition_loop(interval: int = 30) -> None:
 
 
 async def system_status_loop(interval: int = 15) -> None:
-    """服务器状态采样循环：首轮立即执行，之后按 interval 刷新进程内快照。"""
+    """服务器状态采样循环：首轮立即执行，之后按 interval 刷新快照。"""
     from app.services.admin import SandboxService, SystemStatusService
 
     service = SystemStatusService(SandboxService())

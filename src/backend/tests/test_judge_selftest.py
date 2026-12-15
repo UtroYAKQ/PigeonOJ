@@ -199,13 +199,17 @@ async def test_run_code_release_cooldown_on_node_failure(client, admin_headers):
         headers=admin_headers,
     )
     assert resp.status_code == 502
-    _add_node("st-3")
-    resp2 = await client.post(
+    conn = _add_node("st-3")
+    retry = asyncio.create_task(client.post(
         f"/api/v1/problems/{pid}/run-code",
         json={"language": "python3.12", "code": "print(1)"},
         headers=admin_headers,
+    ))
+    msg = await asyncio.wait_for(conn.outbox.get(), timeout=5)
+    await _handle_run_code_result(
+        judge_pb2.RunCodeResult(request_id=msg.run_code.request_id, status="ok"), conn
     )
-    assert resp2.status_code != 429
+    assert (await asyncio.wait_for(retry, timeout=5)).status_code == 200
 
 
 @pytest.mark.asyncio

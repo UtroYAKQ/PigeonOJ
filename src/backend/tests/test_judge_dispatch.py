@@ -661,8 +661,12 @@ async def test_stream_problem_data_uses_chunked_object_reader(client, admin_head
 
 
 @pytest.mark.asyncio
-async def test_maintenance_pending_bounded_by_capacity(client, admin_headers, fake_storage):
-    """回归（巡检预算）：单节点 capacity=1 时，一轮巡检只投递一个 pending，其余留在队列。"""
+@pytest.mark.parametrize("capacity", [1, 4])
+async def test_maintenance_pending_bounded_by_capacity(client, admin_headers, fake_storage, capacity, monkeypatch):
+    """节点只有一个槽或全局上限为一时，一轮巡检只投递一个 pending。"""
+    if capacity > 1:
+        from unittest.mock import AsyncMock
+        monkeypatch.setattr("app.rpc.judge_gateway._concurrency_limit", AsyncMock(return_value=1))
     pid = await _seed_problem_with_case(fake_storage)
     uid = uuid_mod.UUID(await _any_user_id())
     sids = []
@@ -676,7 +680,7 @@ async def test_maintenance_pending_bounded_by_capacity(client, admin_headers, fa
             await db.flush()
             sids.append(sub.id)
         await db.commit()
-    conn = _add_node("cap-node", capacity=1)
+    conn = _add_node("cap-node", capacity=capacity)
 
     await maintenance_once(30)
 
@@ -1036,3 +1040,114 @@ async def test_dispatch_result_releases_capacity_before_apply(monkeypatch, fake_
     await asyncio.wait_for(started.wait(), timeout=2)
     release.set()
     await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_split_gateway_roundtrip(monkeypatch, fake_storage, unused_tcp_port_factory):
+    """真实独立网关、Redis 唤醒和两条 gRPC 链路；模拟节点只回传数据，不执行代码。"""
+    import os
+    from pathlib import Path
+    import secrets
+    import subprocess
+    import sys
+    from types import SimpleNamespace
+
+    import grpc
+
+    from app.rpc import internal, judge_gateway
+    from app.rpc.gen import judge_pb2_grpc
+    from app.settings.config import get_settings
+
+    settings = get_settings()
+    target = f"127.0.0.1:{unused_tcp_port_factory()}"
+    port = unused_tcp_port_factory()
+    token = secrets.token_hex(32)
+    node_token = secrets.token_hex(32)
+    monkeypatch.setattr(settings, "backend_role", "api")
+    monkeypatch.setattr(settings, "judge_internal_token", token)
+    monkeypatch.setattr(settings, "judge_internal_target", target)
+    env = dict(os.environ, BACKEND_ROLE="gateway", JUDGE_INTERNAL_TOKEN=token,
+               JUDGE_INTERNAL_BIND=target, JUDGE_GRPC_HOST="127.0.0.1",
+               JUDGE_GRPC_PORT=str(port), JUDGE_GATEWAY_TOKENS=node_token,
+               DATABASE_URL=settings.database_url, REDIS_URL=settings.redis_url)
+    process = subprocess.Popen([sys.executable, "run_background.py"],
+                               cwd=Path(__file__).resolve().parents[1], env=env)
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            await asyncio.wait_for(channel.channel_ready(), 30)
+            stream = judge_pb2_grpc.JudgeGatewayStub(channel).Connect(timeout=30)
+            await stream.write(judge_pb2.NodeMessage(register=judge_pb2.Register(
+                token=node_token, node_id="split", capacity=1,
+            )))
+            assert (await stream.read()).ack.node_id == "split"
+            assert [n.id for n in await internal.list_nodes(strict=True)] == ["split"]
+            assert not REGISTRY.list_nodes()
+            with monkeypatch.context() as bad:
+                bad.setattr(settings, "judge_internal_token", secrets.token_hex(32))
+                with pytest.raises(judge_gateway.GatewayUnavailableError):
+                    await internal.list_nodes(strict=True)
+
+            async def run():
+                return await internal.dispatch_run_code(
+                    problem=SimpleNamespace(time_limit_ms=1234, memory_limit_mb=256),
+                    sandbox_config=None, language="cpp17", code=b"test", stdin_data=b"in",
+                    max_concurrent=1,
+                )
+
+            task = asyncio.create_task(run())
+            try:
+                job = (await asyncio.wait_for(stream.read(), 5)).run_code
+                assert job.limits.time_limit_ms == 1234 and job.input == b"in"
+                assert not await internal.has_judge_capacity(1)
+                with pytest.raises(judge_gateway.GatewayBusyError):
+                    await run()
+                await stream.write(judge_pb2.NodeMessage(run_code_result=judge_pb2.RunCodeResult(
+                    request_id=job.request_id, status="ok", output=bytes(range(256)),
+                )))
+                assert (await asyncio.wait_for(task, 5)).output == bytes(range(256))
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+            pid = await _seed_problem_with_case(fake_storage)
+            async with SessionLocal() as db:
+                sub = Submission(user_id=uuid_mod.UUID(await _any_user_id()),
+                                 problem_id=uuid_mod.UUID(pid), language="cpp17",
+                                 code="test", status="pending")
+                db.add(sub)
+                await judge_gateway.commit_and_dispatch(db, sub)
+            # 明显小于 30s 兜底周期，确保走通知唤醒。
+            assert (await asyncio.wait_for(stream.read(), 5)).job.submission_id == str(sub.id)
+            stream.cancel()
+    finally:
+        await internal.close_channel()
+        if process.poll() is None:
+            process.terminate()
+        try:
+            await asyncio.to_thread(process.wait, timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+@pytest.mark.no_db
+async def test_notification_failure_after_commit(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.rpc import judge_gateway
+    from app.settings.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "backend_role", "api")
+    db = AsyncMock()
+
+    calls = []
+
+    async def fail(*args):
+        calls.append(db.commit.await_count)
+        raise ConnectionError
+
+    redis = SimpleNamespace(publish=AsyncMock(side_effect=fail))
+    monkeypatch.setattr(judge_gateway, "get_redis", lambda: redis)
+    await judge_gateway.commit_and_dispatch(db, SimpleNamespace(id=uuid_mod.uuid4()))
+    redis.publish.assert_awaited_once()
+    assert calls == [1]

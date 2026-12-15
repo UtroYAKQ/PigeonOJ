@@ -220,7 +220,7 @@ class SystemJudgeOut(BaseModel):
 
 
 class SystemRequestsOut(BaseModel):
-    """进程内请求滑动窗口（当前部署单 worker，即全站请求量）。"""
+    """全站请求滑动窗口（分进程时汇总各 API Worker）。"""
 
     window_seconds: int
     total: int
