@@ -6,6 +6,7 @@ import { Info } from '@lucide/vue'
 
 import { listContestSubmissions } from '@/api/contests'
 import { listTeamContestSubmissions } from '@/api/teams'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
@@ -90,7 +91,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
       key: 'nickname',
       title: t('contests.submissions.user'),
       width: '150px',
-      cell: (row) => row.nickname,
+      cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
       cellClass: 'font-medium',
     },
     {

@@ -43,8 +43,15 @@ class _NoTeamRoles:
 
 
 async def test_admin_teams_list(client: httpx.AsyncClient, admin_headers: dict[str, str]) -> None:
+    from tests.test_teams import _create_team, _org_admin_headers
+
+    mentor, org_id = await _org_admin_headers(client)
+    team = await _create_team(client, mentor, org_id, {"name": "创建者测试"})
     resp = await client.get("/api/v1/admin/teams", headers=admin_headers)
     assert resp.status_code == 200, resp.text
+    row = next(item for item in resp.json()["data"]["items"] if item["id"] == team["id"])
+    detail = await client.get(f"/api/v1/admin/teams/{team['id']}", headers=admin_headers)
+    assert row["creator_id"] == detail.json()["data"]["creator_id"]
 
 
 async def test_contest_edit_keeps_score(

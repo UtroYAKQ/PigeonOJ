@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 /**
  * 题解内容展示（管理台题解详情 / 举报详情共用）：元信息 + 正文 + 评论治理。
  */
@@ -32,12 +33,14 @@ const statusLabel = computed(() =>
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
-      <BaseAvatar
-        :src="solution.author.avatar_url"
-        :name="solution.author.nickname"
-        :size="22"
-      />
-      <span class="text-foreground">{{ solution.author.nickname }}</span>
+      <UserProfileLink :user-id="solution.author.id" :nickname="solution.author.nickname" class="shrink-0">
+        <BaseAvatar
+          :src="solution.author.avatar_url"
+          :name="solution.author.nickname"
+          :size="22"
+        />
+        <span class="text-foreground">{{ solution.author.nickname }}</span>
+      </UserProfileLink>
       <span aria-hidden="true">·</span>
       <span>{{ solution.problem.title }}</span>
       <span aria-hidden="true">·</span>

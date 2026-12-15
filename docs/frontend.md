@@ -141,6 +141,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ## 6. 路由与导航
 
+- 展示用户身份时，昵称与头像均可访问公开主页。后台使用用户管理子路由 `/admin/users/:id`（仅 admin），保留后台导航，主页内的题解和广场内容也使用后台详情路由。前台使用 `/users/:id`。新增入口复用 `UserProfileLink`，只使用现有用户标识，不按昵称猜测用户。团队管理、举报、比赛提交列表直接使用响应中的 `creator_id`、`reporter_id`、`user_id`，无需额外查询详情。已删除评论和缺少用户标识的记录保持静态。点击链接不触发行操作。用户选择器在新标签页打开主页以保留表单，账户菜单和头像上传保持原操作。
+
 - 一级侧栏是业务区块入口；子路由激活时一级菜单保持激活
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
 - 路由标题 / 菜单标题设 `meta.titleKey`，由 i18n 生成；无 `titleKey` 的路由不得进导航目录

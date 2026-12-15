@@ -498,7 +498,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 > 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队侧题面编辑入口 `PUT /teams/{tid}/problems/{pid}/statement` 返回 2003（团队侧只读，题目即真实题，编辑 / 发布 / 归档走题库管理）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
 
-**管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
+**管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散，列表项含 `creator_id` 和 `creator_nickname`）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
 
 ### 6.6 错误码
 
@@ -800,7 +800,7 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/unfreeze | 管理角色 | **仅赛后**手动解冻（running 时 3002） |
 | GET | /contests/{id}/problems/{pid} | auth（见窗口规则） | 比赛内题目详情（统一入口） |
 | POST | /contests/{id}/problems/{pid}/submissions | auth | 比赛交题（赛后自动标记补题） |
-| GET | /contests/{id}/submissions | 管理随时 / 赛后所有登录用户 | 提交记录列表 |
+| GET | /contests/{id}/submissions | 管理随时 / 赛后所有登录用户 | 提交记录列表。全站赛与团队赛的提交列表及榜单单格成功提交均返回提交者 `user_id` 和 `nickname` |
 | GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口） |
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
@@ -1125,7 +1125,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
 | GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；15s 采样。分进程时 requests 汇总所有 API Worker，process 为调度器及其容器和连接池，端点只读 Redis 快照，过期或不可读时 sampler_ok=false。本地 all 只读内存快照） |
-| GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情 / 处理（`handled` / `ignored`） |
+| GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情（含 `reporter_id` 和 `reporter_nickname`，仅管理员可见） / 处理（`handled` / `ignored`） |
 | GET / PUT | /admin/solutions*、/admin/plaza*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC） |
 | 见 §7.7 | /admin/tags* | 标签管理 |

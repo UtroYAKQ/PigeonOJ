@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { Eye, Gavel } from '@lucide/vue'
 
 import { adminListReports } from '@/api/admin'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -153,6 +154,7 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
   },
   {
     key: 'reporter_nickname',
+    cell: (row) => h(UserProfileLink, { userId: row.reporter_id, nickname: row.reporter_nickname }),
     title: t('admin.reports.reporter'),
     width: '130px',
   },

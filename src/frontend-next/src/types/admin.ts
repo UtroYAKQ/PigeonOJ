@@ -146,6 +146,7 @@ export interface Report {
   target_id: string
   /** 目标内容摘要（内容表实现后回填；当前可能为 null） */
   target_summary: string | null
+  reporter_id: string
   reporter_nickname: string
   reason: string
   status: ReportStatus

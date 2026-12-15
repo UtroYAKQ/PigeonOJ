@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 /**
  * 广场内容展示（管理台广场详情 / 举报详情共用）：元信息 + 说明 + 评论治理。
  */
@@ -32,8 +33,10 @@ const statusLabel = computed(() =>
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
-      <BaseAvatar :src="share.author.avatar_url" :name="share.author.nickname" :size="22" />
-      <span class="text-foreground">{{ share.author.nickname }}</span>
+      <UserProfileLink :user-id="share.author.id" :nickname="share.author.nickname" class="shrink-0">
+        <BaseAvatar :src="share.author.avatar_url" :name="share.author.nickname" :size="22" />
+        <span class="text-foreground">{{ share.author.nickname }}</span>
+      </UserProfileLink>
       <span aria-hidden="true">·</span>
       <span>{{ formatDateTime(share.updated_at) }}</span>
       <ToneBadge

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -158,7 +159,7 @@ const columns = computed<AppTableColumn<ProblemSubmissionItem>[]>(() => [
     width: '160px',
     cell: (row) =>
       h('div', {}, [
-        h('div', { class: 'font-medium text-[13px]' }, row.nickname),
+        h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium text-[13px]' }),
         h(
           'div',
           { class: 'font-mono text-[11px] text-muted-foreground' },

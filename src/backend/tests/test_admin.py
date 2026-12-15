@@ -704,6 +704,7 @@ async def test_admin_reports(client: httpx.AsyncClient, admin_headers: dict[str,
     items = resp.json()["data"]["items"]
     row = next(r for r in items if r["id"] == str(report_id))
     assert row["status"] == "pending"
+    assert row["reporter_id"] == str(u.id)
     assert row["reporter_nickname"] == "普通用户"
 
     # 单条举报详情（举报详情页按 id 直接打开）

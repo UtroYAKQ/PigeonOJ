@@ -161,6 +161,7 @@ export interface MyContestItem extends ContestSummary {
 
 /** 比赛提交记录列表项（比赛期间隐藏，赛后开放；行可点开详情） */
 export interface ContestSubmissionItem {
+  user_id: string
   id: string
   problem_id: string
   letter?: string | null

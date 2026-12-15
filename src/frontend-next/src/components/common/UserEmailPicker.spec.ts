@@ -1,4 +1,5 @@
 import { createApp, nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -11,6 +12,13 @@ function mountPicker(search: (email: string) => Promise<UserCandidate[]>) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(UserEmailPicker, { search })
+  app.use(createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: {} },
+      { path: '/users/:id', name: 'user-public-profile', component: {} },
+    ],
+  }))
   app.mount(host)
   return {
     host,
@@ -46,6 +54,7 @@ describe('UserEmailPicker', () => {
 
     await search(host, 'dev@example.com')
     expect(lookup).toHaveBeenCalledWith('dev@example.com')
+    expect(host.querySelectorAll('a[href="/users/u1"]')).toHaveLength(2)
     expect(host.textContent).toContain('dev@example.com')
 
     buttonWithText(host, 'userEmailPicker.add')!.click()

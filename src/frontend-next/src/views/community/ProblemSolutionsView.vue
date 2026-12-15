@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -227,12 +228,14 @@ onMounted(() => {
                   @click="openSolution(solution)"
                 >
                   <ItemMedia>
-                    <BaseAvatar
-                      kind="user"
-                      :src="solution.author.avatar_url"
-                      :name="solution.author.nickname"
-                      :size="40"
-                    />
+                    <UserProfileLink :user-id="solution.author.id" :nickname="solution.author.nickname" class="shrink-0">
+                      <BaseAvatar
+                        kind="user"
+                        :src="solution.author.avatar_url"
+                        :name="solution.author.nickname"
+                        :size="40"
+                      />
+                    </UserProfileLink>
                   </ItemMedia>
                   <ItemContent class="min-w-0 gap-1">
                     <div class="flex min-w-0 items-center gap-2">

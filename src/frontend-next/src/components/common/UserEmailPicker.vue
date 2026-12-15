@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 /**
  * 用户邮箱搜索选择器：输入完整邮箱 → 查询 → 从结果中选择一个或多个用户。
  * 查询函数由宿主注入（组织成员候选 / 站点用户查找），组件只负责交互与已选集合。
@@ -84,9 +85,17 @@ async function runSearch(): Promise<void> {
 
     <ul v-if="results.length" class="divide-y divide-border rounded-md border border-border">
       <li v-for="item in results" :key="item.id" class="flex items-center gap-3 px-3 py-2.5">
-        <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="30" />
+        <UserProfileLink :user-id="item.id" :nickname="item.nickname" target="_blank" rel="noopener">
+          <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="30" />
+        </UserProfileLink>
         <div class="min-w-0 flex-1">
-          <p class="truncate text-[13px] font-medium">{{ item.nickname }}</p>
+          <UserProfileLink
+            :user-id="item.id"
+            :nickname="item.nickname"
+            class="text-[13px] font-medium"
+            target="_blank"
+            rel="noopener"
+          />
           <p class="truncate text-[12px] text-muted-foreground">{{ item.email }}</p>
           <p v-if="item.disabled && item.note" class="truncate text-[11px] text-muted-foreground">
             {{ item.note }}
@@ -118,8 +127,10 @@ async function runSearch(): Promise<void> {
           class="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 py-1 pl-2.5 pr-1.5 text-[12px]"
           :title="item.email"
         >
-          <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="18" />
-          <span class="max-w-[180px] truncate">{{ item.nickname }}</span>
+          <UserProfileLink :user-id="item.id" :nickname="item.nickname" target="_blank" rel="noopener">
+            <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="18" />
+            <span class="max-w-[180px] truncate">{{ item.nickname }}</span>
+          </UserProfileLink>
           <button
             type="button"
             class="grid size-4 place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"

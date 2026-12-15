@@ -376,6 +376,7 @@ class ContestQueryCases:
         return [
             ContestSubmissionItem(
                 id=submission.id,
+                user_id=submission.user_id,
                 problem_id=submission.problem_id,
                 letter=letters.get(submission.problem_id),
                 language=submission.language,
@@ -426,6 +427,7 @@ class ContestQueryCases:
         return [
             ContestSubmissionItem(
                 id=submission.id,
+                user_id=submission.user_id,
                 problem_id=submission.problem_id,
                 letter=contest_problem.letter,
                 language=submission.language,

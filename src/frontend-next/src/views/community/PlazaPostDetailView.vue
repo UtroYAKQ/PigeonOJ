@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -80,13 +81,15 @@ onMounted(load)
       <div class="space-y-8">
         <header class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex min-w-0 items-start gap-3">
-            <BaseAvatar
-              kind="user"
-              :src="share.author.avatar_url"
-              :name="share.author.nickname"
-              :size="40"
-              class="mt-0.5"
-            />
+            <UserProfileLink :user-id="share.author.id" :nickname="share.author.nickname" class="shrink-0">
+              <BaseAvatar
+                kind="user"
+                :src="share.author.avatar_url"
+                :name="share.author.nickname"
+                :size="40"
+                class="mt-0.5"
+              />
+            </UserProfileLink>
             <div class="min-w-0">
               <h1 class="text-[20px] font-semibold leading-tight tracking-tight">
                 {{ share.title }}

@@ -18,7 +18,6 @@ import type { ContestSubmissionItem } from '@/types'
 const props = defineProps<{
   open: boolean
   loading: boolean
-  title: string
   items: ContestSubmissionItem[]
 }>()
 
@@ -82,7 +81,7 @@ function onOpenChange(value: boolean): void {
     >
       <div class="border-b border-border px-5 py-4 pr-12">
         <DialogTitle class="text-[15px] font-semibold">
-          {{ title }} · {{ t('contests.board.successfulSubmissions') }}
+          <slot name="title" /> · {{ t('contests.board.successfulSubmissions') }}
         </DialogTitle>
         <DialogDescription class="sr-only">
           {{ t('contests.board.successfulSubmissions') }}

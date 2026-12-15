@@ -67,6 +67,7 @@ class ReportService:
             target_type=row.target_type,
             target_id=str(row.target_id),
             target_summary=summaries.get(row.target_id),
+            reporter_id=str(row.reporter_id),
             reporter_nickname=nicknames.get(row.reporter_id, "未知用户"),
             reason=row.reason,
             status=row.status,

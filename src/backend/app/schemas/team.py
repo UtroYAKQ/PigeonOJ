@@ -97,6 +97,7 @@ class TeamAdminSummary(TeamSummary):
     带团队状态与创建人昵称；my_role 恒为 None（管理视图不代表成员身份）。"""
 
     status: TeamStatus
+    creator_id: uuid.UUID
     creator_nickname: str | None = None
     # 团队空间资源计数（题库非归档 / 题单未下线 / 比赛全部状态）
     problem_count: int = 0

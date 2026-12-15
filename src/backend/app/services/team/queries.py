@@ -129,6 +129,7 @@ class TeamQueryCases:
                 member_count=counts.get(team.id, 0),
                 my_role=None,
                 status=TeamStatus(team.status),
+                creator_id=team.creator_id,
                 creator_nickname=nickname,
             )
             for team, nickname in rows

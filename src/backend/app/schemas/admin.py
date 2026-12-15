@@ -140,6 +140,7 @@ class ReportOut(BaseModel):
     target_type: ReportTargetType
     target_id: str
     target_summary: str | None
+    reporter_id: str
     reporter_nickname: str
     reason: str
     status: ReportStatus

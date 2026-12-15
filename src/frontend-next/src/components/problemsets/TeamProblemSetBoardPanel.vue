@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -57,7 +58,7 @@ const columns = computed<AppTableColumn<TeamSetBoardMember>[]>(() => {
       key: 'user',
       title: t('problemSets.board.user'),
       width: '180px',
-      cell: (row) => row.nickname,
+      cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
       cellClass: 'font-medium',
     },
     {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { VNode } from 'vue'
@@ -31,12 +32,15 @@ const columns = computed<AppTableColumn<TeamMemberItem>[]>(() => [
     title: t('admin.teams.avatar'),
     width: '64px',
     align: 'center',
-    cell: (row) => h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 36 }),
+    cell: (row) =>
+      h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }, () =>
+        h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 36 }),
+      ),
   },
   {
     key: 'nickname',
     title: t('teams.members.user'),
-    cell: (row) => h('span', { class: 'font-medium' }, row.nickname),
+    cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium' }),
   },
   {
     key: 'role',

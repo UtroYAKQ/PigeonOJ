@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ImagePlus, Loader2, MessageSquare, MessageSquarePlus, Send, Smile, X } from '@lucide/vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
@@ -391,17 +391,16 @@ onUnmounted(() => {
         <template #item="{ item: node }">
           <div class="py-3.5">
             <div class="flex items-start gap-2.5">
-              <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
+              <UserProfileLink :user-id="node.is_deleted ? null : node.author?.id" :nickname="authorName(node)" class="shrink-0">
+                <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
+              </UserProfileLink>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                  <RouterLink
-                    v-if="!node.is_deleted && node.author?.id"
-                    :to="`/users/${node.author.id}`"
-                    class="text-[12.5px] font-medium transition-colors hover:text-primary"
-                  >
-                    {{ authorName(node) }}
-                  </RouterLink>
-                  <span v-else class="text-[12.5px] font-medium">{{ authorName(node) }}</span>
+                  <UserProfileLink
+                    :user-id="node.is_deleted ? null : node.author?.id"
+                    :nickname="authorName(node)"
+                    class="text-[12.5px] font-medium"
+                  />
                   <span class="text-[11.5px] tabular-nums text-muted-foreground">
                     {{ formatDateTime(node.created_at) }}
                   </span>
@@ -480,22 +479,21 @@ onUnmounted(() => {
                     class="text-[12.5px]"
                   >
                     <div class="flex items-start gap-2">
-                      <BaseAvatar
-                        :src="reply.author?.avatar_url"
-                        :name="authorName(reply)"
-                        :size="20"
-                        class="mt-0.5 shrink-0"
-                      />
+                      <UserProfileLink :user-id="reply.is_deleted ? null : reply.author?.id" :nickname="authorName(reply)" class="shrink-0">
+                        <BaseAvatar
+                          :src="reply.author?.avatar_url"
+                          :name="authorName(reply)"
+                          :size="20"
+                          class="mt-0.5 shrink-0"
+                        />
+                      </UserProfileLink>
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                          <RouterLink
-                            v-if="!reply.is_deleted && reply.author?.id"
-                            :to="`/users/${reply.author.id}`"
-                            class="font-medium transition-colors hover:text-primary"
-                          >
-                            {{ authorName(reply) }}
-                          </RouterLink>
-                          <span v-else class="font-medium">{{ authorName(reply) }}</span>
+                          <UserProfileLink
+                            :user-id="reply.is_deleted ? null : reply.author?.id"
+                            :nickname="authorName(reply)"
+                            class="font-medium"
+                          />
                           <span class="tabular-nums text-muted-foreground">
                             {{ formatDateTime(reply.created_at) }}
                           </span>

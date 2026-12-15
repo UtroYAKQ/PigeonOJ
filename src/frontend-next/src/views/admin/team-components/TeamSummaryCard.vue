@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -34,10 +35,12 @@ const isActive = computed(() => props.detail.status === 'active')
         <h1 class="truncate text-lg font-semibold leading-tight tracking-tight">
           {{ detail.name }}
         </h1>
-        <ToneBadge
-          tone="warning"
-          :label="`${t('admin.teams.creator')} · ${detail.creator_nickname ?? '—'}`"
-        />
+        <UserProfileLink :user-id="detail.creator_id" :nickname="detail.creator_nickname">
+          <ToneBadge
+            tone="warning"
+            :label="`${t('admin.teams.creator')} · ${detail.creator_nickname ?? '—'}`"
+          />
+        </UserProfileLink>
         <ToneBadge
           :tone="isActive ? 'success' : 'danger'"
           :label="t(isActive ? 'admin.teams.statusActive' : 'admin.teams.statusDisbanded')"

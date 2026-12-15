@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -125,13 +126,16 @@ const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
     title: t('admin.online.avatar'),
     width: '64px',
     align: 'center',
-    cell: (row) => h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 32 }),
+    cell: (row) =>
+      h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }, () =>
+        h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 32 }),
+      ),
   },
   {
     key: 'nickname',
     title: t('admin.online.user'),
     width: '140px',
-    cell: (row) => h('span', { class: 'font-medium' }, row.nickname || '—'),
+    cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium' }),
   },
   {
     key: 'email',

@@ -453,14 +453,27 @@ export const adminRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'users',
-        name: 'admin-users',
-        component: () => import('@/views/admin/AdminUsersView.vue'),
-        meta: {
-          title: '用户管理',
-          titleKey: 'nav.users',
-          icon: 'User',
-          roles: ['admin'],
-        },
+        meta: { roles: ['admin'], requiresAuth: true },
+        children: [
+          {
+            path: '',
+            name: 'admin-users',
+            component: () => import('@/views/admin/AdminUsersView.vue'),
+            meta: { title: '用户管理', titleKey: 'nav.users', icon: 'User' },
+          },
+          {
+            path: ':id',
+            name: 'admin-user-profile',
+            component: () => import('@/views/user/UserPublicView.vue'),
+            meta: {
+              title: '用户主页',
+              titleKey: 'userProfile.title',
+              requiresAuth: true,
+              hidden: true,
+              breadcrumbParent: { titleKey: 'nav.users', path: '/admin/users' },
+            },
+          },
+        ],
       },
       {
         // 首页配置：轮播海报 + 系统公告（独立面板，不经通用配置表格）

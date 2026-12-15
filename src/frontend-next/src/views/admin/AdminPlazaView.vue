@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -138,7 +139,7 @@ const columns = computed<AppTableColumn<AdminPlazaPost>[]>(() => [
     key: 'author',
     title: t('admin.plaza.author'),
     width: '140px',
-    cell: (row) => row.author.nickname,
+    cell: (row) => h(UserProfileLink, { userId: row.author.id, nickname: row.author.nickname }),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
   {

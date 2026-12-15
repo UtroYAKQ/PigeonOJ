@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -297,7 +298,7 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     key: 'nickname',
     title: t('admin.submissions.submitter'),
     width: '140px',
-    cell: (row) => h('span', { class: 'text-[13px]' }, row.nickname),
+    cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'text-[13px]' }),
   },
   {
     key: 'status',

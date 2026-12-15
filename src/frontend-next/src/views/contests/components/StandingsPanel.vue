@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -275,7 +276,8 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
 const cellModal = reactive({
   open: false,
   loading: false,
-  title: '',
+  letter: '',
+  member: null as BoardRowView | null,
   items: [] as ContestSubmissionItem[],
 })
 
@@ -283,7 +285,8 @@ async function openCell(row: BoardRowView, cell: BoardCellData): Promise<void> {
   if (!canViewSubmissions.value) return
   cellModal.open = true
   cellModal.loading = true
-  cellModal.title = `${cell.letter ?? ''} · ${row.nickname}`
+  cellModal.letter = cell.letter ?? ''
+  cellModal.member = row
   cellModal.items = []
   try {
     cellModal.items = await (props.teamId
@@ -427,9 +430,17 @@ onBeforeUnmount(stopPolling)
     <CellSubmissionsDialog
       v-model:open="cellModal.open"
       :loading="cellModal.loading"
-      :title="cellModal.title"
       :items="cellModal.items"
       @open-submission="openSubmission"
-    />
+    >
+      <template #title>
+        {{ cellModal.letter }} ·
+        <UserProfileLink
+          v-if="cellModal.member"
+          :user-id="cellModal.member.user_id"
+          :nickname="cellModal.member.nickname"
+        />
+      </template>
+    </CellSubmissionsDialog>
   </div>
 </template>

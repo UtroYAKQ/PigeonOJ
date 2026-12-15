@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import { adminAssignTeamOrg, adminDisbandTeam, adminListOrgs, adminListTeams } from '@/api/admin'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -189,7 +190,7 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
     key: 'creator_nickname',
     title: t('admin.teams.creator'),
     width: '140px',
-    cell: (row) => row.creator_nickname ?? '—',
+    cell: (row) => h(UserProfileLink, { userId: row.creator_id, nickname: row.creator_nickname }),
   },
   {
     key: 'member_count',

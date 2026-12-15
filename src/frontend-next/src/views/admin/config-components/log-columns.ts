@@ -3,6 +3,7 @@
  * 从 AdminLogsView 拆出，避免单文件超长；异常列的「堆栈」动作由宿主注入。
  */
 import { h } from 'vue'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
@@ -35,7 +36,7 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'nickname',
       title: t('admin.logs.nickname'),
       width: '96px',
-      cell: (row) => row.nickname ?? '--',
+      cell: (row) => row.nickname ? h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }) : '--',
     },
     {
       key: 'method',
@@ -98,7 +99,7 @@ export function loginLogColumns(t: Translate): AppTableColumn<LoginLogRow>[] {
       key: 'nickname',
       title: t('admin.logs.nickname'),
       width: '96px',
-      cell: (row) => row.nickname ?? '--',
+      cell: (row) => row.nickname ? h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }) : '--',
     },
     { key: 'email', title: t('auth.email') },
     {

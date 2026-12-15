@@ -165,6 +165,7 @@ export interface TeamContestListQuery {
 
 /** 团队管理列表项（admin 全量，含已解散；带创建人昵称与状态） */
 export interface TeamAdminSummary extends TeamSummary {
+  creator_id: string
   status: 'active' | 'disbanded'
   creator_nickname: string | null
   /** 归属组织（组织化改造后新建团队必填；存量可空） */
