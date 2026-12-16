@@ -65,7 +65,7 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="solution?.title ?? t('admin.solutions.detailTitle')">
+  <PageShell :title="solution?.title ?? t('admin.solutions.detailTitle')" :fill="loading || !solution">
     <template #actions>
       <Button
         v-if="solution"
@@ -83,13 +83,13 @@ onMounted(load)
       </Button>
     </template>
 
-    <div v-if="loading" class="grid h-[320px] place-items-center">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
     <AdminSolutionContent v-else-if="solution" :solution="solution" />
 
-    <div v-else class="grid h-[320px] place-items-center">
+    <div v-else class="list-empty">
       <EmptyState :icon="FileQuestion" :text="t('admin.solutions.previewNotFound')" />
     </div>
   </PageShell>

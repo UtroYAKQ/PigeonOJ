@@ -198,6 +198,7 @@
       noFollowing: 'No followed contestants on the board yet',
     },
     submissions: {
+      problem: 'Problem',
       user: 'Submitter',
       submitTime: 'Submitted at',
       totalCount: '{count} submission(s) in total',

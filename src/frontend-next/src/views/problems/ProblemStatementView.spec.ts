@@ -1,0 +1,132 @@
+import { createApp } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
+
+const routerMocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: { id: 'p1' } }),
+  useRouter: () => routerMocks,
+}))
+vi.mock('@/api/problems', () => ({
+  createProblem: vi.fn(),
+  getProblem: vi.fn(),
+  listActiveTags: vi.fn(),
+  updateProblem: vi.fn(),
+}))
+vi.mock('@/api/orgs', () => ({ createOrgProblem: vi.fn(), getOrgProblem: vi.fn() }))
+vi.mock('@/utils/feedback', () => ({
+  message: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+vi.mock('@/components/common/MarkdownEditor.vue', () => ({
+  default: {
+    props: ['modelValue', 'minHeight', 'compact', 'enableHtml'],
+    emits: ['update:modelValue'],
+    template:
+      '<textarea class="markdown-stub" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+  },
+}))
+vi.mock('@/views/problems/components/CollapsibleEditor.vue', () => ({
+  default: {
+    props: [
+      'modelValue',
+      'title',
+      'addLabel',
+      'hideLabel',
+      'defaultOpen',
+      'minHeight',
+      'compact',
+      'enableHtml',
+    ],
+    template: '<div />',
+  },
+}))
+vi.mock('@/views/problems/components/StatementMetaGrid.vue', () => ({
+  default: {
+    props: [
+      'tags',
+      'visibility',
+      'timeLimit',
+      'memoryLimit',
+      'difficulty',
+      'visibilityOptions',
+      'showVisibility',
+      'tagOptions',
+    ],
+    template: '<div />',
+  },
+}))
+
+import { getProblem, listActiveTags, updateProblem } from '@/api/problems'
+import type { ProblemDetail } from '@/types'
+import ProblemStatementView from './ProblemStatementView.vue'
+
+const loaded = {
+  id: 'p1',
+  title: 'Old title',
+  background: 'Background',
+  description: 'Description',
+  input_description: 'Input',
+  output_description: 'Output',
+  note: null,
+  solution: null,
+  owner_id: 'u1',
+  tags: [{ id: 't1', name: 'DP' }],
+  visibility: 'public',
+  time_limit_ms: 1000,
+  memory_limit_mb: 256,
+  difficulty: 1200,
+  samples: [],
+  can_manage: true,
+} as unknown as ProblemDetail
+
+function saveButton(host: HTMLElement): HTMLButtonElement {
+  return Array.from(host.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes('problems.wizard.saveExit'),
+  )!
+}
+
+describe('ProblemStatementView', () => {
+  it('centers loading state, skips unchanged saves, and submits only changed fields', async () => {
+    let release!: (problem: ProblemDetail) => void
+    vi.mocked(getProblem).mockReturnValue(
+      new Promise<ProblemDetail>((resolve) => {
+        release = resolve
+      }),
+    )
+    vi.mocked(listActiveTags).mockResolvedValue([])
+    vi.mocked(updateProblem).mockResolvedValue({} as never)
+    routerMocks.push.mockReset()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(ProblemStatementView)
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.querySelector('[role="status"]')).not.toBeNull())
+      const status = host.querySelector('[role="status"]')
+      expect(status?.classList.contains('list-empty')).toBe(true)
+      expect(host.firstElementChild?.classList.contains('min-h-full')).toBe(true)
+
+      release(loaded)
+      await vi.waitFor(() => expect(host.querySelector('#problem-title')).not.toBeNull())
+      expect(host.querySelector('[role="status"]')).toBeNull()
+
+      saveButton(host).click()
+      await vi.waitFor(() => expect(routerMocks.push).toHaveBeenCalledWith('/admin/problems'))
+      expect(updateProblem).not.toHaveBeenCalled()
+
+      routerMocks.push.mockClear()
+      const title = host.querySelector<HTMLInputElement>('#problem-title')!
+      title.value = 'New title'
+      title.dispatchEvent(new Event('input'))
+      await vi.waitFor(() => expect(saveButton(host).disabled).toBe(false))
+      saveButton(host).click()
+      await vi.waitFor(() =>
+        expect(updateProblem).toHaveBeenCalledWith('p1', { title: 'New title' }),
+      )
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})

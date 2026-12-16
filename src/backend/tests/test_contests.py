@@ -591,8 +591,10 @@ async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_he
     assert resp.json()["code"] == 0, resp.text
     items = resp.json()["data"]["items"]
     assert len(items) == 1 and items[0]["letter"] == "A"
+    assert items[0]["problem_title"] == "记录窗口题"
     resp = await client.get(f"/api/v1/contests/{cid}/submissions/{submission_id}", headers=manager)
     assert resp.json()["code"] == 0
+    assert resp.json()["data"]["problem_title"] == "记录窗口题"
     resp = await client.get(f"/api/v1/contests/{cid}/submissions", headers=user_headers)
     assert resp.json()["code"] == 2003
     resp = await client.get(f"/api/v1/contests/{cid}/submissions/{submission_id}", headers=user_headers)
@@ -1129,6 +1131,7 @@ async def test_board_cell_accepted_submissions(client: httpx.AsyncClient, user_h
     assert resp.json()["code"] == 0, resp.text
     items = resp.json()["data"]
     assert len(items) == 1 and items[0]["id"] == ac_id and items[0]["letter"] == "A"
+    assert items[0]["problem_title"] == "榜单格题"
     assert items[0]["user_id"] == uid_str
     # 未报名用户 → 赛后可见
     email = "celloutsider@pigeonoj.dev"

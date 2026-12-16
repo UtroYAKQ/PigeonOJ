@@ -91,16 +91,16 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="t('admin.reports.viewTarget')">
-    <div v-if="loading" class="grid h-[320px] place-items-center">
+  <PageShell :title="t('admin.reports.viewTarget')" :fill="loading || !report || targetMissing">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <div v-else-if="!report" class="grid h-[320px] place-items-center">
+    <div v-else-if="!report" class="list-empty">
       <EmptyState :icon="FileQuestion" :text="t('admin.reports.detailMissing')" />
     </div>
 
-    <div v-else-if="targetMissing" class="grid h-[320px] place-items-center">
+    <div v-else-if="targetMissing" class="list-empty">
       <EmptyState :icon="FileQuestion" :text="t('admin.reports.targetMissing')" />
     </div>
 

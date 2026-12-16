@@ -50,7 +50,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 2.5 图片
 
-站内 `/api/v1/files/` 地址统一经 `utils/image.ts` 的 `siteImageUrl` / `avatarImageUrl` 改写为 `?w=` 缩略档（96/192/384/640/960/1280，后端按档生成 WebP）：头像按 2x 取档、题面 / 评论插图 960、轮播桌面 1280 / 窄屏 960。Markdown 图片与列表图统一 `loading="lazy" decoding="async"`；轮播窄屏只预取当前 + 下一张。**外链原样不改写。**
+站内 `/api/v1/files/` 地址统一经 `utils/image.ts` 的 `siteImageUrl` / `avatarImageUrl` 改写为 `?w=` 缩略档（96/192/384/640/960/1280，后端按档生成 WebP）：头像从 192 档起取（覆盖常见 72px 内 2x，列表 / 详情 / 个人主页复用同一 URL，避免切页重复加载）、题面 / 评论插图 960、轮播桌面 1280 / 窄屏 960。Markdown 图片与列表图统一 `loading="lazy" decoding="async"`；轮播窄屏只预取当前 + 下一张。**外链原样不改写。**
 
 ## 3. 交互习惯
 
@@ -119,6 +119,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
   - CodeMirror 在 ≤640px 自动开启换行（`EditorView.lineWrapping`）
   - 题目上下文统一用 `buildProblemContextRoutes`（`router/routes/problemContextRoutes.ts`）生成一棵子树：无 title 的分组节点 + 默认子路由写题页（`ProblemDetailView`）+ `submissions/:id` 评测 + `solutions...` 题解。题库 / 题单 / 比赛 / 团队 / 团队题单 / 团队比赛 / 组织 / 错题本以及个人中心最近提交和比赛记录下的题目都走它，禁止再逐条手写 problem/submission/solutions 路由（避免重复与面包屑错位）。面包屑仍由各 `ProblemContextDef.contextParents` 声明上下文详情链；题解列表 `keepAlive`、比赛题解 `contestGate` 由工厂统一带上
 - 提交历史经 `MySubmissionsDialog` 懒加载分页（`sm:max-w-[760px]`、高 `min(72vh,520px)`），行点击进入上下文内评测结果页
+- 题目编辑页按字段与加载基线做 diff：仅 `PUT /problems/{id}` 变更字段，无改动不发更新请求；加载/错误态使用整页 `min-h-full` 弹性壳 + `.list-empty` 双向居中，编辑类页面首次加载不得用固定高度容器把加载指示器顶在页面上方
 - 题目预览与评测结果同为 `PageShell` 无框分区：标题 + 灰色说明 + 细分隔线，刷新 / 返回放页头，统计用纯文本，代码与测试点各自成段；评测结果在状态行下方以 `UserProfileLink` 展示提交人（取详情响应 `user_id` / `nickname`），窄屏自然换行不隐藏
 
 ### 3.6 可访问性

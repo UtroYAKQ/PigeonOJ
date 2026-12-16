@@ -22,8 +22,13 @@ describe('siteImageUrl', () => {
 })
 
 describe('avatarImageUrl', () => {
-  it('按展示尺寸取 2x 档位', () => {
-    expect(avatarImageUrl(SITE_URL, 36)).toBe(`${SITE_URL}?w=96`)
+  it('常见头像尺寸统一取 192 档', () => {
+    for (const size of [18, 20, 28, 36, 40, 56, 64, 72]) {
+      expect(avatarImageUrl(SITE_URL, size)).toBe(`${SITE_URL}?w=192`)
+    }
+  })
+
+  it('较大展示尺寸按 2x 向上取档', () => {
     expect(avatarImageUrl(SITE_URL, 120)).toBe(`${SITE_URL}?w=384`)
   })
 })

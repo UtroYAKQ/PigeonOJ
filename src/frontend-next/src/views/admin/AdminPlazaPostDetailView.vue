@@ -66,7 +66,7 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="share?.title ?? t('admin.plaza.detailTitle')">
+  <PageShell :title="share?.title ?? t('admin.plaza.detailTitle')" :fill="loading || !share">
     <template #actions>
       <Button
         v-if="share"
@@ -80,13 +80,13 @@ onMounted(load)
       </Button>
     </template>
 
-    <div v-if="loading" class="grid h-[320px] place-items-center">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
     <AdminPlazaPostContent v-else-if="share" :share="share" />
 
-    <div v-else class="grid h-[320px] place-items-center">
+    <div v-else class="list-empty">
       <EmptyState :icon="FileQuestion" :text="t('admin.plaza.previewNotFound')" />
     </div>
   </PageShell>

@@ -209,6 +209,7 @@ class ContestSubmissionItem(BaseModel):
     id: uuid.UUID
     problem_id: uuid.UUID
     letter: str | None = None
+    problem_title: str | None = None
     language: str
     status: SubmissionStatus
     score: int | None = None

@@ -18,6 +18,7 @@ export type SubmissionStatus =
 export interface Submission {
   id: string
   problem_id?: string
+  problem_title?: string | null
   user_id?: string | null
   nickname?: string | null
   language?: string

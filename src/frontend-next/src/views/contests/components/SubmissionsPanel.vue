@@ -88,6 +88,18 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
+      key: 'problem_title',
+      title: t('contests.submissions.problem'),
+      width: '220px',
+      cell: (row) =>
+        h(
+          'span',
+          { class: 'block truncate', title: row.problem_title ?? '' },
+          row.problem_title ?? '--',
+        ),
+      cellClass: 'font-medium',
+    },
+    {
       key: 'nickname',
       title: t('contests.submissions.user'),
       width: '150px',

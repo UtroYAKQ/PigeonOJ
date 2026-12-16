@@ -186,6 +186,7 @@
       noFollowing: '还没有关注到榜上的选手',
     },
     submissions: {
+      problem: '题目',
       user: '提交人',
       submitTime: '提交时间',
       totalCount: '共 {count} 条提交',

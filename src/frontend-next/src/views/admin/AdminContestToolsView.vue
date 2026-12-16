@@ -290,7 +290,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageShell :title="t('contests.tools.title')">
+  <PageShell :title="t('contests.tools.title')" :fill="!contest">
     <template #title>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
@@ -315,7 +315,7 @@ onMounted(() => {
       </Button>
     </template>
 
-    <div v-if="loading && !contest" class="grid min-h-[360px] place-items-center">
+    <div v-if="loading && !contest" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
@@ -369,7 +369,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-else class="grid min-h-[360px] place-items-center text-[13px] text-muted-foreground">
+    <div v-else class="list-empty text-[13px] text-muted-foreground">
       {{ t('common.loadFailed') }}
     </div>
   </PageShell>

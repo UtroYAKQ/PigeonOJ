@@ -121,7 +121,7 @@ function cancelWizard(): void {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
+  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
     <header class="flex flex-wrap items-center gap-2">
       <h1 class="text-xl font-semibold leading-tight tracking-tight">
         {{ editingId ? t('contests.list.editTitle') : t('contests.list.createTitle') }}
@@ -129,7 +129,7 @@ function cancelWizard(): void {
       <span class="text-[12px] font-medium text-muted-foreground">1 / 2</span>
     </header>
 
-    <div v-if="loading" class="grid min-h-[360px] place-items-center">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 

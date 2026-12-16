@@ -55,7 +55,7 @@ const logoBackdropClass = computed(() =>
       }
     : { 'border border-border': props.bordered },
 )
-/** 站内头像按显示尺寸取缩略图，避免列表里 36px 头像下载 512px 原图 */
+/** 站内头像统一取同一缩略档，保证列表 / 详情 / 个人主页复用同一 URL */
 const imageSrc = computed(() => avatarImageUrl(props.src, props.size))
 </script>
 

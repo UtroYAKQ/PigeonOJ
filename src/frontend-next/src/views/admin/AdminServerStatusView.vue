@@ -218,6 +218,7 @@ const containerMemory = computed(() => {
   <PageShell
     :title="t('admin.serverStatus.title')"
     :description="t('admin.serverStatus.description')"
+    :fill="loading || !status || !status.meta.sampled_at"
   >
     <template #actions>
       <ToneBadge
@@ -230,13 +231,13 @@ const containerMemory = computed(() => {
       <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load()" />
     </template>
 
-    <div v-if="loading && !status" class="grid min-h-[240px] place-items-center">
+    <div v-if="loading && !status" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
     <div
       v-else-if="!status || !status.meta.sampled_at"
-      class="grid min-h-[240px] place-items-center"
+      class="list-empty"
     >
       <EmptyState :text="t('admin.serverStatus.waiting')" />
     </div>

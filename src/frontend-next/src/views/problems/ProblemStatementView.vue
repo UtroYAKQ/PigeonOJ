@@ -12,7 +12,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { message } from '@/utils/feedback'
-import type { ProblemCreatePayload, ProblemDetail, ProblemTagItem } from '@/types'
+import type {
+  ProblemCreatePayload,
+  ProblemDetail,
+  ProblemEditPayload,
+  ProblemTagItem,
+} from '@/types'
 import CollapsibleEditor from '@/views/problems/components/CollapsibleEditor.vue'
 import StatementMetaGrid from '@/views/problems/components/StatementMetaGrid.vue'
 
@@ -31,6 +36,7 @@ const savingAction = ref<'next' | 'exit' | null>(null)
 const loading = ref(false)
 const tagOptions = ref<ProblemTagItem[]>([])
 const noteDefaultOpen = ref(false)
+let baseline: ProblemEditPayload | null = null
 
 const form = reactive({
   title: '',
@@ -95,6 +101,7 @@ async function loadExisting(): Promise<void> {
           : String(loaded.difficulty),
     })
     if (form.note) noteDefaultOpen.value = true
+    baseline = buildPayload()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
     void router.push(isOrg.value ? `/orgs/${orgId.value}` : '/admin/problems')
@@ -121,7 +128,7 @@ function parseNumber(raw: string | number, fallback: number, min: number): numbe
   return Math.max(min, Math.trunc(parsed))
 }
 
-function buildPayload() {
+function buildPayload(): ProblemEditPayload {
   // number 输入框经 v-model 后可能已是 number，统一转字符串再解析
   const difficultyText = String(form.difficulty ?? '').trim()
   const difficulty = Number(difficultyText)
@@ -147,6 +154,35 @@ function buildPayload() {
   }
 }
 
+function sameTags(left: string[] = [], right: string[] = []): boolean {
+  if (left.length !== right.length) return false
+  const normalizedLeft = [...left].sort()
+  const normalizedRight = [...right].sort()
+  return normalizedLeft.every((tag, index) => tag === normalizedRight[index])
+}
+
+function buildEditPatch(current: ProblemEditPayload): ProblemEditPayload {
+  if (!baseline) return current
+  const patch: ProblemEditPayload = {}
+  if (current.title !== baseline.title) patch.title = current.title
+  if (current.background !== baseline.background) patch.background = current.background
+  if (current.description !== baseline.description) patch.description = current.description
+  if (current.input_description !== baseline.input_description)
+    patch.input_description = current.input_description
+  if (current.output_description !== baseline.output_description)
+    patch.output_description = current.output_description
+  if (current.note !== baseline.note) patch.note = current.note
+  if (current.solution !== baseline.solution) patch.solution = current.solution ?? ''
+  if (!sameTags(current.tags, baseline.tags)) patch.tags = current.tags
+  if (current.visibility !== undefined && current.visibility !== baseline.visibility)
+    patch.visibility = current.visibility
+  if (current.time_limit_ms !== baseline.time_limit_ms) patch.time_limit_ms = current.time_limit_ms
+  if (current.memory_limit_mb !== baseline.memory_limit_mb)
+    patch.memory_limit_mb = current.memory_limit_mb
+  if (current.difficulty !== baseline.difficulty) patch.difficulty = current.difficulty
+  return patch
+}
+
 /** 持久化题面（新建则先建草稿），成功返回题目 id，失败返回 null */
 async function persist(action: 'next' | 'exit'): Promise<string | null> {
   if (!validate()) return null
@@ -156,7 +192,11 @@ async function persist(action: 'next' | 'exit'): Promise<string | null> {
     const payload = buildPayload()
     if (isEdit.value) {
       const id = String(route.params.id ?? route.params.problemId)
-      await updateProblem(id, payload)
+      const patch = buildEditPatch(payload)
+      if (Object.keys(patch).length > 0) {
+        await updateProblem(id, patch)
+        baseline = payload
+      }
       message.success(t('problems.create.saved'))
       return id
     }
@@ -199,7 +239,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
+  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
@@ -220,7 +260,7 @@ onMounted(() => {
 
     <div class="my-5 h-px bg-border" role="separator" />
 
-    <div v-if="loading" class="grid h-[320px] place-items-center">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 

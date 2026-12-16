@@ -56,8 +56,8 @@ const avgLoad = computed(() =>
       <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
     </template>
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="loading && !nodes.length" class="grid min-h-[240px] place-items-center">
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div v-if="loading && !nodes.length" class="list-empty" role="status">
         <Loader2 class="size-6 animate-spin text-muted-foreground" />
       </div>
 
@@ -65,7 +65,7 @@ const avgLoad = computed(() =>
         <SandboxNodeCard v-for="node in nodes" :key="node.id" :node="node" />
       </div>
 
-      <div v-else class="grid h-full min-h-[240px] place-items-center">
+      <div v-else class="list-empty">
         <EmptyState :text="t('admin.sandbox.empty')" />
       </div>
     </div>

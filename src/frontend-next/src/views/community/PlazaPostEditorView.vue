@@ -87,7 +87,7 @@ onMounted(loadExisting)
 </script>
 
 <template>
-  <PageShell>
+  <PageShell :fill="loading">
     <template #title>
       <h1 class="text-xl font-semibold leading-tight tracking-tight">
         {{ isEdit ? t('plaza.editTitle') : t('plaza.createTitle') }}
@@ -100,7 +100,7 @@ onMounted(loadExisting)
       </Button>
     </template>
 
-    <div v-if="loading" class="grid h-40 place-items-center">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 

@@ -369,16 +369,16 @@ class ContestQueryCases:
             contest.id, page=page, page_size=page_size,
             keyword=keyword, language=language, status=status, problem_id=problem_id,
         )
-        letters = {
-            cp.problem_id: cp.letter
-            for cp, _problem in await self.repo.list_contest_problems(contest.id)
-        }
+        problems = await self.repo.list_contest_problems(contest.id)
+        letters = {cp.problem_id: cp.letter for cp, _problem in problems}
+        titles = {problem.id: problem.title for _cp, problem in problems}
         return [
             ContestSubmissionItem(
                 id=submission.id,
                 user_id=submission.user_id,
                 problem_id=submission.problem_id,
                 letter=letters.get(submission.problem_id),
+                problem_title=titles.get(submission.problem_id),
                 language=submission.language,
                 status=submission.status,
                 score=submission.score,
@@ -421,6 +421,8 @@ class ContestQueryCases:
         target = await self.db.get(User, cell_user_id)
         if target is None:
             return []
+        problem = await self.db.get(Problem, problem_id)
+        title = problem.title if problem is not None else None
         rows = await self.submissions.list_accepted_submissions(
             contest.id, cell_user_id, problem_id
         )
@@ -430,6 +432,7 @@ class ContestQueryCases:
                 user_id=submission.user_id,
                 problem_id=submission.problem_id,
                 letter=contest_problem.letter,
+                problem_title=title,
                 language=submission.language,
                 status=submission.status,
                 score=submission.score,

@@ -605,6 +605,9 @@ class SubmissionService(ActorScope):
         results = await self.submissions.list_case_results(submission.id)
         detail = SubmissionDetailOut.model_validate(submission)
         detail.nickname = (await self.users.get_nicknames([submission.user_id])).get(submission.user_id)
+        detail.problem_title = await self.db.scalar(
+            select(Problem.title).where(Problem.id == submission.problem_id)
+        )
         if not results:
             return detail
         position_by_case = await self._judged_case_position(submission)

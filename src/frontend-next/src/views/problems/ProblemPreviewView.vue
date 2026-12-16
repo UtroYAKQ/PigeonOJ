@@ -49,9 +49,12 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="t('problems.preview.title')" :description="t('problems.preview.description')">
-
-    <div v-if="loading" class="grid min-h-[320px] place-items-center">
+  <PageShell
+    :title="t('problems.preview.title')"
+    :description="t('problems.preview.description')"
+    :fill="loading || !problem"
+  >
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
@@ -61,7 +64,7 @@ onMounted(load)
       <ProblemStatement :problem="problem" />
     </section>
 
-    <div v-else class="grid min-h-[320px] place-items-center">
+    <div v-else class="list-empty">
       <ErrorState :message="t('problems.detail.loadFailed')" />
     </div>
   </PageShell>

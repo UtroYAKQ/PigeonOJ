@@ -800,8 +800,8 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/unfreeze | 管理角色 | **仅赛后**手动解冻（running 时 3002） |
 | GET | /contests/{id}/problems/{pid} | auth（见窗口规则） | 比赛内题目详情（统一入口） |
 | POST | /contests/{id}/problems/{pid}/submissions | auth | 比赛交题（赛后自动标记补题） |
-| GET | /contests/{id}/submissions | 管理随时 / 赛后所有登录用户 | 提交记录列表。全站赛与团队赛的提交列表及榜单单格成功提交均返回提交者 `user_id` 和 `nickname` |
-| GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口） |
+| GET | /contests/{id}/submissions | 管理随时 / 赛后所有登录用户 | 提交记录列表。全站赛与团队赛的提交列表及榜单单格成功提交均返回 `letter`、`problem_title` 及提交者 `user_id` 和 `nickname` |
+| GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口，含 `problem_title`） |
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
 **窗口规则**：赛前（`now < start_time`）题目仅管理角色可见；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
@@ -933,7 +933,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | --- | --- | --- | --- |
 | POST | /submissions | auth | 提交判题 |
 | GET | /submissions/{id}/status | owner | 轻量轮询，成功数据仅含 `{ status }`，枚举与详情一致。不存在或非本人均返回 404 / 3001 |
-| GET | /submissions/{id} | owner | 提交详情（逐测试点状态 / 用量 / SPJ 信息；不含运行输出与期望输出） |
+| GET | /submissions/{id} | owner | 提交详情（含 `problem_title`、逐测试点状态 / 用量 / SPJ 信息；不含运行输出与期望输出） |
 | GET | /submissions | auth | 本人提交历史 |
 | GET | /problems/{id}/submissions | 题目管理者 | 题目全员提交列表 |
 | GET | /problems/{id}/submissions/{sid} | 题目管理者 | 题目视角提交详情 |

@@ -225,7 +225,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="mx-auto flex w-full max-w-[1200px] flex-col px-4 pb-4 pt-4 sm:px-6 min-[900px]:h-full min-[900px]:min-h-0"
+    class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-4 pt-4 sm:px-6 min-[900px]:h-full min-[900px]:min-h-0"
   >
     <!-- 三步向导统一：不展示步骤条，导航 / 操作按钮收进标题栏，把高度让给工作台 -->
     <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
@@ -284,7 +284,7 @@ onMounted(() => {
 
     <div class="my-5 h-px shrink-0 bg-border" role="separator" />
 
-    <div v-if="loading" class="grid h-[320px] place-items-center min-[900px]:h-auto min-[900px]:flex-1">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
@@ -306,10 +306,7 @@ onMounted(() => {
       />
     </div>
 
-    <div
-      v-else
-      class="grid h-[320px] place-items-center text-[13px] text-muted-foreground min-[900px]:h-auto min-[900px]:flex-1"
-    >
+    <div v-else class="list-empty text-[13px] text-muted-foreground">
       {{ t('problems.detail.loadFailed') }}
     </div>
 

@@ -13,12 +13,12 @@ export function siteImageUrl(url: string | null | undefined, targetWidth: number
   if (!url) return ''
   if (!url.startsWith(SITE_FILE_PREFIX)) return url
   if (url.includes('?')) return url
-  const width = THUMB_WIDTHS.find((item) => item >= targetWidth)
-    ?? THUMB_WIDTHS[THUMB_WIDTHS.length - 1]
+  const width =
+    THUMB_WIDTHS.find((item) => item >= targetWidth) ?? THUMB_WIDTHS[THUMB_WIDTHS.length - 1]
   return `${url}?w=${width}`
 }
 
-/** 头像按 2x 像素取档（Retina 下也清晰），最小 96 档 */
+/** 头像从 192 档起取（覆盖 72px 内 2x），保证列表 / 详情 / 个人主页复用同一 URL */
 export function avatarImageUrl(url: string | null | undefined, displaySize: number): string {
-  return siteImageUrl(url, Math.max(96, Math.round(displaySize * 2)))
+  return siteImageUrl(url, Math.max(192, Math.round(displaySize * 2)))
 }

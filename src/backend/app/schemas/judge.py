@@ -178,6 +178,7 @@ class SubmissionDetail(BaseModel):
 
     id: uuid.UUID
     problem_id: uuid.UUID
+    problem_title: str | None = None
     user_id: uuid.UUID
     nickname: str | None = None
     language: str

@@ -133,7 +133,7 @@ async function submitCreate(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
+  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
@@ -147,14 +147,11 @@ async function submitCreate(): Promise<void> {
 
     <div class="my-5 h-px bg-border" role="separator" />
 
-    <div v-if="gateLoading" class="grid h-[320px] place-items-center">
+    <div v-if="gateLoading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <Card
-      v-else-if="!allowed || failed"
-      class="grid min-h-[320px] place-items-center"
-    >
+    <Card v-else-if="!allowed || failed" class="list-empty">
       <ErrorState :message="forbidden ? t('teams.detail.forbidden') : t('teams.detail.loadFailed')">
         <template #actions>
           <Button v-if="failed" variant="outline" size="sm" @click="retryGate">

@@ -101,7 +101,7 @@ function cancel(): void {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
+  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
@@ -113,7 +113,7 @@ function cancel(): void {
 
     <div class="my-5 h-px bg-border" role="separator" />
 
-    <div v-if="loading" class="grid h-[320px] place-items-center">
+    <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 

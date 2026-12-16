@@ -165,6 +165,7 @@ export interface ContestSubmissionItem {
   id: string
   problem_id: string
   letter?: string | null
+  problem_title?: string | null
   language: string
   status: SubmissionStatus
   score: number | null
