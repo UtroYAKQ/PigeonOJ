@@ -38,6 +38,14 @@ async def test_private_messages(client, admin_headers, user_headers):
     threads = (await client.get(BASE + "/conversations", headers=admin_headers)).json()["data"]
     assert threads["items"][0]["unread"] == 3
     assert not (await client.get(url, headers=third)).json()["data"]["items"]
+    initial = (await client.get(url, headers=user_headers)).json()["data"]
+    assert initial["is_following"] is False and initial["is_followed_by"] is False
+    followed = (await client.post("/api/v1/users/" + pid + "/follow", headers=user_headers)).json()
+    assert followed["code"] == 0
+    one_way = (await client.get(url, headers=user_headers)).json()["data"]
+    assert one_way["is_following"] is True and one_way["is_followed_by"] is False
+    admin_view = (await client.get(BASE + "/conversations/" + uid, headers=admin_headers)).json()["data"]
+    assert admin_view["is_following"] is False and admin_view["is_followed_by"] is True
     read = BASE + "/messages/" + m["id"] + "/read"
     await client.post(read, headers=third)
 
@@ -59,6 +67,14 @@ async def test_private_messages(client, admin_headers, user_headers):
     await client.put(BASE + "/settings", headers=admin_headers, json={"receive": "following"})
     await get_redis().delete("inbox:send:" + uid)
     assert (await send())["code"] == 3002
+    followed = (await client.post("/api/v1/users/" + uid + "/follow", headers=admin_headers)).json()
+    assert followed["code"] == 0
+    await get_redis().delete("inbox:send:" + uid)
+    assert (await send())["code"] == 0
+    mutual = (await client.get(url, headers=user_headers)).json()["data"]
+    assert mutual["is_following"] is True and mutual["is_followed_by"] is True
+    admin_mutual = (await client.get(incoming, headers=admin_headers)).json()["data"]
+    assert admin_mutual["is_following"] is True and admin_mutual["is_followed_by"] is True
     report = {"target_type": "message", "target_id": m["id"], "reason": "spam"}
     for headers in (third, user_headers):
         assert (await client.post("/api/v1/reports", headers=headers, json=report)).status_code == 404

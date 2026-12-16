@@ -6,7 +6,7 @@ import uuid
 from app.core.exceptions import APIError, RATE_LIMITED
 from app.core.redis import get_redis
 from app.models.community import PlazaPost, Comment, Solution
-from app.schemas.community import AuthorBrief, CommentOut, SolutionSummary
+from app.schemas.community import AuthorBrief, CommentOut, CommentReplyTo, SolutionSummary
 
 SOLUTION_CREATE_COOLDOWN_SECONDS = 60
 COMMENT_CREATE_COOLDOWN_SECONDS = 3
@@ -48,7 +48,11 @@ def _solution_summary(
     )
 
 
-def _comment_out(row: Comment, authors: dict[uuid.UUID, AuthorBrief]) -> CommentOut:
+def _comment_out(
+    row: Comment,
+    authors: dict[uuid.UUID, AuthorBrief],
+    reply_targets: dict[uuid.UUID, Comment] | None = None,
+) -> CommentOut:
     """软删行输出占位：content / author 置空（community.md「数据所有权」）。"""
     if row.is_deleted:
         return CommentOut(
@@ -59,9 +63,23 @@ def _comment_out(row: Comment, authors: dict[uuid.UUID, AuthorBrief]) -> Comment
             is_deleted=True,
             created_at=row.created_at,
         )
+    reply_to = None
+    if row.reply_to_id is not None:
+        target = (reply_targets or {}).get(row.reply_to_id)
+        if target is None or target.is_deleted:
+            reply_to = CommentReplyTo(id=row.reply_to_id, author=None, is_deleted=True)
+        else:
+            reply_to = CommentReplyTo(
+                id=target.id,
+                author=authors.get(
+                    target.user_id,
+                    AuthorBrief(id=target.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME, avatar_url=None),
+                ),
+            )
     return CommentOut(
         id=row.id,
         parent_id=row.parent_id,
+        reply_to=reply_to,
         content=row.content,
         author=authors.get(
             row.user_id,

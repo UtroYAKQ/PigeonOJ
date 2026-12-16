@@ -255,21 +255,23 @@ defineExpose({ clear, focus })
         <Loader2 v-if="uploading" class="size-4 animate-spin" />
         <ImagePlus v-else class="size-4" />
       </Button>
-      <Button
-        v-for="mark in marks"
-        :key="mark.name"
-        type="button"
-        size="icon-sm"
-        class="size-7"
-        :aria-label="t(mark.label)"
-        :aria-pressed="editor?.isActive(mark.name)"
-        :variant="editor?.isActive(mark.name) ? 'secondary' : 'ghost'"
-        :disabled="disabled || busy"
-        @mousedown.prevent
-        @click="editor?.chain().focus().toggleMark(mark.name).run()"
-      >
-        <component :is="mark.icon" class="size-4" />
-      </Button>
+      <template v-if="!privateMessage">
+        <Button
+          v-for="mark in marks"
+          :key="mark.name"
+          type="button"
+          size="icon-sm"
+          class="size-7"
+          :aria-label="t(mark.label)"
+          :aria-pressed="editor?.isActive(mark.name)"
+          :variant="editor?.isActive(mark.name) ? 'secondary' : 'ghost'"
+          :disabled="disabled || busy"
+          @mousedown.prevent
+          @click="editor?.chain().focus().toggleMark(mark.name).run()"
+        >
+          <component :is="mark.icon" class="size-4" />
+        </Button>
+      </template>
     </template>
   </MessageComposer>
 </template>

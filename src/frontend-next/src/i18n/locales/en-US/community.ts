@@ -17,6 +17,7 @@ export default {
       deleteTitle: 'Delete comment',
       deleteConfirm: 'Delete this comment? It will no longer be visible.',
       deletedAuthor: 'Deleted user',
+      deletedReplyTarget: 'Deleted comment',
       deletedTag: 'Deleted',
       deletedContent: 'This comment has been deleted',
       viewAllReplies: 'View all {count} replies',

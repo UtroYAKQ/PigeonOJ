@@ -55,9 +55,16 @@ export interface AdminSolutionDetail extends AdminSolution {
 }
 
 /** 评论输出（软删占位：content / author 为 null） */
+export interface CommentReplyTarget {
+  id: string
+  author: CommunityAuthor | null
+  is_deleted: boolean
+}
+
 export interface CommentNode {
   id: string
   parent_id: string | null
+  reply_to: CommentReplyTarget | null
   content: string | null
   author: CommunityAuthor | null
   is_deleted: boolean
@@ -77,6 +84,7 @@ export interface CommentPayload {
   target_type: CommentTargetType
   target_id: string
   parent_id?: string
+  reply_to_id?: string
   content: string
 }
 

@@ -27,6 +27,10 @@ it('keeps private pasted files local until sending and serializes image position
   try {
     app.mount(host)
     await vi.waitFor(() => expect(host.querySelector('.tiptap')).not.toBeNull())
+    expect(host.querySelector('button[aria-label="editor.bold"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="editor.italic"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="editor.inlineCode"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="community.comment.image"]')).not.toBeNull()
     const file = new File(['image'], 'a.png', { type: 'image/png' })
     const paste = new Event('paste', { bubbles: true, cancelable: true })
     Object.defineProperty(paste, 'clipboardData', { value: { files: [file] } })
@@ -44,4 +48,20 @@ it('keeps private pasted files local until sending and serializes image position
     vi.unstubAllGlobals()
   }
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:local-preview')
+})
+
+it('keeps markdown tools for comments', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(RichComposer, { busy: false, placeholder: 'text', label: 'send' })
+  try {
+    app.mount(host)
+    await vi.waitFor(() => expect(host.querySelector('.tiptap')).not.toBeNull())
+    for (const label of ['editor.bold', 'editor.italic', 'editor.inlineCode']) {
+      expect(host.querySelector(`button[aria-label="${label}"]`)).not.toBeNull()
+    }
+  } finally {
+    app.unmount()
+    host.remove()
+  }
 })

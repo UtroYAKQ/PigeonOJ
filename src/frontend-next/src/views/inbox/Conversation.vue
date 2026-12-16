@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { ref, nextTick, onUnmounted } from 'vue'
+import { computed, ref, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft } from '@lucide/vue'
+import { ChevronLeft, Ellipsis } from '@lucide/vue'
 import { inbox, type Person, type Letter } from '@/api/inbox'
+import { followUser, unfollowUser } from '@/api/users'
 import { confirmDialog } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import RichComposer from '@/components/community/RichComposer.vue'
 import ChatSkeleton from './ChatSkeleton.vue'
 import PrivateContent from './PrivateContent.vue'
@@ -13,14 +21,18 @@ import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import { failure, poll } from './poll'
-const props = defineProps<{ peer: string }>()
+const props = defineProps<{ peer: string; preview?: Person }>()
 const emit = defineEmits<{ back: []; refresh: [] }>()
 const { t } = useI18n()
 const peerUser = ref<Person>(),
   blocked = ref(false),
+  following = ref(false),
+  followedBy = ref(false),
   waiting = ref(false),
   loading = ref(true),
-  more = ref(false)
+  more = ref(false),
+  followPending = ref(false),
+  blockPending = ref(false)
 const items = ref<Letter[]>([]),
   history = ref<HTMLElement>(),
   older = ref(false)
@@ -53,6 +65,10 @@ async function update() {
   disconnected.value = false
   peerUser.value = data.peer
   blocked.value = data.blocked
+  if (!followPending.value) {
+    following.value = data.is_following
+    followedBy.value = data.is_followed_by
+  }
   waiting.value = data.waiting_reply
   if (!after) more.value = data.items.length === 50
   const box = history.value
@@ -120,24 +136,45 @@ async function send(content: string, images: File[]) {
     if (active && !blocked.value) composer.value?.focus()
   }
 }
-async function toggle() {
-  if (
-    !blocked.value &&
-    !(await confirmDialog({
-      title: t('inbox.block'),
-      content: t('inbox.confirm'),
-      positiveText: t('inbox.block'),
-      negativeText: t('action.cancel'),
-      danger: true,
-    }))
-  )
-    return
+const followLabel = computed(() => {
+  if (following.value) return t('social.unfollow')
+  return followedBy.value ? t('social.followBack') : t('social.follow')
+})
+async function toggleFollow() {
+  if (followPending.value) return
+  followPending.value = true
   try {
+    const state = following.value ? await unfollowUser(props.peer) : await followUser(props.peer)
+    following.value = state.is_following
+    followedBy.value = state.is_followed_by
+  } catch (e) {
+    failure(e)
+  } finally {
+    followPending.value = false
+  }
+}
+async function toggle() {
+  if (blockPending.value) return
+  blockPending.value = true
+  try {
+    if (
+      !blocked.value &&
+      !(await confirmDialog({
+        title: t('inbox.block'),
+        content: t('inbox.confirm'),
+        positiveText: t('inbox.block'),
+        negativeText: t('action.cancel'),
+        danger: true,
+      }))
+    )
+      return
     const value = !blocked.value
     await inbox.block(props.peer, value)
     blocked.value = value
   } catch (e) {
     failure(e)
+  } finally {
+    blockPending.value = false
   }
 }
 function report(id: string) {
@@ -161,9 +198,31 @@ function report(id: string) {
           <BaseAvatar :src="peerUser.avatar_url" :name="peerUser.nickname" :size="32" />
           <strong class="truncate text-sm">{{ peerUser.nickname || '—' }}</strong>
         </UserProfileLink>
-        <Button size="sm" variant="ghost" class="ml-auto text-muted-foreground" @click="toggle">{{
-          t(blocked ? 'inbox.unblock' : 'inbox.block')
-        }}</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="ml-auto size-7 text-muted-foreground"
+              :aria-label="t('action.more')"
+            >
+              <Ellipsis class="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-40">
+            <DropdownMenuItem :disabled="followPending" @select="toggleFollow">
+              {{ followLabel }}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              :variant="blocked ? 'default' : 'destructive'"
+              :disabled="blockPending"
+              @select="toggle"
+            >
+              {{ t(blocked ? 'inbox.unblock' : 'inbox.block') }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       <p v-if="disconnected" role="status" class="px-4 py-2 text-xs text-muted-foreground">
         {{ t('inbox.retry') }}
@@ -240,7 +299,7 @@ function report(id: string) {
       </div>
       <ReportDialog v-model:open="reportOpen" target-type="message" :target-id="reported" />
     </template>
-    <ChatSkeleton v-else-if="loading" />
+    <ChatSkeleton v-else-if="loading" :preview="preview" @back="emit('back')" />
     <div v-else class="list-empty">
       {{ t('common.loadFailed')
       }}<Button variant="ghost" @click="emit('back')">{{ t('inbox.chat') }}</Button>

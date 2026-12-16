@@ -34,6 +34,18 @@ from app.services.community.support import (
 
 
 class CommentCases:
+    async def _reply_targets(
+        self, rows: list[Comment]
+    ) -> tuple[dict[uuid.UUID, Comment], list[uuid.UUID]]:
+        ids = {r.reply_to_id for r in rows if r.reply_to_id is not None and not r.is_deleted}
+        if not ids:
+            return {}, []
+        targets = await self.comments.get_by_ids(list(ids))
+        return (
+            {target.id: target for target in targets},
+            [target.user_id for target in targets if not target.is_deleted],
+        )
+
     async def _require_comment_target(
         self, target_type: str, target_id: uuid.UUID, user: User | None
     ) -> Solution | PlazaPost:
@@ -82,25 +94,32 @@ class CommentCases:
             rows, total = await self.comments.list_replies(
                 parent_id, page, page_size, include_deleted
             )
-            authors = await self._author_briefs([r.user_id for r in rows])
-            items = [_comment_out(row, authors) for row in rows]
+            targets, target_authors = await self._reply_targets(rows)
+            authors = await self._author_briefs([r.user_id for r in rows] + target_authors)
+            items = [_comment_out(row, authors, targets) for row in rows]
             return items, total
         rows, total = await self.comments.list_top(
             target_type, target_id, page, page_size, include_deleted
         )
         reply_counts = await self.comments.count_replies([r.id for r in rows])
         grouped = await self.comments.replies_for_parents([r.id for r in rows], include_deleted)
+        previews = {
+            row.id: grouped.get(row.id, [])[:COMMENT_REPLY_PREVIEW_LIMIT] for row in rows
+        }
+        targets, target_authors = await self._reply_targets(
+            [reply for preview in previews.values() for reply in preview]
+        )
         authors = await self._author_briefs(
             [r.user_id for r in rows]
             + [c.user_id for group in grouped.values() for c in group]
+            + target_authors
         )
         items: list[CommentOut] = []
         for row in rows:
             out = _comment_out(row, authors)
             out.reply_count = reply_counts.get(row.id, 0)
             out.replies = [
-                _comment_out(reply, authors)
-                for reply in grouped.get(row.id, [])[:COMMENT_REPLY_PREVIEW_LIMIT]
+                _comment_out(reply, authors, targets) for reply in previews[row.id]
             ]
             items.append(out)
         return items, total
@@ -110,6 +129,7 @@ class CommentCases:
         target = await self._require_comment_target(body.target_type, body.target_id, user)
         if target.status != "published":
             raise APIError(RESOURCE_STATE_CONFLICT, "评论目标当前不可评论", 409)
+        parent = reply_to = None
         if body.parent_id is not None:
             parent = await self.comments.get_by_id(body.parent_id)
             if (
@@ -121,6 +141,19 @@ class CommentCases:
                 raise APIError(RESOURCE_STATE_CONFLICT, "回复的评论不存在", 409)
             if parent.is_deleted:
                 raise APIError(RESOURCE_STATE_CONFLICT, "回复的评论已删除", 409)
+            if body.reply_to_id is not None:
+                reply_to = await self.comments.get_by_id(body.reply_to_id)
+                if (
+                    reply_to is None
+                    or reply_to.parent_id != parent.id
+                    or reply_to.target_type != body.target_type
+                    or reply_to.target_id != body.target_id
+                ):
+                    raise APIError(RESOURCE_STATE_CONFLICT, "回复的评论不存在", 409)
+                if reply_to.is_deleted:
+                    raise APIError(RESOURCE_STATE_CONFLICT, "回复的评论已删除", 409)
+        elif body.reply_to_id is not None:
+            raise APIError(RESOURCE_STATE_CONFLICT, "回复的评论不存在", 409)
         await _claim_cooldown(
             "comment",
             user.id,
@@ -133,12 +166,15 @@ class CommentCases:
                 target_type=body.target_type,
                 target_id=body.target_id,
                 parent_id=body.parent_id,
+                reply_to_id=body.reply_to_id,
                 content=body.content,
             )
         )
         recipients: dict[uuid.UUID, list[str]] = {}
-        if body.parent_id:
-            recipients[parent.user_id] = ["comment_reply"]
+        if parent is not None:
+            recipients[(reply_to if reply_to is not None else parent).user_id] = [
+                "comment_reply"
+            ]
         category = "solution_comment" if body.target_type == "solution" else "plaza_comment"
         recipients.setdefault(target.user_id, []).append(category)
         recipients.pop(user.id, None)
@@ -148,7 +184,14 @@ class CommentCases:
                 if settings is None or getattr(settings, kind):
                     await self.inbox.notify(uid, comment.id, kind)
                     break
-        return _comment_out(comment, {user.id: AuthorBrief.model_validate(user)})
+        authors = {user.id: AuthorBrief.model_validate(user)}
+        if reply_to is not None:
+            authors.update(await self._author_briefs([reply_to.user_id]))
+        return _comment_out(
+            comment,
+            authors,
+            {reply_to.id: reply_to} if reply_to is not None else None,
+        )
 
     async def delete_comment(self, comment_id: uuid.UUID, user: User) -> None:
         """软删（owner / admin；幂等；恢复走 admin 端点）。"""

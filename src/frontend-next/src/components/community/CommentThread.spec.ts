@@ -1,0 +1,172 @@
+import { createApp, nextTick } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({
+    t: (key: string, params?: Record<string, string>) =>
+      params?.name ? `${key}:${params.name}` : key,
+  }),
+}))
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+vi.mock('@lucide/vue', () => ({
+  Loader2: { template: '<span />' },
+  MessageSquare: { template: '<span />' },
+  MessageSquarePlus: { template: '<span />' },
+  X: { template: '<span />' },
+}))
+vi.mock('@/stores/user', () => ({
+  useUserStore: () => ({ isLoggedIn: true, user: { id: 'me', nickname: '我', avatar_url: null } }),
+}))
+vi.mock('@/api/inbox', () => ({ inbox: { locate: vi.fn() } }))
+vi.mock('@/api/community', () => ({
+  listComments: vi.fn(),
+  createComment: vi.fn(),
+  deleteComment: vi.fn(),
+  adminSetCommentStatus: vi.fn(),
+}))
+vi.mock('@/components/common/UserProfileLink.vue', () => ({
+  default: { template: '<span><slot /></span>' },
+}))
+vi.mock('@/components/common/BaseAvatar.vue', () => ({ default: { template: '<span />' } }))
+vi.mock('@/components/common/LineList.vue', () => ({
+  default: {
+    props: ['items'],
+    template:
+      '<div><div v-for="item in items" :key="item.id"><slot name="item" :item="item" /></div><slot /></div>',
+  },
+}))
+vi.mock('@/components/community/ReportDialog.vue', () => ({ default: { template: '<span />' } }))
+vi.mock('./RichComposer.vue', () => ({
+  default: {
+    props: ['placeholder'],
+    emits: ['send'],
+    methods: { clear() {}, focus() {} },
+    template:
+      '<button type="button" class="composer-send" @click="$emit(\'send\', \'回复内容\', [])">{{ placeholder }}</button>',
+  },
+}))
+vi.mock('@/utils/feedback', () => ({
+  message: { error: vi.fn(), success: vi.fn() },
+  confirmDialog: vi.fn(),
+}))
+vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
+vi.mock('@/utils/markdown', () => ({ renderCommentMarkdown: (value: string) => value }))
+
+import { createComment, listComments } from '@/api/community'
+import CommentThread from './CommentThread.vue'
+
+const author = { id: 'author', nickname: '楼主', avatar_url: null }
+const replier = { id: 'replier', nickname: '路人甲', avatar_url: null }
+const me = { id: 'me', nickname: '我', avatar_url: null }
+
+function comment(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'top',
+    parent_id: null,
+    reply_to: null,
+    content: '一级评论',
+    author,
+    is_deleted: false,
+    created_at: '',
+    reply_count: 0,
+    replies: [],
+    ...overrides,
+  }
+}
+
+function page() {
+  const first = comment({ id: 'r1', parent_id: 'top', content: '同感', author: replier })
+  const nested = comment({
+    id: 'r2',
+    parent_id: 'top',
+    content: '回复你',
+    author: me,
+    reply_to: { id: 'r1', author: replier, is_deleted: false },
+  })
+  const deletedTarget = comment({
+    id: 'r3',
+    parent_id: 'top',
+    content: '回复已删除',
+    author: replier,
+    reply_to: { id: 'gone', author: null, is_deleted: true },
+  })
+  return {
+    items: [comment({ reply_count: 3, replies: [first, nested, deletedTarget] })],
+    total: 1,
+    page: 1,
+    page_size: 10,
+  }
+}
+
+async function mount() {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(CommentThread, { targetType: 'solution', targetId: 'sid', flat: true })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.textContent).toContain('一级评论'))
+  return { host, app }
+}
+
+function replyButton(host: HTMLElement, id: string) {
+  return Array.from(host.querySelectorAll<HTMLButtonElement>(`#comment-${id} button`)).find(
+    (button) => button.textContent?.trim() === 'community.comment.reply',
+  )!
+}
+
+describe('CommentThread', () => {
+  beforeEach(() => {
+    vi.mocked(listComments).mockReset()
+    vi.mocked(createComment).mockReset()
+    vi.mocked(listComments).mockResolvedValue(page() as never)
+    vi.mocked(createComment).mockResolvedValue(comment() as never)
+  })
+
+  it('replies to a reply under the same top-level comment and shows the target name', async () => {
+    const { host, app } = await mount()
+    try {
+      expect(host.textContent).toContain('community.comment.replyingTo:路人甲')
+      expect(host.textContent).toContain(
+        'community.comment.replyingTo:community.comment.deletedReplyTarget',
+      )
+      replyButton(host, 'r1').click()
+      await nextTick()
+      const send = host.querySelector<HTMLButtonElement>('.composer-send')!
+      expect(send.textContent).toContain('community.comment.replyPlaceholder:路人甲')
+      send.click()
+      await vi.waitFor(() =>
+        expect(createComment).toHaveBeenCalledWith({
+          target_type: 'solution',
+          target_id: 'sid',
+          parent_id: 'top',
+          reply_to_id: 'r1',
+          content: '回复内容',
+        }),
+      )
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
+  it('keeps direct top-level replies without reply_to_id', async () => {
+    const { host, app } = await mount()
+    try {
+      replyButton(host, 'top').click()
+      await nextTick()
+      const send = host.querySelector<HTMLButtonElement>('.composer-send')!
+      expect(send.textContent).toContain('community.comment.replyPlaceholder:楼主')
+      send.click()
+      await vi.waitFor(() =>
+        expect(createComment).toHaveBeenCalledWith({
+          target_type: 'solution',
+          target_id: 'sid',
+          parent_id: 'top',
+          content: '回复内容',
+        }),
+      )
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})

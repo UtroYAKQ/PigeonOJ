@@ -34,6 +34,11 @@ const total = ref(0),
   loading = ref(true),
   searching = ref(false)
 const keyword = ref('')
+const previewPeer = computed(
+  () =>
+    users.value.find((u) => u.id === peer.value) ??
+    threads.value.find((row) => row.peer.id === peer.value)?.peer,
+)
 let seq = 0
 async function load() {
   const id = ++seq
@@ -144,7 +149,14 @@ function refresh() {
         </template>
       </LineList>
     </aside>
-    <Conversation v-if="peer" :key="peer" :peer="peer" @back="choose()" @refresh="refresh" />
+    <Conversation
+      v-if="peer"
+      :key="peer"
+      :peer="peer"
+      :preview="previewPeer"
+      @back="choose()"
+      @refresh="refresh"
+    />
     <div
       v-else
       class="hidden flex-1 flex-col items-center justify-center gap-3 text-sm text-muted-foreground md:flex"

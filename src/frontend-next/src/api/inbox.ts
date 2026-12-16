@@ -22,6 +22,8 @@ export interface History {
   peer: Person
   blocked: boolean
   waiting_reply: boolean
+  is_following: boolean
+  is_followed_by: boolean
   items: Letter[]
 }
 export interface Counts {

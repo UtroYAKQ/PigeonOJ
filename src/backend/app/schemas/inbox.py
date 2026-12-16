@@ -64,6 +64,8 @@ class History(BaseModel):
     peer: AuthorBrief
     blocked: bool
     waiting_reply: bool
+    is_following: bool
+    is_followed_by: bool
     items: list[Letter]
 
 

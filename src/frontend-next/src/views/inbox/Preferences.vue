@@ -198,6 +198,84 @@ async function unblock(id: string) {
       </Card>
     </div>
   </div>
-  <Skeleton v-else-if="loading" class="min-h-0 flex-1 rounded-xl" />
+  <div
+    v-else-if="loading"
+    role="status"
+    aria-busy="true"
+    class="min-h-0 flex-1 overflow-y-auto pb-4 pr-1 lg:overflow-hidden"
+  >
+    <span class="sr-only">{{ t('common.loading') }}</span>
+    <div
+      class="grid items-start gap-5 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:items-stretch"
+    >
+      <Card class="flex min-h-0 flex-col overflow-hidden rounded-xl shadow-sm">
+        <div class="flex min-h-0 flex-1 flex-col">
+          <div class="min-h-0 flex-1 overflow-y-auto">
+            <CardHeader>
+              <CardTitle class="flex items-center gap-2 text-base"
+                ><Bell class="size-4" />{{ t('inbox.events') }}</CardTitle
+              >
+              <CardDescription>{{ t('inbox.noticeHint') }}</CardDescription>
+            </CardHeader>
+            <CardContent class="space-y-4">
+              <template v-for="(key, i) in fields" :key="key">
+                <Separator v-if="i" />
+                <div class="flex items-center justify-between gap-4">
+                  <span class="flex-1 text-sm leading-snug">{{ t(`inbox.notify.${key}`) }}</span>
+                  <Skeleton class="h-5 w-9 shrink-0 rounded-full" />
+                </div>
+              </template>
+            </CardContent>
+            <Separator />
+            <CardHeader>
+              <CardTitle class="flex items-center gap-2 text-base"
+                ><ShieldCheck class="size-4" />{{ t('inbox.privacy') }}</CardTitle
+              >
+              <CardDescription>{{ t('inbox.who') }}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div class="space-y-2">
+                <div
+                  v-for="mode in modes"
+                  :key="mode.id"
+                  class="flex items-center gap-3 rounded-lg border p-3.5"
+                >
+                  <component :is="mode.icon" class="size-4 shrink-0 text-muted-foreground" />
+                  <span class="flex-1 space-y-1 leading-snug">
+                    <span class="block">{{ t(`inbox.${mode.id}`) }}</span>
+                    <span class="block text-xs text-muted-foreground">{{ t(mode.hint) }}</span>
+                  </span>
+                  <Skeleton class="size-4 shrink-0 rounded-full" />
+                </div>
+              </div>
+            </CardContent>
+          </div>
+          <Separator />
+          <CardFooter class="flex-wrap justify-end gap-2 py-4">
+            <span class="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground"
+              ><Loader2 class="size-3.5 animate-spin" />{{ t('common.loading') }}</span
+            >
+            <Button type="button" disabled>{{ t('inbox.save') }}</Button>
+          </CardFooter>
+        </div>
+      </Card>
+      <Card class="flex min-h-0 flex-col overflow-hidden rounded-xl shadow-sm">
+        <CardHeader>
+          <CardTitle class="flex items-center gap-2 text-base"
+            ><UserRoundX class="size-4" />{{ t('inbox.blocks') }}</CardTitle
+          >
+          <CardDescription>{{ t('inbox.blockHint') }}</CardDescription>
+        </CardHeader>
+        <CardContent class="flex min-h-0 flex-1 flex-col">
+          <div
+            class="flex flex-1 flex-col items-center justify-center gap-2.5 py-10 text-sm text-muted-foreground"
+          >
+            <Loader2 class="size-5 animate-spin" />
+            <span>{{ t('common.loading') }}</span>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  </div>
   <div v-else class="list-empty">{{ t('common.loadFailed') }}</div>
 </template>

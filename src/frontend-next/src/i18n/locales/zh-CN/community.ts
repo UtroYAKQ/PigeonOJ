@@ -17,6 +17,7 @@ export default {
       deleteTitle: '删除评论',
       deleteConfirm: '确定删除这条评论吗？删除后将不再显示。',
       deletedAuthor: '已注销',
+      deletedReplyTarget: '已删除评论',
       deletedTag: '已删除',
       deletedContent: '该评论已删除',
       viewAllReplies: '查看全部 {count} 条回复',

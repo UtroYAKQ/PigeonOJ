@@ -328,7 +328,7 @@ async def test_comment_two_level_and_soft_delete(client, admin_headers, user_hea
         await client.post("/api/v1/inbox/notifications/read?nid=" + notice["id"], headers=headers)
         assert (await client.get("/api/v1/inbox/unread-count", headers=headers)).json()["data"]["total"] == 0
 
-    # 楼中楼（对回复回复）→ 3002
+    # parent_id 指向回复仍非法（两级存储，点名回复走 reply_to_id）→ 3002
     resp = await client.post(
         "/api/v1/comments",
         json={
@@ -414,6 +414,133 @@ async def test_comment_two_level_and_soft_delete(client, admin_headers, user_hea
     sid2 = resp.json()["data"]["id"]
     resp = await client.delete(f"/api/v1/comments/{sid2}", headers=user_headers)
     assert resp.json()["code"] == 2003
+
+
+@pytest.mark.asyncio
+async def test_comment_reply_to_reply(client, admin_headers, user_headers):
+    pid = (await _create_problem(client, admin_headers))["id"]
+    await _publish_problem(pid)
+    resp = await client.post(
+        f"/api/v1/problems/{pid}/solutions",
+        json={"title": "题解", "content": "正文", "status": "published"},
+        headers=admin_headers,
+    )
+    sid = resp.json()["data"]["id"]
+    third = await _user_headers(client, "reply-target@example.com")
+
+    top = (
+        await client.post(
+            "/api/v1/comments",
+            json={"target_type": "solution", "target_id": sid, "content": "一级评论"},
+            headers=user_headers,
+        )
+    ).json()["data"]
+    first_reply = (
+        await client.post(
+            "/api/v1/comments",
+            json={
+                "target_type": "solution",
+                "target_id": sid,
+                "parent_id": top["id"],
+                "content": "回复一级",
+            },
+            headers=admin_headers,
+        )
+    ).json()["data"]
+    assert first_reply["reply_to"] is None
+    await client.post("/api/v1/inbox/notifications/read", headers=admin_headers)
+    await client.post("/api/v1/inbox/notifications/read", headers=user_headers)
+
+    resp = await client.post(
+        "/api/v1/comments",
+        json={
+            "target_type": "solution",
+            "target_id": sid,
+            "parent_id": top["id"],
+            "reply_to_id": first_reply["id"],
+            "content": "回复你的回复",
+        },
+        headers=third,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    nested = resp.json()["data"]
+    assert nested["parent_id"] == top["id"]
+    assert nested["reply_to"] == {
+        "id": first_reply["id"],
+        "author": first_reply["author"],
+        "is_deleted": False,
+    }
+
+    admin_notices = (
+        await client.get("/api/v1/inbox/notifications?unread=true", headers=admin_headers)
+    ).json()["data"]
+    assert admin_notices["total"] == 1
+    assert admin_notices["items"][0]["kind"] == "comment_reply"
+    assert admin_notices["items"][0]["comment_id"] == nested["id"]
+    assert (
+        await client.get("/api/v1/inbox/notifications?unread=true", headers=user_headers)
+    ).json()["data"]["total"] == 0
+    location = (
+        await client.get("/api/v1/inbox/comments/" + nested["id"], headers=admin_headers)
+    ).json()["data"]
+    assert location == {"page": 1, "parent_id": top["id"], "reply_page": 1}
+
+    top_page = (
+        await client.get(f"/api/v1/comments?target_type=solution&target_id={sid}")
+    ).json()["data"]
+    assert top_page["items"][0]["reply_count"] == 2
+    previews = top_page["items"][0]["replies"]
+    assert [r["id"] for r in previews] == [first_reply["id"], nested["id"]]
+    assert previews[1]["reply_to"]["id"] == first_reply["id"]
+    assert previews[1]["reply_to"]["author"] == first_reply["author"]
+    replies_page = (
+        await client.get(
+            f"/api/v1/comments?target_type=solution&target_id={sid}&parent_id={top['id']}"
+        )
+    ).json()["data"]
+    assert [r["id"] for r in replies_page["items"]] == [first_reply["id"], nested["id"]]
+
+    for payload in (
+        {
+            "target_type": "solution",
+            "target_id": sid,
+            "parent_id": top["id"],
+            "reply_to_id": top["id"],
+            "content": "错误指向一级评论",
+        },
+        {
+            "target_type": "solution",
+            "target_id": sid,
+            "reply_to_id": first_reply["id"],
+            "content": "缺少父评论",
+        },
+    ):
+        resp = await client.post("/api/v1/comments", json=payload, headers=user_headers)
+        assert resp.json()["code"] == 3002
+
+    await client.delete("/api/v1/comments/" + first_reply["id"], headers=admin_headers)
+    top_row = (
+        await client.get(f"/api/v1/comments?target_type=solution&target_id={sid}")
+    ).json()["data"]["items"][0]
+    assert top_row["reply_count"] == 1
+    assert top_row["replies"][0]["id"] == nested["id"]
+    assert top_row["replies"][0]["reply_to"] == {
+        "id": first_reply["id"],
+        "author": None,
+        "is_deleted": True,
+    }
+    resp = await client.post(
+        "/api/v1/comments",
+        json={
+            "target_type": "solution",
+            "target_id": sid,
+            "parent_id": top["id"],
+            "reply_to_id": first_reply["id"],
+            "content": "回复已删除",
+        },
+        headers=user_headers,
+    )
+    assert resp.json()["code"] == 3002
 
 
 @pytest.mark.asyncio

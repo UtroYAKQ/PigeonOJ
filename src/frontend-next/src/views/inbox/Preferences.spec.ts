@@ -51,6 +51,44 @@ it('restores unsaved changes and submits the chosen notification and privacy set
   }
 })
 
+it('keeps the settings layout visible while loading', async () => {
+  const initial = {
+    solution_comment: true,
+    plaza_comment: true,
+    comment_reply: true,
+    receive: 'all' as const,
+  }
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  vi.mocked(inbox.settings).mockImplementation(async () => {
+    await gate
+    return initial
+  })
+  vi.mocked(inbox.blocks).mockImplementation(async () => {
+    await gate
+    return []
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(Preferences)
+  app.mount(host)
+  try {
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('common.loading')
+    expect(host.textContent).toContain('inbox.events')
+    expect(host.textContent).toContain('inbox.privacy')
+    expect(host.textContent).toContain('inbox.blocks')
+    expect(host.querySelectorAll('[role=switch]')).toHaveLength(0)
+    release()
+    await vi.waitFor(() => expect(host.querySelectorAll('[role=switch]')).toHaveLength(3))
+    expect(host.querySelector('[role="status"]')).toBeNull()
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
 it('paginates the blocklist and clamps the page after unblocking the last entry', async () => {
   const initial = {
     solution_comment: true,

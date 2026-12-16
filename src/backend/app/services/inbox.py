@@ -16,6 +16,7 @@ from app.core.redis import get_redis
 from app.models.inbox import Message, SystemEvent
 from app.models.user import User
 from app.repositories.admin import ReportRepository
+from app.repositories.follow import UserFollowRepository
 from app.repositories.inbox import InboxRepository
 from app.repositories.user import UserRepository
 from app.schemas.community import AuthorBrief
@@ -56,6 +57,7 @@ class InboxService:
     def __init__(self, db: AsyncSession, community: CommunityService, files: FileService) -> None:
         self.files = files
         self.reports = ReportRepository(db)
+        self.follows = UserFollowRepository(db)
         self.repo = InboxRepository(db)
         self.users = UserRepository(db)
         self.community = community
@@ -172,10 +174,13 @@ class InboxService:
         if not thread and peer.status not in ("active", "frozen"):
             raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         rows = await self.repo.history(thread.id, after, before) if thread else []
+        is_following, is_followed_by = (await self.follows.relations_with(uid, [pid]))[pid]
         return History(
             waiting_reply=await self.repo.waiting_reply(thread.id, uid, pid) if thread else False,
             peer=brief(peer),
             blocked=await self.repo.blocked(uid, pid),
+            is_following=is_following,
+            is_followed_by=is_followed_by,
             items=[letter(m) for m in rows],
         )
 

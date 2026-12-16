@@ -65,7 +65,7 @@ function syncComposerPosition(): void {
 
 
 const submitting = ref(false)
-const replyTo = ref<{ id: string; name: string } | null>(null)
+const replyTo = ref<{ parentId: string; replyToId?: string; name: string } | null>(null)
 
 const expanded = ref<Record<string, CommentNode[] | undefined>>({})
 const replyLoading = ref<Record<string, boolean>>({})
@@ -119,7 +119,11 @@ function closeComposer(): void {
 }
 
 function beginReply(node: CommentNode): void {
-  replyTo.value = { id: node.parent_id ?? node.id, name: authorName(node) }
+  replyTo.value = {
+    parentId: node.parent_id ?? node.id,
+    replyToId: node.parent_id ? node.id : undefined,
+    name: authorName(node),
+  }
   openComposer()
 }
 
@@ -133,7 +137,8 @@ async function submit(payload: string): Promise<void> {
     await createComment({
       target_type: props.targetType,
       target_id: props.targetId,
-      parent_id: replyTo.value?.id,
+      parent_id: replyTo.value?.parentId,
+      ...(replyTo.value?.replyToId ? { reply_to_id: replyTo.value.replyToId } : {}),
       content: payload,
     })
     message.success(t('community.comment.sent'))
@@ -386,6 +391,15 @@ onUnmounted(() => {
                             :nickname="authorName(reply)"
                             class="font-medium"
                           />
+                          <span v-if="reply.reply_to" class="text-muted-foreground">
+                            {{
+                              t('community.comment.replyingTo', {
+                                name:
+                                  reply.reply_to.author?.nickname ??
+                                  t('community.comment.deletedReplyTarget'),
+                              })
+                            }}
+                          </span>
                           <span class="tabular-nums text-muted-foreground">
                             {{ formatDateTime(reply.created_at) }}
                           </span>
@@ -398,7 +412,15 @@ onUnmounted(() => {
                         <p v-else class="mt-0.5 italic text-muted-foreground">
                           {{ t('community.comment.deletedContent') }}
                         </p>
-                        <div class="mt-1 flex items-center gap-3 text-[11.5px] text-muted-foreground">
+                        <div class="mt-1 flex flex-wrap items-center gap-3 text-[11.5px] text-muted-foreground">
+                          <button
+                            v-if="!reply.is_deleted && userStore.isLoggedIn && !adminMode"
+                            type="button"
+                            class="hover:text-foreground"
+                            @click="beginReply(reply)"
+                          >
+                            {{ t('community.comment.reply') }}
+                          </button>
                           <button
                             v-if="!reply.is_deleted && userStore.isLoggedIn && !adminMode"
                             type="button"
@@ -469,7 +491,11 @@ onUnmounted(() => {
         ref="composer"
         :busy="submitting"
         :disabled="disabled || !composerOpen"
-        :placeholder="t('community.comment.placeholder')"
+        :placeholder="
+          replyTo
+            ? t('community.comment.replyPlaceholder', { name: replyTo.name })
+            : t('community.comment.placeholder')
+        "
         :label="t('community.comment.submit')"
         @send="submit"
       />

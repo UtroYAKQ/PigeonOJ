@@ -113,11 +113,12 @@ class SolutionDetail(SolutionSummary):
 
 
 class CommentCreate(BaseModel):
-    """发表评论 / 回复：parent_id 仅允许挂一级评论（服务层校验）。"""
+    """发表评论 / 回复：parent_id 仅允许挂一级评论；reply_to_id 可点名同父回复下的一条回复。"""
 
     target_type: CommentTargetTypeLiteral
     target_id: uuid.UUID
     parent_id: uuid.UUID | None = None
+    reply_to_id: uuid.UUID | None = None
     content: str = Field(min_length=1, max_length=COMMENT_CONTENT_MAX_CHARS)
 
     @field_validator("target_type")
@@ -128,11 +129,20 @@ class CommentCreate(BaseModel):
         return value
 
 
+class CommentReplyTo(BaseModel):
+    """被回复的回复摘要；目标软删后 author 置空并标记 is_deleted。"""
+
+    id: uuid.UUID
+    author: AuthorBrief | None = None
+    is_deleted: bool = False
+
+
 class CommentOut(BaseModel):
     """评论输出（软删占位：content / author 置空，行保留）。"""
 
     id: uuid.UUID
     parent_id: uuid.UUID | None
+    reply_to: CommentReplyTo | None = None
     content: str | None
     author: AuthorBrief | None
     is_deleted: bool
