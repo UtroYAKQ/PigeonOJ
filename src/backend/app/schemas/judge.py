@@ -178,6 +178,8 @@ class SubmissionDetail(BaseModel):
 
     id: uuid.UUID
     problem_id: uuid.UUID
+    user_id: uuid.UUID
+    nickname: str | None = None
     language: str
     submit_type: SubmitType
     # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）

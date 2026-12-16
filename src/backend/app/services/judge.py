@@ -31,6 +31,7 @@ from app.models.problem import Problem
 from app.repositories.sandbox_config import SandboxConfigRepository
 from app.repositories.submission import SubmissionRepository
 from app.repositories.test_case import TestCaseRepository
+from app.repositories.user import UserRepository
 from app.rpc.judge_gateway import (
     GatewayBusyError,
     GatewayTimeoutError,
@@ -227,6 +228,7 @@ class SubmissionService(ActorScope):
         self.submissions = SubmissionRepository(db)
         self.test_cases = TestCaseRepository(db)
         self.sandbox_configs = SandboxConfigRepository(db)
+        self.users = UserRepository(db)
         self.org_roles = RoleService(db)
         self._problem_policy = ProblemPolicy()
         self._init_actor_scope(
@@ -601,8 +603,10 @@ class SubmissionService(ActorScope):
         不作为排序依据；不在集合内的历史行（测试点已被替换 / 删除）按落库顺序排尾。
         """
         results = await self.submissions.list_case_results(submission.id)
+        detail = SubmissionDetailOut.model_validate(submission)
+        detail.nickname = (await self.users.get_nicknames([submission.user_id])).get(submission.user_id)
         if not results:
-            return SubmissionDetailOut.model_validate(submission)
+            return detail
         position_by_case = await self._judged_case_position(submission)
         results.sort(key=lambda r: position_by_case.get(r.test_case_id, len(position_by_case)))
         case_ids = [r.test_case_id for r in results if r.test_case_id]
@@ -622,7 +626,6 @@ class SubmissionService(ActorScope):
             )
             for r in results
         ]
-        detail = SubmissionDetailOut.model_validate(submission)
         detail.cases = cases
         return detail
 

@@ -942,6 +942,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET | /admin/submissions | admin | 全站提交面板（提交类型 / 用户 / 题目 / 状态 / 语言 / `problem_scope` 来源筛选） |
 
 **提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。练习 / 比赛 / 题单 / 团队提交统一在 `SubmissionService` 前置校验。
+**提交详情响应**：上述提交详情端点（`/submissions/{id}`、`/problems/{id}/submissions/{sid}`、比赛 / 团队 / 团队题单提交详情）统一返回提交人 `user_id` 与 `nickname`（用户记录缺失时 `nickname` 为 `null`），前端评测结果页据此展示提交人主页链接。
 **越权**：`submit_type=contest` 的 `contest_id` 由服务端推导；`submit_type=verify` 校验 `verification.verifier_id` 与当前用户一致。
 
 ### 10.8 用户自测

@@ -774,6 +774,8 @@ async def test_submission_history_and_detail(client, admin_headers, user_headers
     detail = resp.json()["data"]
     assert detail["code"] == "int main(){}"
     assert detail["language"] == "cpp17"
+    assert detail["nickname"] == "管理员"
+    assert uuid.UUID(detail["user_id"])
     assert isinstance(detail["cases"], list)
     assert detail["score"] is not None
 
@@ -967,6 +969,8 @@ async def test_problem_submission_detail_manage_view(client, admin_headers, user
     body = resp.json()
     assert body["code"] == 0, body
     assert body["data"]["code"] == "int main(){}"
+    assert body["data"]["nickname"] == "普通用户"
+    assert uuid.UUID(body["data"]["user_id"])
     assert isinstance(body["data"]["cases"], list)
 
     # 提交不属于该题目 → 3001

@@ -51,7 +51,12 @@ const lines = useHighlightedCode(
         <CodeBlockCopyButton :value="code" />
       </CodeBlockActions>
     </CodeBlockHeader>
-    <CodeBlockContent class="cursor-text" :class="maxHeight || undefined" line-numbers>
+    <CodeBlockContent
+      class="cursor-text"
+      :class="maxHeight || undefined"
+      line-numbers
+      :line-count="lines.length"
+    >
       <CodeBlockLine v-for="(line, index) in lines" :key="index">
         <CodeBlockToken v-for="(token, tokenIndex) in line" :key="tokenIndex" :token="token" />
       </CodeBlockLine>

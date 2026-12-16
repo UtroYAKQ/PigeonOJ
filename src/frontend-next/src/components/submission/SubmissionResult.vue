@@ -7,6 +7,7 @@ import CodeBlockView from '@/components/common/CodeBlockView.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { TONE_TEXT_CLASSES } from '@/components/common/tone'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Button } from '@/components/ui/button'
@@ -108,6 +109,18 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
         <div v-if="$slots['status-actions']" class="ml-auto">
           <slot name="status-actions" />
         </div>
+      </div>
+
+      <div
+        v-if="submission.nickname"
+        class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
+      >
+        <span class="text-muted-foreground">{{ t('problems.submission.submitter') }}</span>
+        <UserProfileLink
+          :user-id="submission.user_id"
+          :nickname="submission.nickname"
+          class="font-medium text-foreground"
+        />
       </div>
 
       <div class="my-5 h-px bg-border" role="separator" />

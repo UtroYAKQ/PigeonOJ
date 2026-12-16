@@ -15,7 +15,7 @@ defineProps<{
     v-if="userId && nickname"
     :to="profilePath(route, userId)"
     :aria-label="nickname"
-    class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm align-middle transition-colors hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm align-middle transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
     @click.stop
     @keydown.enter.stop
     @keydown.space.stop

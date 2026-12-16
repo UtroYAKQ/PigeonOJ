@@ -1,13 +1,15 @@
 import { createApp, h } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/i18n'
 import type { Submission } from '@/types'
 import SubmissionResult from './SubmissionResult.vue'
 
-const scoreLabel = (i18n.global as unknown as { t: (key: string) => string }).t(
-  'problems.submission.score',
-)
+const translate = (key: string) => (i18n.global as unknown as { t: (key: string) => string }).t(key)
+
+const scoreLabel = translate('problems.submission.score')
+const submitterLabel = translate('problems.submission.submitter')
 
 function submissionWith(rule: 'ACM' | 'IOI'): Submission {
   return {
@@ -33,11 +35,20 @@ function submissionWith(rule: 'ACM' | 'IOI'): Submission {
   }
 }
 
-function mount(submission: Submission) {
+async function mount(submission: Submission) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: {} },
+      { path: '/users/:id', name: 'user-public-profile', component: {} },
+    ],
+  })
+  await router.push('/')
+  await router.isReady()
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ render: () => h(SubmissionResult, { submission }) })
-  app.use(i18n)
+  app.use(i18n).use(router)
   app.mount(host)
   return {
     host,
@@ -49,19 +60,40 @@ function mount(submission: Submission) {
 }
 
 describe('SubmissionResult score display', () => {
-  it('hides score tiles and case score column for ACM', () => {
-    const { host, unmount } = mount(submissionWith('ACM'))
+  it('hides score tiles and case score column for ACM', async () => {
+    const { host, unmount } = await mount(submissionWith('ACM'))
 
     expect(host.textContent ?? '').not.toContain(scoreLabel)
     expect(host.textContent ?? '').toContain('10')
     unmount()
   })
 
-  it('keeps score for IOI', () => {
-    const { host, unmount } = mount(submissionWith('IOI'))
+  it('keeps score for IOI', async () => {
+    const { host, unmount } = await mount(submissionWith('IOI'))
 
     expect(host.textContent ?? '').toContain(scoreLabel)
     expect(host.textContent ?? '').toContain('100')
+    unmount()
+  })
+
+  it('shows submitter profile link when nickname is present', async () => {
+    const { host, unmount } = await mount({
+      ...submissionWith('IOI'),
+      user_id: 'u1',
+      nickname: 'Alice',
+    })
+
+    const link = host.querySelector('a[aria-label="Alice"]')
+    expect(link?.getAttribute('href')).toBe('/users/u1')
+    expect(host.textContent ?? '').toContain(submitterLabel)
+    unmount()
+  })
+
+  it('hides submitter row when nickname is missing', async () => {
+    const { host, unmount } = await mount(submissionWith('IOI'))
+
+    expect(host.querySelector('a')).toBeNull()
+    expect(host.textContent ?? '').not.toContain(submitterLabel)
     unmount()
   })
 })

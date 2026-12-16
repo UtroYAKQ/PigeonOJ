@@ -98,7 +98,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 3.4 代码展示与编辑器
 
-- 只读代码统一 `common/CodeBlockView.vue`（封装 `ui/code-block`：语言标签 + highlight.js 同步高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后同步上色。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`，新增语言须在 `ui/code-block/highlighter.ts` 注册
+- 只读代码统一 `common/CodeBlockView.vue`（封装 `ui/code-block`：语言标签 + highlight.js 同步高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后同步上色。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`，新增语言须在 `ui/code-block/highlighter.ts` 注册。行号采用每行显式两列网格（`--line-number-width` 按末行行号位数计算，`CodeBlockView` 传 `line-count`），不依赖 CSS subgrid，避免不支持的移动浏览器行号错位
 - 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效；6 种等宽字体全部随应用打包（`@fontsource`），不依赖用户系统是否安装，连字经 `--cm-ligatures` 按字体选项配置（不要硬编码为关闭）
 - 语言选择偏好写浏览器 `localStorage`（`pigeonoj.preferredLanguage`）：题目草稿 meta 优先，其次全局偏好；用户切换语言即更新，新开题目不再固定回 C++17
 - `CodeEditor` 自身不设最小高度（`min-h-0`），由父容器给定；需要时在父级 `min-h-*` 声明，避免嵌套最小高度叠加导致相邻面板溢出
@@ -117,7 +117,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
   - CodeMirror 在 ≤640px 自动开启换行（`EditorView.lineWrapping`）
   - 题目上下文统一用 `buildProblemContextRoutes`（`router/routes/problemContextRoutes.ts`）生成一棵子树：无 title 的分组节点 + 默认子路由写题页（`ProblemDetailView`）+ `submissions/:id` 评测 + `solutions...` 题解。题库 / 题单 / 比赛 / 团队 / 团队题单 / 团队比赛 / 组织 / 错题本以及个人中心最近提交和比赛记录下的题目都走它，禁止再逐条手写 problem/submission/solutions 路由（避免重复与面包屑错位）。面包屑仍由各 `ProblemContextDef.contextParents` 声明上下文详情链；题解列表 `keepAlive`、比赛题解 `contestGate` 由工厂统一带上
 - 提交历史经 `MySubmissionsDialog` 懒加载分页（`sm:max-w-[760px]`、高 `min(72vh,520px)`），行点击进入上下文内评测结果页
-- 题目预览与评测结果同为 `PageShell` 无框分区：标题 + 灰色说明 + 细分隔线，刷新 / 返回放页头，统计用纯文本，代码与测试点各自成段
+- 题目预览与评测结果同为 `PageShell` 无框分区：标题 + 灰色说明 + 细分隔线，刷新 / 返回放页头，统计用纯文本，代码与测试点各自成段；评测结果在状态行下方以 `UserProfileLink` 展示提交人（取详情响应 `user_id` / `nickname`），窄屏自然换行不隐藏
 
 ### 3.6 可访问性
 
@@ -143,7 +143,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 - 公开个人主页和本人主页共用四张统计卡、左侧题海星图、右侧双环图布局。公开页仅使用公开汇总展示提交分布和近一年活跃日分布，保留关注功能。公开个人主页的「公开题解」和「广场帖子」列表撑满右栏剩余高度，分页靠底，空态在列表区域内居中。长列表在分页上方滚动。
 
-- 展示用户身份时，昵称与头像均可访问公开主页。用户链接遵循 §6.2 的上下文规则。后台始终走管理员路由，用户管理原地址 `/admin/users/:id`、前台独立主页 `/users/:id` 保持可用。新增入口复用 `UserProfileLink`，只使用现有用户标识，不按昵称猜测用户。团队管理、举报、比赛提交列表直接使用响应中的 `creator_id`、`reporter_id`、`user_id`，无需额外查询详情。已删除评论和缺少用户标识的记录保持静态。点击链接不触发行操作。用户选择器在新标签页打开主页以保留表单，账户菜单和头像上传保持原操作。
+- 展示用户身份时，昵称与头像均可访问公开主页。用户链接遵循 §6.2 的上下文规则。后台始终走管理员路由，用户管理原地址 `/admin/users/:id`、前台独立主页 `/users/:id` 保持可用。新增入口复用 `UserProfileLink`，只使用现有用户标识，不按昵称猜测用户。团队管理、举报、比赛提交列表直接使用响应中的 `creator_id`、`reporter_id`、`user_id`，无需额外查询详情。已删除评论和缺少用户标识的记录保持静态。点击链接不触发行操作。用户选择器在新标签页打开主页以保留表单，账户菜单和头像上传保持原操作。用户链接悬停仅变色（`hover:text-primary`），不加下划线。
 
 - 一级侧栏是业务区块入口；子路由激活时一级菜单保持激活。桌面和移动侧栏共用 `activeMenu()`，优先使用可见菜单中的 `meta.activeMenu`，未指定时按完整路径段做最长前缀匹配
 - 对象上下文页面（创建题目、编辑、提交详情、评测结果）标记 `meta.contextPage: true` + `meta.hidden: true`；归属工作台用 `breadcrumbParent` 声明
@@ -255,7 +255,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 | `CodeEditor` / `SplitPane` | CodeMirror 6 编辑器（异步壳）/ 可拖拽双栏 |
 | `EmailCodeInput` / `UserEmailPicker` | 邮箱验证码输入 / 邮箱精确查询选人 |
 | `components/problem/*` | 题目元信息、题面、样例、工作台、提交历史、标签选择、测试点导入、SPJ 编辑 |
-| `components/submission/SubmissionResult.vue` | 评测结果页统一展示（统计 / 代码 / 测试点） |
+| `components/submission/SubmissionResult.vue` | 评测结果页统一展示（统计 / 提交人 / 代码 / 测试点） |
 | `components/problemsets/ProblemPicker.vue` | 题库选择弹窗 |
 | `components/contests/*`、`components/teams/*` | 比赛 / 团队领域组件 |
 | `components/community/CommentThread.vue`、`ReportDialog.vue` | 评论与举报 |

@@ -267,6 +267,7 @@ list: {
       score: 'Score',
       time: 'Time',
       memory: 'Memory',
+      submitter: 'Submitter',
       verifyType: 'Verification submission',
       errorMessage: 'Compile / runtime error message',
       caseResults: 'Test case results',

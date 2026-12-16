@@ -264,6 +264,7 @@ export default {
       score: '得分',
       time: '耗时',
       memory: '内存',
+      submitter: '提交人',
       verifyType: '验题提交',
       errorMessage: '编译 / 运行错误信息',
       caseResults: '测试点明细',
