@@ -148,6 +148,22 @@ describe('CommentThread', () => {
     }
   })
 
+  it('keeps the write button label unchanged when toggling the composer', async () => {
+    const { host, app } = await mount()
+    try {
+      const write = Array.from(host.querySelectorAll<HTMLButtonElement>('header button')).find(
+        (button) => button.textContent?.includes('community.comment.write'),
+      )!
+      write.click()
+      await nextTick()
+      expect(write.textContent).toContain('community.comment.write')
+      expect(write.textContent).not.toContain('community.comment.collapse')
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
   it('keeps direct top-level replies without reply_to_id', async () => {
     const { host, app } = await mount()
     try {

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import { BookOpen, ChevronDown, History, Loader2, Settings } from '@lucide/vue'
+import { BookOpen, ChevronDown, History, Loader2, Play, Send, Settings } from '@lucide/vue'
 
 import { addBookmark, getBookmarkStatus, removeBookmark } from '@/api/problems'
 import CodeEditor from '@/components/common/CodeEditor.vue'
@@ -437,25 +437,42 @@ function importSampleInput(input: string): void {
         ref="rightRef"
         class="code-surface flex h-[min(70lvh,640px)] min-h-[360px] flex-col min-[900px]:h-full min-[900px]:min-h-[420px]"
       >
-        <div ref="toolbarRef" class="flex shrink-0 flex-wrap items-center gap-2 pb-2">
+        <div
+          ref="toolbarRef"
+          class="workbench-toolbar flex shrink-0 flex-wrap items-center gap-2 pb-2"
+        >
           <LanguageSelect v-model="language" />
           <div class="ml-auto flex items-center gap-2">
-            <Button variant="outline" size="sm" @click="settingsOpen = true">
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="t('problems.detail.settings')"
+              :title="t('problems.detail.settings')"
+              @click="settingsOpen = true"
+            >
               <Settings class="size-4" />
-              {{ t('problems.detail.settings') }}
+              <span class="toolbar-label">{{ t('problems.detail.settings') }}</span>
             </Button>
-            <Button variant="outline" size="sm" @click="emit('show-submissions')">
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="t('problems.detail.mySubmissions')"
+              :title="t('problems.detail.mySubmissions')"
+              @click="emit('show-submissions')"
+            >
               <History class="size-4" />
-              {{ t('problems.detail.mySubmissions') }}
+              <span class="toolbar-label">{{ t('problems.detail.mySubmissions') }}</span>
             </Button>
             <Button
               v-if="solutionsHref"
               variant="outline"
               size="sm"
+              :aria-label="t('problems.solutions.title')"
+              :title="t('problems.solutions.title')"
               @click="router.push(solutionsHref)"
             >
               <BookOpen class="size-4" />
-              {{ t('problems.solutions.title') }}
+              <span class="toolbar-label">{{ t('problems.solutions.title') }}</span>
             </Button>
           </div>
         </div>
@@ -496,13 +513,14 @@ function importSampleInput(input: string): void {
           </button>
           <div class="flex min-h-0 flex-1 flex-col">
             <div
-              class="flex shrink-0 flex-wrap items-center gap-2 px-2.5 py-1.5"
+              class="console-toolbar flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5"
               :class="consoleCollapsed ? '' : 'border-b border-border'"
             >
-              <div role="tablist" class="flex items-center gap-1">
+              <div role="tablist" class="flex items-center gap-0.5">
                 <Button
                   :variant="activeTab === 'result' ? 'secondary' : 'ghost'"
                   size="xs"
+                  class="px-1.5"
                   role="tab"
                   :aria-selected="activeTab === 'result'"
                   :class="activeTab === 'result' ? 'text-foreground' : 'text-muted-foreground'"
@@ -513,6 +531,7 @@ function importSampleInput(input: string): void {
                 <Button
                   :variant="activeTab === 'input' ? 'secondary' : 'ghost'"
                   size="xs"
+                  class="px-1.5"
                   role="tab"
                   :aria-selected="activeTab === 'input'"
                   :class="activeTab === 'input' ? 'text-foreground' : 'text-muted-foreground'"
@@ -525,16 +544,28 @@ function importSampleInput(input: string): void {
               <Button
                 variant="outline"
                 size="sm"
+                class="px-2"
                 :disabled="!code.trim() || selfTesting"
+                :aria-label="t('problems.detail.selfTestRun')"
+                :title="t('problems.detail.selfTestRun')"
                 @click="runSelfTest"
               >
                 <Loader2 v-if="selfTesting" class="size-4 animate-spin" />
-                {{ t('problems.detail.selfTestRun') }}
+                <Play v-else class="size-4" />
+                <span class="toolbar-label">{{ t('problems.detail.selfTestRun') }}</span>
               </Button>
               <div class="flex-1" />
-              <Button size="sm" :disabled="submitDisabled || submitting" @click="emit('submit')">
+              <Button
+                size="sm"
+                class="px-2"
+                :disabled="submitDisabled || submitting"
+                :aria-label="t('problems.detail.submit')"
+                :title="t('problems.detail.submit')"
+                @click="emit('submit')"
+              >
                 <Loader2 v-if="submitting" class="size-4 animate-spin" />
-                {{ t('problems.detail.submit') }}
+                <Send v-else class="size-4" />
+                <span class="toolbar-label">{{ t('problems.detail.submit') }}</span>
               </Button>
             </div>
 
@@ -608,3 +639,16 @@ function importSampleInput(input: string): void {
     </template>
   </SplitPane>
 </template>
+
+<style scoped>
+.workbench-toolbar,
+.console-toolbar {
+  container-type: inline-size;
+}
+
+@container (max-width: 460px) {
+  .toolbar-label {
+    display: none;
+  }
+}
+</style>

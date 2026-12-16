@@ -149,8 +149,8 @@ export default {
       spjDesc:
         'C++17 单文件特判程序，逐测试点调用：spj <输入文件> <用户输出> <期望输出>；退出码 0 = 通过，3/4 = 判题故障，其余 = 答案错误。stdout（≤2KB）将作为判定信息展示给提交者。',
       spjPlaceholder: '// C++17 特判程序（兼容 testlib.h）；保存后进入暂存集，验题通过并应用后生效',
-      spjSave: '保存特判程序',
-      spjRemove: '移除特判程序',
+      spjSave: '保存',
+      spjRemove: '移除',
       spjRemoveConfirm: '确定移除该题目的特判程序？将写入暂存集，验题通过并应用后生效。',
       spjSaved: '特判程序已保存到暂存集',
       spjRemoved: '已在暂存集移除特判程序',

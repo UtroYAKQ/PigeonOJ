@@ -155,8 +155,8 @@ list: {
         'Single-file C++17 checker invoked per test case: spj <input> <user output> <expected output>; exit code 0 = accepted, 3/4 = judge fault, anything else = wrong answer. stdout (≤2KB) is shown to the submitter as the verdict message.',
       spjPlaceholder:
         '// C++17 checker (testlib.h compatible); saved to the staged set, takes effect after verification and apply',
-      spjSave: 'Save checker',
-      spjRemove: 'Remove checker',
+      spjSave: 'Save',
+      spjRemove: 'Remove',
       spjRemoveConfirm:
         'Remove the special judge program for this problem? The change goes to the staged set and takes effect after verification and apply.',
       spjSaved: 'Checker saved to the staged set',

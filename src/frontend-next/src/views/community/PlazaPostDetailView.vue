@@ -69,7 +69,10 @@ async function remove(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void import('@/components/community/CommentThread.vue')
+  void load()
+})
 </script>
 
 <template>

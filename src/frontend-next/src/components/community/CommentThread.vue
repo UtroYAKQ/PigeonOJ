@@ -8,6 +8,7 @@ import { Loader2, MessageSquare, MessageSquarePlus, X } from '@lucide/vue'
 import { adminSetCommentStatus, createComment, deleteComment, listComments } from '@/api/community'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import LineList from '@/components/common/LineList.vue'
+import CommentThreadSkeleton from '@/components/community/CommentThreadSkeleton.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -262,7 +263,7 @@ onUnmounted(() => {
         @click="toggleComposer"
       >
         <MessageSquarePlus class="size-3.5" />
-        {{ composerOpen ? t('community.comment.collapse') : t('community.comment.write') }}
+        {{ t('community.comment.write') }}
       </Button>
     </header>
 
@@ -280,12 +281,10 @@ onUnmounted(() => {
         @update:page="changePage"
       >
         <template #skeleton>
-          <div class="grid h-24 place-items-center">
-            <Loader2 class="size-6 animate-spin text-muted-foreground" />
-          </div>
+          <CommentThreadSkeleton :header="false" />
         </template>
         <template #item="{ item: node }">
-          <div :id="'comment-' + node.id" class="py-3.5">
+          <div :id="'comment-' + node.id" class="comment-item py-3.5">
             <div class="flex items-start gap-2.5">
               <UserProfileLink :user-id="node.is_deleted ? null : node.author?.id" :nickname="authorName(node)" class="shrink-0">
                 <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
@@ -506,6 +505,21 @@ onUnmounted(() => {
   </component>
 </template>
 <style scoped>
+.comment-item {
+  animation: comment-in 180ms ease-out both;
+}
+
+@keyframes comment-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .comment-body :deep(p) {
   margin: 0;
 }

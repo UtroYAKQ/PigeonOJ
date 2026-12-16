@@ -304,10 +304,6 @@ onMounted(loadExisting)
             <ToneBadge v-if="spjDirty" tone="info" :label="t('problems.create.spjModified')" />
           </div>
           <div class="flex items-center gap-2">
-            <Button variant="outline" :disabled="!spjDirty || spjSaving" @click="saveSpj">
-              <Loader2 v-if="spjSaving" class="size-4 animate-spin" />
-              {{ t('problems.create.spjSave') }}
-            </Button>
             <Button
               v-if="spjBaseline !== null"
               variant="ghost"
@@ -316,6 +312,10 @@ onMounted(loadExisting)
               @click="removeSpj"
             >
               {{ t('problems.create.spjRemove') }}
+            </Button>
+            <Button variant="outline" :disabled="!spjDirty || spjSaving" @click="saveSpj">
+              <Loader2 v-if="spjSaving" class="size-4 animate-spin" />
+              {{ t('problems.create.spjSave') }}
             </Button>
           </div>
         </div>

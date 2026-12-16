@@ -36,6 +36,7 @@ const savingAction = ref<'next' | 'exit' | null>(null)
 const loading = ref(false)
 const tagOptions = ref<ProblemTagItem[]>([])
 const noteDefaultOpen = ref(false)
+const solutionDefaultOpen = ref(false)
 let baseline: ProblemEditPayload | null = null
 
 const form = reactive({
@@ -101,6 +102,7 @@ async function loadExisting(): Promise<void> {
           : String(loaded.difficulty),
     })
     if (form.note) noteDefaultOpen.value = true
+    if (form.solution) solutionDefaultOpen.value = true
     baseline = buildPayload()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
@@ -361,9 +363,9 @@ onMounted(() => {
               :title="t('problems.create.solution')"
               :add-label="t('problems.create.solutionAdd')"
               :hide-label="t('problems.create.solutionHide')"
+              :default-open="solutionDefaultOpen"
               min-height="200px"
               enable-html
-
             />
           </div>
         </div>

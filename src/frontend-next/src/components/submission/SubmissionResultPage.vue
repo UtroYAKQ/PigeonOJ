@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
@@ -9,7 +8,7 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import SubmissionResult from '@/components/submission/SubmissionResult.vue'
 import type { Submission } from '@/types'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     submission: Submission | null
     loading: boolean
@@ -21,11 +20,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
-const pageTitle = computed(() =>
-  props.submission?.problem_title
-    ? `${props.submission.problem_title} · ${t('problems.submission.title')}`
-    : t('problems.submission.title'),
-)
 
 // 高亮器与常用语言和提交接口并行预热，避免代码返回后才开始下载
 void import('@/components/ui/code-block/highlighter').then(({ preloadCodeHighlighting }) =>
@@ -35,7 +29,7 @@ void import('@/components/ui/code-block/highlighter').then(({ preloadCodeHighlig
 
 <template>
   <PageShell
-    :title="pageTitle"
+    :title="t('problems.submission.title')"
     :description="t('problems.submission.description')"
     :fill="!submission"
   >

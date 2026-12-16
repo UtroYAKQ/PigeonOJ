@@ -38,7 +38,8 @@ vi.mock('@/views/problems/components/CollapsibleEditor.vue', () => ({
       'compact',
       'enableHtml',
     ],
-    template: '<div />',
+    template:
+      '<div class="collapsible-stub" :data-title="title" :data-default-open="String(defaultOpen)" />',
   },
 }))
 vi.mock('@/views/problems/components/StatementMetaGrid.vue', () => ({
@@ -86,6 +87,10 @@ function saveButton(host: HTMLElement): HTMLButtonElement {
   )!
 }
 
+function collapsibleStub(host: HTMLElement, title: string): HTMLElement | null {
+  return host.querySelector(`.collapsible-stub[data-title="${title}"]`)
+}
+
 describe('ProblemStatementView', () => {
   it('centers loading state, skips unchanged saves, and submits only changed fields', async () => {
     let release!: (problem: ProblemDetail) => void
@@ -110,6 +115,7 @@ describe('ProblemStatementView', () => {
       release(loaded)
       await vi.waitFor(() => expect(host.querySelector('#problem-title')).not.toBeNull())
       expect(host.querySelector('[role="status"]')).toBeNull()
+      expect(collapsibleStub(host, 'problems.create.solution')?.dataset.defaultOpen).toBe('false')
 
       saveButton(host).click()
       await vi.waitFor(() => expect(routerMocks.push).toHaveBeenCalledWith('/admin/problems'))
@@ -123,6 +129,23 @@ describe('ProblemStatementView', () => {
       saveButton(host).click()
       await vi.waitFor(() =>
         expect(updateProblem).toHaveBeenCalledWith('p1', { title: 'New title' }),
+      )
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
+  it('opens the official solution section by default when a solution exists', async () => {
+    vi.mocked(getProblem).mockResolvedValue({ ...loaded, solution: 'Editorial body' })
+    vi.mocked(listActiveTags).mockResolvedValue([])
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(ProblemStatementView)
+    app.mount(host)
+    try {
+      await vi.waitFor(() =>
+        expect(collapsibleStub(host, 'problems.create.solution')?.dataset.defaultOpen).toBe('true'),
       )
     } finally {
       app.unmount()
