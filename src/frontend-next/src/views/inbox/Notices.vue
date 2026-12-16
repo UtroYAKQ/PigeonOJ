@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted } from 'vue'
+import { postPath, profileSolutionPath } from '@/router/contextNavigation'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { CheckCheck } from '@lucide/vue'
@@ -61,12 +62,13 @@ async function open(item?: Notice | SystemNotice) {
       await (props.system ? inbox.readSystem : inbox.read)(item?.id)
       void refreshCounts()
     }
-    if (item && 'comment_id' in item && item.comment_id) {
+    if (!active) return
+    if (item && 'comment_id' in item && item.comment_id && item.target_id) {
       const path = item.problem_id
-        ? '/problems/' + item.problem_id + '/solutions/' + item.target_id
-        : '/plaza/' + item.target_id
+        ? profileSolutionPath(route, item.problem_id, item.target_id)
+        : postPath(route, item.target_id)
       await router.push({ path, query: { comment: item.comment_id } })
-    } else if (active) await load()
+    } else await load()
   } catch (e) {
     failure(e)
   }

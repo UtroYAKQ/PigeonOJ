@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { Mail } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { counts, poll, resetCounts, refreshCounts } from './poll'
+const route = useRoute()
 const { t } = useI18n()
 poll(refreshCounts, 30000)
 onUnmounted(resetCounts)
@@ -12,7 +14,7 @@ onUnmounted(resetCounts)
     to="/inbox"
     :aria-label="t('inbox.title') + ' ' + (counts?.total ?? 0)"
     class="relative flex size-9 items-center justify-center rounded-md hover:bg-muted"
-    active-class="text-primary"
+    :class="{ 'text-primary': route.meta.context === '/inbox' }"
   >
     <Mail class="size-5" />
     <span

@@ -29,6 +29,7 @@ describe('上下文关联导航', () => {
     ['/teams/t/contests/c/problems/p/submissions/s', '/teams/t/contests/c', '/teams'],
     ['/teams/t/sets/s/submissions/a', '/teams/t/sets/s', '/teams'],
     ['/problem-sets/s/problems/p/solutions/x', '/problem-sets/s', '/problem-sets'],
+    ['/inbox?unread=1&page=2', '/inbox', '/inbox'],
     ['/plaza/article', '/plaza', '/plaza'],
     ['/orgs/o', '/orgs/o', '/orgs'],
     ['/user/contests/public/c/problems/p', '/user/contests/public/c', '/user'],
@@ -53,6 +54,17 @@ describe('上下文关联导航', () => {
         expect(page.meta.roles).toEqual(['admin'])
         expect(page.meta.requiresAuth).toBe(true)
       }
+    }
+  })
+
+  it('信箱内帖子和题解详情均为需登录的子路由，评论定位不丢失', () => {
+    const inbox = router.resolve('/inbox?unread=1&page=2')
+    for (const path of [postPath(inbox, 'a'), profileSolutionPath(inbox, 'p', 's')]) {
+      const detail = router.resolve({ path, query: { comment: 'c' } })
+      expect(detail.matched.at(-2)?.path).toBe('/inbox')
+      expect(detail.meta.requiresAuth).toBe(true)
+      expect(detail.query).toEqual({ comment: 'c' })
+      expect(router.resolve(path + '/edit').meta.context).toBe('/inbox')
     }
   })
 

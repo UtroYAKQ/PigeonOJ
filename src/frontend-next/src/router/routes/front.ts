@@ -17,9 +17,19 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
   },
   {
     path: 'inbox',
-    name: 'inbox',
-    component: () => import('@/views/inbox/InboxView.vue'),
-    meta: { titleKey: 'inbox.title', hidden: true, requiresAuth: true },
+    meta: { hidden: true, requiresAuth: true },
+    children: withRelatedPages(
+      [
+        {
+          path: '',
+          name: 'inbox',
+          component: () => import('@/views/inbox/InboxView.vue'),
+          meta: { titleKey: 'inbox.title', hidden: true, requiresAuth: true },
+        },
+      ],
+      { '/inbox': 'inbox.title' },
+      '/inbox',
+    ),
   },
   {
     path: 'users/:id',

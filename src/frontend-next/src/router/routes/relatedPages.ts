@@ -44,7 +44,7 @@ function relatedPages(root: string, titleKey: string, parent: string): RouteReco
   const shared: RouteMeta = {
     hidden: true,
     contextPage: true,
-    requiresAuth: admin || parent === '/user' || team || root.startsWith('/orgs/'),
+    requiresAuth: admin || parent === '/inbox' || parent === '/user' || team || root.startsWith('/orgs/'),
     breadcrumbParent: {
       titleKey,
       path:
@@ -120,7 +120,7 @@ function relatedPages(root: string, titleKey: string, parent: string): RouteReco
 export function withRelatedPages(
   records: RouteRecordRaw[],
   contexts: Record<string, string>,
-  parent: '' | '/admin' | '/user' = '',
+  parent: '' | '/admin' | '/user' | '/inbox' = '',
 ): RouteRecordRaw[] {
   const shape = (path: string) => path.replace(/:\w+/g, ':')
   const roots = Object.keys(contexts)
