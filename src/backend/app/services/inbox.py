@@ -2,12 +2,20 @@
 
 from uuid import UUID
 
+from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import RATE_LIMITED, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT, APIError
+from app.core.exceptions import (
+    PARAM_FORMAT_INVALID,
+    RATE_LIMITED,
+    RESOURCE_NOT_FOUND,
+    RESOURCE_STATE_CONFLICT,
+    APIError,
+)
 from app.core.redis import get_redis
 from app.models.inbox import Message, SystemEvent
 from app.models.user import User
+from app.repositories.admin import ReportRepository
 from app.repositories.inbox import InboxRepository
 from app.repositories.user import UserRepository
 from app.schemas.community import AuthorBrief
@@ -24,12 +32,17 @@ from app.schemas.inbox import (
     Thread,
 )
 from app.services.community import CommunityService
+from app.services.file import FileService
 from app.utils.pagination import PaginatedResponse
 
 
 def letter(row: Message) -> Letter:
     return Letter(
-        id=row.id, sender_id=row.sender_id, content=None if row.removed else row.content, created_at=row.created_at
+        image_count=0 if row.removed else len(row.image_keys),
+        id=row.id,
+        sender_id=row.sender_id,
+        content=None if row.removed else row.content,
+        created_at=row.created_at,
     )
 
 
@@ -40,7 +53,9 @@ def brief(user: User) -> AuthorBrief:
 
 
 class InboxService:
-    def __init__(self, db: AsyncSession, community: CommunityService) -> None:
+    def __init__(self, db: AsyncSession, community: CommunityService, files: FileService) -> None:
+        self.files = files
+        self.reports = ReportRepository(db)
         self.repo = InboxRepository(db)
         self.users = UserRepository(db)
         self.community = community
@@ -109,24 +124,42 @@ class InboxService:
     async def blocks(self, uid: UUID) -> list[AuthorBrief]:
         return [brief(u) for u in await self.repo.blocks(uid)]
 
-    async def send(self, uid: UUID, pid: UUID, body: Send) -> Letter:
+    async def send(self, uid: UUID, pid: UUID, body: Send, images: list[UploadFile]) -> Letter:
         peer = await self.peer(uid, pid)
         if not await get_redis().set(f"inbox:send:{uid}", "1", nx=True, ex=1):
             raise APIError(RATE_LIMITED, "操作过于频繁，请稍后再试", 429)
         thread = await self.repo.conversation(uid, pid, lock=True)
         mode = (await self.preferences(pid)).receive
-        followed = await self.repo.following(pid, uid)
         if (
             peer.status != "active"
             or mode == "none"
-            or (mode == "following" and not followed)
+            or (mode == "following" and not await self.repo.following(pid, uid))
             or await self.repo.blocked(uid, pid)
             or await self.repo.blocked(pid, uid)
         ):
             raise APIError(RESOURCE_STATE_CONFLICT, "当前无法向该用户发送私信", 409)
-        if not followed and not await self.repo.sent(thread.id, pid, 1) and await self.repo.sent(thread.id, uid, 3):
+        if await self.repo.waiting_reply(thread.id, uid, pid):
             raise APIError(RESOURCE_STATE_CONFLICT, "请等待对方回复后再发送", 409)
-        return letter(await self.repo.send(thread, uid, body.content))
+        if len(images) > 4 or any(f"![image](attachment:{i})" not in body.content for i in range(len(images))):
+            raise APIError(PARAM_FORMAT_INVALID, "参数格式不正确", 400)
+        keys = [await self.files.store_private_image(uid, file) for file in images]
+        return letter(await self.repo.send(thread, uid, body.content, keys))
+
+    async def image(self, uid: UUID, mid: UUID, index: int) -> tuple[bytes, str]:
+        row = await self.repo.participant_message(uid, mid)
+        return await self._image(row if row and not row.removed else None, index)
+
+    async def reported_image(self, report_id: UUID, index: int) -> tuple[bytes, str]:
+        report = await self.reports.get_by_id(report_id)
+        row = None
+        if report and report.target_type == "message":
+            row = await self.repo.received(report.reporter_id, report.target_id)
+        return await self._image(row, index)
+
+    async def _image(self, row: Message | None, index: int) -> tuple[bytes, str]:
+        if not row or not row.image_keys or not 0 <= index < len(row.image_keys):
+            raise APIError(RESOURCE_NOT_FOUND, "文件不存在", 404)
+        return await self.files.private_image(row.image_keys[index])
 
     async def threads(self, uid: UUID, page: int, size: int) -> PaginatedResponse[Thread]:
         rows, total = await self.repo.threads(uid, page, size)
@@ -139,7 +172,12 @@ class InboxService:
         if not thread and peer.status not in ("active", "frozen"):
             raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
         rows = await self.repo.history(thread.id, after, before) if thread else []
-        return History(peer=brief(peer), blocked=await self.repo.blocked(uid, pid), items=[letter(m) for m in rows])
+        return History(
+            waiting_reply=await self.repo.waiting_reply(thread.id, uid, pid) if thread else False,
+            peer=brief(peer),
+            blocked=await self.repo.blocked(uid, pid),
+            items=[letter(m) for m in rows],
+        )
 
     async def mark(self, uid: UUID, mid: UUID) -> None:
         await self.repo.mark(uid, mid)

@@ -125,3 +125,11 @@ describe('utils/markdown（评论渲染）', () => {
     expect(html).not.toContain('<script')
   })
 })
+
+it('私信图片只能由当前消息的附件索引生成，不加载用户提供的 URL',()=>{
+ const html=renderCommentMarkdown('**ok** ![image](attachment:0) ![bad](attachment:1) ![private](/api/v1/files/blobs/public/x) ![bad](https://example.com/a.png)',1)
+ expect(html).toContain('<strong>ok</strong>')
+ expect(html).toContain('data-attachment="0"')
+ expect(html).not.toContain('data-attachment="1"')
+ expect(html).not.toContain('src=')
+})

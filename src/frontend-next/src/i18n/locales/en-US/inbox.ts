@@ -1,4 +1,9 @@
 export default {
+  waiting: 'You have sent three messages. Wait for a reply to continue.',
+  tooManyImages: 'Up to 4 images per message',
+  imagePreview: '[Image]',
+  zoom: 'View image',
+  retryImage: 'Image unavailable. Click to retry.',
   titleLabel: 'Title',
   bodyLabel: 'Message',
   system: 'System',

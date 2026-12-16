@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagesSquare, Search } from '@lucide/vue'
@@ -11,7 +11,13 @@ import LineList from '@/components/common/LineList.vue'
 import { Input } from '@/components/ui/input'
 import { formatDateTime } from '@/utils/format'
 import { failure, poll, refreshCounts } from './poll'
-import Conversation from './Conversation.vue'
+import ChatSkeleton from './ChatSkeleton.vue'
+
+const Conversation = defineAsyncComponent({
+  loader: () => import('./Conversation.vue'),
+  loadingComponent: ChatSkeleton,
+  delay: 0,
+})
 const { t } = useI18n()
 const route = useRoute(),
   router = useRouter(),
@@ -90,6 +96,7 @@ function refresh() {
         />
       </div>
       <LineList v-if="keyword.trim()" :items="users" :loading="searching">
+        <template #skeleton><ChatSkeleton list /></template>
         <template #item="{ item: u }">
           <button class="flex w-full items-center gap-3 px-4 py-3 text-sm" @click="choose(u.id)">
             <BaseAvatar :src="u.avatar_url" :name="u.nickname" :size="36" />{{ u.nickname }}
@@ -107,6 +114,7 @@ function refresh() {
         :empty-text="t('inbox.noChats')"
         :get-key="(row) => row.peer.id"
       >
+        <template #skeleton><ChatSkeleton list /></template>
         <template #item="{ item: row }">
           <button
             class="flex w-full items-center gap-3 px-4 py-4 text-left"
@@ -127,7 +135,9 @@ function refresh() {
                 }}</time></span
               >
               <span class="mt-1 block truncate text-xs text-muted-foreground">{{
-                row.latest.content ?? t('inbox.removed')
+                row.latest.image_count
+                  ? t('inbox.imagePreview')
+                  : (row.latest.content ?? t('inbox.removed'))
               }}</span>
             </span>
           </button>

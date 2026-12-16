@@ -144,15 +144,20 @@ class InboxRepository:
             stmt = stmt.with_for_update()
         return await self.db.scalar(stmt)
 
-    async def sent(self, cid, uid, minimum):
-        # Only test for the Nth message. Long conversations need no full count.
-        stmt = select(Message.id).where(Message.conversation_id == cid, Message.sender_id == uid)
-        return await self.db.scalar(stmt.offset(minimum - 1).limit(1)) is not None
+    async def waiting_reply(self, cid, uid, peer):
+        # Probe only the first reply and third outgoing message, including moderated rows.
+        followed = select(UserFollow.follower_id).where(
+            UserFollow.follower_id == peer, UserFollow.followee_id == uid
+        ).exists()
+        messages = select(Message.id).where(Message.conversation_id == cid)
+        replied = messages.where(Message.sender_id == peer).exists()
+        third = messages.where(Message.sender_id == uid).offset(2).exists()
+        return await self.db.scalar(select(and_(~followed, ~replied, third)))
 
-    async def send(self, thread, uid, content):
+    async def send(self, thread, uid, content, image_keys):
         if not thread.last_seq:
             self.db.add_all([Member(conversation_id=thread.id, user_id=u) for u in (thread.a, thread.b)])
-        row = Message(conversation_id=thread.id, sender_id=uid, content=content)
+        row = Message(conversation_id=thread.id, sender_id=uid, content=content, image_keys=image_keys)
         self.db.add(row)
         await self.db.flush()
         thread.last_seq = row.seq
@@ -172,6 +177,13 @@ class InboxRepository:
         )
         total = await self.db.scalar(select(func.count(Member.user_id)).where(Member.user_id == uid))
         return (await self.db.execute(stmt.offset((page - 1) * size).limit(size))).all(), total
+
+    async def participant_message(self, uid, mid):
+        return await self.db.scalar(
+            select(Message)
+            .join(Member,Member.conversation_id==Message.conversation_id)
+            .where(Member.user_id==uid, Message.id==mid)
+        )
 
     async def received(self, uid, mid):
         return await self.db.scalar(
@@ -193,11 +205,7 @@ class InboxRepository:
         return rows if after else rows[::-1]
 
     async def mark(self, uid, mid):
-        row = await self.db.scalar(
-            select(Message)
-            .join(Member, Member.conversation_id == Message.conversation_id)
-            .where(Member.user_id == uid, Message.id == mid)
-        )
+        row = await self.participant_message(uid,mid)
         if row:
             await self.db.execute(
                 update(Member)

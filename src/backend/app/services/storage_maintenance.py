@@ -88,6 +88,12 @@ async def scan_referenced_keys(db: AsyncSession) -> set[str]:
         _add_reference(refs, row[0])
         _add_reference(refs, row[1])
 
+    # Do not treat user-provided Markdown as a private attachment reference.
+    for key in await db.scalars(
+        text("SELECT DISTINCT jsonb_array_elements_text(image_keys) FROM messages WHERE image_keys <> '[]'::jsonb")
+    ):
+        _add_reference(refs, key)
+
     for table in ("users", "organizations", "teams"):
         for row in (await db.execute(text(f"SELECT avatar_url FROM {table}"))).all():
             _add_reference(refs, row[0])

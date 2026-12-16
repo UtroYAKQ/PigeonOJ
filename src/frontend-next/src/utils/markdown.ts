@@ -287,6 +287,12 @@ const defaultImage = commentMd.renderer.rules.image
 commentMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
   const src = String(token.attrGet('src') ?? '')
+  if (typeof env?.privateImages === 'number') {
+    const match = /^attachment:([0-3])$/.exec(src)
+    if (!match || Number(match[1]) >= env.privateImages) return escapeHtml(String(token.content))
+    // Only the authenticated image component may supply a src, after sanitization.
+    return `<img data-attachment="${match[1]}" class="comment-image" alt="🖼️">`
+  }
   if (!SITE_IMAGE_RE.test(src))
     return escapeHtml(String(token.content))
   token.attrSet('class', 'comment-image')
@@ -303,9 +309,9 @@ commentMd.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   return defaultLinkOpen(tokens, idx, options, env, self)
 }
 
-export function renderCommentMarkdown(source: string | null | undefined): string {
+export function renderCommentMarkdown(source: string | null | undefined, privateImages?: number): string {
   if (!source) return ''
-  return DOMPurify.sanitize(commentMd.render(source), {
+  return DOMPurify.sanitize(commentMd.render(source, {privateImages}), {
     ALLOWED_ATTR: ['href', 'title', 'alt', 'src', 'class', 'target', 'rel', 'loading', 'decoding'],
     FORBID_TAGS: ['style', 'form', 'input', 'iframe', 'script'],
   })

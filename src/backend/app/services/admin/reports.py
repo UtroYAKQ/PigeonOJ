@@ -57,11 +57,13 @@ class ReportService:
             raise APIError(RESOURCE_NOT_FOUND, "举报不存在", 404)
         nicknames = await self.users.get_nicknames([report.reporter_id])
         summaries = await self._target_summaries([report])
+        result = self._to_out(report, nicknames, summaries)
         if report.target_type == ReportTargetType.MESSAGE:
             row = await self.inbox.received(report.reporter_id, report.target_id)
             if row:
-                summaries[row.id] = row.content
-        return self._to_out(report, nicknames, summaries)
+                result.target_summary = row.content
+                result.message_image_count = len(row.image_keys)
+        return result
 
     def _to_out(
         self,

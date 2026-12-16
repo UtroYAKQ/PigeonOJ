@@ -1,4 +1,9 @@
 export default {
+  waiting: '陌生人被回复前只能发送三条消息，请等待对方回复。',
+  tooManyImages: '每条私信最多发送 4 张图片',
+  imagePreview: '[图片]',
+  zoom: '查看原图',
+  retryImage: '图片加载失败，点击重试',
   titleLabel: '公告标题',
   bodyLabel: '公告正文',
   system: '系统通知',

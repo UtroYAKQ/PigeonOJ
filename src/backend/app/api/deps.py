@@ -338,8 +338,8 @@ def get_community_service(
 CommunityServiceDep = Annotated[CommunityService, Depends(get_community_service)]
 
 
-def get_inbox_service(db: SessionDep, community: CommunityServiceDep) -> InboxService:
-    return InboxService(db, community)
+def get_inbox_service(db: SessionDep, community: CommunityServiceDep, files: FileServiceDep) -> InboxService:
+    return InboxService(db, community, files)
 
 
 InboxServiceDep = Annotated[InboxService, Depends(get_inbox_service)]

@@ -1,4 +1,4 @@
-import { apiRequest } from './http'
+import { apiRequest, httpClient, requestUpload } from './http'
 import type { PageResult } from '@/types'
 
 export interface Person {
@@ -7,6 +7,7 @@ export interface Person {
   avatar_url: string | null
 }
 export interface Letter {
+  image_count: number
   id: string
   sender_id: string
   content: string | null
@@ -20,6 +21,7 @@ export interface Thread {
 export interface History {
   peer: Person
   blocked: boolean
+  waiting_reply: boolean
   items: Letter[]
 }
 export interface Counts {
@@ -79,8 +81,20 @@ export const inbox = {
   threads: (page: number) => get<PageResult<Thread>>('conversations?page=' + page),
   history: (id: string, after?: string, before?: string) =>
     get<History>(chat(id) + (after ? '?after=' + after : before ? '?before=' + before : '')),
-  send: (id: string, content: string) =>
-    apiRequest<Letter>('POST', '/inbox/' + chat(id), { content }),
+  send: (id: string, content: string, images: File[]) => {
+    const form = new FormData()
+    form.append('content', content)
+    for (const image of images) form.append('images', image, 'image')
+    return requestUpload<Letter>('/inbox/' + chat(id), form)
+  },
+  image: async (id: string, index: number, report: boolean, signal: AbortSignal) => {
+    const path = report ? 'reports' : 'messages'
+    const response = await httpClient.get<Blob>(
+      `/inbox/${path}/${encodeURIComponent(id)}/images/${index}`,
+      { responseType: 'blob', signal },
+    )
+    return response.data
+  },
   mark: (id: string) => apiRequest('POST', '/inbox/messages/' + id + '/read'),
   blocks: () => get<Person[]>('blocks'),
   block: (id: string, value: boolean) =>

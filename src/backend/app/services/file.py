@@ -11,7 +11,7 @@ from typing import TypeVar
 from fastapi import UploadFile
 from PIL import Image
 
-from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RATE_LIMITED, SYSTEM_UPSTREAM_FAILURE
+from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, PARAM_FORMAT_INVALID, RATE_LIMITED, SYSTEM_UPSTREAM_FAILURE
 from app.core.redis import UPLOAD_RATE_KEY_PREFIX, redis_incr
 from app.core.storage import S3Error, get_storage
 from app.schemas.file import AvatarUploadResult, ImageUploadResult
@@ -84,7 +84,12 @@ class FileService:
         return await _store_image(object_key, content_type, content, AvatarUploadResult)
 
     async def upload_image(self, user_id: uuid.UUID, file: UploadFile) -> ImageUploadResult:
-        """公共图片上传：登录用户可用，供题面插图等 Markdown 场景引用。"""
+        content_type, content = await self._prepare_image(user_id, file)
+        object_key = f"users/{user_id}/images/{uuid.uuid4().hex}"
+        return await _store_image(object_key, content_type, content, ImageUploadResult)
+
+    async def _prepare_image(self, user_id: uuid.UUID, file: UploadFile) -> tuple[str, bytes]:
+        """公共插图和私信图片共享解码校验及频控。"""
         content_type, content = await _validate_image(
             file,
             max_bytes=_MAX_IMAGE_BYTES,
@@ -93,9 +98,21 @@ class FileService:
             empty_error="图片文件不能为空",
         )
         await _ensure_upload_quota(user_id, "image")
+        return content_type, content
 
-        object_key = f"users/{user_id}/images/{uuid.uuid4().hex}"
-        return await _store_image(object_key, content_type, content, ImageUploadResult)
+    async def store_private_image(self, user_id: uuid.UUID, file: UploadFile) -> str:
+        content_type, content = await self._prepare_image(user_id, file)
+        try:
+            stored = await get_storage().put_bytes(f"inbox/{uuid.uuid4().hex}", content, content_type)
+        except (OSError, S3Error) as exc:
+            raise APIError(SYSTEM_UPSTREAM_FAILURE, "文件存储失败，请稍后重试", 502) from exc
+        return stored.object_key
+
+    async def private_image(self, key: str) -> tuple[bytes, str]:
+        try:
+            return await get_storage().get_bytes(key)
+        except (OSError, S3Error) as exc:
+            raise APIError(RESOURCE_NOT_FOUND, "文件不存在", 404) from exc
 
     async def upload_site_logo(self, user_id: uuid.UUID, file: UploadFile) -> ImageUploadResult:
         """站点 Logo 上传：仅 admin，供站点配置 site.logo 引用。"""

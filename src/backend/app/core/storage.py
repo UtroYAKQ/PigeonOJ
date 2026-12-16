@@ -40,6 +40,8 @@ class StoredObject:
 
 def _realm_of(object_key: str) -> str:
     """私有数据（测试点 / SPJ）与公开图片分域，公开桶不得读取私有 blob。"""
+    if object_key.startswith("inbox/"):
+        return "inbox"
     return _PRIVATE if object_key.startswith("problems/") else _PUBLIC
 
 

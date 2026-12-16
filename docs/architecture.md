@@ -249,7 +249,7 @@ src/backend/
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
-- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。仅已收到的消息可举报，举报详情只向管理员显示该条证据，沿用请求审计，不记录私信正文到日志。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
+- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。仅已收到的消息可举报，举报详情只向管理员显示该条证据，沿用请求审计，不记录私信正文到日志。私信图片在独立存储前缀下，读取必须通过会话成员或具体举报的管理员校验，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
 - 内容类资源（题解 / 评论 / 广场内容）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `PlazaPostPolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
 - 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
@@ -286,7 +286,7 @@ src/backend/
 - 题目包（FPS / Polygon / Kattis-ICPC）统一经安全 ZIP 读取：拒绝路径穿越 / 符号链接 / DTD 与实体 / 自定义 YAML 标签；解压总量 ≤256MB、文件数 ≤10000；包内 build / run / validator 一律不执行，SPJ 仅落库由判题节点在 isolate 内编译执行
 - Polygon HTML 题面在导入侧经 nh3 白名单净化；Markdown 题面保留代码块原样，由渲染侧 DOMPurify 净化。用户内容仍保持 markdown-it `html:false`，仅题面 / 官方题解等受管内容启用 HTML
 - 图片解码预算 40MP（宽×高，头部校验先于 `img.load()`），上传与按需缩略图共用 2 路解码信号量；超限拒绝（防 5MB 压缩包构造的像素炸弹）
-- 上传频控按用户 Redis 固定窗口（头像 / Logo ≤10 次/小时、公共图片 ≤30 次/小时，超次 4002）；校验失败不计配额
+- 上传频控按用户 Redis 固定窗口（头像 / Logo ≤10 次/小时、公共图片和私信图片合计 ≤30 次/小时，超次 4002）；校验失败不计配额
 - 共享 blob 不随单次引用删除：测试点历史按保留期修剪后，由周期性 storage GC 扫描 DB 引用回收无引用对象（含缩略图派生 key）；事务内 `object_cleanup` 只处理非 blob 旧对象
 - 测试点文件仅判题服务内部可读，不向前端暴露下载 / 预签名 URL
 

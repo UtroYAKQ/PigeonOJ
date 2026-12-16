@@ -235,6 +235,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | --- | --- |
 | `blobs/public/{sha256}` | 公开媒体（用户头像 / 题面插图 / 站点 Logo） |
 | `blobs/public/{sha256}@w{width}.webp` | 公开图片缩略图（首次生成，width ∈ 96/192/384/640/960/1280） |
+| `blobs/inbox/{sha256}` | 私信附件，仅限鉴权读取。GC 从 `messages.image_keys` 收集引用，升级至 0069 时同步更新 scheduler。 |
 | `blobs/private/{sha256}` | 私有数据（测试点 / SPJ；files 公开接口不可读） |
 | `submissions/{submission_id}/cases/{case_id}/output` | 历史遗留只读；新结果不再写入 |
 

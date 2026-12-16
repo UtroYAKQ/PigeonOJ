@@ -4,22 +4,14 @@ import { inbox } from '@/api/inbox'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ImagePlus, Loader2, MessageSquare, MessageSquarePlus, X } from '@lucide/vue'
-import { EditorContent, useEditor } from '@tiptap/vue-3'
-import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
-import Placeholder from '@tiptap/extension-placeholder'
-import { Markdown } from 'tiptap-markdown'
-
-
-import { uploadImage } from '@/api/files'
+import { Loader2, MessageSquare, MessageSquarePlus, X } from '@lucide/vue'
 import { adminSetCommentStatus, createComment, deleteComment, listComments } from '@/api/community'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import LineList from '@/components/common/LineList.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import MessageComposer from './MessageComposer.vue'
+import RichComposer from './RichComposer.vue'
 import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -59,7 +51,7 @@ const page = ref(1)
 const pageSize = 10
 const total = ref(0)
 
-const content = ref('')
+const composer = ref<InstanceType<typeof RichComposer>>()
 const composerOpen = ref(false)
 /** 固定底栏与评论内容同宽：按评论主体实测位置定位，不改原输入条样式 */
 const bodyHost = ref<HTMLElement>()
@@ -80,94 +72,6 @@ const replyLoading = ref<Record<string, boolean>>({})
 
 const reportOpen = ref(false)
 const reportTargetId = ref('')
-
-const IMAGE_ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const fileInput = ref<HTMLInputElement>()
-const uploading = ref(false)
-
-/** 评论编辑器：所见即所得，图片直接内联在文字流中 */
-const editor = useEditor({
-  content: '',
-  extensions: [
-    StarterKit.configure({ heading: false, horizontalRule: false, gapcursor: false }),
-    Image.configure({ inline: true, allowBase64: false }),
-    Placeholder.configure({ placeholder: () => t('community.comment.placeholder') }),
-    Markdown.configure({
-      html: false,
-      breaks: true,
-      transformPastedText: false,
-      transformCopiedText: false,
-    }),
-  ],
-  editorProps: {
-    attributes: { class: 'comment-prose' },
-  },
-  onUpdate: ({ editor: current }) => {
-    content.value =
-      (current.storage as { markdown?: { getMarkdown(): string } }).markdown?.getMarkdown() ?? ''
-  },
-})
-
-function imageAlt(name: string): string {
-  return name.replace(/[[\]()]/g, '').trim() || 'image'
-}
-
-function onPaste(event: ClipboardEvent): void {
-  const files = Array.from(event.clipboardData?.files ?? []).filter((file) =>
-    IMAGE_ACCEPT.includes(file.type),
-  )
-  if (!files.length) return
-  event.preventDefault()
-  event.stopPropagation()
-  void uploadFiles(files)
-}
-
-function onEmojiSelect(emoji: string): void {
-  editor.value?.chain().focus().insertContent(emoji).run()
-}
-
-function pickImage(): void {
-  fileInput.value?.click()
-}
-
-function onFileChange(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files ?? [])
-  input.value = ''
-  if (files.length) void uploadFiles(files)
-}
-
-async function uploadFiles(files: File[]): Promise<void> {
-  const valid = files.filter((file) => IMAGE_ACCEPT.includes(file.type))
-  if (!valid.length) {
-    message.error(t('common.imageTypeInvalid'))
-    return
-  }
-  uploading.value = true
-  const tip = message.loading(t('common.imageUploading'))
-  try {
-    for (const file of valid) {
-      if (file.size > MAX_IMAGE_BYTES) {
-        message.error(t('common.imageTooLarge'))
-        continue
-      }
-      try {
-        const result = await uploadImage(file)
-        editor.value
-          ?.chain()
-          .focus()
-          .setImage({ src: result.url, alt: imageAlt(file.name) })
-          .run()
-      } catch (error) {
-        message.error(error instanceof Error ? error.message : t('common.imageUploadFailed'))
-      }
-    }
-  } finally {
-    tip.destroy()
-    uploading.value = false
-  }
-}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -198,20 +102,10 @@ function authorName(node: CommentNode): string {
   return node.author?.nickname ?? t('community.comment.deletedAuthor')
 }
 
-function focusComposer(): void {
-  const current = editor.value
-  if (!current) return
-  // Tiptap 的 focus 命令会调用 view.focus()，浏览器会把页面滚到底部编辑器，
-  // 导致上方评论列表滚出视口；这里用 preventScroll 只聚焦不滚动。
-  const dom = current.view.dom as HTMLElement
-  dom.focus({ preventScroll: true })
-  current.commands.setTextSelection(current.state.doc.content.size)
-}
-
 function openComposer(): void {
   syncComposerPosition()
   composerOpen.value = true
-  void nextTick(focusComposer)
+  void nextTick(() => composer.value?.focus())
 }
 
 function toggleComposer(): void {
@@ -233,16 +127,7 @@ function cancelReply(): void {
   replyTo.value = null
 }
 
-async function submit(): Promise<void> {
-  const payload = content.value.trim()
-  if (!payload) {
-    message.warning(t('community.comment.empty'))
-    return
-  }
-  if (payload.length > 2000) {
-    message.warning(t('community.comment.tooLong'))
-    return
-  }
+async function submit(payload: string): Promise<void> {
   submitting.value = true
   try {
     await createComment({
@@ -252,8 +137,7 @@ async function submit(): Promise<void> {
       content: payload,
     })
     message.success(t('community.comment.sent'))
-    content.value = ''
-    editor.value?.commands.clearContent(true)
+    composer.value?.clear()
     replyTo.value = null
     composerOpen.value = false
     await load()
@@ -558,7 +442,8 @@ onUnmounted(() => {
     <div v-if="composerOpen && !adminMode" class="h-36" aria-hidden="true" />
 
     <div
-      v-if="composerOpen && userStore.isLoggedIn && !adminMode"
+      v-if="userStore.isLoggedIn && !adminMode"
+      v-show="composerOpen"
       class="fixed bottom-0 z-10 border-t border-border bg-background/95 py-3 backdrop-blur"
       :style="composerStyle"
       :class="{ 'px-4': !flat }"
@@ -580,38 +465,14 @@ onUnmounted(() => {
           <X class="size-3.5" />
         </button>
       </div>
-      <MessageComposer
+      <RichComposer
+        ref="composer"
         :busy="submitting"
-        :disabled="disabled || uploading"
+        :disabled="disabled || !composerOpen"
+        :placeholder="t('community.comment.placeholder')"
         :label="t('community.comment.submit')"
-        @emoji="onEmojiSelect"
         @send="submit"
-      >
-        <div class="comment-editor" @paste.capture="onPaste">
-          <EditorContent v-if="editor" :editor="editor" />
-        </div>
-        <template #tools>
-          <input
-            ref="fileInput"
-            type="file"
-            class="hidden"
-            :accept="IMAGE_ACCEPT.join(',')"
-            @change="onFileChange"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            class="size-7"
-            :aria-label="t('community.comment.image')"
-            :disabled="uploading"
-            @click="pickImage"
-          >
-            <Loader2 v-if="uploading" class="size-4 animate-spin" />
-            <ImagePlus v-else class="size-4" />
-          </Button>
-        </template>
-      </MessageComposer>
+      />
     </div>
 
 
@@ -619,79 +480,6 @@ onUnmounted(() => {
   </component>
 </template>
 <style scoped>
-.comment-editor :deep(.tiptap) {
-  min-height: 64px;
-  max-height: 180px;
-  overflow-y: auto;
-  padding: 8px 12px;
-  font-size: 13px;
-  line-height: 24px;
-  outline: none;
-}
-
-.comment-editor :deep(.tiptap p) {
-  margin: 0;
-}
-
-.comment-editor :deep(.tiptap p + p) {
-  margin-top: 4px;
-}
-
-.comment-editor :deep(.tiptap img) {
-  max-width: 100%;
-  max-height: 200px;
-  margin: 4px 0;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  object-fit: contain;
-  vertical-align: middle;
-}
-
-.comment-editor :deep(.tiptap ul),
-.comment-editor :deep(.tiptap ol) {
-  margin: 4px 0;
-  padding-left: 1.25rem;
-}
-
-.comment-editor :deep(.tiptap ul) {
-  list-style: disc;
-}
-
-.comment-editor :deep(.tiptap ol) {
-  list-style: decimal;
-}
-
-.comment-editor :deep(.tiptap blockquote) {
-  margin: 4px 0;
-  border-left: 2px solid var(--border);
-  padding-left: 8px;
-  color: var(--muted-foreground);
-}
-
-.comment-editor :deep(.tiptap pre) {
-  margin: 4px 0;
-  overflow-x: auto;
-  border-radius: 4px;
-  background: var(--muted);
-  padding: 8px;
-  font-size: 12px;
-}
-
-.comment-editor :deep(.tiptap code) {
-  border-radius: 3px;
-  background: var(--muted);
-  padding: 0 2px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.comment-editor :deep(.tiptap p.is-editor-empty:first-child::before) {
-  content: attr(data-placeholder);
-  float: left;
-  height: 0;
-  color: var(--muted-foreground);
-  pointer-events: none;
-}
-
 .comment-body :deep(p) {
   margin: 0;
 }

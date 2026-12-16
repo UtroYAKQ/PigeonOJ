@@ -6,7 +6,9 @@ import { inbox, type Person, type Letter } from '@/api/inbox'
 import { confirmDialog } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import { Button } from '@/components/ui/button'
-import MessageComposer from '@/components/community/MessageComposer.vue'
+import RichComposer from '@/components/community/RichComposer.vue'
+import ChatSkeleton from './ChatSkeleton.vue'
+import PrivateContent from './PrivateContent.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
@@ -16,13 +18,13 @@ const emit = defineEmits<{ back: []; refresh: [] }>()
 const { t } = useI18n()
 const peerUser = ref<Person>(),
   blocked = ref(false),
+  waiting = ref(false),
   loading = ref(true),
   more = ref(false)
 const items = ref<Letter[]>([]),
   history = ref<HTMLElement>(),
   older = ref(false)
-const draft = ref(''),
-  sending = ref(false),
+const sending = ref(false),
   disconnected = ref(false),
   reported = ref(''),
   reportOpen = ref(false)
@@ -32,6 +34,14 @@ let active = true,
 onUnmounted(() => {
   active = false
 })
+let atBottom = true
+function onScroll() {
+  const box = history.value
+  if (box) atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 75
+}
+function onImageLoad() {
+  if (atBottom) bottom()
+}
 function bottom() {
   const box = history.value
   if (box) box.scrollTop = box.scrollHeight
@@ -43,6 +53,7 @@ async function update() {
   disconnected.value = false
   peerUser.value = data.peer
   blocked.value = data.blocked
+  waiting.value = data.waiting_reply
   if (!after) more.value = data.items.length === 50
   const box = history.value
   const follow = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 75 || sending.value
@@ -88,24 +99,13 @@ async function previous() {
     older.value = false
   }
 }
-const input = ref<HTMLTextAreaElement>()
-function insertEmoji(emoji: string) {
-  const el = input.value
-  if (!el || blocked.value || sending.value) return
-  const start = el.selectionStart
-  const end = el.selectionEnd
-  if (el.value.length - (end - start) + emoji.length > el.maxLength) return
-  el.setRangeText(emoji, start, end, 'end')
-  draft.value = el.value
-  el.focus({ preventScroll: true })
-}
-
-async function send() {
-  if (sending.value || !draft.value.trim() || blocked.value) return
+const composer = ref<InstanceType<typeof RichComposer>>()
+async function send(content: string, images: File[]) {
+  if (sending.value || blocked.value || waiting.value) return
   sending.value = true
   try {
-    await inbox.send(props.peer, draft.value)
-    draft.value = ''
+    await inbox.send(props.peer, content, images)
+    composer.value?.clear()
     await pending
     if (active) {
       await sync()
@@ -116,12 +116,8 @@ async function send() {
     failure(e)
   } finally {
     sending.value = false
-  }
-}
-function keydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-    e.preventDefault()
-    void send()
+    await nextTick()
+    if (active && !blocked.value) composer.value?.focus()
   }
 }
 async function toggle() {
@@ -172,7 +168,11 @@ function report(id: string) {
       <p v-if="disconnected" role="status" class="px-4 py-2 text-xs text-muted-foreground">
         {{ t('inbox.retry') }}
       </p>
-      <div ref="history" class="min-h-0 flex-1 space-y-4 overflow-auto bg-muted/20 p-4">
+      <div
+        ref="history"
+        @scroll="onScroll"
+        class="min-h-0 flex-1 space-y-4 overflow-auto bg-muted/20 p-4"
+      >
         <Button
           v-if="more"
           variant="ghost"
@@ -201,45 +201,48 @@ function report(id: string) {
               {{ t('community.report.short') }}
             </button>
           </div>
-          <p
-            class="max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
+          <div
+            class="max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
             :class="
               m.sender_id === peer
                 ? 'rounded-tl-sm border bg-background'
                 : 'rounded-tr-sm bg-primary text-primary-foreground'
             "
           >
-            {{ m.content ?? t('inbox.removed') }}
-          </p>
+            <PrivateContent
+              v-if="m.content"
+              :id="m.id"
+              :content="m.content"
+              :count="m.image_count"
+              @loaded="onImageLoad"
+            />
+            <span v-else>{{ t('inbox.removed') }}</span>
+          </div>
         </div>
       </div>
+      <p
+        v-if="waiting && !blocked"
+        role="status"
+        class="border-t px-4 py-2 text-sm text-muted-foreground"
+      >
+        {{ t('inbox.waiting') }}
+      </p>
       <div class="flex items-end gap-2 border-t p-3">
-        <MessageComposer
+        <RichComposer
+          ref="composer"
+          private-message
           :busy="sending"
-          :disabled="blocked"
-          :empty="!draft.trim()"
+          :disabled="blocked || waiting"
+          :placeholder="t(blocked ? 'inbox.blocked' : 'inbox.placeholder')"
           :label="t('inbox.send')"
-          @emoji="insertEmoji"
           @send="send"
-        >
-          <textarea
-            ref="input"
-            v-model="draft"
-            :disabled="blocked"
-            :readonly="sending"
-            maxlength="2000"
-            rows="2"
-            class="field-sizing-content min-h-16 max-h-[180px] w-full resize-none bg-transparent px-3 py-2 text-[13px] leading-6 outline-none placeholder:text-muted-foreground"
-            :aria-label="t('inbox.placeholder')"
-            :placeholder="t(blocked ? 'inbox.blocked' : 'inbox.placeholder')"
-            @keydown="keydown"
-          />
-        </MessageComposer>
+        />
       </div>
       <ReportDialog v-model:open="reportOpen" target-type="message" :target-id="reported" />
     </template>
+    <ChatSkeleton v-else-if="loading" />
     <div v-else class="list-empty">
-      {{ t(loading ? 'common.loading' : 'common.loadFailed')
+      {{ t('common.loadFailed')
       }}<Button variant="ghost" @click="emit('back')">{{ t('inbox.chat') }}</Button>
     </div>
   </section>

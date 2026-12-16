@@ -47,6 +47,7 @@ class Send(BaseModel):
 
 
 class Letter(BaseModel):
+    image_count: int = 0
     id: UUID
     sender_id: UUID
     content: str | None
@@ -62,6 +63,7 @@ class Thread(BaseModel):
 class History(BaseModel):
     peer: AuthorBrief
     blocked: bool
+    waiting_reply: bool
     items: list[Letter]
 
 

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 
 from app.api.deps import InboxServiceDep, get_current_admin, get_current_user
 from app.models.user import User
@@ -99,13 +99,6 @@ async def history(
     return ok(await service.history(user.id, pid, after, before))
 
 
-@router.post("/conversations/{pid}", response_model=ApiResponse[Letter])
-async def send(
-    service: InboxServiceDep, pid: UUID, body: Send, user: User = Depends(get_current_user)
-) -> ApiResponse[Letter]:
-    return ok(await service.send(user.id, pid, body))
-
-
 @router.post("/messages/{mid}/read", response_model=ApiResponse[None])
 async def mark(service: InboxServiceDep, mid: UUID, user: User = Depends(get_current_user)) -> ApiResponse[None]:
     return ok(await service.mark(user.id, mid))
@@ -134,3 +127,41 @@ async def publish(
     body: Announcement, service: InboxServiceDep, admin: User = Depends(get_current_admin)
 ) -> ApiResponse[None]:
     return ok(await service.publish(admin, body))
+
+
+@router.post("/conversations/{pid}", response_model=ApiResponse[Letter])
+async def send(
+    service: InboxServiceDep,
+    pid: UUID,
+    content: str = Form(..., min_length=1, max_length=2000, pattern=r"\S"),
+    images: list[UploadFile] = File(default=[], max_length=4),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[Letter]:
+    return ok(await service.send(user.id, pid, Send(content=content), images))
+
+
+def _private_response(image: tuple[bytes, str]) -> Response:
+    content, mime = image
+    return Response(
+        content,
+        media_type=mime,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
+@router.get("/messages/{mid}/images/{index}")
+async def read_image(
+    service: InboxServiceDep, mid: UUID, index: int, user: User = Depends(get_current_user)
+) -> Response:
+    return _private_response(await service.image(user.id, mid, index))
+
+
+@router.get("/reports/{report_id}/images/{index}")
+async def reported_image(
+    service: InboxServiceDep, report_id: UUID, index: int, admin: User = Depends(get_current_admin)
+) -> Response:
+    return _private_response(await service.reported_image(report_id, index))

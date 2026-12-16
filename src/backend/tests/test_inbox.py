@@ -4,10 +4,13 @@ from uuid import UUID
 import pytest
 from app.core.database import SessionLocal
 from app.core.redis import get_redis
+from app.core.storage import _realm_of
 from app.models.community import Comment
+from app.services.storage_maintenance import scan_referenced_keys
 from app.utils.datetime import utcnow
 
 from .test_community import _admin_id, _user_headers
+from .test_files import PNG_BYTES
 from .test_plaza import _create_share
 
 BASE = "/api/v1/inbox"
@@ -20,7 +23,7 @@ async def test_private_messages(client, admin_headers, user_headers):
     url = BASE + "/conversations/" + pid
 
     async def send():
-        return (await client.post(url, headers=user_headers, json={"content": "  hello 🐦 "})).json()
+        return (await client.post(url, headers=user_headers, data={"content": "  hello 🐦 "})).json()
 
     assert (await client.get(url)).status_code == 401
     first = await send()
@@ -46,7 +49,7 @@ async def test_private_messages(client, admin_headers, user_headers):
     assert await count() == 2
     incoming = BASE + "/conversations/" + uid
     assert len((await client.get(incoming + "?after=" + m["id"], headers=admin_headers)).json()["data"]["items"]) == 2
-    assert (await client.post(incoming, headers=admin_headers, json={"content": "ok"})).json()["code"] == 0
+    assert (await client.post(incoming, headers=admin_headers, data={"content": "ok"})).json()["code"] == 0
     await get_redis().delete("inbox:send:" + uid)
     assert (await send())["code"] == 0
     await client.put(BASE + "/blocks/" + uid, headers=admin_headers)
@@ -172,3 +175,62 @@ async def test_report_ignored(client, admin_headers, user_headers):
     page = (await client.get(BASE + "/system", headers=user_headers)).json()["data"]
     assert page["total"] == 1 and page["items"][0]["kind"] == "report_ignored"
     assert (await client.get(BASE + "/system", headers=admin_headers)).json()["data"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_private_images(client, admin_headers, user_headers, fake_storage, monkeypatch):
+    from hashlib import sha256
+
+    original = fake_storage.put_bytes
+
+    async def store(key, content, mime):
+        assert _realm_of(key) == "inbox"
+        return await original("blobs/inbox/" + sha256(content).hexdigest(), content, mime)
+
+    monkeypatch.setattr(fake_storage, "put_bytes", store)
+    other = await _user_headers(client, "images@example.com")
+    pid = (await client.get("/api/v1/users/me", headers=other)).json()["data"]["id"]
+    url = BASE + "/conversations/" + pid
+    body = {"content": "**hello** ![image](attachment:0)"}
+    photo = ("images", ("x.png", PNG_BYTES, "image/png"))
+    response = await client.post(url, headers=user_headers, data=body, files=[photo])
+    assert response.status_code == 200, response.text
+    letter = response.json()["data"]
+    assert letter["image_count"] == 1 and "blobs/" not in response.text
+    key = next(iter(fake_storage.store))
+    async with SessionLocal() as db:
+        assert key in await scan_referenced_keys(db)
+    path = BASE + "/messages/" + letter["id"] + "/images/0"
+    for headers in (other, user_headers):
+        image = await client.get(path, headers=headers)
+        assert image.content == fake_storage.store[key][0]
+        assert "no-store" in image.headers["cache-control"]
+    assert (await client.get(path)).status_code == 401
+    assert (await client.get(path, headers=admin_headers)).status_code == 404
+    assert (await client.get("/api/v1/files/" + key)).status_code == 404
+    assert (await client.get(path[:-1] + "1", headers=other)).status_code == 404
+    report = {"target_type": "message", "target_id": letter["id"], "reason": "test"}
+    await client.post("/api/v1/reports", headers=other, json=report)
+    rid = (await client.get("/api/v1/admin/reports", headers=admin_headers)).json()["data"]["items"][0]["id"]
+    evidence = BASE + "/reports/" + rid + "/images/0"
+    assert (await client.get(evidence, headers=admin_headers)).status_code == 200
+    assert (await client.get(evidence, headers=other)).status_code == 403
+    await client.post("/api/v1/admin/reports/" + rid + "/handle", headers=admin_headers, json={"action": "handled"})
+    assert (await client.get(path, headers=other)).status_code == 404
+    await get_redis().delete("inbox:send:" + letter["sender_id"])
+    resp = await client.post(url, headers=user_headers, data={"content": "**hello**"})
+    assert resp.json()["data"]["image_count"] == 0, resp.text
+    await get_redis().delete("inbox:send:" + letter["sender_id"])
+    assert (
+        await client.post(url, headers=user_headers, data=body, files={"images": ("bad.png", b"bad", "image/png")})
+    ).status_code == 400
+
+    await get_redis().delete("inbox:send:" + letter["sender_id"])
+    resp = await client.post(url, headers=user_headers, data=body, files=[photo])
+    assert resp.json()["code"] == 0
+    assert (await client.get(url, headers=user_headers)).json()["data"]["waiting_reply"] is True
+    await get_redis().delete("inbox:send:" + letter["sender_id"])
+    assert (await client.post(url, headers=user_headers, data=body, files=[photo])).json()["code"] == 3002
+    incoming = BASE + "/conversations/" + letter["sender_id"]
+    assert (await client.post(incoming, headers=other, data={"content": "ok"})).json()["code"] == 0
+    assert (await client.get(url, headers=user_headers)).json()["data"]["waiting_reply"] is False
