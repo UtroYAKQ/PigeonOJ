@@ -4,7 +4,8 @@
     value: 'Value',
     description: 'Description',
     sectionTitle: 'Settings',
-    sectionHint: 'Manage site and business settings by category; changes take effect after saving.',
+    sectionHint:
+      'Manage site and business settings by category; changes take effect immediately. Inputs save on blur or Enter.',
     homeHint:
       'Manage the home carousel and site announcement; changes take effect on the site immediately.',
     updater: 'Updated by',
@@ -28,6 +29,9 @@
     preview: 'Email code card preview',
     previewPurpose: 'Register',
     uploadLogo: 'Upload image',
+    setLogo: 'Set logo',
+    changeLogo: 'Change logo',
+    editTemplate: 'Edit HTML template',
     logoPlaceholder: 'Enter an external image URL, or leave empty for the default icon',
     logoHint: 'Upload a local image (JPG / PNG / WEBP / GIF, ≤5MB) or enter an external URL',
     jsonInvalid: 'Invalid JSON — fix it before saving',
@@ -132,7 +136,6 @@
       pending: 'Pending',
       judging: 'Judging',
       oldestPending: 'Oldest wait',
-
     },
     online: {
       summary: '{count} online now',

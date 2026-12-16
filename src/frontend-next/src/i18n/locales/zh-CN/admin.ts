@@ -4,7 +4,7 @@
     value: '配置值',
     description: '内容',
     sectionTitle: '配置项',
-    sectionHint: '按分类管理站点与业务参数，修改后保存即时生效。',
+    sectionHint: '按分类管理站点与业务参数，修改后即时生效；输入框按回车或失焦保存。',
     homeHint: '管理首页轮播海报与系统公告，保存后立即在前台生效。',
     updater: '修改人',
     updatedAt: '更新时间',
@@ -27,6 +27,9 @@
     preview: '邮箱验证码卡片预览',
     previewPurpose: '注册',
     uploadLogo: '上传图片',
+    setLogo: '设置 Logo',
+    changeLogo: '更换 Logo',
+    editTemplate: '编辑 HTML 模板',
     logoPlaceholder: '填写外链图片 URL，或留空使用默认图标',
     logoHint: '上传本地图片（JPG / PNG / WEBP / GIF，≤5MB）或直接填写外链 URL',
     jsonInvalid: 'JSON 格式错误，请修正后再保存',
@@ -127,7 +130,6 @@
       pending: '待判',
       judging: '判题中',
       oldestPending: '最久等待',
-
     },
     online: {
       summary: '当前在线 {count}',

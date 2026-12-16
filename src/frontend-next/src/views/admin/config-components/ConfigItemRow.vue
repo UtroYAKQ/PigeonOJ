@@ -1,23 +1,130 @@
 <script setup lang="ts">
-/**
- * 系统配置行（shadcn 设置项样式）：左侧键名 + 说明 + 变更信息，右侧当前值摘要 + 编辑图标按钮。
- * 值摘要悬停用 TooltipHint（禁止原生 title）；编辑走 IconActionButton 统一图标按钮。
- */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Pencil } from '@lucide/vue'
+import { FileCode2, ImageIcon, ImagePlus } from '@lucide/vue'
 
-import IconActionButton from '@/components/common/IconActionButton.vue'
-import { TooltipHint } from '@/components/ui/tooltip'
+import PasswordField from '@/components/auth/PasswordField.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { formatDateTime } from '@/utils/format'
+import { isRenderableLogo } from '@/utils/logo'
 import type { SystemConfigItem } from '@/types'
-import { describeConfigValue } from './config-meta'
+import { isSecretConfig, resolveEditorKind, selectOptionsFor } from './config-meta'
 
-const props = defineProps<{ item: SystemConfigItem }>()
-const emit = defineEmits<{ edit: [] }>()
+const props = withDefaults(
+  defineProps<{
+    item: SystemConfigItem
+    saving?: boolean
+  }>(),
+  { saving: false },
+)
+
+const emit = defineEmits<{
+  save: [value: unknown]
+  edit: []
+}>()
 
 const { t } = useI18n()
-const summary = computed(() => describeConfigValue(props.item))
+
+const kind = computed(() => resolveEditorKind(props.item, props.item.config_value))
+const options = computed(() => selectOptionsFor(props.item.config_key))
+const isSecret = computed(() => isSecretConfig(props.item.config_key))
+const logoPreview = computed(() => {
+  const value = props.item.config_value
+  return typeof value === 'string' && isRenderableLogo(value) ? value : ''
+})
+
+const checked = ref(false)
+const selected = ref('')
+const switches = ref<Record<string, boolean>>({})
+const textDraft = ref('')
+const numberDraft = ref('')
+
+function toSwitchMap(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, enabled]) => [
+      key,
+      enabled === true,
+    ]),
+  )
+}
+
+function resetDraft(): void {
+  const value = props.item.config_value
+  checked.value = value === true
+  selected.value = String(value ?? '')
+  switches.value = toSwitchMap(value)
+  textDraft.value = typeof value === 'string' ? value : ''
+  numberDraft.value = typeof value === 'number' ? String(value) : ''
+}
+
+resetDraft()
+
+watch(
+  () => props.item.config_value,
+  () => resetDraft(),
+  { deep: true },
+)
+
+watch(
+  () => props.saving,
+  (saving) => {
+    if (!saving) resetDraft()
+  },
+)
+
+function onBooleanChange(value: unknown): void {
+  const next = Boolean(value)
+  if (props.saving || next === checked.value) return
+  checked.value = next
+  emit('save', next)
+}
+
+function onSelectChange(value: string): void {
+  if (props.saving || value === selected.value) return
+  selected.value = value
+  emit('save', value)
+}
+
+function onSwitchToggle(key: string, enabled: boolean): void {
+  if (props.saving) return
+  const next = { ...switches.value, [key]: enabled }
+  switches.value = next
+  emit('save', next)
+}
+
+function commitText(): void {
+  if (props.saving) return
+  const current = typeof props.item.config_value === 'string' ? props.item.config_value : ''
+  if (textDraft.value === current) return
+  emit('save', textDraft.value)
+}
+
+function commitNumber(): void {
+  if (props.saving) return
+  const current = typeof props.item.config_value === 'number' ? props.item.config_value : 0
+  const raw = numberDraft.value.trim()
+  const next = raw === '' ? Number.NaN : Number(raw)
+  if (!Number.isFinite(next)) {
+    numberDraft.value = String(current)
+    return
+  }
+  if (next === current) {
+    numberDraft.value = String(current)
+    return
+  }
+  numberDraft.value = String(next)
+  emit('save', next)
+}
 </script>
 
 <template>
@@ -36,15 +143,134 @@ const summary = computed(() => describeConfigValue(props.item))
       </p>
     </div>
 
-    <div class="flex items-center gap-2 sm:shrink-0 sm:pt-0.5">
-      <TooltipHint :text="summary">
-        <span
-          class="inline-block max-w-[220px] truncate rounded-md bg-muted/60 px-2 py-1 text-[12.5px] text-muted-foreground sm:max-w-[280px]"
-        >
-          {{ summary }}
+    <div class="flex w-full min-w-0 flex-col gap-2 sm:w-[360px] sm:shrink-0 sm:items-end sm:pt-0.5">
+      <div v-if="kind === 'boolean'" class="flex items-center gap-2.5">
+        <span class="text-[12.5px] text-muted-foreground">
+          {{ checked ? t('config.booleanOn') : t('config.booleanOff') }}
         </span>
-      </TooltipHint>
-      <IconActionButton :icon="Pencil" :label="t('action.edit')" @click="emit('edit')" />
+        <Switch
+          :model-value="checked"
+          :disabled="saving"
+          :aria-label="item.config_key"
+          @update:model-value="onBooleanChange"
+        />
+      </div>
+
+      <div v-else-if="kind === 'select'" class="w-full">
+        <Select
+          :model-value="selected"
+          :disabled="saving"
+          @update:model-value="(value) => onSelectChange(String(value))"
+        >
+          <SelectTrigger class="h-9 w-full text-[13px]" :aria-label="item.config_key">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in options" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <Input
+        v-else-if="kind === 'number'"
+        :model-value="numberDraft"
+        type="number"
+        min="0"
+        class="h-9 text-sm tabular-nums sm:w-[160px]"
+        :disabled="saving"
+        :aria-label="item.config_key"
+        @update:model-value="numberDraft = String($event)"
+        @blur="commitNumber"
+        @keydown.enter.prevent="commitNumber"
+        @keydown.esc="resetDraft"
+      />
+
+      <template v-else-if="kind === 'text'">
+        <PasswordField
+          v-if="isSecret"
+          :model-value="textDraft"
+          class="h-9 text-[13px]"
+          autocomplete="new-password"
+          :disabled="saving"
+          :aria-label="item.config_key"
+          @update:model-value="textDraft = $event"
+          @blur="commitText"
+          @keydown.enter.prevent="commitText"
+          @keydown.esc="resetDraft"
+        />
+        <Input
+          v-else
+          :model-value="textDraft"
+          class="h-9 text-[13px]"
+          :disabled="saving"
+          :aria-label="item.config_key"
+          @update:model-value="textDraft = String($event)"
+          @blur="commitText"
+          @keydown.enter.prevent="commitText"
+          @keydown.esc="resetDraft"
+        />
+      </template>
+
+      <div v-else-if="kind === 'switches'" class="w-full">
+        <div
+          v-if="Object.keys(switches).length"
+          class="flex flex-wrap gap-x-4 gap-y-2.5 sm:justify-end"
+          :class="saving ? 'pointer-events-none opacity-60' : ''"
+        >
+          <label
+            v-for="(enabled, key) in switches"
+            :key="key"
+            class="flex items-center gap-2 text-sm"
+            :class="saving ? 'cursor-default' : 'cursor-pointer'"
+          >
+            <Switch
+              :model-value="enabled"
+              :disabled="saving"
+              @update:model-value="(value) => onSwitchToggle(String(key), Boolean(value))"
+            />
+            <span class="font-mono text-[12.5px]">{{ key }}</span>
+          </label>
+        </div>
+        <p v-else class="text-[13px] text-muted-foreground sm:text-right">
+          {{ t('common.noData') }}
+        </p>
+      </div>
+
+      <Button
+        v-else-if="kind === 'multiline'"
+        variant="outline"
+        size="sm"
+        :disabled="saving"
+        @click="emit('edit')"
+      >
+        <FileCode2 class="size-3.5" />
+        {{ t('config.editTemplate') }}
+      </Button>
+
+      <div v-else-if="kind === 'image'" class="flex items-center gap-2.5">
+        <span
+          class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-surface text-muted-foreground"
+        >
+          <img
+            v-if="logoPreview"
+            :src="logoPreview"
+            alt=""
+            class="size-full object-contain"
+            decoding="async"
+          />
+          <ImageIcon v-else class="size-4" :stroke-width="1.6" />
+        </span>
+        <Button variant="outline" size="sm" :disabled="saving" @click="emit('edit')">
+          <ImagePlus class="size-3.5" />
+          {{ logoPreview ? t('config.changeLogo') : t('config.setLogo') }}
+        </Button>
+      </div>
+
+      <Button v-else variant="outline" size="sm" :disabled="saving" @click="emit('edit')">
+        {{ t('action.edit') }}
+      </Button>
     </div>
   </div>
 </template>

@@ -20,10 +20,16 @@ import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
+import LineList from '@/components/common/LineList.vue'
 import { failure } from './poll'
 const { t } = useI18n()
 const settings = ref<Settings>()
 const blocked = ref<Person[]>([])
+const page = ref(1)
+const pageSize = 20
+const paged = computed(() =>
+  blocked.value.slice((page.value - 1) * pageSize, page.value * pageSize),
+)
 const fields = ['solution_comment', 'plaza_comment', 'comment_reply'] as const
 const modes = [
   { id: 'all', icon: Globe, hint: 'inbox.fromAll' },
@@ -43,6 +49,7 @@ const saving = ref(false),
   loading = ref(true)
 async function load() {
   loading.value = true
+  page.value = 1
   try {
     ;[settings.value, blocked.value] = await Promise.all([inbox.settings(), inbox.blocks()])
     saved.value = { ...settings.value }
@@ -71,69 +78,74 @@ async function unblock(id: string) {
   try {
     await inbox.block(id, false)
     blocked.value = blocked.value.filter((u) => u.id !== id)
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(blocked.value.length / pageSize)))
   } catch (e) {
     failure(e)
   }
 }
 </script>
 <template>
-  <div v-if="settings" class="min-h-0 flex-1 overflow-y-auto pb-4 pr-1">
-    <div class="grid max-w-6xl items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]">
-      <Card class="rounded-xl shadow-sm">
-        <form @submit.prevent="save">
-          <CardHeader>
-            <CardTitle class="flex items-center gap-2 text-base"
-              ><Bell class="size-4" />{{ t('inbox.events') }}</CardTitle
-            >
-            <CardDescription>{{ t('inbox.noticeHint') }}</CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-4">
-            <template v-for="(key, i) in fields" :key="key">
-              <Separator v-if="i" />
-              <div class="flex items-center justify-between gap-4">
-                <Label :for="key" class="flex-1 cursor-pointer leading-snug">{{
-                  t(`inbox.notify.${key}`)
-                }}</Label>
-                <Switch :id="key" v-model="settings[key]" :disabled="saving" />
-              </div>
-            </template>
-          </CardContent>
-          <Separator />
-          <CardHeader>
-            <CardTitle class="flex items-center gap-2 text-base"
-              ><ShieldCheck class="size-4" />{{ t('inbox.privacy') }}</CardTitle
-            >
-            <CardDescription>{{ t('inbox.who') }}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <RadioGroup
-              v-model="settings.receive"
-              :disabled="saving"
-              :aria-label="t('inbox.who')"
-              class="gap-2"
-            >
-              <Label
-                v-for="mode in modes"
-                :key="mode.id"
-                :for="'receive-' + mode.id"
-                class="cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors"
-                :class="
-                  settings.receive === mode.id
-                    ? 'border-primary/50 bg-primary/5'
-                    : 'hover:bg-muted/50'
-                "
+  <div v-if="settings" class="min-h-0 flex-1 overflow-y-auto pb-4 pr-1 lg:overflow-hidden">
+    <div
+      class="grid items-start gap-5 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:items-stretch"
+    >
+      <Card class="flex min-h-0 flex-col overflow-hidden rounded-xl shadow-sm">
+        <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="save">
+          <div class="min-h-0 flex-1 overflow-y-auto">
+            <CardHeader>
+              <CardTitle class="flex items-center gap-2 text-base"
+                ><Bell class="size-4" />{{ t('inbox.events') }}</CardTitle
               >
-                <component :is="mode.icon" class="size-4 shrink-0 text-muted-foreground" />
-                <span class="flex-1 space-y-1 leading-snug">
-                  <span class="block">{{ t(`inbox.${mode.id}`) }}</span>
-                  <span class="block text-xs font-normal text-muted-foreground">{{
-                    t(mode.hint)
-                  }}</span>
-                </span>
-                <RadioGroupItem :id="'receive-' + mode.id" :value="mode.id" />
-              </Label>
-            </RadioGroup>
-          </CardContent>
+              <CardDescription>{{ t('inbox.noticeHint') }}</CardDescription>
+            </CardHeader>
+            <CardContent class="space-y-4">
+              <template v-for="(key, i) in fields" :key="key">
+                <Separator v-if="i" />
+                <div class="flex items-center justify-between gap-4">
+                  <Label :for="key" class="flex-1 cursor-pointer leading-snug">{{
+                    t(`inbox.notify.${key}`)
+                  }}</Label>
+                  <Switch :id="key" v-model="settings[key]" :disabled="saving" />
+                </div>
+              </template>
+            </CardContent>
+            <Separator />
+            <CardHeader>
+              <CardTitle class="flex items-center gap-2 text-base"
+                ><ShieldCheck class="size-4" />{{ t('inbox.privacy') }}</CardTitle
+              >
+              <CardDescription>{{ t('inbox.who') }}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <RadioGroup
+                v-model="settings.receive"
+                :disabled="saving"
+                :aria-label="t('inbox.who')"
+                class="gap-2"
+              >
+                <Label
+                  v-for="mode in modes"
+                  :key="mode.id"
+                  :for="'receive-' + mode.id"
+                  class="cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors"
+                  :class="
+                    settings.receive === mode.id
+                      ? 'border-primary/50 bg-primary/5'
+                      : 'hover:bg-muted/50'
+                  "
+                >
+                  <component :is="mode.icon" class="size-4 shrink-0 text-muted-foreground" />
+                  <span class="flex-1 space-y-1 leading-snug">
+                    <span class="block">{{ t(`inbox.${mode.id}`) }}</span>
+                    <span class="block text-xs font-normal text-muted-foreground">{{
+                      t(mode.hint)
+                    }}</span>
+                  </span>
+                  <RadioGroupItem :id="'receive-' + mode.id" :value="mode.id" />
+                </Label>
+              </RadioGroup>
+            </CardContent>
+          </div>
           <Separator />
           <CardFooter class="flex-wrap justify-end gap-2 py-4">
             <span class="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -150,7 +162,7 @@ async function unblock(id: string) {
           </CardFooter>
         </form>
       </Card>
-      <Card class="rounded-xl shadow-sm">
+      <Card class="flex min-h-0 flex-col overflow-hidden rounded-xl shadow-sm">
         <CardHeader>
           <CardTitle class="flex items-center gap-2 text-base"
             ><UserRoundX class="size-4" />{{ t('inbox.blocks')
@@ -158,29 +170,34 @@ async function unblock(id: string) {
           >
           <CardDescription>{{ t('inbox.blockHint') }}</CardDescription>
         </CardHeader>
-        <CardContent>
-          <div
-            v-if="!blocked.length"
-            class="list-empty rounded-lg border border-dashed py-9 text-sm text-muted-foreground"
+        <CardContent class="flex min-h-0 flex-1 flex-col">
+          <LineList
+            :items="paged"
+            :page="page"
+            :page-size="pageSize"
+            :total="blocked.length"
+            :show-pager="blocked.length > pageSize"
+            :show-size-picker="false"
+            :empty-text="t('inbox.noBlocks')"
+            :get-key="(u: Person) => u.id"
+            @update:page="page = $event"
           >
-            {{ t('inbox.noBlocks') }}
-          </div>
-          <template v-for="(u, i) in blocked" :key="u.id">
-            <Separator v-if="i" class="my-3" />
-            <div class="flex items-center gap-2.5">
-              <BaseAvatar :src="u.avatar_url" :name="u.nickname" :size="32" />
-              <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
-                u.nickname || '—'
-              }}</span>
-              <Button size="sm" variant="outline" @click="unblock(u.id)">{{
-                t('inbox.unblock')
-              }}</Button>
-            </div>
-          </template>
+            <template #item="{ item: u }">
+              <div class="flex items-center gap-2.5 py-3">
+                <BaseAvatar :src="u.avatar_url" :name="u.nickname" :size="32" />
+                <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
+                  u.nickname || '—'
+                }}</span>
+                <Button size="sm" variant="outline" @click="unblock(u.id)">{{
+                  t('inbox.unblock')
+                }}</Button>
+              </div>
+            </template>
+          </LineList>
         </CardContent>
       </Card>
     </div>
   </div>
-  <Skeleton v-else-if="loading" class="h-60 w-full max-w-3xl rounded-xl" />
+  <Skeleton v-else-if="loading" class="min-h-0 flex-1 rounded-xl" />
   <div v-else class="list-empty">{{ t('common.loadFailed') }}</div>
 </template>

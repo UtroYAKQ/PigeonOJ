@@ -4,7 +4,7 @@
  * 左右布局，左栏资料卡随高度撑满，右栏顶部 Tabs、下面 RouterView 内容。
  * 头像在左栏，点击换头像；不重复显示页面标题。
  */
-import { computed, onMounted, provide, ref } from 'vue'
+import { computed, onActivated, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -24,11 +24,12 @@ import {
   Send,
   Trophy,
   User as UserIcon,
+  UserPlus,
   Users,
 } from '@lucide/vue'
 
 import { uploadAvatar } from '@/api/files'
-import { getMyStats } from '@/api/users'
+import { getMyStats, getUserPublicProfile } from '@/api/users'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -38,7 +39,7 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
-import type { UserStats } from '@/types'
+import type { UserPublicProfile, UserStats } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,15 +55,22 @@ const role = computed(() => {
   return null
 })
 
+type FollowCounts = Pick<UserPublicProfile, 'followers_count' | 'following_count'>
 
 /** 个人统计由壳层统一拉取，provide 给主页复用；按用户缓存，切换 tab 重建时不再先闪空 */
 let statsCache: { userId: string; data: UserStats } | null = null
+let followsCache: { userId: string; data: FollowCounts } | null = null
 
 function readCachedStats(userId: string): UserStats | null {
   return statsCache && statsCache.userId === userId ? statsCache.data : null
 }
 
+function readCachedFollows(userId: string): FollowCounts | null {
+  return followsCache && followsCache.userId === userId ? followsCache.data : null
+}
+
 const stats = ref<UserStats | null>(readCachedStats(userStore.user?.id ?? ''))
+const follows = ref<FollowCounts | null>(readCachedFollows(userStore.user?.id ?? ''))
 provide('userStats', stats)
 onMounted(async () => {
   const userId = userStore.user?.id
@@ -74,6 +82,27 @@ onMounted(async () => {
   } catch {
     // 统计接口失败时，左栏与主页热力图都降级为空态
   }
+})
+
+async function loadFollowCounts(): Promise<void> {
+  const userId = userStore.user?.id
+  if (!userId) return
+  try {
+    const profile = await getUserPublicProfile(userId)
+    const data = {
+      followers_count: profile.followers_count,
+      following_count: profile.following_count,
+    }
+    followsCache = { userId, data }
+    follows.value = data
+  } catch {
+    follows.value = readCachedFollows(userId)
+  }
+}
+
+provide('refreshFollowCounts', loadFollowCounts)
+onActivated(() => {
+  void loadFollowCounts()
 })
 
 const miniStats = computed(() => {
@@ -114,6 +143,18 @@ const miniStats = computed(() => {
       label: t('userStats.contests'),
       value: summary ? String(summary.contest_count) : '—',
       icon: Trophy,
+    },
+    {
+      key: 'following',
+      label: t('userProfile.following'),
+      value: follows.value ? String(follows.value.following_count) : '—',
+      icon: UserPlus,
+    },
+    {
+      key: 'followers',
+      label: t('userProfile.followers'),
+      value: follows.value ? String(follows.value.followers_count) : '—',
+      icon: Users,
     },
   ]
 })
@@ -215,7 +256,9 @@ function go(value: string | number): void {
 
           <Separator />
 
-          <CardFooter class="mt-auto flex-col items-start gap-1 py-4 text-[11.5px] text-muted-foreground">
+          <CardFooter
+            class="mt-auto flex-col items-start gap-1 py-4 text-[11.5px] text-muted-foreground"
+          >
             <p class="flex w-full items-center gap-1.5 truncate" :title="user.email">
               <Mail class="size-3.5 shrink-0" :stroke-width="1.8" />
               <span class="truncate">{{ user.email }}</span>
@@ -240,11 +283,7 @@ function go(value: string | number): void {
                 :value="tab.key"
                 class="h-7 flex-none gap-1 px-2 text-[11.5px] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-[12.5px]"
               >
-                <component
-                  :is="tab.icon"
-                  class="size-3 shrink-0 sm:size-3.5"
-                  :stroke-width="1.8"
-                />
+                <component :is="tab.icon" class="size-3 shrink-0 sm:size-3.5" :stroke-width="1.8" />
                 {{ tab.label }}
               </TabsTrigger>
             </TabsList>

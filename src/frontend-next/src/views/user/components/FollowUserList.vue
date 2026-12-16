@@ -3,7 +3,7 @@
  * 我的关注 / 我的粉丝列表：分页 + 昵称过滤。
  * 个人中心社交 tab 使用；后端公开列表端点同样可复用。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UserPlus, UsersRound } from '@lucide/vue'
 
@@ -33,13 +33,13 @@ const props = withDefaults(
 )
 
 const { t } = useI18n()
+const refreshFollowCounts = inject<(() => Promise<void>) | null>('refreshFollowCounts', null)
 
 const loading = ref(false)
 const rows = ref<UserSocialItem[]>([])
 const keyword = ref('')
 const searchOpen = ref(false)
-const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } =
-  usePagination()
+const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
 
 async function load(silent = false): Promise<void> {
   const seq = beginLoad()
@@ -70,18 +70,23 @@ function onSearch(): void {
   void load()
 }
 
+function onDialogChanged(): void {
+  onSearch()
+  void refreshFollowCounts?.()
+}
+
 function onPageChange(value: number): void {
   if (value === page.value) return
   changePage(value)
   void load()
 }
 
-
 /** 关注 / 取关只就地更新，不立即重拉列表：
  *  误点取关后该行不会被移除，可直接在同一行再关注回来；翻页 / 刷新 / 切换时才重新同步。 */
 function onFollowChange(item: UserSocialItem, state: FollowState): void {
   item.is_following = state.is_following
   item.is_followed_by = state.is_followed_by
+  void refreshFollowCounts?.()
 }
 
 const emptyText = computed(() => {
@@ -128,12 +133,10 @@ watch(
       :total="total"
       :page="page"
       :page-size="pageSize"
-
       show-pager
       :get-key="rowKey"
       :empty-text="emptyText"
       @update:page="onPageChange"
-
     >
       <template #skeleton>
         <div
@@ -163,6 +166,6 @@ watch(
       </template>
     </LineList>
 
-    <UserSearchDialog v-model:open="searchOpen" @changed="onSearch" />
+    <UserSearchDialog v-model:open="searchOpen" @changed="onDialogChanged" />
   </div>
 </template>

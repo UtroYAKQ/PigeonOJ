@@ -32,6 +32,7 @@ const activeCategory = ref<ConfigCategory>('site')
 const items = ref<SystemConfigItem[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const rowSaving = ref<Record<string, boolean>>({})
 const editorOpen = ref(false)
 const editing = ref<SystemConfigItem | null>(null)
 
@@ -66,16 +67,39 @@ function openEditor(item: SystemConfigItem): void {
   editorOpen.value = true
 }
 
+function setRowSaving(id: string, value: boolean): void {
+  const next = { ...rowSaving.value }
+  if (value) next[id] = true
+  else delete next[id]
+  rowSaving.value = next
+}
+
+async function persistUpdate(item: SystemConfigItem, value: unknown): Promise<void> {
+  const rows = await adminApi.adminUpdateConfigs([{ id: item.id, config_value: value }])
+  const updated = rows.find((row) => row.id === item.id) ?? { ...item, config_value: value }
+  items.value = items.value.map((row) => (row.id === updated.id ? updated : row))
+  message.success(t('config.saveSuccess'))
+  if (item.category === 'site') await appStore.loadSiteConfig()
+}
+
+async function saveItem(item: SystemConfigItem, value: unknown): Promise<void> {
+  if (rowSaving.value[item.id]) return
+  setRowSaving(item.id, true)
+  try {
+    await persistUpdate(item, value)
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : t('config.saveFailed'))
+  } finally {
+    setRowSaving(item.id, false)
+  }
+}
+
 async function save(value: unknown): Promise<void> {
   if (!editing.value) return
   saving.value = true
   try {
-    await adminApi.adminUpdateConfigs([{ id: editing.value.id, config_value: value }])
-    message.success(t('config.saveSuccess'))
+    await persistUpdate(editing.value, value)
     editorOpen.value = false
-    await load()
-    // 站点域配置驱动壳层（站点名 / Logo / ICP / 默认主题）与首页，保存后热更新
-    if (activeCategory.value === 'site') await appStore.loadSiteConfig()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('config.saveFailed'))
   } finally {
@@ -123,7 +147,12 @@ onMounted(load)
             </div>
           </template>
           <template #item="{ item }">
-            <ConfigItemRow :item="item" @edit="openEditor(item)" />
+            <ConfigItemRow
+              :item="item"
+              :saving="rowSaving[item.id] === true"
+              @save="saveItem(item, $event)"
+              @edit="openEditor(item)"
+            />
           </template>
         </LineList>
       </section>
