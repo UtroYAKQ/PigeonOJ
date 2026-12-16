@@ -44,6 +44,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 断点按 Tailwind：`sm 640` / `md 768` / `lg 1024` / `xl 1280` / `2xl 1536`；`SplitPane` 内部用 `900px` 判断上下堆叠。新增布局优先复用，不另造值
 - <1024：常驻侧栏隐藏，导航改 `ui/sheet` 左侧抽屉（284px / max 86vw）；<640：搜索入口收为图标按钮
 - 表格窄屏策略：`ColumnLineList` 未显式传 `minWidth` 时默认 `min-width: 640px`，**横向滚动展示全部列**，不把列压到几像素；`Pager` 在 ≤640px 收起页码窗口（`sibling-count=0`）
+- 后台「提交查看」表格最小宽度为 1440px，固定列之外为「题目」列保留至少 224px；窄屏在列表内横向滚动。
 - 列表工具条：`SearchFilterBar` 搜索框窄屏 `w-full`，≥640 才用传入的 `searchWidth`；整体允许换行
 - 团队 / 组织详情：摘要卡文本列至少 200px，操作按钮组窄屏独占一行；功能导航窄屏横排可横向滚动（`scrollbar-none`），按钮高 40px
 - 主区滚动容器 `overscroll-contain`，避免移动端回弹；触控目标不低于 32px，导航 / 主操作按钮优先 40px
