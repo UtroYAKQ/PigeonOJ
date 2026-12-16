@@ -30,6 +30,9 @@ class ReportCases:
         elif body.target_type == ReportTargetType.COMMENT:
             if await self.comments.get_by_id(body.target_id) is None:
                 raise APIError(RESOURCE_NOT_FOUND, "举报目标不存在", 404)
+        elif body.target_type == ReportTargetType.MESSAGE:
+            if not await self.inbox.received(user.id, body.target_id):
+                raise APIError(RESOURCE_NOT_FOUND, "举报目标不存在", 404)
         if await self.reports.get_pending_duplicate(user.id, body.target_type, body.target_id):
             raise APIError(RESOURCE_DUPLICATE, "该内容已有待处理的举报", 409)
         await _claim_cooldown("report", user.id, REPORT_CREATE_COOLDOWN_SECONDS)

@@ -26,6 +26,7 @@ from app.enums import (
     TeamMemberStatus,
     TeamStatus,
 )
+from app.models.inbox import SystemEvent
 from app.models.user import User
 from app.schemas.team import (
     TeamAdminFlag,
@@ -242,7 +243,7 @@ class TeamApplicationCases:
     async def review_application(
         self, user: User, team_id: uuid.UUID, application_id: uuid.UUID, body: TeamApplicationReview
     ) -> None:
-        """审批申请：通过 → 写在册成员 + team_member 授权；拒绝 → 仅记录状态（流程 3）。"""
+        """审批申请：通过 → 写在册成员 + team_member 授权；通过或拒绝均通知申请人。"""
         team = await self._team_or_404(team_id)
         await self._require_team_roles(user, team.id, level="admin")
         application = await self.teams.get_application(application_id)
@@ -258,4 +259,13 @@ class TeamApplicationCases:
         if body.approve:
             await self.teams.add_member(team.id, application.user_id)
             await self.roles.grant_team_role(application.user_id, team.id, RoleCode.TEAM_MEMBER)
+        await self.inbox.deliver(
+            application.user_id,
+            SystemEvent(
+                kind="team_join_approved" if body.approve else "team_join_rejected",
+                source_id=application.id,
+                title=team.name,
+                team_id=team.id if body.approve else None,
+            ),
+        )
         await self.db.flush()

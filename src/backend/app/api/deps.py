@@ -42,6 +42,7 @@ from app.services.admin import (
     TeamAdminService,
 )
 from app.services.community import CommunityService
+from app.services.inbox import InboxService
 from app.services.contest import ContestService
 from app.services.file import FileService
 from app.services.judge import (
@@ -335,6 +336,13 @@ def get_community_service(
 
 
 CommunityServiceDep = Annotated[CommunityService, Depends(get_community_service)]
+
+
+def get_inbox_service(db: SessionDep, community: CommunityServiceDep) -> InboxService:
+    return InboxService(db, community)
+
+
+InboxServiceDep = Annotated[InboxService, Depends(get_inbox_service)]
 
 
 # ---- admin 组合层服务（用例门面，非独立上下文）----

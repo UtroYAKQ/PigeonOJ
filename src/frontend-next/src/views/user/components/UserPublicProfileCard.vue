@@ -8,6 +8,7 @@ import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { formatDateTime } from '@/utils/format'
 import type { FollowState, UserPublicProfile } from '@/types'
+import { Button } from '@/components/ui/button'
 import FollowButton from './FollowButton.vue'
 
 const props = defineProps<{ profile: UserPublicProfile }>()
@@ -49,6 +50,11 @@ function onFollowChange(state: FollowState): void {
         </p>
       </div>
 
+      <Button v-if="!profile.is_self" size="sm" variant="outline" as-child>
+        <RouterLink :to="{ path: '/inbox', query: { tab: 'chat', peer: profile.id } }">
+          {{ t('inbox.write') }}
+        </RouterLink>
+      </Button>
       <FollowButton
         v-if="!profile.is_self"
         :user-id="profile.id"

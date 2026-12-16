@@ -135,7 +135,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 > `─<` 一对多，`>─` 多对一。Redis 只放短生命周期数据，Key 清单见 `operations.md`。
 
-表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `plaza_posts` `comments` `reports` `notifications`* `messages`* `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
+表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `plaza_posts` `comments` `reports` `notifications` `messages` `conversations` `conversation_members` `inbox_settings` `user_blocks` `system_events` `system_receipts` `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
 
 > `*` 规划中，仅建模型未实现端点。
 
@@ -318,7 +318,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 3. **同设备去重**：同 `user_id + device_info` 的旧有效会话在新登录时失效（revoked + 清缓存）。顺序为**先建新会话、后清理同设备旧会话（排除新 token）**——并发登录下收敛为一设备一会话；UA 无法识别的会话不参与去重。
 4. **会话活跃回写**：Redis `session:active:<token_hash>`（TTL 5 分钟）做节流阀，窗口到期才回写 `last_active_at`；「在线中」= 最近 5 分钟有活动。
 5. **关注（社交）**：
-   - 关注是**纯关系信号**：不授予任何题目 / 题单 / 比赛 / 团队 / 提交详情权限，不触发站内通知，不生成动态流。
+   - 关注仅在私信中用于收信偏好和首次发送限制：不授予任何题目 / 题单 / 比赛 / 团队 / 提交详情权限，不触发站内通知，不生成动态流。
    - 关注 / 取关均幂等；单用户关注上限 1000（`3002`）；自关注 `1001`；目标 `banned` / `deleted` 按 `3001` 处理且不出现在列表与计数中。
    - 关注、粉丝列表与计数只统计 `active` / `frozen` 账号；账号封禁 / 注销后关系行保留但隐藏，恢复后重新出现。
    - 用户搜索仅登录可用，按昵称模糊匹配（不按邮箱），结果不返回邮箱与账号状态；固定窗口频控超限 `4002`。
@@ -473,7 +473,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /teams/invites/{token} | public | 解析邀请链接 |
 | POST | /teams/{id}/applications | auth | 提交申请（private 团队无 token 返回 2003） |
 | GET | /teams/{id}/applications | team_creator / team_admin | 申请列表 |
-| POST | /teams/{id}/applications/{aid}/review | team_creator / team_admin | 审批（通过写 team_member 授权） |
+| POST | /teams/{id}/applications/{aid}/review | team_creator / team_admin | 审批（通过写 team_member 授权，通过或拒绝均通知申请人） |
 | PUT | /teams/{id}/members/{uid}/admin | 仅创建者或 admin | 分配 / 取消团队管理员 |
 | PUT | /teams/{id}/members/{uid}/note | 本人或团队管理者 | 成员备注 |
 | DELETE | /teams/{id}/members/{uid} | team_creator / team_admin | 踢出（不可移除创建者，不可移除自己——自退走 exit） |
@@ -1030,9 +1030,9 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **`comments`**：`user_id` / `target_type`（`solution` / `plaza_post`；CHECK 预留 `problem` / `post` / `submission`）/ `target_id` / `parent_id`（**仅允许挂一级评论**，不提供三级楼中楼）/ `content`（≤2000 字符）/ `is_deleted`。索引 INDEX(`target_type`,`target_id`,`created_at`)、INDEX(`parent_id`)。
 
-**`reports`**：`reporter_id` / `target_type`（仅 `solution` / `plaza_post` / `comment`，与前台举报入口一致）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
+**`reports`**：`reporter_id` / `target_type`（仅 `solution` / `plaza_post` / `comment` / `message`，与前台举报入口一致）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
 
-**`notifications`** / **`messages`** / **`posts`**：规划中，仅建模型未实现端点。
+信箱表见 §11.8。`posts` 属于规划中的讨论区。
 
 ### 11.2 官方题解
 
@@ -1059,7 +1059,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 **评论**：`GET/POST /comments`、`DELETE /comments/{id}`。一级评论分页（升序，每条附前 2 条回复 + `reply_count`）；`parent_id=` 取回复分页；3s 频控（按目标 / 父评论隔离）。
 
 **举报**：`POST /reports`（同用户同目标 pending 中重复 3003，60s 频控）。
-`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`）；`ignored` = 仅驳回举报、不动内容。
+`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`，私信 `removed=true`）；`ignored` = 仅驳回举报、不动内容。
 
 **管理**：`GET /admin/reports`、`GET /admin/reports/{report_id}`、`POST /admin/reports/{report_id}/handle`、`GET /admin/solutions*` + `PUT /admin/solutions/{id}/status`、`GET /admin/comments/{id}` + `PUT /admin/comments/{id}/status`（无独立评论列表页）、`GET /admin/plaza*` + `PUT /admin/plaza/{id}/status`（见 §12.3）。
 
@@ -1075,6 +1075,34 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 `3001` 不存在；`2003` 越权 / 题目不可见；`3002` 比赛门禁 / 开关关闭 / 目标不可评 / removed 态编辑；`3003` 重复举报；`4001`/`4002` 频控。
 
 ---
+
+### 11.8 信箱
+
+所有接口使用 `/api/v1/inbox` 前缀，要求已登录。分页列表默认 20 条，上限 50。
+
+| 方法与路径 | 语义 |
+| --- | --- |
+| GET /unread-count | 未读互动条数 interaction、未读私信条数 private_message、未读系统通知条数 system 和三者之和 total |
+| GET /system | page、page_size、unread（默认 false），按时间倒序返回本人收到的系统通知 |
+| POST /system/read | 可选查询参数 nid，缺省仅标记本人全部系统通知已读 |
+| POST /system | 仅站点 admin 可发平台公告，其他用户 2003。title 1–120 字符、content 1–4000 字符，均为去首尾空白后的纯文本 |
+| GET /notifications | page、page_size、unread（默认 false）。时间倒序，返回事件、触发人、评论摘要（最多 160 字）、原文标题和定位 ID |
+| POST /notifications/read | 可选查询参数 nid，缺省标记自己的全部互动通知已读 |
+| GET /comments/{cid} | 按公开评论列表的时间和 ID 顺序返回 page、parent_id、reply_page，一级每页 10 条，回复每页 100 条 |
+| GET /conversations | page、page_size，按最新消息倒序，含 peer、latest、unread |
+| GET /conversations/{pid} | pid 是对方用户 UUID。返回 peer、blocked（本人是否拉黑对方）、items。默认最近 50 条，after 或 before 传同一会话的消息 UUID，结果按发送顺序排列 |
+| POST /conversations/{pid} | 发送 content，去首尾空白后 1–2000 字符纯文本，返回新消息 |
+| POST /messages/{mid}/read | 仅推进本人在该会话的已读位置，重复和过期请求安全 |
+| GET / PUT /settings | 三个事件同名布尔开关默认开启，receive 为 all（默认）/ following（收件人关注的用户）/ none，整份保存 |
+| GET /blocks，PUT / DELETE /blocks/{pid} | 本人的私信黑名单、添加、移除 |
+
+- `system_events` 保存 kind、created_at、可空的唯一来源 source_id（申请或举报 ID）、公告发布者 publisher_id 和展示字段。一次审批或处理只生成一个事件。收件表 `system_receipts` 主键为 (user_id, event_id)，read_at 为空表示未读。系统通知不受互动偏好、拉黑或私信设置影响。
+- 团队审批仅投递给申请人，team_join_approved / team_join_rejected 带审批时团队名称 title，仅通过时返回 team_id。团队详情继续校验当前成员权限。举报处理仅投递给举报人，report_handled / report_ignored 带 report_type，不回显被举报正文、身份或处理人。上述通知仅针对上线后的处理操作。
+- system_notice 平台公告在发布时向所有 active、frozen 账号写入独立收件记录，含发布者，不补发给后注册账号。公告正文只保存一次，不支持撤回。响应不含 source_id、publisher_id 或其他收件人信息。
+- `notifications` 按 (user_id, comment_id) 唯一，保存 kind、created_at、read_at。创建题解或广场评论时分别通知原作者（solution_comment、plaza_comment），回复还通知一级评论作者（comment_reply）。跳过自己，同一人优先使用启用的回复提醒。开关只影响后续事件。删除评论仅返回删除标志和通知元数据，原文下架或失权不返回原文、评论、作者及关联 ID。
+- `conversations` 按排序后的用户 UUID 对 (a,b) 唯一，首次发送建会话，行锁串行化发送。`messages` 保存 UUID、递增 seq、会话、发送者、正文、时间、移除标记。last_seq 和 `conversation_members` 的 last_read 使用内部序号，未读排除本人和已移除消息。
+- `inbox_settings` 每用户一行，`user_blocks` 按用户和对方组成联合主键。禁止自发和自拉黑（3001）。对方非 active、双方任一拉黑、收信偏好拒绝时禁止发送（3002），历史仍可读。收件人未关注发件人且从未回复时最多发三条，超限 3002。每人每秒一次，频控 4002。
+- 通过现有 `POST /reports` 举报收到的私信（message），非收件人按目标不存在处理。管理员仅在单条举报详情的 target_summary 获取该条正文，列表不含正文。处置后会话正文为 null，举报证据保留。
 
 ## 12. 管理 / 运维
 
@@ -1162,8 +1190,8 @@ ORDER BY r.created_at DESC, r.id DESC
 | users / files / orgs / teams / problems / problem-sets / contests / judge / community / admin | 已实现（端点与数据模型如上） |
 | 组织化改造（组织实体 / 组织题库 / 团队引用来源切换 / tutor 下线） | 已实现 |
 | 判题链路（gRPC 网关 + isolate 节点 + 维护循环 + SPJ + 用户自测） | 已实现 |
-| 通知 / 私信 / 讨论区（`notifications` / `messages` / `posts`） | 仅建模型，端点未实现 |
-| 团队加入审批通知 | 未实现 |
+| 信箱 | 已实现互动通知、一对一私信及系统通知，讨论区暂未开放 |
+| 团队加入审批通知 | 已实现通过和拒绝通知 |
 | AI 能力（AI 改码 / 纠错 / 出题） | 暂缓，契约与依赖已摘除 |
 
 ### 13.2 明确不做

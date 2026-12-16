@@ -138,7 +138,7 @@ export interface AdminUserQuery {
 // ---------------- 举报 ----------------
 
 export type ReportStatus = 'pending' | 'handled' | 'ignored'
-export type ReportType = 'problem' | 'solution' | 'plaza_post' | 'post' | 'comment' | 'user'
+export type ReportType = 'problem' | 'solution' | 'plaza_post' | 'post' | 'comment' | 'user' | 'message'
 
 export interface Report {
   id: string

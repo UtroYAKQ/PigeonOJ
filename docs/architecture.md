@@ -130,6 +130,7 @@ src/backend/
 | 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots` |
 | 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`、`sandbox_configs` |
 | 社区（community） | 官方题解展示、题解分享、广场（广场内容）、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`plaza_posts` |
+| 信箱（inbox） | 互动与系统通知、一对一私信、收信偏好和拉黑 | `notifications`、`conversations`、`conversation_members`、`messages`、`inbox_settings`、`user_blocks`、`system_events`、`system_receipts` |
 | 管理 / 运维（admin） | 站点 / 认证 / 比赛 / 沙箱配置、日志、举报处理 | `system_configs`、`request_logs`、`login_logs`、`exception_logs` |
 
 > 领域关系与各模块数据模型 / 端点见 `contracts.md`。
@@ -241,13 +242,14 @@ src/backend/
 - 预设题单仅组织成员可见，owner 身份不得绕过组织成员门；全局 `GET /problem-sets/{id}` 不返回预设题单
 - 团队导入预设题单必须双门：团队管理者 + 来源组织管理员；目标团队必须归属来源组织（跨组织不互通），同团队同来源只导入一次
 - 按邮箱查找用户仅限 `org_admin` / 站点 `admin`，必须**完整邮箱精确匹配**，只返回 id / email / nickname / avatar_url 等最小字段；社交昵称搜索 `GET /users/search` 仅登录用户可用，按昵称模糊匹配、最多 20 条、只返回公开社交字段（不含邮箱与账号状态），不得用于邮箱枚举
-- **关注是纯关系信号**：`user_follows` 不参与任何 `app/access` 策略；不得以关注关系放行题目 / 题单 / 比赛 / 团队 / 提交详情，也不得生成通知或动态流。关注 / 粉丝列表只展示 active / frozen 账号，封禁 / 注销账号的关系行保留但隐藏，恢复后重新出现
+- **关注与资源授权隔离**：收件人是否关注发件人只用于私信接收偏好和首次聊天条数限制。`user_follows` 不参与任何 `app/access` 策略；不得以关注关系放行题目 / 题单 / 比赛 / 团队 / 提交详情，也不得因关注生成通知或动态流。关注 / 粉丝列表只展示 active / frozen 账号，封禁 / 注销账号的关系行保留但隐藏，恢复后重新出现
 - 返回用户对象必须排除 `password` 字段
 - 权限判定统一走 `app/access`（授权内核）：`Actor × AccessRequest(Resource / Action / Scope / Environment) → AccessDecision`；题目 `ProblemPolicy`、题单 `ProblemSetPolicy`、比赛 `ContestPolicy`、团队 `TeamPolicy`、内容 `ContentPolicy` 派生策略必须声明 `actions`，`PolicySet` 对未声明动作默认拒绝（fail-closed）；业务服务只经 `require(...)` / `PolicySet.decide(...)` 执行，不各自拼可见性条件
 - 多个策略经 `PolicySet(resource, *scope_policies)` 组合，`ScopePolicy` 按 `scope_kinds` 自动应用且只允许收紧（`tighten`），不得扩大权限；字段裁剪统一用 `AccessField`，入口可见性用 `AccessDecision.entry_visible`
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
+- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。仅已收到的消息可举报，举报详情只向管理员显示该条证据，沿用请求审计，不记录私信正文到日志。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
 - 内容类资源（题解 / 评论 / 广场内容）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `PlazaPostPolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
 - 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底

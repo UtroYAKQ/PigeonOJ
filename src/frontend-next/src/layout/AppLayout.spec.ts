@@ -12,6 +12,7 @@ vi.mock('vue-router', () => ({
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
+vi.mock('@/api/inbox', () => ({ inbox: { counts: vi.fn() } }))
 vi.mock('@/layout/icons', () => ({ resolveIcon: () => null }))
 vi.mock('@/layout/LocaleMenu.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/layout/ThemeToggle.vue', () => ({ default: { template: '<div />' } }))

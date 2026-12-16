@@ -3,6 +3,7 @@
 alembic autogenerate 与测试建表都依赖本聚合；
 每张业务表的归属文件见 docs/contracts/ 对应模块契约。
 """
+from app.models import inbox  # noqa: F401
 from app.models.admin import Report  # noqa: F401
 from app.models.audit import ExceptionLog, LoginLog, RequestLog  # noqa: F401
 from app.models.community import PlazaPost, Comment, Solution  # noqa: F401

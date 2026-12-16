@@ -184,6 +184,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 | Key | 说明 | TTL |
 | --- | --- | --- |
+| `inbox:send:<user_id>` | 每位发件人共用的私信发送冷却，SET NX | 1 秒 |
 | `team:invite:<token>` | 团队邀请链接 → {team_id} | 链接有效期 |
 | `verify_invite:{token}` | 验题邀请链接 → {"problem_id": "..."} | 有效期（发起时指定小时数） |
 | `session:<token>` | 会话热点缓存 | 会话有效期 |

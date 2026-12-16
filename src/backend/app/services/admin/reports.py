@@ -9,6 +9,8 @@ from app.enums import (
     ReportTargetType,
     SolutionStatus,
 )
+from app.repositories.inbox import InboxRepository
+from app.models.inbox import SystemEvent
 from app.models.user import User
 from app.repositories.admin import ReportRepository
 from app.repositories.community import (
@@ -31,6 +33,7 @@ from app.core.exceptions import (
 class ReportService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+        self.inbox = InboxRepository(db)
         self.repo = ReportRepository(db)
         # 举报内容摘要回填所需的邻域聚合仓储（构造期一次性装配，方法体不自构）
         self.users = UserRepository(db)
@@ -54,6 +57,10 @@ class ReportService:
             raise APIError(RESOURCE_NOT_FOUND, "举报不存在", 404)
         nicknames = await self.users.get_nicknames([report.reporter_id])
         summaries = await self._target_summaries([report])
+        if report.target_type == ReportTargetType.MESSAGE:
+            row = await self.inbox.received(report.reporter_id, report.target_id)
+            if row:
+                summaries[row.id] = row.content
         return self._to_out(report, nicknames, summaries)
 
     def _to_out(
@@ -97,7 +104,7 @@ class ReportService:
 
     async def handle(self, report_id: uuid.UUID, admin: User, action: str) -> None:
         """处理举报：handled（通过并下架内容）/ ignored（仅驳回），见 docs/contracts.md §11。"""
-        report = await self.repo.get_by_id(report_id)
+        report = await self.repo.get_by_id(report_id, lock=True)
         if report is None:
             raise APIError(RESOURCE_NOT_FOUND, "举报不存在", 404)
         if report.status != ReportStatus.PENDING:
@@ -107,6 +114,14 @@ class ReportService:
         report.status = action
         report.handled_by = admin.id
         report.handled_at = utcnow()
+        await self.inbox.deliver(
+            report.reporter_id,
+            SystemEvent(
+                kind="report_handled" if action == ReportAction.HANDLED else "report_ignored",
+                source_id=report.id,
+                report_type=report.target_type,
+            ),
+        )
         await self.db.flush()
 
     async def _remove_target(self, report) -> None:  # noqa: ANN001
@@ -119,6 +134,10 @@ class ReportService:
             row = await self.plaza_posts.get_by_id(report.target_id)
             if row is not None:
                 row.status = PlazaPostStatus.REMOVED
+        elif report.target_type == ReportTargetType.MESSAGE:
+            row = await self.inbox.received(report.reporter_id, report.target_id)
+            if row:
+                row.removed = True
         elif report.target_type == ReportTargetType.COMMENT:
             row = await self.comments.get_by_id(report.target_id)
             if row is not None:

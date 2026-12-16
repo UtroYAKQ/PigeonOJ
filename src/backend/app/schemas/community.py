@@ -143,9 +143,9 @@ class CommentOut(BaseModel):
 
 
 class ReportCreate(BaseModel):
-    """举报创建（community.md reports；仅支持前端实际存在举报入口的三类目标）。"""
+    """举报创建（community.md reports；仅支持前端实际存在举报入口的四类目标）。"""
 
-    target_type: Literal["solution", "plaza_post", "comment"]
+    target_type: Literal["solution", "plaza_post", "comment", "message"]
     target_id: uuid.UUID
     reason: str = Field(min_length=1, max_length=1000)
 

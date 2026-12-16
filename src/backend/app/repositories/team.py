@@ -91,7 +91,7 @@ class TeamRepository:
         return set((await self.db.execute(stmt)).scalars().all())
 
     async def get_application(self, application_id: uuid.UUID) -> TeamMemberApplication | None:
-        return await self.db.get(TeamMemberApplication, application_id)
+        return await self.db.get(TeamMemberApplication, application_id, with_for_update=True)
 
     async def get_pending_application(
         self, team_id: uuid.UUID, user_id: uuid.UUID

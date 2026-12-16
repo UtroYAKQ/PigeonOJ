@@ -142,6 +142,10 @@ async def test_invite_apply_review_flow(client: httpx.AsyncClient) -> None:
     )
     assert resp.json()["code"] == 0, resp.text
 
+    notices = (await client.get("/api/v1/inbox/system", headers=user)).json()["data"]["items"]
+    assert len(notices) == 1 and notices[0]["kind"] == "team_join_approved"
+    assert notices[0]["team_id"] == team_id and notices[0]["title"] == team["name"]
+
     # 通过后：成员可见详情与成员列表；成员列表含创建者与新人
     resp = await client.get(f"/api/v1/teams/{team_id}", headers=user)
     assert resp.json()["code"] == 0
@@ -587,3 +591,19 @@ async def test_member_note(client: httpx.AsyncClient) -> None:
         headers=member,
     )
     assert resp.json()["code"] == 1001
+
+
+async def test_rejection_notifies_applicant_only(client, user_headers):
+    mentor, org_id = await _org_admin_headers(client)
+    team = await _create_team(client, mentor, org_id, {"name": "训练小组", "visibility": "public"})
+    path = f"/api/v1/teams/{team['id']}/applications"
+    assert (await client.post(path, headers=user_headers, json={})).json()["code"] == 0
+    application = (await client.get(path, headers=mentor)).json()["data"]["items"][0]
+    for code in (0, 3002):
+        resp = await client.post(f"{path}/{application['id']}/review", headers=mentor, json={"approve": False})
+        assert resp.json()["code"] == code
+    data = (await client.get("/api/v1/inbox/system", headers=user_headers)).json()["data"]
+    assert data["total"] == 1
+    notice = data["items"][0]
+    assert notice["kind"] == "team_join_rejected" and notice["team_id"] is None
+    assert (await client.get("/api/v1/inbox/system", headers=mentor)).json()["data"]["total"] == 0

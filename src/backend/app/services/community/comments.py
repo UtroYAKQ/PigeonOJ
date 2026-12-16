@@ -54,6 +54,9 @@ class CommentCases:
             return share
         raise APIError(PARAM_FORMAT_INVALID, "暂不支持该评论目标", 400)
 
+    async def visible_target(self, comment: Comment, user: User) -> Solution | PlazaPost:
+        return await self._require_comment_target(comment.target_type, comment.target_id, user)
+
     async def list_comments(
         self,
         target_type: str,
@@ -133,6 +136,18 @@ class CommentCases:
                 content=body.content,
             )
         )
+        recipients: dict[uuid.UUID, list[str]] = {}
+        if body.parent_id:
+            recipients[parent.user_id] = ["comment_reply"]
+        category = "solution_comment" if body.target_type == "solution" else "plaza_comment"
+        recipients.setdefault(target.user_id, []).append(category)
+        recipients.pop(user.id, None)
+        for uid, kinds in recipients.items():
+            settings = await self.inbox.settings(uid)
+            for kind in kinds:
+                if settings is None or getattr(settings, kind):
+                    await self.inbox.notify(uid, comment.id, kind)
+                    break
         return _comment_out(comment, {user.id: AuthorBrief.model_validate(user)})
 
     async def delete_comment(self, comment_id: uuid.UUID, user: User) -> None:

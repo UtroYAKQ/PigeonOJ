@@ -11,6 +11,7 @@ from app.enums import (
 )
 from app.models.user import User
 from app.repositories.admin import ReportRepository
+from app.repositories.inbox import InboxRepository
 from app.repositories.community import (
     PlazaPostRepository,
     CommentRepository,
@@ -43,6 +44,7 @@ class CommunityBase(ActorScope):
         contest_access: ContestAccessPort | None = None,
     ) -> None:
         self.db = db
+        self.inbox = InboxRepository(db)
         self.role_service = RoleService(db)
         self.problems = problems
         self.config = config

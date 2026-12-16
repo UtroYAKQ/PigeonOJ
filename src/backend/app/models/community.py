@@ -1,6 +1,6 @@
 """社区模块数据模型：题解、评论。表结构对应 docs/contracts.md §11。
 
-举报模型在 admin 模块（models/admin.py）；通知 / 私信 / 讨论区为规划项（契约留档未建表）。
+举报模型在 admin 模块（models/admin.py）；讨论区为规划项（契约留档未建表）。
 官方题解为 problems.solution（题库模块），不在本模块建表。
 """
 from __future__ import annotations

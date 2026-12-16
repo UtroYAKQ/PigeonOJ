@@ -359,6 +359,7 @@
   dictionary: {
     reportStatus: { pending: '待处理', handled: '已处理', ignored: '已忽略' },
     reportType: {
+      message: '私信',
       problem: '题目',
       solution: '题解',
       plaza_post: '广场内容',

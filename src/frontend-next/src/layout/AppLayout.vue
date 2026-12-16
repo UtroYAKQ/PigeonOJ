@@ -9,6 +9,7 @@ import { PanelLeft, Search } from '@lucide/vue'
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
 import CommandPalette, { type CommandItem } from '@/layout/CommandPalette.vue'
 import LocaleMenu from '@/layout/LocaleMenu.vue'
+import InboxLink from '@/views/inbox/InboxLink.vue'
 import ThemeToggle from '@/layout/ThemeToggle.vue'
 import { resolveIcon } from '@/layout/icons'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -234,6 +235,7 @@ watch(
         </button>
 
         <div class="ml-auto flex items-center gap-1.5">
+          <InboxLink v-if="userStore.user" :key="userStore.user.id" />
           <LocaleMenu />
           <ThemeToggle />
         </div>

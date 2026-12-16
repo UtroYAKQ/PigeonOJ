@@ -27,8 +27,8 @@ class ReportRepository:
         rows = list((await self.db.execute(stmt)).scalars().all())
         return rows, int(total)
 
-    async def get_by_id(self, report_id: uuid.UUID) -> Report | None:
-        return await self.db.get(Report, report_id)
+    async def get_by_id(self, report_id: uuid.UUID, *, lock: bool = False) -> Report | None:
+        return await self.db.get(Report, report_id, with_for_update=lock)
 
     async def get_pending_duplicate(
         self, reporter_id: uuid.UUID, target_type: str, target_id: uuid.UUID

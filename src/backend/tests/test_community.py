@@ -315,6 +315,19 @@ async def test_comment_two_level_and_soft_delete(client, admin_headers, user_hea
     assert resp.json()["code"] == 0, resp.text
     reply = resp.json()["data"]
 
+    for headers, event, kind in [
+        (admin_headers, top, "solution_comment"),
+        (user_headers, reply, "comment_reply"),
+    ]:
+        data = (await client.get("/api/v1/inbox/notifications", headers=headers)).json()["data"]
+        assert data["total"] == 1
+        notice = data["items"][0]
+        assert notice["kind"] == kind and notice["comment_id"] == event["id"]
+        location = (await client.get("/api/v1/inbox/comments/" + event["id"], headers=headers)).json()["data"]
+        assert location["page"] == 1 and location["parent_id"] == event["parent_id"]
+        await client.post("/api/v1/inbox/notifications/read?nid=" + notice["id"], headers=headers)
+        assert (await client.get("/api/v1/inbox/unread-count", headers=headers)).json()["data"]["total"] == 0
+
     # 楼中楼（对回复回复）→ 3002
     resp = await client.post(
         "/api/v1/comments",

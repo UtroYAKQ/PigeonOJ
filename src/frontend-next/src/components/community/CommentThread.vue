@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
+import { inbox } from '@/api/inbox'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -277,7 +279,7 @@ async function submit(): Promise<void> {
   }
 }
 
-async function toggleReplies(node: CommentNode): Promise<void> {
+async function toggleReplies(node: CommentNode, replyPage = 1): Promise<void> {
   if (expanded.value[node.id]) {
     delete expanded.value[node.id]
     expanded.value = { ...expanded.value }
@@ -289,7 +291,7 @@ async function toggleReplies(node: CommentNode): Promise<void> {
       target_type: props.targetType,
       target_id: props.targetId,
       parent_id: node.id,
-      page: 1,
+      page: replyPage,
       page_size: 100,
       include_deleted: props.adminMode || undefined,
     })
@@ -334,13 +336,33 @@ function openReport(node: CommentNode): void {
   reportOpen.value = true
 }
 
+const route = useRoute()
+async function initialLoad() {
+  const id = route?.query?.comment
+  if (props.adminMode || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return load()
+  try {
+    const location = await inbox.locate(id)
+    page.value = location.page
+    await load()
+    const parent = comments.value.find((node) => node.id === location.parent_id)
+    if (parent) await toggleReplies(parent, location.reply_page)
+    await nextTick()
+    const target = document.getElementById('comment-' + id)
+    target?.scrollIntoView({ block: 'center' })
+    target?.animate?.([{ backgroundColor: 'var(--accent)' }, { backgroundColor: 'transparent' }], 2500)
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    await load()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('resize', syncComposerPosition)
   if (bodyHost.value) {
     bodyObserver = new ResizeObserver(syncComposerPosition)
     bodyObserver.observe(bodyHost.value)
   }
-  void load()
+  void initialLoad()
 })
 
 onUnmounted(() => {
@@ -389,7 +411,7 @@ onUnmounted(() => {
           </div>
         </template>
         <template #item="{ item: node }">
-          <div class="py-3.5">
+          <div :id="'comment-' + node.id" class="py-3.5">
             <div class="flex items-start gap-2.5">
               <UserProfileLink :user-id="node.is_deleted ? null : node.author?.id" :nickname="authorName(node)" class="shrink-0">
                 <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
@@ -476,6 +498,7 @@ onUnmounted(() => {
                   <li
                     v-for="reply in expanded[node.id] ?? node.replies"
                     :key="reply.id"
+                    :id="'comment-' + reply.id"
                     class="text-[12.5px]"
                   >
                     <div class="flex items-start gap-2">

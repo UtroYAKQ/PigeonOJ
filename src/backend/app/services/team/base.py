@@ -16,6 +16,7 @@ from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CON
 from app.enums import TeamStatus
 from app.models.team import Team
 from app.models.user import User
+from app.repositories.inbox import InboxRepository
 from app.repositories.role import RoleRepository
 from app.repositories.team import TeamRepository
 from app.services.actor_scope import ActorScope
@@ -27,6 +28,7 @@ class TeamBase(ActorScope):
     def __init__(self, db: AsyncSession, *, config: ConfigService | None = None) -> None:
         self.db = db
         self.teams = TeamRepository(db)
+        self.inbox = InboxRepository(db)
         self.roles = RoleRepository(db)
         self.role_service = RoleService(db)
         self.config = config or ConfigService(db)

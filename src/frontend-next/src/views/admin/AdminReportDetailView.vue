@@ -104,7 +104,11 @@ onMounted(load)
     </div>
 
     <div v-else class="space-y-6">
-      <section v-if="targetSolution">
+      <section v-if="report.target_type === 'message'" class="space-y-3">
+        <h2 class="font-semibold">{{ t('dictionary.reportType.message') }}</h2>
+        <p class="whitespace-pre-wrap break-words">{{ report.target_summary }}</p>
+      </section>
+      <section v-else-if="targetSolution">
         <AdminSolutionContent :solution="targetSolution" />
       </section>
 

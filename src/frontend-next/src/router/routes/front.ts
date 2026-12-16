@@ -16,6 +16,12 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
     meta: { title: '首页', titleKey: 'nav.home', icon: 'HomeFilled' },
   },
   {
+    path: 'inbox',
+    name: 'inbox',
+    component: () => import('@/views/inbox/InboxView.vue'),
+    meta: { titleKey: 'inbox.title', hidden: true, requiresAuth: true },
+  },
+  {
     path: 'users/:id',
     name: 'user-public-profile',
     component: () => import('@/views/user/UserPublicView.vue'),

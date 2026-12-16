@@ -1,4 +1,5 @@
-﻿import app from './app'
+﻿import inbox from './inbox'
+import app from './app'
 import user from './user'
 import home from './home'
 import problems from './problems'
@@ -13,6 +14,7 @@ import codes from './plaza'
 import userEmailPicker from './userEmailPicker'
 
 export default {
+  inbox,
   ...app,
   ...user,
   ...home,
