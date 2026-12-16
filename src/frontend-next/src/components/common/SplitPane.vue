@@ -9,17 +9,28 @@ const props = withDefaults(
     max?: number
     /** 隐藏左栏纵向滚动条（仍可滚动），如写题页题面 */
     hideLeftScrollbar?: boolean
+    /** 桌面端允许拖入左右边缘区吸附为单栏全屏 */
+    snap?: boolean
+    /** 吸附阈值（比例）：默认左右各 20% */
+    snapThreshold?: number
+    /** 全屏悬浮抓手的提示文案（可选） */
+    snapHandleLabel?: string
   }>(),
-  { storageKey: 'pigeonoj.split.ratio', min: 0.25, max: 0.75, hideLeftScrollbar: false },
+  {
+    storageKey: 'pigeonoj.split.ratio',
+    min: 0.25,
+    max: 0.75,
+    hideLeftScrollbar: false,
+    snap: false,
+    snapThreshold: 0.2,
+    snapHandleLabel: '',
+  },
 )
 
 const isDesktop = useMediaQuery('(min-width: 900px)')
 const root = ref<HTMLElement>()
 const ratio = ref(loadRatio())
 let resizing = false
-
-/** 拖到接近端点时吸附：0 = 只显示右侧（编辑器），1 = 只显示左侧（题面） */
-const SNAP_THRESHOLD = 0.03
 
 function loadRatio(): number {
   const raw = Number(localStorage.getItem(props.storageKey))
@@ -36,26 +47,32 @@ function startResize(event: PointerEvent): void {
 function onPointerMove(event: PointerEvent): void {
   if (!resizing || !root.value) return
   const rect = root.value.getBoundingClientRect()
-  let next = Math.min(props.max, Math.max(props.min, (event.clientX - rect.left) / rect.width))
-  if (next <= SNAP_THRESHOLD && props.min === 0) next = 0
-  else if (next >= 1 - SNAP_THRESHOLD && props.max === 1) next = 1
-  ratio.value = next
+  const raw = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+  if (props.snap) {
+    if (raw <= props.snapThreshold) ratio.value = 0
+    else if (raw >= 1 - props.snapThreshold) ratio.value = 1
+    else ratio.value = raw
+    return
+  }
+  ratio.value = Math.min(props.max, Math.max(props.min, raw))
 }
 
 function endResize(): void {
   if (!resizing) return
   resizing = false
   document.body.classList.remove('is-splitting')
-  localStorage.setItem(props.storageKey, String(ratio.value))
+  if (ratio.value > 0 && ratio.value < 1) {
+    localStorage.setItem(props.storageKey, String(ratio.value))
+  }
 }
 
-function reset(): void {
-  ratio.value = 0.5
-  localStorage.setItem(props.storageKey, '0.5')
-}
+const collapsedLeft = computed(() => isDesktop.value && props.snap && ratio.value <= 0)
+const collapsedRight = computed(() => isDesktop.value && props.snap && ratio.value >= 1)
 
 const gridStyle = computed(() => {
   if (!isDesktop.value) return {}
+  if (collapsedLeft.value) return { gridTemplateColumns: '0px 0px minmax(0, 1fr)' }
+  if (collapsedRight.value) return { gridTemplateColumns: 'minmax(0, 1fr) 0px 0px' }
   const ratioPercent = ratio.value * 100
   return {
     gridTemplateColumns: `calc(${ratioPercent}% - ${ratio.value * 12}px) 12px minmax(0, 1fr)`,
@@ -64,35 +81,54 @@ const gridStyle = computed(() => {
 
 useEventListener(window, 'pointermove', onPointerMove)
 useEventListener(window, 'pointerup', endResize)
+useEventListener(window, 'pointercancel', endResize)
 onBeforeUnmount(() => document.body.classList.remove('is-splitting'))
 </script>
 
 <template>
   <div
     ref="root"
-    class="block min-[900px]:grid min-[900px]:h-full min-[900px]:items-stretch"
+    class="relative block min-[900px]:grid min-[900px]:h-full min-[900px]:items-stretch"
     :style="gridStyle"
   >
     <section
-      class="min-h-0 min-w-0 min-[900px]:overflow-y-auto min-[900px]:pr-1"
-      :class="{ 'scrollbar-none': hideLeftScrollbar }"
+      v-show="!collapsedLeft"
+      class="min-h-0 min-w-0 min-[900px]:col-start-1 min-[900px]:overflow-y-auto"
+      :class="[
+        hideLeftScrollbar ? 'scrollbar-none' : '',
+        collapsedRight ? 'min-[900px]:pr-0' : 'min-[900px]:pr-1',
+      ]"
     >
       <slot name="left" />
     </section>
 
     <div
-      v-if="isDesktop"
+      v-if="isDesktop && !collapsedLeft && !collapsedRight"
       class="group flex cursor-col-resize touch-none items-center justify-center"
       role="separator"
       aria-orientation="vertical"
       @pointerdown="startResize"
-      @dblclick="reset"
+    >
+      <div class="h-14 w-1 rounded-full bg-border transition-colors group-hover:bg-brand" />
+    </div>
+
+    <div
+      v-else-if="isDesktop"
+      class="group absolute top-1/2 z-20 flex h-16 w-3 -translate-y-1/2 cursor-col-resize touch-none items-center justify-center"
+      :class="collapsedRight ? '-right-3' : '-left-3'"
+      role="separator"
+      aria-orientation="vertical"
+      :aria-label="snapHandleLabel || undefined"
+      :title="snapHandleLabel || undefined"
+      @pointerdown="startResize"
     >
       <div class="h-14 w-1 rounded-full bg-border transition-colors group-hover:bg-brand" />
     </div>
 
     <section
-      class="mt-4 min-h-0 min-w-0 min-[900px]:mt-0 min-[900px]:overflow-hidden min-[900px]:pl-2"
+      v-show="!collapsedRight"
+      class="mt-4 min-h-0 min-w-0 min-[900px]:col-start-3 min-[900px]:mt-0 min-[900px]:overflow-hidden"
+      :class="collapsedLeft ? 'min-[900px]:pl-0' : 'min-[900px]:pl-2'"
     >
       <slot name="right" />
     </section>

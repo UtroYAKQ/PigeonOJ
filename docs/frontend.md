@@ -109,7 +109,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 3.5 「题面 + 编辑器」双栏工作台
 
-- `SplitPane`：桌面左右独立滚动、分隔条可拖拽且比例持久化（双击复位）；<900px 自动上下堆叠
+- `SplitPane`：桌面左右独立滚动、分隔条可拖拽且比例持久化；<900px 自动上下堆叠。写题页开启 `snap`：拖入左右各 20% 边缘区吸附为单栏全屏，全屏后内容铺满，原细条把手浮在内容外侧留白正中（与内容、页面边界各留 4px），可直接拖回；不设恢复按钮、不响应双击
 - `ProblemWorkbench`：左题面（`ProblemMetaBar` + `ProblemStatement`），右编辑器 + 自测控制台
   - **右栏高度固定**：窄屏 `h-[min(70lvh,640px)]`（`lvh` 取大视口，软键盘弹出不改变高度）、≥900px `h-full`；编辑器宿主 `min-h-0 flex-1`，CodeMirror 高度链在固定区域内闭合。窄屏**不要**用自然高度，否则拖控制台会让页面越拉越长
   - 编辑器宿主窄屏用 `h-[clamp(220px,42vh,300px)]` 给 CodeMirror 确定高度；只写 `h-full` 时上层为 auto，CodeMirror 的 `height:100%` 会塌成 0（只剩边框）

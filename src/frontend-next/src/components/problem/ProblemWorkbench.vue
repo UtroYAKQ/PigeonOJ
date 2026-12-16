@@ -407,7 +407,12 @@ function importSampleInput(input: string): void {
 </script>
 
 <template>
-  <SplitPane storage-key="pigeonoj.problems.split" hide-left-scrollbar>
+  <SplitPane
+    storage-key="pigeonoj.problems.split"
+    hide-left-scrollbar
+    snap
+    :snap-handle-label="t('problems.detail.splitRestoreHint')"
+  >
     <template #left>
       <Card class="min-h-full overflow-hidden">
         <div class="border-b border-border px-4 py-3.5">
