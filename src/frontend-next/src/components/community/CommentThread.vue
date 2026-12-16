@@ -4,7 +4,7 @@ import { inbox } from '@/api/inbox'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ImagePlus, Loader2, MessageSquare, MessageSquarePlus, Send, Smile, X } from '@lucide/vue'
+import { ImagePlus, Loader2, MessageSquare, MessageSquarePlus, X } from '@lucide/vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
@@ -19,8 +19,7 @@ import LineList from '@/components/common/LineList.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { InputGroup } from '@/components/ui/input-group'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import MessageComposer from './MessageComposer.vue'
 import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -82,21 +81,9 @@ const replyLoading = ref<Record<string, boolean>>({})
 const reportOpen = ref(false)
 const reportTargetId = ref('')
 
-/** 输入框增强：表情 / 图片（图片入库为 Markdown 语法，渲染走本站文件白名单） */
-/** 基础常用表情，避免引入整套表情数据集 */
-const BASIC_EMOJIS = [
-  '😀', '😄', '😁', '😆', '😅', '😂', '🤣', '😊',
-  '😇', '🙂', '😉', '😍', '🥰', '😘', '😋', '😜',
-  '🤪', '😝', '🤗', '🤔', '🤨', '😐', '😶', '🙄',
-  '😏', '😥', '😮', '😯', '😴', '😌', '🥳', '😎',
-  '🤓', '🧐', '👍', '👎', '👏', '🙏', '💪', '🤝',
-  '👋', '❤️', '🔥', '🎉', '✅', '❌', '⭐', '💯',
-]
 const IMAGE_ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const editorHost = ref<HTMLElement>()
 const fileInput = ref<HTMLInputElement>()
-const emojiOpen = ref(false)
 const uploading = ref(false)
 
 /** 评论编辑器：所见即所得，图片直接内联在文字流中 */
@@ -138,7 +125,6 @@ function onPaste(event: ClipboardEvent): void {
 
 function onEmojiSelect(emoji: string): void {
   editor.value?.chain().focus().insertContent(emoji).run()
-  emojiOpen.value = false
 }
 
 function pickImage(): void {
@@ -236,7 +222,6 @@ function toggleComposer(): void {
 function closeComposer(): void {
   composerOpen.value = false
   replyTo.value = null
-  emojiOpen.value = false
 }
 
 function beginReply(node: CommentNode): void {
@@ -595,69 +580,38 @@ onUnmounted(() => {
           <X class="size-3.5" />
         </button>
       </div>
-      <InputGroup class="min-w-0 flex-1 flex-col items-stretch">
-          <div ref="editorHost" class="comment-editor" @paste.capture="onPaste">
-            <EditorContent v-if="editor" :editor="editor" />
-          </div>
-          <div class="flex items-center justify-between gap-2 border-t border-border/60 px-2 py-1">
-            <div class="flex items-center gap-0.5">
-              <Popover v-model:open="emojiOpen">
-                <PopoverTrigger as-child>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    class="size-7"
-                    :title="t('community.comment.emoji')"
-                  >
-                    <Smile class="size-4" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  side="top"
-                  align="start"
-                  class="w-auto border-0 bg-transparent p-0 shadow-none ring-0"
-                >
-                  <div class="grid w-[272px] grid-cols-8 gap-0.5 border border-border bg-background p-2">
-                    <button
-                      v-for="emoji in BASIC_EMOJIS"
-                      :key="emoji"
-                      type="button"
-                      class="flex size-8 items-center justify-center text-[20px] leading-none hover:bg-muted"
-                      @click="onEmojiSelect(emoji)"
-                    >
-                      {{ emoji }}
-                    </button>
-                  </div>
-                </PopoverContent>
-              </Popover>
-              <input
-                ref="fileInput"
-                type="file"
-                class="hidden"
-                :accept="IMAGE_ACCEPT.join(',')"
-                @change="onFileChange"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class="size-7"
-                :title="t('community.comment.image')"
-                :disabled="uploading"
-                @click="pickImage"
-              >
-                <Loader2 v-if="uploading" class="size-4 animate-spin" />
-                <ImagePlus v-else class="size-4" />
-              </Button>
-            </div>
-            <Button size="sm" class="h-7 px-3" :disabled="submitting || disabled" @click="submit">
-              <Loader2 v-if="submitting" class="size-3.5 animate-spin" />
-              <Send v-else class="size-3.5" />
-              {{ t('community.comment.submit') }}
-            </Button>
-          </div>
-        </InputGroup>
+      <MessageComposer
+        :busy="submitting"
+        :disabled="disabled || uploading"
+        :label="t('community.comment.submit')"
+        @emoji="onEmojiSelect"
+        @send="submit"
+      >
+        <div class="comment-editor" @paste.capture="onPaste">
+          <EditorContent v-if="editor" :editor="editor" />
+        </div>
+        <template #tools>
+          <input
+            ref="fileInput"
+            type="file"
+            class="hidden"
+            :accept="IMAGE_ACCEPT.join(',')"
+            @change="onFileChange"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="size-7"
+            :aria-label="t('community.comment.image')"
+            :disabled="uploading"
+            @click="pickImage"
+          >
+            <Loader2 v-if="uploading" class="size-4 animate-spin" />
+            <ImagePlus v-else class="size-4" />
+          </Button>
+        </template>
+      </MessageComposer>
     </div>
 
 

@@ -3,8 +3,6 @@ import { computed, ref, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { CheckCheck } from '@lucide/vue'
-import { useUserStore } from '@/stores/user'
-import AnnouncementDialog from './AnnouncementDialog.vue'
 import SystemNoticeRow from './SystemNoticeRow.vue'
 import { inbox, type Notice, type SystemNotice } from '@/api/inbox'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
@@ -14,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/utils/format'
 import { failure, poll, refreshCounts } from './poll'
 const props = defineProps<{ system: boolean }>()
-const user = useUserStore()
 const { t } = useI18n()
 const route = useRoute(),
   router = useRouter()
@@ -58,11 +55,6 @@ watch([page, unread], () => {
   void load()
 })
 poll(load, 15000)
-function published() {
-  void refreshCounts()
-  if (page.value === 1) void load()
-  else filter(1)
-}
 async function open(item?: Notice | SystemNotice) {
   try {
     if (!item?.read_at) {
@@ -91,7 +83,6 @@ async function open(item?: Notice | SystemNotice) {
       <Button variant="ghost" size="sm" @click="open()"
         ><CheckCheck class="size-4" />{{ t('inbox.read') }}</Button
       >
-      <AnnouncementDialog v-if="system && user.isAdmin" @published="published" />
     </div>
   </div>
   <LineList

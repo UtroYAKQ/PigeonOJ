@@ -1,4 +1,6 @@
 export default {
+  titleLabel: '公告标题',
+  bodyLabel: '公告正文',
   system: '系统通知',
   systemEmpty: '暂无系统通知',
   team_join_approved: '你加入「{team}」的申请已通过',

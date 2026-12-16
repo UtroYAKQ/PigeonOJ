@@ -2,7 +2,7 @@ import { createApp, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock('@/api/inbox', () => ({ inbox: { publish: vi.fn() } }))
+vi.mock('@/api/inbox', () => ({ inbox: { publish: vi.fn(), counts: vi.fn() } }))
 vi.mock('@/utils/feedback', () => ({ message: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/components/ui/dialog', () => {
   const wrap = { template: '<div><slot/></div>' }
@@ -16,12 +16,11 @@ vi.mock('@/components/ui/dialog', () => {
   }
 })
 import { inbox } from '@/api/inbox'
-import AnnouncementDialog from './AnnouncementDialog.vue'
+import AdminAnnouncementsView from './AdminAnnouncementsView.vue'
 
 it('requires preview and confirmation before sending one plain text announcement', async () => {
   const host = document.createElement('div')
-  const published = vi.fn()
-  const app = createApp(AnnouncementDialog, { onPublished: published })
+  const app = createApp(AdminAnnouncementsView)
   app.mount(host)
   function button(key: string) {
     return Array.from(host.querySelectorAll('button')).find(
@@ -29,8 +28,6 @@ it('requires preview and confirmation before sending one plain text announcement
     )!
   }
   try {
-    button('publish').click()
-    await nextTick()
     expect(button('preview').disabled).toBe(true)
     for (const input of host.querySelectorAll('input,textarea')) {
       const el = input as HTMLInputElement
@@ -38,7 +35,7 @@ it('requires preview and confirmation before sending one plain text announcement
       el.dispatchEvent(new Event('input'))
     }
     await nextTick()
-    button('preview').click()
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
     await nextTick()
     expect(inbox.publish).not.toHaveBeenCalled()
     expect(host.textContent).toContain('<b>Hello</b>')
@@ -47,7 +44,7 @@ it('requires preview and confirmation before sending one plain text announcement
     button('confirmPublish').click()
     await nextTick()
     expect(inbox.publish).toHaveBeenCalledExactlyOnceWith('Update', '<b>Hello</b>')
-    expect(published).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(host.querySelector('textarea')?.value).toBe(''))
   } finally {
     app.unmount()
   }

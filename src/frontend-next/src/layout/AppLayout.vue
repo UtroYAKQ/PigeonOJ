@@ -75,6 +75,7 @@ const adminGroups = computed<NavGroup[]>(() => {
         { key: '/admin/users', label: t('nav.users'), icon: resolveIcon('User') },
         { key: '/admin/teams', label: t('nav.teamsManage'), icon: resolveIcon('UserFilled') },
         { key: '/admin/orgs', label: t('nav.orgsManage'), icon: resolveIcon('OfficeBuilding') },
+        { key: '/admin/announcements', label: t('inbox.publish'), icon: resolveIcon('Megaphone') },
         { key: '/admin/reports', label: t('nav.reports'), icon: resolveIcon('Warning') },
         { key: '/admin/solutions', label: t('nav.solutionsManage'), icon: resolveIcon('Document') },
         { key: '/admin/plaza', label: t('nav.plazaManage'), icon: resolveIcon('Plaza') },

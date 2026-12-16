@@ -600,6 +600,12 @@ export const adminRoutes: RouteRecordRaw[] = [
       },
       {
 
+        path: 'announcements',
+        name: 'admin-announcements',
+        component: () => import('@/views/admin/AdminAnnouncementsView.vue'),
+        meta: { titleKey: 'inbox.publish', icon: 'Megaphone', roles: ['admin'] },
+      },
+      {
         path: 'reports',
         name: 'admin-reports',
         component: () => import('@/views/admin/AdminReportsView.vue'),

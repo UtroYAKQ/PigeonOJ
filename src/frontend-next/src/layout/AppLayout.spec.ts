@@ -118,6 +118,18 @@ describe('AppLayout', () => {
     unmount()
   })
 
+  it('发布公告只在后台侧栏显示', async () => {
+    const front = mountLayout()
+    expect(front.host.querySelector('[data-nav="/admin/announcements"]')).toBeNull()
+    front.unmount()
+    currentPath = '/admin/users'
+    const admin = mountLayout()
+    await nextTick()
+    admin.host.querySelector<HTMLButtonElement>('[data-nav="/admin/announcements"]')?.click()
+    expect(push).toHaveBeenCalledWith('/admin/announcements')
+    admin.unmount()
+  })
+
   it('进入个人中心区保持前台导航，不再切换独立侧栏', async () => {
     currentPath = '/user/profile'
     const { host, unmount } = mountLayout()

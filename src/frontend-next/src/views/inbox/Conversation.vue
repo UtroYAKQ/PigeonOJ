@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, Send } from '@lucide/vue'
+import { ChevronLeft } from '@lucide/vue'
 import { inbox, type Person, type Letter } from '@/api/inbox'
 import { confirmDialog } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import MessageComposer from '@/components/community/MessageComposer.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
@@ -88,6 +88,18 @@ async function previous() {
     older.value = false
   }
 }
+const input = ref<HTMLTextAreaElement>()
+function insertEmoji(emoji: string) {
+  const el = input.value
+  if (!el || blocked.value || sending.value) return
+  const start = el.selectionStart
+  const end = el.selectionEnd
+  if (el.value.length - (end - start) + emoji.length > el.maxLength) return
+  el.setRangeText(emoji, start, end, 'end')
+  draft.value = el.value
+  el.focus({ preventScroll: true })
+}
+
 async function send() {
   if (sending.value || !draft.value.trim() || blocked.value) return
   sending.value = true
@@ -202,17 +214,27 @@ function report(id: string) {
         </div>
       </div>
       <div class="flex items-end gap-2 border-t p-3">
-        <Textarea
-          v-model="draft"
-          :disabled="blocked || sending"
-          :maxlength="2000"
-          class="max-h-40 min-h-16 resize-none"
-          :placeholder="t(blocked ? 'inbox.blocked' : 'inbox.placeholder')"
-          @keydown="keydown"
-        />
-        <Button :disabled="blocked || sending || !draft.trim()" @click="send"
-          ><Send class="size-4" />{{ t('inbox.send') }}</Button
+        <MessageComposer
+          :busy="sending"
+          :disabled="blocked"
+          :empty="!draft.trim()"
+          :label="t('inbox.send')"
+          @emoji="insertEmoji"
+          @send="send"
         >
+          <textarea
+            ref="input"
+            v-model="draft"
+            :disabled="blocked"
+            :readonly="sending"
+            maxlength="2000"
+            rows="2"
+            class="field-sizing-content min-h-16 max-h-[180px] w-full resize-none bg-transparent px-3 py-2 text-[13px] leading-6 outline-none placeholder:text-muted-foreground"
+            :aria-label="t('inbox.placeholder')"
+            :placeholder="t(blocked ? 'inbox.blocked' : 'inbox.placeholder')"
+            @keydown="keydown"
+          />
+        </MessageComposer>
       </div>
       <ReportDialog v-model:open="reportOpen" target-type="message" :target-id="reported" />
     </template>

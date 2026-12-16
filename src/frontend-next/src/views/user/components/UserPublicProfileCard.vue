@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarDays, UserPlus, Users } from '@lucide/vue'
+import { CalendarDays, Mail, UserPlus, Users } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
@@ -50,19 +50,21 @@ function onFollowChange(state: FollowState): void {
         </p>
       </div>
 
-      <Button v-if="!profile.is_self" size="sm" variant="outline" as-child>
-        <RouterLink :to="{ path: '/inbox', query: { tab: 'chat', peer: profile.id } }">
-          {{ t('inbox.write') }}
-        </RouterLink>
-      </Button>
-      <FollowButton
-        v-if="!profile.is_self"
-        :user-id="profile.id"
-        :is-following="isFollowing"
-        :is-followed-by="isFollowedBy"
-        class="w-full"
-        @change="onFollowChange"
-      />
+      <div v-if="!profile.is_self" class="grid w-full grid-cols-2 gap-2">
+        <FollowButton
+          :user-id="profile.id"
+          :is-following="isFollowing"
+          :is-followed-by="isFollowedBy"
+          class="w-full px-1.5"
+          @change="onFollowChange"
+        />
+        <Button size="sm" variant="secondary" class="w-full px-1.5" as-child>
+          <RouterLink :to="{ path: '/inbox', query: { tab: 'chat', peer: profile.id } }">
+            <Mail class="size-3.5" />
+            {{ t('inbox.write') }}
+          </RouterLink>
+        </Button>
+      </div>
     </CardContent>
 
     <Separator />

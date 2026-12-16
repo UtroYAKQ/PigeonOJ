@@ -31,6 +31,27 @@ describe('Conversation', () => {
       expect(host.textContent).toContain(first.content)
       expect(host.querySelector('b')).toBeNull()
       const input = host.querySelector('textarea')!
+      input.value = 'a-b'
+      input.dispatchEvent(new Event('input'))
+      await nextTick()
+      input.setSelectionRange(1, 2)
+      const trigger = host.querySelector<HTMLButtonElement>('button[aria-controls]')!
+      const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!
+      const firstEmoji = panel.querySelector('button')!
+      trigger.click()
+      await nextTick()
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      firstEmoji.click()
+      await nextTick()
+      expect(input.value).toBe('a😀b')
+      expect(input.selectionStart).toBe(3)
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      trigger.click()
+      await nextTick()
+      expect(panel.querySelector('button')).toBe(firstEmoji)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await nextTick()
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
       input.value = 'reply'
       input.dispatchEvent(new Event('input'))
       await nextTick()

@@ -1,4 +1,6 @@
 export default {
+  titleLabel: 'Title',
+  bodyLabel: 'Message',
   system: 'System',
   systemEmpty: 'No system notifications',
   team_join_approved: 'Your request to join {team} was approved',
