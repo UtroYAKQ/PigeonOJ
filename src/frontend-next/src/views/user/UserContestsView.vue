@@ -131,10 +131,10 @@ onMounted(load)
       @reset="onSearch"
     >
       <Select :model-value="mode" @update:model-value="onModeChange">
-        <SelectTrigger class="h-9 w-[150px] text-[13px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger :aria-label="t('userHome.contestMode')" class="h-9 w-[150px] text-[13px]"><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="official">{{ t('contests.virtual.official') }}</SelectItem>
-          <SelectItem value="virtual">{{ t('contests.virtual.history') }}</SelectItem>
+          <SelectItem value="official">{{ t('userHome.officialContestMode') }}</SelectItem>
+          <SelectItem value="virtual">{{ t('userHome.virtualContestMode') }}</SelectItem>
         </SelectContent>
       </Select>
     </SearchFilterBar>
