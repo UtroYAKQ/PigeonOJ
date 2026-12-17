@@ -1,8 +1,9 @@
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick, reactive } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/i18n'
 import ColumnLineList from './ColumnLineList.vue'
+import type { AppTableColumn } from './table-types'
 
 describe('ColumnLineList', () => {
   it('renders columns as borderless rows and forwards row clicks', async () => {
@@ -32,4 +33,47 @@ describe('ColumnLineList', () => {
     app.unmount()
     host.remove()
   })
+})
+
+it('keeps space for flexible columns beside wide fixed columns', async () => {
+  const props = reactive<{
+    columns: AppTableColumn[]
+    selectable?: boolean
+    minWidth?: string
+  }>({
+    columns: [
+      { key: 'title', title: 'Title' },
+      { key: 'email', title: 'Email', width: '1fr' },
+      { key: 'user', title: 'User', width: '240px' },
+      { key: 'created_at', title: 'Created', width: '260px' },
+      { key: 'status', title: 'Status', width: '150px' },
+    ],
+    selectable: true,
+  })
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(ColumnLineList, { ...props, items: [] }),
+  }).use(i18n)
+  const minWidth = () =>
+    host.querySelector<HTMLElement>('[data-slot="table-container"]')?.style.minWidth
+
+  try {
+    app.mount(host)
+    expect(minWidth()).toBe('1010px')
+
+    props.minWidth = '1200px'
+    await nextTick()
+    expect(minWidth()).toBe('1200px')
+
+    props.minWidth = undefined
+    props.columns = [{ key: 'title', title: 'Title' }]
+    await nextTick()
+    expect(minWidth()).toBe('640px')
+
+    props.columns = [{ key: 'title', title: 'Title', width: '40%' }]
+    await nextTick()
+    expect(minWidth()).toBe('640px')
+  } finally {
+    app.unmount()
+  }
 })

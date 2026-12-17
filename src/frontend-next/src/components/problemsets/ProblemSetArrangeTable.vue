@@ -44,6 +44,9 @@ const { t } = useI18n()
 /** 题目列表固定每页 20 题 */
 const PAGE_SIZE = 20
 
+// 表头与题目行共用列定义，LineList 的最小宽度为标题保留空间。
+const gridColumns = { gridTemplateColumns: '56px minmax(0, 1fr) 72px 136px 104px' }
+
 /** 原生 HTML5 拖拽（零依赖）：拖起行半透明，目标行顶部插入线指示落点 */
 const dragIndex = ref<number | null>(null)
 const overIndex = ref<number | null>(null)
@@ -106,6 +109,7 @@ function difficulty(item: ProblemSetItem): string {
       :page="page"
       :page-size="PAGE_SIZE"
       :show-pager="false"
+      min-width="640px"
       :loading="loading"
       :get-key="(item: ProblemSetItem) => item.problem_id"
       :empty-text="emptyText || t('problemSets.detail.empty')"
@@ -114,7 +118,7 @@ function difficulty(item: ProblemSetItem): string {
       <template #header>
         <div
           class="grid min-h-10 items-center gap-3 px-4 py-2 text-xs font-medium text-muted-foreground"
-          style="grid-template-columns: 56px minmax(0, 1fr) 72px 136px 104px"
+          :style="gridColumns"
         >
           <span>{{ t('problemSets.detail.orderLabel') }}</span>
           <span>{{ t('problemSets.list.titleLabel') }}</span>
@@ -127,7 +131,7 @@ function difficulty(item: ProblemSetItem): string {
       <template #item="{ item, index }">
         <div
           class="grid w-full items-center gap-3 px-4 py-2.5"
-          style="grid-template-columns: 56px minmax(0, 1fr) 72px 136px 104px"
+          :style="gridColumns"
           :draggable="!disabled"
           :class="[
             !disabled ? 'cursor-grab' : '',

@@ -326,7 +326,9 @@ onMounted(load)
       </SearchFilterBar>
     </template>
 
+    <!-- 固定列共 884px，给邮箱列预留 236px，避免窄屏表头重叠。 -->
     <PaginatedTable
+      min-width="1120px"
       :columns="columns"
       :data="list"
       :loading="loading"
