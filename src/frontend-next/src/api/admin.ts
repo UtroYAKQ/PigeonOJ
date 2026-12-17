@@ -72,6 +72,24 @@ export function adminListSubmissions(query: AdminSubmissionQuery = {}) {
   return apiRequest<PageResult<AdminSubmission>>('GET', `/admin/submissions${buildQuery(query)}`)
 }
 
+export interface AdminContestRegistration {
+  user_id: string
+  nickname: string
+  avatar_url: string | null
+  registered_at: string
+}
+
+/** GET /admin/contests/:cid/registrations — 当前有效报名，仅站点管理员。 */
+export function adminListContestRegistrations(
+  contestId: string,
+  query: { page?: number; page_size?: number; keyword?: string } = {},
+) {
+  return apiRequest<PageResult<AdminContestRegistration>>(
+    'GET',
+    `/admin/contests/${encodeURIComponent(contestId)}/registrations${buildQuery(query)}`,
+  )
+}
+
 /** GET /admin/contests — 比赛管理视图（admin 全量、tutor 仅本人创建，全部状态） */
 export function adminListContests(query: ContestListQuery = {}) {
   return apiRequest<PageResult<ContestSummary>>('GET', `/admin/contests${buildQuery(query)}`)

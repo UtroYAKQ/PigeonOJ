@@ -814,6 +814,7 @@ CHECK (register_end_time <= end_time)
 | --- | --- | --- | --- |
 | GET | /contests | public | 比赛中心（公开赛） |
 | GET | /admin/contests | admin | 管理视图（公开 + 团队，全部状态） |
+| GET | /admin/contests/{id}/registrations | admin | 正式比赛有效报名（与 registered_count 同口径），按原始报名时间倒序；分页，keyword 可模糊匹配昵称，返回用户 ID、昵称、公开头像和原始报名时间 |
 | GET | /contests/{id} | public / owner | 比赛详情（题目带本场 `solved` 与逐题 `accepted_count` / `submission_count`） |
 | GET | /contests/{id}/problems | auth（见窗口规则） | 比赛题目列表（含本场 `solved` 与逐题统计） |
 | GET | /contests/{id}/problems/search | 管理角色 | 编排候选搜索（§3.3） |
