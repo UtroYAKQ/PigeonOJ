@@ -34,6 +34,10 @@ export interface Progress {
 }
 export interface HomeworkDetail extends Homework {
   can_manage: boolean
+  /** Current submission permission as evaluated by the server. */
+  submissions_scope?: 'own' | 'all' | 'denied'
+  /** Server time when this permission snapshot was evaluated. */
+  server_now?: string
   can_submit: boolean
   problems: HomeworkProblem[]
   members: Progress[]

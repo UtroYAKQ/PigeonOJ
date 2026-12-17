@@ -1,4 +1,6 @@
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, select
+
+from app.enums import SubmissionStatus
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contest import Contest, VirtualParticipant, VirtualSession
@@ -75,15 +77,39 @@ class VirtualRepository:
             Submission.submit_type != "verify", Submission.contest_phase.is_distinct_from("pre"),
         ))
 
-    async def standings(self, sid, uid, cutoff):
+    @staticmethod
+    def _standing_filters(sid, uid, cutoff):
         # The frozen interval is private to the submitting user.
         filters = [Submission.virtual_session_id == sid]
         if cutoff is not None:
             filters.append((Submission.user_id == uid) | (Submission.created_at < cutoff))
+        return filters
+
+    async def problem_stats(self, sid, uid, cutoff):
+        mine = Submission.user_id == uid
+        accepted = Submission.status == SubmissionStatus.ACCEPTED
+        rows = await self.db.execute(select(
+            Submission.problem_id,
+            func.count(),
+            func.count(func.distinct(case((accepted, Submission.user_id)))),
+            func.bool_or(mine),
+            func.bool_or(mine & accepted),
+        ).where(*self._standing_filters(sid, uid, cutoff)).group_by(Submission.problem_id))
+        return {pid: (count, ac, solved if attempted else None)
+                for pid, count, ac, attempted, solved in rows}
+
+    async def has_pending(self, sid, uid):
+        return bool(await self.db.scalar(select(exists().where(
+            Submission.virtual_session_id == sid,
+            Submission.user_id == uid,
+            Submission.status.in_((SubmissionStatus.PENDING, SubmissionStatus.JUDGING)),
+        ))))
+
+    async def standings(self, sid, uid, cutoff):
         rows = await self.db.execute(select(
             Submission.id, Submission.user_id, Submission.problem_id, Submission.status,
             Submission.score, Submission.created_at,
-        ).where(*filters))
+        ).where(*self._standing_filters(sid, uid, cutoff)))
         return [ContestSubmissionRow(*row) for row in rows]
 
     async def records(self, uid, sid):

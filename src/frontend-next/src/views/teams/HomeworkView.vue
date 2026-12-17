@@ -9,6 +9,7 @@ import RefreshButton from '@/components/common/RefreshButton.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { submissionClock } from '@/composables/submissionClock'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import HomeworkAttemptsBrowser from './components/HomeworkAttemptsBrowser.vue'
@@ -52,7 +53,7 @@ const myId = computed(() => mine.value?.user_id ?? userStore.user?.id ?? '')
 const viewAll = computed(() => {
   const current = task.value
   if (!current) return false
-  return current.can_manage || nowTick.value >= Date.parse(current.due_at)
+  return current.submissions_scope === 'all' || (!current.submissions_scope && current.can_manage)
 })
 
 const tabs = computed<Array<{ key: HomeworkTab; label: string }>>(() => {
@@ -103,26 +104,14 @@ watch(
 
 let loadSeq = 0
 let clockTimer: number | null = null
-let startHandled = false
-let dueHandled = false
+const clock = submissionClock()
 
-function reflectBoundaries(current: HomeworkDetail): void {
-  const now = Date.now()
-  startHandled = now >= Date.parse(current.starts_at)
-  dueHandled = now >= Date.parse(current.due_at)
-}
-
+let boundaryBusy = false
 function syncBoundaries(): void {
   const current = task.value
-  if (!current) return
-  const now = Date.now()
-  if (!startHandled && now >= Date.parse(current.starts_at)) {
-    startHandled = true
-    void load(true)
-  }
-  if (!dueHandled && now >= Date.parse(current.due_at)) {
-    dueHandled = true
-    void load(true)
+  if (!boundaryBusy && current && clock.due(nowTick.value, current.starts_at, current.due_at)) {
+    boundaryBusy = true
+    void load(true).finally(() => { boundaryBusy = false })
   }
 }
 
@@ -132,8 +121,9 @@ async function load(silent = false): Promise<void> {
   try {
     const data = await api.value.detail()
     if (seq !== loadSeq) return
+    clock.sync(data.server_now)
+    nowTick.value = clock.now()
     task.value = data
-    reflectBoundaries(data)
     const next = clampTab(activeTab.value)
     if (next !== activeTab.value) activeTab.value = next
     syncTabToUrl(activeTab.value)
@@ -165,19 +155,26 @@ function openAttempt(attempt: HomeworkAttempt): void {
 }
 
 function refreshAll(): void {
-  refreshToken.value += 1
-  void load()
+  void load().then(() => {
+    refreshToken.value += 1
+  })
+}
+
+function onFocus(): void {
+  if (task.value && !boundaryBusy) void load(true)
 }
 
 onMounted(() => {
+  window.addEventListener('focus', onFocus)
   if (clockTimer !== null) return
   clockTimer = window.setInterval(() => {
-    nowTick.value = Date.now()
+    nowTick.value = clock.now()
     syncBoundaries()
   }, 1000)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', onFocus)
   if (clockTimer !== null) {
     window.clearInterval(clockTimer)
     clockTimer = null
@@ -257,6 +254,7 @@ onBeforeUnmount(() => {
               :problems="task.problems"
               :active="activeTab === 'submissions'"
               :refresh-token="refreshToken"
+              :refresh-scope="() => load(true)"
               @open="openAttempt"
             />
           </TabsContent>

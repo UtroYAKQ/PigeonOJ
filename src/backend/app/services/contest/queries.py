@@ -62,7 +62,7 @@ class ContestQueryCases:
         my_status = registration.status if registration else None
         registered = my_status == RegistrationStatus.REGISTERED
         actor = await self._actor_for(viewer)
-        environment = await self._contest_environment(contest, viewer)
+        environment = await self._contest_environment(contest, viewer, now=now, registered=registered)
         scope = Scope.contest(contest.id)
         manage_decision = await self._contest_access.decide(
             AccessRequest(
@@ -91,6 +91,10 @@ class ContestQueryCases:
                 scope=scope,
                 environment=environment,
             )
+        )
+        submission_decision = await self._contest_access.decide(
+            AccessRequest(actor=actor, resource=contest, action=Action.VIEW_SUBMISSIONS,
+                          scope=scope, environment=environment)
         )
         can_view_problems = problem_decision.allowed
         full_access = problem_decision.can(Capability.VIEW_ALL_PROBLEMS)
@@ -128,6 +132,10 @@ class ContestQueryCases:
             can_test=submit_decision.can(Capability.PRE_TEST),
             can_submit=submit_decision.can(Capability.SUBMIT),
             can_manage=can_manage,
+            submissions_scope=("denied" if not submission_decision.allowed
+                               else "all" if submission_decision.can(Capability.VIEW_ALL_SUBMISSIONS)
+                               else "own"),
+            server_now=now,
             announcement=contest.announcement,
             announcement_updated_at=contest.announcement_updated_at,
             problems=items,

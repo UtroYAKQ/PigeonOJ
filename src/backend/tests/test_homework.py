@@ -44,6 +44,9 @@ async def test_team_homework(client):
     await client.delete(items + "/" + pid, headers=owner)
     detail = (await client.get(url, headers=member)).json()["data"]
     assert len(detail["members"]) == 1 and detail["problems"][0]["id"] == pid
+    assert detail["submissions_scope"] == "own"
+    assert datetime.fromisoformat(detail["server_now"]).tzinfo is not None
+    assert (await client.get(url, headers=owner)).json()["data"]["submissions_scope"] == "all"
     uid = detail["members"][0]["user_id"]
     target = url + "/members/" + uid
     problem = url + "/problems/" + pid
@@ -56,6 +59,8 @@ async def test_team_homework(client):
     assert owner_result.json()["code"] == 0, owner_result.text
     owner_sid = owner_result.json()["data"]["submission_id"]
     assert (await client.get(url + "/submissions", headers=member)).json()["code"] == 2003
+    assert (await client.get(url + "/submissions/" + owner_sid, headers=member)).json()["code"] == 3001
+    assert (await client.get(url + "/submissions/" + sid, headers=member)).json()["code"] == 0
     async with SessionLocal() as db:
         sub = await db.get(Submission, UUID(sid))
         assert sub.submit_type == "homework" and str(sub.context_team_id) == team
@@ -66,6 +71,7 @@ async def test_team_homework(client):
         hw.due_at = now - timedelta(hours=1)
         await db.commit()
     assert (await client.post(problem + "/submissions", json=data, headers=member)).json()["code"] == 3002
+    assert (await client.get(url, headers=member)).json()["data"]["submissions_scope"] == "all"
     after_due = await client.get(url + "/submissions", headers=member)
     assert after_due.json()["data"]["total"] == 2
     owner_detail = await client.get(url + "/submissions/" + owner_sid, headers=member)

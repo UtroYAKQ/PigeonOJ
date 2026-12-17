@@ -46,6 +46,17 @@ describe('virtual contests', () => {
     )
   })
 
+  it('can omit unneeded virtual board or record payloads independently', () => {
+    const api = virtualApi('contest', 'room')
+    const path = '/contests/contest/virtual-sessions/room'
+    api.state(undefined, { includeBoard: false, includeRecords: false })
+    api.state('history', { includeBoard: true, includeRecords: false })
+    api.state(undefined, { includeBoard: false, includeRecords: true })
+    expect(apiRequest).toHaveBeenCalledWith('GET', path + '?include_board=false&include_records=false')
+    expect(apiRequest).toHaveBeenCalledWith('GET', path + '?board=history&include_records=false')
+    expect(apiRequest).toHaveBeenCalledWith('GET', path + '?include_board=false')
+  })
+
   it('queries personal history separately from registration', () => {
     virtualHistory({ page: 2, size: 20, keyword: 'abc' })
     expect(apiRequest).toHaveBeenCalledWith(

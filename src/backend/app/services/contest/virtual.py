@@ -53,13 +53,20 @@ def _problem_items(problems, submissions, uid):
             accepted[sub.problem_id].add(sub.user_id)
         if sub.user_id == uid:
             attempted.add(sub.problem_id)
+    return _items_from_stats(problems, {
+        pid: (count, len(accepted[pid]), uid in accepted[pid] if pid in attempted else None)
+        for pid, count in counts.items()
+    })
+
+
+def _items_from_stats(problems, stats):
     return [
         ContestProblemItemOut(
             problem_id=p.id, letter=cp.letter, title=p.title, score=cp.score, sort_order=cp.sort_order,
-            solved=(uid in accepted[p.id]) if p.id in attempted else None,
-            submission_count=counts[p.id], accepted_count=len(accepted[p.id]),
+            solved=solved, submission_count=count, accepted_count=accepted,
         )
         for cp, p in problems
+        for count, accepted, solved in (stats.get(p.id, (0, 0, None)),)
     ]
 
 
@@ -202,7 +209,9 @@ class VirtualCases:
             await self._store_board_cache(contest, board, mode=mode, ttl=REPLAY_SECONDS * 2)
         return board
 
-    async def virtual_state(self, user, cid, sid, board_mode="auto"):
+    async def virtual_state(
+        self, user, cid, sid, board_mode="auto", *, include_records=True, include_board=True,
+    ):
         contest, problems = await self._virtual_context(user, cid)
         session = await self._session(cid, sid)
         members = set(await self.virtual.participants(sid))
@@ -223,6 +232,7 @@ class VirtualCases:
             my_registration=RegistrationStatus.REGISTERED if joined else None,
             can_register=not joined and summary.status != ContestStatus.FINISHED,
             can_submit=joined and summary.running, can_view_problems=visible,
+            submissions_scope="own" if visible else "denied", server_now=now,
         )
         if board_mode == "auto":
             board_mode = "room" if len(members) > 1 else "history"
@@ -233,16 +243,32 @@ class VirtualCases:
         if not visible:
             return state
 
-        submissions = await self.virtual.standings(sid, user.id, freeze_time if frozen else None)
-        detail.problems = _problem_items(problems, submissions, user.id)
-        items = {p.problem_id: p for p in detail.problems}
-        state.records = [
-            ContestSubmissionItem(
-                **record._mapping, nickname=user.nickname, letter=items[record.problem_id].letter,
-                problem_title=items[record.problem_id].title,
+        cutoff = freeze_time if frozen else None
+        if include_board:
+            submissions = await self.virtual.standings(sid, user.id, cutoff)
+            detail.problems = _problem_items(problems, submissions, user.id)
+        else:
+            stats = await self.virtual.problem_stats(sid, user.id, cutoff)
+            detail.problems = _items_from_stats(problems, stats)
+
+        if include_records:
+            items = {p.problem_id: p for p in detail.problems}
+            state.records = [
+                ContestSubmissionItem(
+                    **record._mapping, nickname=user.nickname, letter=items[record.problem_id].letter,
+                    problem_title=items[record.problem_id].title,
+                )
+                for record in await self.virtual.records(user.id, sid)
+            ]
+            state.pending = any(
+                record.status in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING)
+                for record in state.records
             )
-            for record in await self.virtual.records(user.id, sid)
-        ]
+        else:
+            state.pending = await self.virtual.has_pending(sid, user.id)
+
+        if not include_board:
+            return state
         rows = _room_rows(contest, session, problems, submissions, members)
         if board_mode == "history":
             original = (await self._replay(contest, now - session.start_time) if summary.running

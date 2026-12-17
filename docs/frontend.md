@@ -326,3 +326,8 @@ src/frontend-next/
 7. 涉及滚榜大屏时：`npm run check:scrollboard`，并最好带一份 `python src/backend/scripts/gen_scrollboard_fixture.py --out /tmp/sb.json` 的真实夹具一起跑
 
 > 模板内联事件禁止多条语句（Prettier 折行会生成非法表达式），多语句逻辑写方法。`@typescript-eslint/no-explicit-any` 暂关闭。
+
+### 提交记录的时间边界
+
+正式比赛和作业详情的 `submissions_scope` 是界面展示范围的依据，服务端始终独立授权每次读取。客户端以 `server_now` 加单调时钟的流逝量估算边界，只用来触发详情刷新，不直接扩大范围。范围变更时作废旧请求并清空旧列表；遇到 403 先重查详情，再按当前范围最多重试一次。
+虚拟赛根据当前页签请求排名或个人提交记录，空列表也是合法的虚拟数据，不切换到正式比赛接口。待评测状态由轻量的 `pending` 字段驱动。

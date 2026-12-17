@@ -21,16 +21,11 @@ from app.models.problem import Problem, ProblemTag, ProblemTagRelation, TestCase
 from app.models.user import User
 from app.rpc.judge_jobs import CaseOutcome, JudgeOutcome, apply_job_result
 
-from .conftest import api_login, register_user
+from .conftest import DEMO_USERS, api_login, register_user
+
+TEST_ADMIN_EMAIL = next(email for email, _, _, roles in DEMO_USERS if "admin" in roles)
 
 
-
-async def _manager_headers(client: httpx.AsyncClient) -> dict[str, str]:
-    """全站比赛管理角色请求头（tutor 已下线，公开赛创建 / 管理收敛为 admin）。"""
-    from .conftest import api_login
-
-    token = await api_login(client, "admin@pigeonoj.dev", "Admin@123")
-    return {"Authorization": f"Bearer {token}"}
 
 
 def _iso(dt: datetime) -> str:
@@ -70,7 +65,7 @@ async def _get_contest_id(client: httpx.AsyncClient, manager: dict) -> str:
 
 async def _seed_problem(
     title: str, *, status: str = "published", visibility: str = "public",
-    owner_email: str = "admin@pigeonoj.dev",
+    owner_email: str = TEST_ADMIN_EMAIL,
 ) -> str:
     """种子题目：published 需带 verified_at（CHECK 约束）。"""
     async with SessionLocal() as db:
@@ -90,12 +85,12 @@ async def _seed_problem(
         return str(problem.id)
 
 
-async def test_arrange_public_only(client: httpx.AsyncClient, user_headers) -> None:
+async def test_arrange_public_only(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """编排候选 = 已发布全站公开题（本人私有分支随个人出题取消移除）；
     私有题拒绝；搜索端点仅管理角色。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     own_private = await _seed_problem(
-        "管理员私有题", visibility="private", owner_email="admin@pigeonoj.dev"
+        "管理员私有题", visibility="private", owner_email=TEST_ADMIN_EMAIL
     )
     public_p = await _seed_problem("公开赛题")
 
@@ -137,7 +132,7 @@ async def test_arrange_public_only(client: httpx.AsyncClient, user_headers) -> N
     assert resp.json()["code"] == 2003
 
 
-async def test_create_requires_manager_role(client: httpx.AsyncClient, user_headers) -> None:
+async def test_create_requires_manager_role(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """普通用户建赛 → 2003；admin 建 → 0（tutor 已下线），字母自动分配。"""
     p1 = await _seed_problem("比赛题一")
     p2 = await _seed_problem("比赛题二")
@@ -146,7 +141,7 @@ async def test_create_requires_manager_role(client: httpx.AsyncClient, user_head
     )
     assert resp.json()["code"] == 2003
 
-    manager = await _manager_headers(client)
+    manager = admin_headers
     resp = await client.post(
         "/api/v1/contests",
         json=_contest_payload(problems=[{"problem_id": p1}, {"problem_id": p2, "score": 100}]),
@@ -169,7 +164,7 @@ async def test_user_cannot_manage_others_contests(client: httpx.AsyncClient, adm
 
     详情 can_manage=false；编辑 / 公告 / 编排搜索 → 2003；admin 创建的比赛自身可正常编辑。
     """
-    manager = await _manager_headers(client)
+    manager = admin_headers
     p1 = await _seed_problem("他人比赛题")
 
     # admin 建赛
@@ -209,7 +204,7 @@ async def test_user_cannot_manage_others_contests(client: httpx.AsyncClient, adm
 
 async def test_admin_manage_list(client: httpx.AsyncClient, user_headers, admin_headers) -> None:
     """GET /admin/contests 管理视图：admin 全量；普通用户 2003（tutor 已下线）。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     p1 = await _seed_problem("管理视图题")
 
     resp = await client.post(
@@ -248,7 +243,7 @@ async def test_contest_list_queries_defer_large_fields(client: httpx.AsyncClient
     from app.repositories.contest_submission import ContestSubmissionQueryRepository
 
     async with SessionLocal() as db:
-        uid = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one().id
+        uid = (await db.execute(select(User).where(User.email == TEST_ADMIN_EMAIL))).scalar_one().id
         now = datetime.now(timezone.utc)
         contest = Contest(
             title="延迟字段比赛", description="比赛简介", announcement="长公告正文",
@@ -303,7 +298,7 @@ async def test_contest_list_queries_defer_large_fields(client: httpx.AsyncClient
 async def test_register_window(client: httpx.AsyncClient, user_headers, admin_headers) -> None:
     """报名窗口：未开始/已截止 → 3002；窗口内 → 0；重复 → 3003。"""
     p1 = await _seed_problem("报名题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=3600, end_offset=7200,
@@ -371,10 +366,10 @@ async def test_register_window(client: httpx.AsyncClient, user_headers, admin_he
     assert (await client.get(url + "/submissions/" + sid, headers=user_headers)).json()["code"] == 3001
 
 
-async def test_contest_access_and_submission_flow(client: httpx.AsyncClient, user_headers) -> None:
+async def test_contest_access_and_submission_flow(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """赛内访问：未报名 2003 / 已报名可看题、交题；赛后自动补题标记。"""
     p1 = await _seed_problem("赛内题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-600, end_offset=3600, reg_start_offset=-1200, reg_end_offset=-300,
@@ -418,12 +413,12 @@ async def test_contest_access_and_submission_flow(client: httpx.AsyncClient, use
         assert sub.contest_phase == "official"
 
 
-async def test_contest_detail_problem_solved(client: httpx.AsyncClient, user_headers) -> None:
+async def test_contest_detail_problem_solved(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """详情题目 solved 作答状态（docs/contracts.md §9）：仅统计本场比赛提交
     （AC=true / 尝试未过=false / 未交=null），练习通过不计入本场；列表端点同口径。"""
     p1 = await _seed_problem("状态题一")
     p2 = await _seed_problem("状态题二")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}, {"problem_id": p2}],
         start_offset=-600, end_offset=3600, reg_start_offset=-1200, reg_end_offset=-300,
@@ -587,11 +582,11 @@ async def test_contest_after_end_open_to_unregistered(
         ).first() is None
 
 
-async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_headers) -> None:
+async def test_contest_submissions_visibility(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """提交记录窗口（第 7 条）：管理角色随时可见（含比赛期间）；
     比赛期间参赛者仅看自己的提交，赛后向所有登录用户开放（含未报名者）。"""
     p1 = await _seed_problem("记录窗口题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-600, end_offset=3600, reg_start_offset=-1200, reg_end_offset=-300,
@@ -610,6 +605,13 @@ async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_he
     )
     assert resp.json()["code"] == 0
     submission_id = resp.json()["data"]["submission_id"]
+
+    route = f"/api/v1/contests/{cid}"
+    detail = (await client.get(route, headers=user_headers)).json()["data"]
+    assert detail["submissions_scope"] == "own"
+    assert datetime.fromisoformat(detail["server_now"]).tzinfo is not None
+    assert (await client.get(route, headers=manager)).json()["data"]["submissions_scope"] == "all"
+    assert (await client.get(route)).json()["data"]["submissions_scope"] == "denied"
 
     # 比赛期间：管理角色可见列表与详情；参赛者可见自己的提交
     resp = await client.get(f"/api/v1/contests/{cid}/submissions", headers=manager)
@@ -640,6 +642,7 @@ async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_he
     assert resp.json()["code"] == 0
     resp = await client.get(f"/api/v1/contests/{cid}/submissions", headers=manager)
     assert resp.json()["code"] == 0
+    assert (await client.get(route, headers=user_headers)).json()["data"]["submissions_scope"] == "all"
     # 未报名（新注册用户）→ 赛后可见
     other = None
     email = "outsider@pigeonoj.dev"
@@ -685,10 +688,10 @@ async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_he
     assert resp.json()["data"]["total"] == 0
 
 
-async def test_acm_ranking_and_manual_unfreeze(client: httpx.AsyncClient, user_headers) -> None:
+async def test_acm_ranking_and_manual_unfreeze(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """ACM：错误提交计 attempts、首次 AC 计罚时、封榜冻结更新、手动解冻重算。"""
     p1 = await _seed_problem("ACM 榜单题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -787,9 +790,9 @@ async def test_acm_ranking_and_manual_unfreeze(client: httpx.AsyncClient, user_h
     assert resp.json()["code"] == 2003
 
 
-async def test_ioi_default_score_when_unset(client: httpx.AsyncClient) -> None:
+async def test_ioi_default_score_when_unset(admin_headers, client: httpx.AsyncClient) -> None:
     """IOI 编排未配置分值 → 落库默认 100；ACM 恒 0（无单题分值语义）。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     p1 = await _seed_problem("IOI 默认分题")
     p2 = await _seed_problem("ACM 默认分题")
 
@@ -815,10 +818,10 @@ async def test_ioi_default_score_when_unset(client: httpx.AsyncClient) -> None:
     assert resp.json()["data"]["problems"][0]["score"] == 0
 
 
-async def test_ioi_ranking_takes_max_score(client: httpx.AsyncClient, user_headers) -> None:
+async def test_ioi_ranking_takes_max_score(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """IOI：每题取历史最高分，多次提交不互相覆盖。"""
     p1 = await _seed_problem("IOI 榜单题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -848,12 +851,12 @@ async def test_ioi_ranking_takes_max_score(client: httpx.AsyncClient, user_heade
     assert resp.json()["data"]["rows"][0]["total_score"] == 80
 
 
-async def test_board_cache_and_invalidation(client: httpx.AsyncClient, user_headers) -> None:
+async def test_board_cache_and_invalidation(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """榜单 Redis 读缓存：命中不回源；判题回写 / 封榜 / 解冻主动失效；TTL 按场景分级。"""
     from app.core.redis import RANK_CONTEST_KEY_PREFIX, get_redis
 
     p1 = await _seed_problem("缓存榜题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -946,11 +949,12 @@ async def test_board_cache_and_invalidation(client: httpx.AsyncClient, user_head
 
 
 async def test_contest_rule_type_snapshot_and_after_contest(
+    admin_headers,
     client: httpx.AsyncClient, user_headers
 ) -> None:
     """赛制快照进提交行（submissions.rule_type）；赛后补题 allowed 且不计榜单。"""
     p1 = await _seed_problem("限分题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-7200, end_offset=-3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -1016,7 +1020,7 @@ async def _seed_case_data(storage, problem_id, *, count: int = 2) -> list[str]:
 async def _seed_contest_with_problem(problem_id: str, *, rule: str, score: int = 100) -> str:
     """直接落库：running 比赛 + 单题编排（IOI 单题分值 score）。"""
     async with SessionLocal() as db:
-        owner = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one()
+        owner = (await db.execute(select(User).where(User.email == TEST_ADMIN_EMAIL))).scalar_one()
         now = datetime.now(timezone.utc)
         contest = Contest(
             title="原生赛制计分赛", owner_id=owner.id, rule_type=rule,
@@ -1172,9 +1176,9 @@ async def test_board_cell_accepted_submissions(client: httpx.AsyncClient, user_h
     )
     assert resp.json()["code"] == 3001
 
-async def test_status_guard_blocks_structural_update(client: httpx.AsyncClient, user_headers) -> None:
+async def test_status_guard_blocks_structural_update(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """赛时守卫：running 后 PUT 结构性字段一律 3002；description/logo 同被拒（非白名单语义）。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(problems=[])
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
@@ -1200,9 +1204,9 @@ async def test_status_guard_blocks_structural_update(client: httpx.AsyncClient, 
     assert resp.json()["code"] == 3002, resp.text
 
 
-async def test_announcement_roundtrip(client: httpx.AsyncClient, user_headers) -> None:
+async def test_announcement_roundtrip(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """公告：赛时可改、详情透出、置空清除；非管理角色 2003。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(problems=[])
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
@@ -1241,9 +1245,9 @@ async def _start_contest(_cid: str) -> None:
         await db.commit()
 
 
-async def test_extend_running_contest(client: httpx.AsyncClient, user_headers) -> None:
+async def test_extend_running_contest(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """延时：进行中可把结束时间推后；更早 / 赛前 / 非管理分别 1001 / 3002 / 2003。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(problems=[])
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
@@ -1296,9 +1300,9 @@ async def _finish_contest(cid: str) -> None:
         await db.commit()
 
 
-async def test_extend_finished_contest_rejected(client: httpx.AsyncClient) -> None:
+async def test_extend_finished_contest_rejected(admin_headers, client: httpx.AsyncClient) -> None:
     """结束即终态：已结束的比赛不可延时（3002），不再重开。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(problems=[])
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
@@ -1316,9 +1320,9 @@ async def test_extend_finished_contest_rejected(client: httpx.AsyncClient) -> No
     assert resp.json()["code"] == 3002
 
 
-async def test_delay_start_scheduled_contest(client: httpx.AsyncClient, user_headers) -> None:
+async def test_delay_start_scheduled_contest(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """赛前延迟开赛：开始 / 结束 / 封榜整体后移；非管理 2003；已开赛 3002。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[], start_offset=3600, end_offset=7200,
         reg_start_offset=0, reg_end_offset=1800, freeze_before_end=1800,
@@ -1359,10 +1363,11 @@ async def test_delay_start_scheduled_contest(client: httpx.AsyncClient, user_hea
 
 
 async def test_freeze_time_adjust_and_immediate_freeze(
+    admin_headers,
     client: httpx.AsyncClient, user_headers
 ) -> None:
     """封榜时间：未封榜可改 / 取消；调到过去立即封榜；已封榜再改 3002。"""
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(problems=[], freeze_before_end=1800)
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
@@ -1406,11 +1411,11 @@ async def test_freeze_time_adjust_and_immediate_freeze(
     assert resp.json()["code"] == 2003
 
 
-async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_headers) -> None:
+async def test_scoreboard_show_reveal_order(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """滚榜：揭晓序列按「最终名次从差到好」生成，快照榜为起点、最终榜为终点。"""
     p1 = await _seed_problem("滚榜题 A")
     p2 = await _seed_problem("滚榜题 B")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}, {"problem_id": p2}],
         start_offset=-7200, end_offset=600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -1535,10 +1540,10 @@ async def test_scoreboard_show_reveal_order(client: httpx.AsyncClient, user_head
     assert resp.json()["code"] == 2003
 
 
-async def test_scoreboard_show_rejects_ioi(client: httpx.AsyncClient) -> None:
+async def test_scoreboard_show_rejects_ioi(admin_headers, client: httpx.AsyncClient) -> None:
     """滚榜仅支持 ACM：IOI 比赛直接 3002（前端入口同步禁用）。"""
     p1 = await _seed_problem("滚榜 IOI 题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-7200, end_offset=600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -1552,6 +1557,7 @@ async def test_scoreboard_show_rejects_ioi(client: httpx.AsyncClient) -> None:
 
 
 async def test_scoreboard_show_starts_from_freeze_prefix_only(
+    admin_headers,
     client: httpx.AsyncClient, user_headers
 ) -> None:
     """未封榜也以「封榜时刻前的提交」为起点：起点不得等于终点，否则揭晓会重复计数。
@@ -1560,7 +1566,7 @@ async def test_scoreboard_show_starts_from_freeze_prefix_only(
     封榜前 1 错在 base，封榜后 1 错 1 对进入 steps，steps 累计尝试数不越过终局。
     """
     p1 = await _seed_problem("滚榜起点题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-7200, end_offset=600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -1621,13 +1627,14 @@ async def test_scoreboard_show_starts_from_freeze_prefix_only(
 
 
 async def test_frozen_snapshot_counts_pre_freeze_late_result(
+    admin_headers,
     client: httpx.AsyncClient, user_headers
 ) -> None:
     """封榜只统计封榜时刻前的榜单：封榜前提交的迟到终态计入，封榜后提交不计。"""
     from app.services.contest import ContestService
 
     p1 = await _seed_problem("封榜时刻边界题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -1694,11 +1701,11 @@ async def _attach_tag(problem_id: str, name: str) -> None:
 
 
 
-async def test_contest_problem_hides_tags_until_finished(client: httpx.AsyncClient, user_headers) -> None:
+async def test_contest_problem_hides_tags_until_finished(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
     """比赛未结束时比赛题目详情不返回标签，避免泄漏解法方向；结束后恢复。"""
     p1 = await _seed_problem("标签题")
     await _attach_tag(p1, "动态规划")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1}],
         start_offset=-600, end_offset=3600,
@@ -1851,8 +1858,11 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     problem = f"{path}/problems/{pid}"
     body = {"language": "cpp17", "code": "int main(){}"}
 
-    async def state(headers, mode="auto"):
-        return (await client.get(path, headers=headers, params={"board": mode})).json()["data"]
+    async def state(headers, mode="auto", **projection):
+        return (await client.get(path, headers=headers,
+                                 params={"board": mode, **projection})).json()["data"]
+
+    light = {"include_records": "false", "include_board": "false"}
 
     assert not (await state(admin_headers))["joined"]
     assert (await client.get(problem, headers=admin_headers)).json()["code"] == 3001
@@ -1862,6 +1872,8 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     assert waiting["detail"]["registered_count"] == 2
     assert waiting["joined"] and not waiting["detail"]["can_submit"]
     assert not waiting["detail"]["problems"] and not waiting["rows"]
+    before_start = await state(user_headers, **light)
+    assert before_start["detail"]["submissions_scope"] == "denied" and not before_start["pending"]
     assert (await create(start, admin_headers))["code"] == 3002
     assert (await client.get(problem, headers=admin_headers)).json()["code"] == 3002
     assert (await client.post(problem + "/submissions", headers=user_headers, json=body)).json()["code"] == 3002
@@ -1872,6 +1884,10 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
         await db.commit()
     response = await client.post(problem + "/submissions", headers=admin_headers, json=body)
     record = response.json()["data"]["submission_id"]
+    pending = await state(admin_headers, **light)
+    assert pending["pending"] and not pending["records"] and not pending["rows"] and pending["me"] is None
+    assert pending["detail"]["submissions_scope"] == "own"
+    assert not (await state(user_headers, **light))["pending"]
     async with SessionLocal() as db:
         submission = await db.get(Submission, uuid_mod.UUID(record))
         submission.status = "accepted"
@@ -1881,6 +1897,13 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     assert own["board_mode"] == "room" and own["frozen"] and len(own["rows"]) == 2
     assert own["me"]["solved"] == 1 and own["records"][0]["id"] == record
     assert own["detail"]["problems"][0]["solved"]
+    light_own = await state(admin_headers, **light)
+    assert not light_own["pending"] and not light_own["records"] and not light_own["rows"]
+    assert light_own["detail"]["problems"] == own["detail"]["problems"]
+    records_only = await state(admin_headers, include_board="false")
+    assert records_only["records"] == own["records"] and not records_only["rows"]
+    board_only = await state(admin_headers, include_records="false")
+    assert board_only["rows"] == own["rows"] and not board_only["records"]
     for mode in ("room", "history"):
         other = await state(user_headers, mode)
         assert not other["records"] and other["detail"]["problems"][0]["submission_count"] == 0
@@ -1893,4 +1916,6 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     final = await state(user_headers)
     assert not final["frozen"] and final["rows"][0]["solved"] == 1
     assert not final["records"] and final["detail"]["status"] == "finished"
+    assert final["detail"]["submissions_scope"] == "own"
+    assert (await state(user_headers, **light))["detail"]["problems"] == final["detail"]["problems"]
     assert (await client.post(path + "/join", headers=admin_headers)).json()["code"] == 3002

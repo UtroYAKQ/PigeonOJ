@@ -21,13 +21,13 @@ from app.models.user import User
 from app.services.contest import ContestService
 from app.services.contest import board as contest_board
 
-from .test_contests import _contest_payload, _manager_headers, _seed_problem
+from .test_contests import TEST_ADMIN_EMAIL, _contest_payload, _seed_problem
 
 
 async def _seed_contest_with_ranking(client, admin_headers) -> tuple[uuid_mod.UUID, uuid_mod.UUID]:
     """建赛（IOI，1 题）+ 种一条榜单行（score=80），返回 (contest_id, user_id)。"""
     p1 = await _seed_problem("重建锁榜单题")
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -37,7 +37,7 @@ async def _seed_contest_with_ranking(client, admin_headers) -> tuple[uuid_mod.UU
     assert resp.json()["code"] == 0, resp.text
     cid = uuid_mod.UUID(resp.json()["data"]["id"])
     async with SessionLocal() as db:
-        uid = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one().id
+        uid = (await db.execute(select(User).where(User.email == TEST_ADMIN_EMAIL))).scalar_one().id
         db.add(ContestRegistration(contest_id=cid, user_id=uid))
         await db.flush()
         sub = Submission(user_id=uid, problem_id=uuid_mod.UUID(p1), language="cpp17", code="x",
@@ -52,7 +52,7 @@ async def _seed_contest_with_ranking(client, admin_headers) -> tuple[uuid_mod.UU
 
 async def _admin_user() -> User:
     async with SessionLocal() as db:
-        return (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one()
+        return (await db.execute(select(User).where(User.email == TEST_ADMIN_EMAIL))).scalar_one()
 
 
 _PRISTINE_COMPUTE = ContestService._compute_board  # 类属性未被 patch 前的真实计算函数
