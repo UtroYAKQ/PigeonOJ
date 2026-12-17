@@ -193,9 +193,9 @@ class ContestBase(ActorScope):
         """团队比赛封闭空间门（docs/contracts.md §3.1）：仅团队成员或全局 admin 可见。"""
         await self._contest_decision(user, contest, Action.VIEW)
 
-    async def _ensure_submissions_visible(self, contest: Contest, user: User) -> None:
-        """提交记录窗口：管理者随时可见；团队比赛限成员；赛后向所有登录用户开放。"""
-        await self._contest_decision(user, contest, Action.LIST)
+    async def _submission_access(self, contest: Contest, user: User) -> AccessDecision:
+        """提交列表与详情共享窗口与查看范围。"""
+        return await self._contest_decision(user, contest, Action.VIEW_SUBMISSIONS)
 
     async def _ensure_problems_visible(
         self, contest: Contest, user: User

@@ -87,7 +87,8 @@ class ContestSubmissionQueryRepository:
 
     async def list_records_with_users(
         self, contest_id: uuid.UUID, *, page: int, page_size: int,
-        include_pre: bool = False, keyword: str | None = None, language: str | None = None,
+        include_pre: bool = False, own_user_id: uuid.UUID | None = None,
+        keyword: str | None = None, language: str | None = None,
         status: str | None = None, problem_id: uuid.UUID | None = None,
     ) -> tuple[list[tuple[Submission, User]], int]:
         """比赛提交记录（join 用户，提交时间倒序分页）。
@@ -101,6 +102,8 @@ class ContestSubmissionQueryRepository:
         ]
         if not include_pre:
             conditions.append(Submission.contest_phase.is_distinct_from("pre"))
+        if own_user_id is not None:
+            conditions.append(Submission.user_id == own_user_id)
         if keyword:
             conditions.append(User.nickname.ilike(f"%{keyword}%"))
         if language:
@@ -132,17 +135,21 @@ class ContestSubmissionQueryRepository:
         return [(submission, user) for submission, user in rows], int(total)
 
     async def get_contest_submission(
-        self, contest_id: uuid.UUID, submission_id: uuid.UUID
+        self, contest_id: uuid.UUID, submission_id: uuid.UUID, *,
+        include_pre: bool = True, own_user_id: uuid.UUID | None = None,
     ) -> Submission | None:
-        """比赛内提交（详情访问按 contest 归属校验，不信任客户端 contest_id）。"""
-        return await self.db.scalar(
-            select(Submission).where(
-                Submission.id == submission_id,
-                Submission.virtual_session_id.is_(None),
-                Submission.contest_id == contest_id,
-                Submission.submit_type == SubmitType.CONTEST,
-            )
-        )
+        """按比赛归属及授权范围读取单条提交。"""
+        conditions = [
+            Submission.id == submission_id,
+            Submission.virtual_session_id.is_(None),
+            Submission.contest_id == contest_id,
+            Submission.submit_type == SubmitType.CONTEST,
+        ]
+        if not include_pre:
+            conditions.append(Submission.contest_phase.is_distinct_from("pre"))
+        if own_user_id is not None:
+            conditions.append(Submission.user_id == own_user_id)
+        return await self.db.scalar(select(Submission).where(*conditions))
 
     async def list_accepted_submissions(
         self, contest_id: uuid.UUID, user_id: uuid.UUID, problem_id: uuid.UUID

@@ -363,11 +363,13 @@ class ContestQueryCases:
         keyword: str | None = None, language: str | None = None,
         status: str | None = None, problem_id: uuid.UUID | None = None,
     ) -> tuple[list[ContestSubmissionItem], int]:
-        """比赛提交记录列表（管理角色随时可见；赛后向所有登录用户开放）。"""
+        """管理者可查看全部；赛中报名者仅查看本人；授权用户赛后可查看全部正式提交。"""
         contest = await self._get_contest(contest_id)
-        await self._ensure_submissions_visible(contest, user)
+        decision = await self._submission_access(contest, user)
         rows, total = await self.submissions.list_records_with_users(
-            contest.id, page=page, page_size=page_size, include_pre=await self._can_manage(user, contest),
+            contest.id, page=page, page_size=page_size,
+            include_pre=decision.can(Capability.MANAGE),
+            own_user_id=None if decision.can(Capability.VIEW_ALL_SUBMISSIONS) else user.id,
             keyword=keyword, language=language, status=status, problem_id=problem_id,
         )
         problems = await self.repo.list_contest_problems(contest.id)
@@ -398,9 +400,13 @@ class ContestQueryCases:
     ) -> Submission:
         """比赛提交详情访问校验（窗口与归属），返回提交实体。"""
         contest = await self._get_contest(contest_id)
-        await self._ensure_submissions_visible(contest, user)
-        submission = await self.submissions.get_contest_submission(contest.id, submission_id)
-        if submission is None or (submission.contest_phase == "pre" and not await self._can_manage(user, contest)):
+        decision = await self._submission_access(contest, user)
+        submission = await self.submissions.get_contest_submission(
+            contest.id, submission_id,
+            include_pre=decision.can(Capability.MANAGE),
+            own_user_id=None if decision.can(Capability.VIEW_ALL_SUBMISSIONS) else user.id,
+        )
+        if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return submission
 
@@ -416,7 +422,8 @@ class ContestQueryCases:
     ) -> list[ContestSubmissionItem]:
         """榜单单格成功提交：该 (选手, 题目) 比赛内的 AC 提交（不含补题）。"""
         contest = await self._get_contest(contest_id)
-        await self._ensure_submissions_visible(contest, user)
+        # 榜单单格仍与原策略一致，赛中仅管理者能查看。
+        await self._contest_decision(user, contest, Action.LIST)
         contest_problem = await self.repo.get_contest_problem(contest.id, problem_id)
         if contest_problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)

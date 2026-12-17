@@ -589,7 +589,7 @@ async def test_contest_after_end_open_to_unregistered(
 
 async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_headers) -> None:
     """提交记录窗口（第 7 条）：管理角色随时可见（含比赛期间）；
-    比赛期间对其他人隐藏、赛后向所有登录用户开放（含未报名者）。"""
+    比赛期间参赛者仅看自己的提交，赛后向所有登录用户开放（含未报名者）。"""
     p1 = await _seed_problem("记录窗口题")
     manager = await _manager_headers(client)
     payload = _contest_payload(
@@ -611,7 +611,7 @@ async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_he
     assert resp.json()["code"] == 0
     submission_id = resp.json()["data"]["submission_id"]
 
-    # 比赛期间：管理角色可见列表与详情；参赛者不可见
+    # 比赛期间：管理角色可见列表与详情；参赛者可见自己的提交
     resp = await client.get(f"/api/v1/contests/{cid}/submissions", headers=manager)
     assert resp.json()["code"] == 0, resp.text
     items = resp.json()["data"]["items"]
@@ -621,9 +621,10 @@ async def test_contest_submissions_visibility(client: httpx.AsyncClient, user_he
     assert resp.json()["code"] == 0
     assert resp.json()["data"]["problem_title"] == "记录窗口题"
     resp = await client.get(f"/api/v1/contests/{cid}/submissions", headers=user_headers)
-    assert resp.json()["code"] == 2003
+    assert resp.json()["code"] == 0
+    assert [r["id"] for r in resp.json()["data"]["items"]] == [submission_id]
     resp = await client.get(f"/api/v1/contests/{cid}/submissions/{submission_id}", headers=user_headers)
-    assert resp.json()["code"] == 2003
+    assert resp.json()["code"] == 0
 
     # 赛后：已报名与未报名的登录用户均可见列表与详情
     async with SessionLocal() as db:

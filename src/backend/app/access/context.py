@@ -68,6 +68,7 @@ class Action(StrEnum):
     SUBMIT = "submit"
     VIEW_EDITORIAL = "view_editorial"
     VIEW_PROBLEMS = "view_problems"
+    VIEW_SUBMISSIONS = "view_submissions"
 
 
 class Capability(StrEnum):
@@ -78,6 +79,7 @@ class Capability(StrEnum):
     UPSOLVE = "upsolve"
     PRE_TEST = "pre_test"
     VIEW_ALL_PROBLEMS = "view_all_problems"
+    VIEW_ALL_SUBMISSIONS = "view_all_submissions"
 
 
 class AccessField(StrEnum):

@@ -826,8 +826,10 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/unfreeze | 管理角色 | **仅赛后**手动解冻（running 时 3002） |
 | GET | /contests/{id}/problems/{pid} | auth（见窗口规则） | 比赛内题目详情（统一入口） |
 | POST | /contests/{id}/problems/{pid}/submissions | auth | 比赛交题（赛后自动标记补题） |
-| GET | /contests/{id}/submissions | 管理随时 / 赛后所有登录用户 | 提交记录列表。全站赛与团队赛的提交列表及榜单单格成功提交均返回 `letter`、`problem_title` 及提交者 `user_id` 和 `nickname` |
-| GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口，含 `problem_title`） |
+| GET | /contests/{id}/submissions | 管理随时 / 赛中已报名者仅本人 / 赛后有比赛访问权的登录用户 | 提交记录列表。全站赛与团队赛的提交列表及榜单单格成功提交均返回 `letter`、`problem_title` 及提交者 `user_id` 和 `nickname` |
+| GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口，含 `problem_title`）；赛中报名者访问别人的提交与不存在的提交一样返回 404（3001） |
+
+全站赛与团队赛的提交记录共用规则：管理者随时可看，赛前对其他人关闭；从开赛到结束前，已报名选手只可看自己的比赛提交（不含赛前测试）。后端先限制提交人，再统计总数、筛选、分页。赛后向有访问权的登录用户开放（含未报名者），团队赛仍限团队成员或管理者。榜单单格成功提交的查看时机不变。
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
 **窗口规则**：赛前（`now < start_time`）仅本场管理者可看题和免报名测试提交；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。

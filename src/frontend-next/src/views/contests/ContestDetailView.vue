@@ -370,6 +370,7 @@ onBeforeUnmount(stopClock)
               :team-id="teamId"
               :context-base="contextBase"
               :active="activeTab === 'submissions'"
+              :now="nowTick"
             />
           </TabsContent>
         </Tabs>

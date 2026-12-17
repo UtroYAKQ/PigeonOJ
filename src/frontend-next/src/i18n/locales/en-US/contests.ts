@@ -245,8 +245,9 @@
       submitTime: 'Submitted at',
       totalCount: '{count} submission(s) in total',
       empty: 'No submissions yet',
+      ownDuringContest: 'Only your submissions are shown during the contest. Other submissions are available after it ends.',
       hiddenDuringContest:
-        'Submissions are hidden during the contest and become available after it ends',
+        'Submissions open at the start of the contest. Only registered contestants can see their own submissions during the contest.',
       loginRequired: 'Log in to view submissions after the contest',
       backToContest: 'Back to contest',
       search: 'Search by submitter nickname',

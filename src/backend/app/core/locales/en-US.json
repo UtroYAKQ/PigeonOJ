@@ -111,6 +111,8 @@
     "已封榜，不可再调整封榜时间": "The scoreboard is frozen; freeze time cannot be changed",
     "比赛已开始，不可修改结构性信息（公告等赛时调整请使用赛时工具）": "The contest has started; structural information cannot be modified (use live tools for announcements and other in-contest adjustments)",
     "非团队成员，无权查看该比赛": "Not a team member; no permission to view this contest",
+    "请登录后查看提交记录": "Log in to view submission records",
+    "赛前不可查看提交记录，赛中仅报名者可查看自己的提交": "Submission records open at the start of the contest. During the contest, only registered contestants can view their own submissions.",
     "比赛期间提交记录不可见，结束后开放查看": "Submission records are hidden during the contest and become visible after it ends",
     "未报名该比赛，比赛结束后可查看题目并补题": "You are not registered for this contest; you can view problems and make upsolving submissions after it ends",
     "未报名该比赛，比赛结束后开放补题": "You are not registered for this contest; upsolving opens after it ends",

@@ -23,6 +23,7 @@ class ContestPolicy:
             Action.VIEW,
             Action.VIEW_PROBLEMS,
             Action.LIST,
+            Action.VIEW_SUBMISSIONS,
             Action.SUBMIT,
         }
     )
@@ -98,6 +99,27 @@ class ContestPolicy:
                     capabilities=frozenset({Capability.VIEW_ALL_PROBLEMS})
                 )
             return AccessDecision()
+
+        if action is Action.VIEW_SUBMISSIONS:
+            if await self.can_manage(actor, contest):
+                return AccessDecision(
+                    capabilities=frozenset({Capability.MANAGE, Capability.VIEW_ALL_SUBMISSIONS})
+                )
+            denied = await self._team_gate(actor, contest)
+            if denied is not None:
+                return denied
+            if actor.user is None:
+                return AccessDecision.deny(message="请登录后查看提交记录")
+            state = environment.contest.state if environment.contest else None
+            if (now is not None and now >= end) or (now is None and state == ContestStatus.FINISHED):
+                return AccessDecision(capabilities=frozenset({Capability.VIEW_ALL_SUBMISSIONS}))
+            if registered and (
+                (now is not None and start <= now < end)
+                or (now is None and state == ContestStatus.RUNNING)
+            ):
+                # 默认只看自己的提交；查询层仅凭明确资格才解除用户筛选。
+                return AccessDecision()
+            return AccessDecision.deny(message="赛前不可查看提交记录，赛中仅报名者可查看自己的提交")
 
         if action is Action.LIST:
             if await self.can_manage(actor, contest):
