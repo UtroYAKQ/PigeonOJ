@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { inbox } from '@/api/inbox'
+import PageShell from '@/components/common/PageShell.vue'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -44,60 +45,55 @@ async function publish() {
 }
 </script>
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <div class="min-w-0">
-        <h1 class="text-xl font-semibold leading-tight tracking-tight">{{ t('inbox.publish') }}</h1>
-        <p class="mt-2 text-sm leading-5 text-muted-foreground">{{ t('inbox.composeHint') }}</p>
-      </div>
-    </header>
-
-    <div class="my-5 h-px bg-border" role="separator" />
-
-    <div class="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10">
-      <form class="min-w-0 space-y-8" @submit.prevent="toggle(true)">
-        <section>
-          <h2 class="text-lg font-medium">{{ t('inbox.compose') }}</h2>
-          <div class="my-5 h-px bg-border" role="separator" />
-          <div class="space-y-6">
-            <div class="grid gap-2">
-              <div class="flex items-center justify-between">
-                <Label for="announcement-title" class="text-sm font-medium">
-                  {{ t('inbox.titleLabel') }}
-                  <span class="text-destructive" aria-hidden="true">*</span>
-                </Label>
-                <span class="text-[11px] tabular-nums text-muted-foreground"
-                  >{{ title.length }}/120</span
-                >
-              </div>
-              <Input
-                id="announcement-title"
-                v-model="title"
-                required
-                maxlength="120"
-                class="h-10 text-sm"
-                :placeholder="t('inbox.subject')"
-              />
+  <PageShell
+    :title="t('inbox.publish')"
+    :description="t('inbox.composeHint')"
+    fill
+    class="overflow-hidden"
+  >
+    <div
+      class="scrollbar-none -mx-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto overscroll-y-contain px-1 pb-1 pt-1 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-8"
+    >
+      <form class="flex min-w-0 flex-col gap-4" @submit.prevent="toggle(true)">
+        <section class="flex flex-1 flex-col gap-4">
+          <h2 class="border-b border-border pb-2 text-lg font-medium">{{ t('inbox.compose') }}</h2>
+          <div class="grid gap-2">
+            <div class="flex items-center justify-between">
+              <Label for="announcement-title" class="text-sm font-medium">
+                {{ t('inbox.titleLabel') }}
+                <span class="text-destructive" aria-hidden="true">*</span>
+              </Label>
+              <span class="text-[11px] tabular-nums text-muted-foreground"
+                >{{ title.length }}/120</span
+              >
             </div>
-            <div class="grid gap-2">
-              <div class="flex items-center justify-between">
-                <Label for="announcement-body" class="text-sm font-medium">
-                  {{ t('inbox.bodyLabel') }}
-                  <span class="text-destructive" aria-hidden="true">*</span>
-                </Label>
-                <span class="text-[11px] tabular-nums text-muted-foreground"
-                  >{{ content.length }}/4000</span
-                >
-              </div>
-              <Textarea
-                id="announcement-body"
-                v-model="content"
-                required
-                maxlength="4000"
-                class="min-h-60 max-h-[54vh] resize-y px-3 py-3 text-sm leading-6 lg:min-h-80"
-                :placeholder="t('inbox.body')"
-              />
+            <Input
+              id="announcement-title"
+              v-model="title"
+              required
+              maxlength="120"
+              class="h-10 text-sm"
+              :placeholder="t('inbox.subject')"
+            />
+          </div>
+          <div class="flex flex-1 flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <Label for="announcement-body" class="text-sm font-medium">
+                {{ t('inbox.bodyLabel') }}
+                <span class="text-destructive" aria-hidden="true">*</span>
+              </Label>
+              <span class="text-[11px] tabular-nums text-muted-foreground"
+                >{{ content.length }}/4000</span
+              >
             </div>
+            <Textarea
+              id="announcement-body"
+              v-model="content"
+              required
+              maxlength="4000"
+              class="scrollbar-none min-h-44 flex-1 resize-none overflow-y-auto overscroll-y-contain px-3 py-3 text-sm leading-6 field-sizing-fixed"
+              :placeholder="t('inbox.body')"
+            />
           </div>
         </section>
         <div class="flex flex-wrap items-center gap-3">
@@ -105,31 +101,29 @@ async function publish() {
             ><Eye class="size-4" />{{ t('inbox.preview') }}</Button
           >
           <span class="flex items-center gap-1.5 text-xs text-muted-foreground"
-            ><Info class="size-3.5" />{{ t('inbox.noRecall') }}</span
+            ><Info class="size-3.5 shrink-0" />{{ t('inbox.noRecall') }}</span
           >
         </div>
       </form>
       <aside
-        class="min-w-0 space-y-8 border-t border-border pt-8 xl:border-l xl:border-t-0 xl:pl-10 xl:pt-0"
+        class="min-w-0 space-y-5 border-t border-border pt-4 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0"
       >
         <section>
-          <h2 class="text-lg font-medium">{{ t('inbox.delivery') }}</h2>
-          <div class="my-5 h-px bg-border" role="separator" />
-          <dl class="space-y-3 text-sm">
+          <h2 class="border-b border-border pb-2 text-lg font-medium">{{ t('inbox.delivery') }}</h2>
+          <dl class="mt-3 space-y-2 text-sm">
             <div class="flex items-center justify-between gap-3">
               <dt class="text-muted-foreground">{{ t('inbox.recipients') }}</dt>
-              <dd class="font-medium">{{ t('inbox.audienceLabel') }}</dd>
+              <dd class="text-right font-medium">{{ t('inbox.audienceLabel') }}</dd>
             </div>
             <div class="flex items-center justify-between gap-3">
               <dt class="text-muted-foreground">{{ t('inbox.destination') }}</dt>
-              <dd class="font-medium">{{ t('inbox.title') }} / {{ t('inbox.system') }}</dd>
+              <dd class="text-right font-medium">{{ t('inbox.title') }} / {{ t('inbox.system') }}</dd>
             </div>
           </dl>
         </section>
         <section>
-          <h2 class="text-lg font-medium">{{ t('inbox.livePreview') }}</h2>
-          <div class="my-5 h-px bg-border" role="separator" />
-          <div class="flex gap-3 rounded-md border bg-surface p-4">
+          <h2 class="border-b border-border pb-2 text-lg font-medium">{{ t('inbox.livePreview') }}</h2>
+          <div class="mt-3 flex gap-3 rounded-md border bg-surface p-4">
             <div
               class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground"
             >
@@ -138,7 +132,7 @@ async function publish() {
             <div class="min-w-0 flex-1 space-y-2 text-sm [overflow-wrap:anywhere]">
               <h3 class="font-semibold">{{ title.trim() || t('inbox.noticeName') }}</h3>
               <p
-                class="max-h-64 overflow-auto whitespace-pre-wrap leading-6"
+                class="scrollbar-none max-h-48 overflow-y-auto overscroll-y-contain whitespace-pre-wrap leading-6"
                 :class="{ 'text-muted-foreground': !content.trim() }"
               >
                 {{ content.trim() || t('inbox.previewHint') }}
@@ -149,7 +143,7 @@ async function publish() {
       </aside>
     </div>
     <Dialog :open="preview" @update:open="toggle">
-      <DialogContent class="max-h-[90dvh] overflow-auto">
+      <DialogContent class="scrollbar-none max-h-[90dvh] overflow-y-auto overscroll-y-contain">
         <DialogHeader>
           <DialogTitle>{{ t('inbox.preview') }}</DialogTitle>
           <DialogDescription>{{ t('inbox.audience') }}</DialogDescription>
@@ -170,5 +164,5 @@ async function publish() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </div>
+  </PageShell>
 </template>

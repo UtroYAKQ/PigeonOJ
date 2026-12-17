@@ -55,7 +55,7 @@ const homeworkOpen = ref(false)
 const contestTest = ref(false)
 const contestReady = ref(false)
 const submitLabel = computed(() =>
-  virtual ? t('contests.virtual.submit') : contestTest.value ? t('teams.hw.test') : homework ? t('teams.hw.submit') : t('problems.detail.submit'),
+  virtual ? t('problems.detail.submit') : contestTest.value ? t('teams.hw.test') : homework ? t('teams.hw.submit') : t('problems.detail.submit'),
 )
 const context = computed<
   | 'problems'

@@ -1735,6 +1735,9 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     pid = await _seed_problem("Virtual")
     payload = _contest_payload(problems=[{"problem_id": pid}], start_offset=-7200,
                                end_offset=-60, rule=rule, freeze_before_end=600)
+    logo = "https://example.test/contest-logo.png" if rule == "ACM" else None
+    if logo:
+        payload["logo"] = logo
     response = await client.post("/api/v1/contests", json=payload, headers=admin_headers)
     cid = response.json()["data"]["id"]
     base = f"/api/v1/contests/{cid}"
@@ -1742,6 +1745,7 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     assert (await client.get(url, headers=user_headers)).json()["data"]["active"] is None
     start = await client.post(url, headers=user_headers)
     sid = start.json()["data"]["id"]
+    assert start.json()["data"]["logo"] == logo
     path = f"{url}/{sid}"
     invite = (await client.get(path, headers=admin_headers)).json()["data"]
     assert not invite["joined"] and invite["detail"]["can_register"]
@@ -1813,7 +1817,16 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     assert not state["frozen"] and not state["session"]["running"]
     assert (await client.get(base + "/board", headers=user_headers)).json()["data"]["rows"] == []
     history = await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)
-    assert history.json()["data"]["items"][0]["id"] == sid
+    entry = history.json()["data"]["items"][0]
+    assert entry["id"] == sid
+    assert entry["logo"] == logo
+    if logo:
+        async with SessionLocal() as db:
+            contest = await db.get(Contest, uuid_mod.UUID(cid))
+            contest.logo = "https://example.test/updated-contest-logo.png"
+            await db.commit()
+        updated = (await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)).json()["data"]
+        assert updated["items"][0]["logo"] == "https://example.test/updated-contest-logo.png"
     again = (await client.post(url, headers=user_headers)).json()["data"]["id"]
     assert again != sid
     assert (await client.get(f"{admin_root}/{again}/submissions", headers=admin_headers)).json()["data"]["total"] == 0
@@ -1842,6 +1855,8 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
     tid = team.json()["data"]["id"]
     pid = await _seed_problem("Practice")
     payload = _contest_payload(problems=[{"problem_id": pid}], start_offset=-7200, end_offset=-60)
+    logo = "https://example.test/team-contest-logo.png"
+    payload["logo"] = logo
     contest = await client.post(f"/api/v1/teams/{tid}/contests", headers=user_headers, json=payload)
     cid = contest.json()["data"]["id"]
     root = f"/api/v1/contests/{cid}/virtual-sessions"
@@ -1851,6 +1866,7 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
     sid = (await client.get(root, headers=user_headers)).json()["data"]["active"]
     listing = await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)
     assert listing.json()["data"]["items"][0]["team_id"] == tid
+    assert listing.json()["data"]["items"][0]["logo"] == logo
     response = await client.post(f"{root}/{sid}/problems/{pid}/submissions", headers=user_headers,
                                  json={"language": "cpp17", "code": "int main(){}"})
     async with SessionLocal() as db:

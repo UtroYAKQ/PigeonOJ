@@ -16,6 +16,7 @@ export interface Attempt {
   id: string
   contest_id: string
   title: string
+  logo?: string | null
   team_id: string | null
   start_time: string
   end_time: string

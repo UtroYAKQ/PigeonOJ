@@ -887,7 +887,7 @@ CHECK (register_end_time <= end_time)
 | POST | /{sid}/problems/{pid}/submissions | 比赛期间交题，入参 language、code，返回 submission_id 和 status |
 | GET | /{sid}/submissions/{record_id} | 仅本场本人提交详情，赛后仍可查阅 |
 
-个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、start_time、end_time、finished_at、status、running。虚拟参与记录不写入正式报名表。
+个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、logo（原比赛头像，未配置为 null）、start_time、end_time、finished_at、status、running。虚拟参与记录不写入正式报名表。
 
 站点管理员通过 §12.3 的独立接口查看全站场次。管理员访问前台场次链接时仍受上述参赛规则限制。
 
