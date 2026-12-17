@@ -300,7 +300,7 @@ function go(value: string | number): void {
       <section class="flex min-h-0 min-w-0 flex-col gap-4">
         <div
           ref="tabViewport"
-          class="w-full min-w-0 overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto sm:[scrollbar-width:thin]"
+          class="w-full min-w-0 overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"
           @focusin="onTabFocus"
         >
           <Tabs :model-value="route.path" class="w-max min-w-full" @update:model-value="go">
