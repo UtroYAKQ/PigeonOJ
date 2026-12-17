@@ -43,6 +43,8 @@ const focusCommentId = computed(() => {
     : undefined
 })
 const highlightedCommentId = ref<string>()
+const highlightHoldMs = 1600
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
 let loadSequence = 0
 
 const comments = ref<CommentNode[]>([])
@@ -233,9 +235,15 @@ function openReport(node: CommentNode): void {
   reportOpen.value = true
 }
 
+function clearCommentHighlight(): void {
+  clearTimeout(highlightTimer)
+  highlightTimer = undefined
+  highlightedCommentId.value = undefined
+}
+
 async function initialLoad() {
   page.value = 1
-  highlightedCommentId.value = undefined
+  clearCommentHighlight()
   const id = focusCommentId.value
   const loadingPage = load()
   const sequence = loadSequence
@@ -246,6 +254,7 @@ async function initialLoad() {
   const target = bodyHost.value?.querySelector<HTMLElement>('#comment-' + id)
   if (!target) return
   highlightedCommentId.value = id
+  highlightTimer = setTimeout(clearCommentHighlight, highlightHoldMs)
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   target.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' })
 }
@@ -263,6 +272,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   loadSequence++
+  clearCommentHighlight()
   window.removeEventListener('resize', syncComposerPosition)
   bodyObserver?.disconnect()
 })
@@ -306,7 +316,7 @@ onUnmounted(() => {
           <CommentThreadSkeleton :header="false" />
         </template>
         <template #item="{ item: node }">
-          <div :id="'comment-' + node.id" class="comment-item py-3.5" :class="{ 'comment-focused': highlightedCommentId === node.id }">
+          <div :id="'comment-' + node.id" class="comment-item comment-focus-target py-3.5" :class="{ 'comment-focused': highlightedCommentId === node.id }">
             <div class="flex items-start gap-2.5">
               <UserProfileLink :user-id="node.is_deleted ? null : node.author?.id" :nickname="authorName(node)" class="shrink-0">
                 <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
@@ -394,7 +404,7 @@ onUnmounted(() => {
                     v-for="reply in expanded[node.id] ?? node.replies"
                     :key="reply.id"
                     :id="'comment-' + reply.id"
-                    class="text-[12.5px]"
+                    class="comment-focus-target text-[12.5px]"
                     :class="{ 'comment-focused': highlightedCommentId === reply.id }"
                   >
                     <div class="flex items-start gap-2">
@@ -543,9 +553,13 @@ onUnmounted(() => {
   }
 }
 
+.comment-focus-target {
+  transition: background-color 600ms ease-out;
+}
+
 .comment-focused {
   background-color: var(--accent);
-  transition: background-color 180ms ease-out;
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -553,7 +567,7 @@ onUnmounted(() => {
     animation: none;
   }
 
-  .comment-focused {
+  .comment-focus-target {
     transition: none;
   }
 }

@@ -90,7 +90,7 @@ def _room_rows(contest, session, problems, submissions, members):
 def _admin_summary(row, now):
     session, contest, team, creator, participants, submissions = row
     return AdminVirtualSummary(
-        **_summary(session, contest.title, contest.team_id, now).model_dump(),
+        **_summary(session, contest.title, contest.team_id, now, logo=contest.logo).model_dump(),
         creator_id=session.user_id, creator_nickname=creator, team_name=team,
         rule_type=contest.rule_type, participant_count=participants, submission_count=submissions,
     )

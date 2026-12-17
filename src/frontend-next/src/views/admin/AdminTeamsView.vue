@@ -15,6 +15,7 @@ import type { AppTableColumn } from '@/components/common/table-types'
 import RowActions from '@/components/teams/RowActions.vue'
 import type { RowAction } from '@/components/teams/types'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Dialog,
   DialogContent,
@@ -45,6 +46,7 @@ const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isC
   usePagination()
 
 const keyword = ref('')
+const orgName = ref('')
 const status = ref<'all' | 'active' | 'disbanded'>('all')
 
 async function load(): Promise<void> {
@@ -55,6 +57,7 @@ async function load(): Promise<void> {
       page: page.value,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
+      org_name: orgName.value.trim() || undefined,
       status: status.value === 'all' ? undefined : status.value,
     })
     if (!isCurrent(seq)) return
@@ -73,6 +76,7 @@ const { sync } = useListQuery(
     { key: 'page', ref: page, type: 'number', defaultValue: 1 },
     { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
     { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
+    { key: 'org_name', ref: orgName, type: 'string', defaultValue: '' },
     { key: 'status', ref: status, type: 'string', defaultValue: 'all' },
   ],
   { onChange: () => void load() },
@@ -281,6 +285,14 @@ onMounted(() => {
         @search="onSearch"
         @reset="onSearch"
       >
+        <Input
+          v-model="orgName"
+          class="h-9 w-full text-[13px] sm:w-[200px]"
+          :aria-label="t('admin.teams.searchOrg')"
+          :placeholder="t('admin.teams.searchOrg')"
+          :maxlength="64"
+          @keyup.enter="onSearch"
+        />
         <Select
           :model-value="status"
           @update:model-value="

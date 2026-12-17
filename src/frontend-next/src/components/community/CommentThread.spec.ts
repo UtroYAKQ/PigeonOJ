@@ -122,7 +122,8 @@ describe('CommentThread', () => {
     vi.mocked(createComment).mockResolvedValue(comment() as never)
   })
 
-  it.each([false, true])('scrolls to the focused reply (reduced motion: %s)', async (reduce) => {
+  it.each([false, true])('scrolls to and briefly highlights the focused reply (reduced motion: %s)', async (reduce) => {
+    vi.useFakeTimers()
     const id = '82cec972-4cd7-4b20-b503-d6144b9d9968'
     route.query = { comment: id }
     vi.mocked(listComments).mockResolvedValueOnce({
@@ -141,7 +142,12 @@ describe('CommentThread', () => {
         behavior: reduce ? 'instant' : 'smooth',
         block: 'center',
       }))
-      expect(host.querySelector('#comment-' + id)?.classList.contains('comment-focused')).toBe(true)
+      const reply = host.querySelector('#comment-' + id)
+      expect(reply?.classList.contains('comment-focused')).toBe(true)
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(reply?.classList.contains('comment-focused')).toBe(false)
+      expect(host.querySelector('#comment-' + id)).toBe(reply)
+      expect(scroll).toHaveBeenCalledTimes(1)
       expect(listComments).toHaveBeenCalledTimes(1)
       expect(listComments).toHaveBeenCalledWith(expect.objectContaining({
         focus_comment_id: id,
@@ -152,6 +158,7 @@ describe('CommentThread', () => {
       host.remove()
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
       vi.unstubAllGlobals()
+      vi.useRealTimers()
     }
   })
 

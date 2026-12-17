@@ -118,9 +118,13 @@ class TeamQueryCases:
         page_size: int,
         keyword: str | None = None,
         status: TeamStatus | None = None,
+        *,
+        org_name: str | None = None,
     ) -> tuple[list[TeamAdminSummary], int]:
         """团队管理列表（admin 全量，含已解散）：成员数 / 创建人昵称 / 状态。"""
-        rows, total = await self.teams.list_all(page, page_size, keyword=keyword, status=status)
+        rows, total = await self.teams.list_all(
+            page, page_size, keyword=keyword, status=status, org_name=org_name,
+        )
         counts = await self.teams.count_active_members_by_team([team.id for team, _ in rows])
         return [
             TeamAdminSummary(

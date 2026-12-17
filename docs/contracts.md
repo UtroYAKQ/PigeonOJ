@@ -500,7 +500,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 > 团队题目与团队题单 / 比赛的详情、交题、自测**必须**走团队端点；团队比赛以 `/teams/:teamId/contests/:cid` 系列前端路由呈现，内部导航不跳出团队前缀。团队侧题面编辑入口 `PUT /teams/{tid}/problems/{pid}/statement` 返回 2003（团队侧只读，题目即真实题，编辑 / 发布 / 归档走题库管理）。全站 `GET /contests/{id}` 与 `GET /contests/{id}/board?reveal=true` 对团队成员及全局 admin 放行（供 admin 只读浏览真实榜）；团队前缀端点仍按团队角色门执行。
 
-**管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散，列表项含 `creator_id` 和 `creator_nickname`）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
+**管理端（只读 + 代解散）**：`GET /admin/teams`（全量含已解散，`keyword` 按团队名、`org_name` 按所属组织名模糊搜索，均可与 `status` 组合；列表项含 `creator_id` 和 `creator_nickname`）、`GET /admin/teams/{id}`、`/members`、`/problems`、`/problem-sets`、`/contests`（只读浏览）、`POST /admin/teams/{id}/disband`（治理逃生门）。
 
 ### 6.6 错误码
 

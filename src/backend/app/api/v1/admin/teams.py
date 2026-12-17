@@ -36,9 +36,12 @@ async def admin_list_teams(
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=64),
     status: TeamStatus | None = Query(default=None),
+    org_name: str | None = Query(default=None, max_length=64),
 ) -> ApiResponse[PaginatedResponse[TeamAdminSummary]]:
     """团队管理列表（admin 全量，含已解散）：成员数 / 资源计数 / 创建人昵称 / 状态。"""
-    items, total = await service.list_teams(page, page_size, keyword, status)
+    items, total = await service.list_teams(
+        page, page_size, keyword, status, org_name=org_name,
+    )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 
 @router.get("/teams/{team_id}", response_model=ApiResponse[TeamAdminDetail])

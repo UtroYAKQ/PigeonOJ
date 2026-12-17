@@ -299,6 +299,7 @@
     },
     teams: {
       assignOrg: 'Assign org',
+      searchOrg: 'Search by organization',
       assignOrgTitle: 'Assign organization',
       assignOrgHint:
         'Assign an organization to a legacy team (migration); only then can it reference org problems.',

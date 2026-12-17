@@ -194,4 +194,5 @@ export interface AdminTeamListQuery {
   page_size?: number
   keyword?: string
   status?: 'active' | 'disbanded'
+  org_name?: string
 }
