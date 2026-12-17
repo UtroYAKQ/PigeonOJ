@@ -20,6 +20,7 @@ export interface User {
   nickname: string
   avatar_url: string | null
   signature: string | null
+  affiliation?: string | null
   theme: string // 'light' | 'dark'
   /** 编辑器偏好（CodeMirror 字号 / 字体 / 主题） */
   editor_font_size: number
@@ -75,6 +76,7 @@ export interface LoginResult {
 export interface ProfilePatch {
   nickname?: string
   signature?: string | null
+  affiliation?: string | null
   avatar_url?: string | null
   theme?: 'light' | 'dark'
   editor_font_size?: number
@@ -167,6 +169,7 @@ export interface UserPublicProfile {
   nickname: string
   avatar_url: string | null
   signature: string | null
+  affiliation?: string | null
   created_at: string
   followers_count: number
   following_count: number

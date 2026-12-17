@@ -54,6 +54,7 @@ _USER_SNAPSHOT_FIELDS = (
     "nickname",
     "avatar_url",
     "signature",
+    "affiliation",
     "theme",
     "editor_font_size",
     "editor_font_family",
@@ -84,6 +85,7 @@ def _snapshot_to_user(data: dict) -> User:
     user.nickname = str(data["nickname"])
     user.avatar_url = data.get("avatar_url")
     user.signature = data.get("signature")
+    user.affiliation = data.get("affiliation")
     user.theme = str(data["theme"])
     user.editor_font_size = int(data.get("editor_font_size", 14))
     user.editor_font_family = str(data["editor_font_family"])

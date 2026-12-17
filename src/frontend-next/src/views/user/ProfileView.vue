@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 账户设置（/user/profile）：仿 shadcn 设置页的无框单列分区（标题 + 细分隔线）。
- * - 个人资料：昵称 / 签名，右上角保存；
+ * - 个人资料：昵称 / 签名 / 学校或机构，右上角保存；
  * - 编辑器设置：标题 + 当前摘要，点「编辑」弹窗配置；
  * - 账户与安全：SecuritySettingsSection 内三行（改密 / 换绑 / 注销）。
  */
@@ -46,6 +46,7 @@ const userStore = useUserStore()
 const form = reactive({
   nickname: '',
   signature: '',
+  affiliation: '',
   avatar_url: '',
   theme: 'light' as ThemeMode,
   editor_font_size: 14,
@@ -62,6 +63,7 @@ watch(
     if (!value) return
     form.nickname = value.nickname ?? ''
     form.signature = value.signature ?? ''
+    form.affiliation = value.affiliation ?? ''
     form.avatar_url = value.avatar_url ?? ''
     form.theme = value.theme === 'dark' ? 'dark' : 'light'
     form.editor_font_size = value.editor_font_size ?? 14
@@ -77,6 +79,7 @@ const dirty = computed(() => {
   return (
     form.nickname !== (value.nickname ?? '') ||
     form.signature !== (value.signature ?? '') ||
+    form.affiliation !== (value.affiliation ?? '') ||
     form.avatar_url !== (value.avatar_url ?? '') ||
     form.theme !== (value.theme === 'dark' ? 'dark' : 'light') ||
     form.editor_font_size !== (value.editor_font_size ?? 14) ||
@@ -119,6 +122,7 @@ async function onSave(): Promise<void> {
     await userStore.updateProfile({
       nickname: form.nickname.trim(),
       signature: form.signature.trim() || null,
+      affiliation: form.affiliation.trim() || null,
       avatar_url: form.avatar_url || null,
       theme: form.theme,
       editor_font_size: form.editor_font_size,
@@ -178,6 +182,23 @@ async function onSave(): Promise<void> {
               :placeholder="t('profile.signatureHint')"
               class="h-9 text-[13px]"
             />
+          </div>
+          <div class="grid gap-1.5">
+            <Label for="profile-affiliation" class="text-[13px] font-medium">
+              {{ t('profile.affiliation') }}
+            </Label>
+            <Input
+              id="profile-affiliation"
+              v-model="form.affiliation"
+              type="text"
+              autocomplete="off"
+              maxlength="80"
+              aria-describedby="profile-affiliation-hint"
+              class="h-9 text-[13px]"
+            />
+            <p id="profile-affiliation-hint" class="text-xs text-muted-foreground">
+              {{ t('profile.affiliationHint') }}
+            </p>
           </div>
         </div>
       </section>

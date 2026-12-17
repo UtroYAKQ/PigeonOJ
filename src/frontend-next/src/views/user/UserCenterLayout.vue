@@ -230,6 +230,9 @@ function go(value: string | number): void {
                 <span class="truncate text-base font-semibold">{{ user.nickname }}</span>
                 <Badge v-if="role" variant="secondary">{{ t(`user.role.${role}`) }}</Badge>
               </div>
+              <p v-if="user.affiliation" class="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                {{ user.affiliation }}
+              </p>
               <p class="truncate text-sm text-muted-foreground">
                 {{ user.signature || t('userHome.noSignature') }}
               </p>

@@ -108,6 +108,8 @@
     nickname: 'Nickname',
     signature: 'Signature',
     signatureHint: 'A short introduction',
+    affiliation: 'School / Organization',
+    affiliationHint: 'Optional. Shown on your public profile when filled in. Leave blank to remove it.',
     theme: 'Theme',
     light: 'Light',
     dark: 'Dark',

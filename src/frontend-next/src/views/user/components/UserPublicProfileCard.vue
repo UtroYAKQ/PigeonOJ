@@ -45,6 +45,9 @@ function onFollowChange(state: FollowState): void {
 
       <div class="w-full space-y-1">
         <span class="block truncate text-base font-semibold">{{ profile.nickname }}</span>
+        <p v-if="profile.affiliation" class="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {{ profile.affiliation }}
+        </p>
         <p class="truncate text-sm text-muted-foreground">
           {{ profile.signature || t('userHome.noSignature') }}
         </p>
