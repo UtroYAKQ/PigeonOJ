@@ -463,6 +463,29 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
           }],
         },
       },
+      {
+        path: ':teamId/homeworks/:homeworkId/submissions/:sid',
+        name: 'team-homework-submission',
+        component: () => import('@/views/teams/HomeworkSubmissionView.vue'),
+        meta: {
+          title: '评测结果',
+          titleKey: 'problems.submission.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: [
+            {
+              titleKey: 'teams.detail.title',
+              path: (route) => `/teams/${String(route.params.teamId)}`,
+            },
+            {
+              titleKey: 'teams.hw.title',
+              path: (route) =>
+                `/teams/${String(route.params.teamId)}/homeworks/${String(route.params.homeworkId)}?tab=submissions`,
+            },
+          ],
+        },
+      },
       buildProblemContextRoutes({
         groupPath: ':teamId/homeworks/:homeworkId/problems/:problemId',
         problemName: 'team-homework-problem',

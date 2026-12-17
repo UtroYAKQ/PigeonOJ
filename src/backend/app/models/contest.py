@@ -164,3 +164,31 @@ class ContestBoardSnapshot(Base):
     __table_args__ = (
         Index("ix_contest_board_snapshots_contest_created", "contest_id", "created_at"),
     )
+
+
+class VirtualSession(Base):
+    __tablename__ = "contest_virtual_sessions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    contest_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contests.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    start_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    end_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    penalty_factor: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        Index("ix_virtual_user_start", "user_id", "start_time"),
+        CheckConstraint("start_time < end_time", name="ck_virtual_window"),
+    )
+
+
+class VirtualParticipant(Base):
+    """The session creator is also a participant. Joining never grants original contest access."""
+
+    __tablename__ = "contest_virtual_participants"
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("contest_virtual_sessions.id"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (Index("ix_virtual_participant_user", "user_id", "session_id"),)

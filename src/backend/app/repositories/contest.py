@@ -229,6 +229,7 @@ class ContestRepository:
                 Problem.title,
                 Problem.difficulty,
                 Problem.visibility,
+                Problem.status,
             )
             .join(Problem, Problem.id == ContestProblem.problem_id)
             .where(ContestProblem.contest_id == contest_id)
@@ -241,10 +242,10 @@ class ContestRepository:
                     id=problem_id,
                     title=title,
                     difficulty=difficulty,
-                    visibility=visibility,
+                    visibility=visibility, status=status,
                 ),
             )
-            for cp, problem_id, title, difficulty, visibility in rows.all()
+            for cp, problem_id, title, difficulty, visibility, status in rows.all()
         ]
 
     async def get_contest_problem(
@@ -277,7 +278,7 @@ class ContestRepository:
                 .where(
                     Submission.contest_id == contest_id,
                     Submission.user_id == user_id,
-                    Submission.contest_phase.is_distinct_from("pre"),
+                    Submission.contest_phase.in_(("official", "post")),
                     Submission.submit_type == SubmitType.CONTEST,
                     Submission.problem_id.in_(problem_ids),
                 )

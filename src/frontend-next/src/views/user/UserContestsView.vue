@@ -4,6 +4,16 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
+import { virtualHistory, type Attempt } from '@/api/virtual'
+import { formatDateTimeRange } from '@/utils/format'
 import { listMyContests } from '@/api/contests'
 import PaginatedCardGrid from '@/components/common/PaginatedCardGrid.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -23,12 +33,29 @@ const rows = ref<MyContestItem[]>([])
 const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isCurrent } =
   usePagination()
 
+const mode = ref('official')
+const attempts = ref<Attempt[]>([])
+function openAttempt(item: Attempt) {
+  const base = item.team_id ? '/user/contests/team/' + item.team_id : '/user/contests/public'
+  void router.push({ path: base + '/' + item.contest_id, query: { virtual: item.id } })
+}
 const keyword = ref('')
 
 async function load(): Promise<void> {
   const seq = beginLoad()
   loading.value = true
   try {
+    if (mode.value === 'virtual') {
+      const response = await virtualHistory({
+        page: page.value,
+        size: pageSize.value,
+        keyword: keyword.value,
+      })
+      if (!isCurrent(seq)) return
+      attempts.value = response.items
+      total.value = response.total
+      return
+    }
     const result = await listMyContests({
       page: page.value,
       page_size: pageSize.value,
@@ -47,12 +74,18 @@ async function load(): Promise<void> {
 
 const { sync } = useListQuery(
   [
+    { key: 'mode', ref: mode, type: 'string', defaultValue: 'official' },
     { key: 'page', ref: page, type: 'number', defaultValue: 1 },
     { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
     { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
   ],
   { onChange: () => void load() },
 )
+
+function onModeChange(value: unknown): void {
+  mode.value = value === 'virtual' ? 'virtual' : 'official'
+  onSearch()
+}
 
 function onSearch(): void {
   resetPage()
@@ -96,10 +129,18 @@ onMounted(load)
       @update:keyword="keyword = $event"
       @search="onSearch"
       @reset="onSearch"
-    />
+    >
+      <Select :model-value="mode" @update:model-value="onModeChange">
+        <SelectTrigger class="h-9 w-[150px] text-[13px]"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="official">{{ t('contests.virtual.official') }}</SelectItem>
+          <SelectItem value="virtual">{{ t('contests.virtual.history') }}</SelectItem>
+        </SelectContent>
+      </Select>
+    </SearchFilterBar>
 
     <PaginatedCardGrid
-      :items="rows"
+      :items="mode === 'virtual' ? attempts : rows"
       :loading="loading"
       :total="total"
       :page="page"
@@ -109,7 +150,20 @@ onMounted(load)
       @update:page-size="onPageSizeChange"
     >
       <template #default="{ item }">
-        <ContestCard :contest="item" @open="openContest" />
+        <button
+          v-if="mode === 'virtual'"
+          class="w-full rounded-lg border bg-card p-4 text-left text-sm hover:bg-muted"
+          @click="openAttempt(item)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <strong class="truncate">{{ item.title }}</strong>
+            <ContestStatusBadge :status="item.status" />
+          </div>
+          <p class="mt-3 text-xs tabular-nums text-muted-foreground">
+            {{ formatDateTimeRange(item.start_time, item.end_time) }}
+          </p>
+        </button>
+        <ContestCard v-else :contest="item" @open="openContest" />
       </template>
       <template #pager-left>
         <span class="tabular-nums">{{ t('userHome.contestsTotal', { count: total }) }}</span>

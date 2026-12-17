@@ -442,9 +442,7 @@ class ContestBoardCases:
     ) -> list[BoardRow]:
         """按 `created_at < cutoff` 聚合封榜快照行：迟到终态只要提交在 cutoff 前即计入。"""
         contest_problems = await self.repo.list_contest_problems(contest.id)
-        subs = await self.submissions.list_contest_submissions(contest.id)
-        moment = _aware(cutoff)
-        subs = [s for s in subs if _aware(s.created_at) < moment]
+        subs = await self.submissions.list_contest_submissions(contest.id, before=_aware(cutoff))
         factor = int(
             await self.config.get_value(
                 "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES

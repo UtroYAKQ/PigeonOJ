@@ -73,6 +73,9 @@ class Submission(Base):
     time_used_ms: Mapped[int | None] = mapped_column(Integer)
     memory_used_kb: Mapped[int | None] = mapped_column(Integer)
     error_message: Mapped[str | None] = mapped_column(Text)
+    virtual_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("contest_virtual_sessions.id"), index=True
+    )
     homework_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("homeworks.id"))
     is_late: Mapped[bool] = mapped_column(Boolean, server_default="false")
     contest_phase: Mapped[str | None] = mapped_column(
@@ -96,7 +99,7 @@ class Submission(Base):
         CheckConstraint("""(submit_type = 'homework' AND homework_id IS NOT NULL AND context_type = 'team'
 AND contest_id IS NULL AND verification_id IS NULL) OR
 (submit_type <> 'homework' AND homework_id IS NULL AND NOT is_late)""", name="ck_submission_homework"),
-        CheckConstraint("(submit_type = 'contest' AND contest_phase IS NOT NULL AND contest_phase IN ('pre','official','post')) OR (submit_type <> 'contest' AND contest_phase IS NULL)", name="ck_submission_phase"),
+        CheckConstraint("(virtual_session_id IS NULL AND ((submit_type = 'contest' AND contest_phase IS NOT NULL AND contest_phase IN ('pre','official','post')) OR (submit_type <> 'contest' AND contest_phase IS NULL))) OR (virtual_session_id IS NOT NULL AND contest_id IS NOT NULL AND submit_type = 'contest' AND contest_phase IS NOT NULL AND contest_phase = 'virtual')", name="ck_submission_phase"),
         Index("ix_submissions_user_problem_created", "user_id", "problem_id", "created_at"),
         Index("ix_submissions_problem_created", "problem_id", "created_at"),
         Index("ix_submissions_contest_created", "contest_id", "created_at"),

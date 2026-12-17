@@ -150,4 +150,14 @@ describe('StandingsPanel', () => {
     expect(host.querySelectorAll('.standings-row')).toHaveLength(2)
     unmount()
   })
+
+  it('虚拟榜单直接展示本场数据，不能去拉取正式榜单', async () => {
+    const { host, unmount } = await mountPanel({ virtualBoard: board })
+    try {
+      expect(host.textContent).toContain('Me')
+      expect(getContestBoard).not.toHaveBeenCalled()
+    } finally {
+      unmount()
+    }
+  })
 })

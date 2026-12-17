@@ -33,8 +33,10 @@ const props = defineProps<{
   teamId: string | null
   contextBase: string
   active: boolean
+  personalRecords?: ContestSubmissionItem[]
 }>()
 
+const emit = defineEmits<{ record: [id: string]; refresh: [] }>()
 const router = useRouter()
 const { t } = useI18n()
 const userStore = useUserStore()
@@ -53,12 +55,12 @@ const query = reactive({
 
 /** 比赛期间（end_time 之前）提交记录对参赛者隐藏；管理角色随时可见 */
 const subsLocked = computed(
-  () => !props.detail.can_manage && Date.now() < new Date(props.detail.end_time).getTime(),
+  () => !props.personalRecords && !props.detail.can_manage && Date.now() < new Date(props.detail.end_time).getTime(),
 )
 /** 赛后向所有登录用户开放（含未报名者）；管理角色随时可见 */
 const subsAllowed = computed(
   () =>
-    props.detail.can_manage ||
+    !!props.personalRecords || props.detail.can_manage ||
     (userStore.isLoggedIn && Date.now() >= new Date(props.detail.end_time).getTime()),
 )
 
@@ -159,6 +161,16 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
 })
 
 async function load(silent = false): Promise<void> {
+  if (props.personalRecords) {
+    const items = props.personalRecords.filter(item =>
+      (query.problemId === 'all' || item.problem_id === query.problemId) &&
+      (query.status === 'all' || item.status === query.status) &&
+      (query.language === 'all' || item.language === query.language))
+    total.value = items.length
+    const start = (page.value - 1) * pageSize.value
+    submissions.value = items.slice(start, start + pageSize.value)
+    return
+  }
   const seq = beginLoad()
   subsLoading.value = !silent
   try {
@@ -191,12 +203,17 @@ async function load(silent = false): Promise<void> {
   }
 }
 
+watch(() => props.personalRecords, records => {
+  if (records) void load()
+})
+
 function onSearch(): void {
   resetPage()
   void load()
 }
 
 function openSubmission(row: ContestSubmissionItem): void {
+  if (props.personalRecords) return emit('record', row.id)
   void router.push(`${props.contextBase}/submissions/${row.id}`)
 }
 
@@ -226,6 +243,7 @@ watch(
 
     <template v-else>
       <SearchFilterBar
+        :show-search="!personalRecords"
         :keyword="query.keyword"
         :placeholder="t('contests.submissions.search')"
         @update:keyword="query.keyword = $event"
@@ -269,7 +287,7 @@ watch(
         </Select>
 
         <template #actions>
-          <RefreshButton :loading="subsLoading" :label="t('action.refresh')" @click="load()" />
+          <RefreshButton :loading="subsLoading" :label="t('action.refresh')" @click="personalRecords ? emit('refresh') : load()" />
         </template>
       </SearchFilterBar>
 

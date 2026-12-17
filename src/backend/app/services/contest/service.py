@@ -5,9 +5,11 @@ from app.services.contest.management import ContestManagementCases
 from app.services.contest.queries import ContestQueryCases
 from app.services.contest.registration import ContestRegistrationCases
 from app.services.contest.submissions import ContestSubmissionCases
+from app.services.contest.virtual import VirtualCases
 
 
 class ContestService(
+    VirtualCases,
     ContestBase,
     ContestQueryCases,
     ContestSubmissionCases,

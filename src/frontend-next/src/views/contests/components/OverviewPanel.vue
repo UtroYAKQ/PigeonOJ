@@ -50,13 +50,14 @@ const schedule = computed(() => {
     </Card>
 
     <div class="flex min-h-0 flex-col gap-3">
+      <slot name="announcement">
       <ContestAnnouncement
-
         :source="detail.announcement"
         :updated-at="detail.announcement_updated_at"
         class="lg:min-h-0 lg:flex-1"
       />
 
+      </slot>
       <Card class="shrink-0 p-4">
         <h2 class="flex items-center gap-2 text-[13.5px] font-semibold">
           <CalendarClock class="size-4 text-muted-foreground" />

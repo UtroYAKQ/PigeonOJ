@@ -22,7 +22,7 @@ export interface Submission {
   user_id?: string | null
   nickname?: string | null
   language?: string
-  contest_phase?: 'pre' | 'official' | 'post' | null
+  contest_phase?: 'pre' | 'official' | 'post' | 'virtual' | null
   is_late?: boolean
   submit_type?: string
   /** 赛制快照：ACM 二值分（AC=满分否则 0）不展示为 IOI 分数 */

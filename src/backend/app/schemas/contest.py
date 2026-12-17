@@ -4,7 +4,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.enums import ContestStatus, ContestType, RegistrationStatus, RuleType, SubmissionStatus
 
@@ -274,3 +276,38 @@ class ScoreboardShowOut(BaseModel):
     base_rows: list[BoardRow] = Field(default_factory=list)
     final_rows: list[BoardRow] = Field(default_factory=list)
     steps: list[RevealStep] = Field(default_factory=list)
+
+
+class VirtualCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start_time: AwareDatetime | None = None
+
+
+class VirtualSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    contest_id: uuid.UUID
+    start_time: datetime
+    end_time: datetime
+    finished_at: datetime | None
+    title: str
+    team_id: uuid.UUID | None
+    running: bool
+    status: ContestStatus
+
+
+class VirtualPreview(BaseModel):
+    active: uuid.UUID | None
+    solved: int
+
+
+class VirtualState(BaseModel):
+    session: VirtualSummary
+    detail: ContestDetail
+    joined: bool
+    now: datetime
+    frozen: bool
+    board_mode: Literal["room", "history"]
+    me: BoardRow | None = None
+    rows: list[BoardRow] = Field(default_factory=list)
+    records: list[ContestSubmissionItem] = Field(default_factory=list)

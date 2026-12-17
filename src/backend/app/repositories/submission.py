@@ -239,6 +239,7 @@ class SubmissionRepository:
         if not site_admin:
             conditions.extend([
                 Submission.contest_phase.is_distinct_from("pre"),
+                Submission.virtual_session_id.is_(None),
                 Submission.homework_id.is_(None),
             ])
         if status:

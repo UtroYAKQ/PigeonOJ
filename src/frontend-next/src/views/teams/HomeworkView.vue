@@ -1,158 +1,275 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
-import { homeworkApi, type HomeworkDetail, type Progress } from '@/api/homework'
-import { useUserStore } from '@/stores/user'
-import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
-import RefreshButton from '@/components/common/RefreshButton.vue'
-import StatusTag from '@/components/common/StatusTag.vue'
-import SubmissionResult from '@/components/submission/SubmissionResult.vue'
-import { Button } from '@/components/ui/button'
-import type { Submission } from '@/types'
-import { formatDateTime } from '@/utils/format'
-import { message } from '@/utils/feedback'
 
-const { t } = useI18n()
+import { homeworkApi, type HomeworkAttempt, type HomeworkDetail } from '@/api/homework'
+import ErrorState from '@/components/common/ErrorState.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
+import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
+import { Card } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useUserStore } from '@/stores/user'
+import { message } from '@/utils/feedback'
+import HomeworkAttemptsBrowser from './components/HomeworkAttemptsBrowser.vue'
+import HomeworkHeader from './components/HomeworkHeader.vue'
+import HomeworkOverviewPanel from './components/HomeworkOverviewPanel.vue'
+import HomeworkProblemsPanel from './components/HomeworkProblemsPanel.vue'
+import HomeworkRosterPanel from './components/HomeworkRosterPanel.vue'
+
+type HomeworkTab = 'overview' | 'problems' | 'submissions' | 'roster'
+const TAB_KEYS: HomeworkTab[] = ['overview', 'problems', 'submissions', 'roster']
+
+function tabFromQuery(raw: unknown): HomeworkTab {
+  const value = typeof raw === 'string' ? raw : ''
+  return (TAB_KEYS as string[]).includes(value) ? (value as HomeworkTab) : 'overview'
+}
+
 const route = useRoute()
-const user = useUserStore()
-const team = computed(() => String(route.params.teamId))
-const api = computed(() => homeworkApi(team.value, String(route.params.homeworkId)))
-const task = ref<HomeworkDetail>()
-const loading = ref(false)
-const selected = ref<Progress>()
-const attempts = ref<Submission[]>([])
-const submission = ref<Submission>()
-const feedback = ref('')
-const page = ref(1)
-const total = ref(0)
-const mine = computed(() => task.value?.members.find(row => row.user_id === user.user?.id))
-const title = (pid?: string) => task.value?.problems.find(item => item.id === pid)?.title
-const sum = (row: Progress) => Object.values(row.scores).reduce((a, b) => a + b, 0)
-let version = 0
-function fail(error: unknown) {
-  message.error(error instanceof Error ? error.message : t('common.operationFailed'))
+const router = useRouter()
+const { t } = useI18n()
+const userStore = useUserStore()
+
+const teamId = computed(() => String(route.params.teamId))
+const homeworkId = computed(() => String(route.params.homeworkId))
+const contextBase = computed(() => route.path.replace(/\/$/, ''))
+const api = computed(() => homeworkApi(teamId.value, homeworkId.value))
+
+const task = ref<HomeworkDetail | null>(null)
+const loading = ref(true)
+const nowTick = ref(Date.now())
+const refreshToken = ref(0)
+
+const requestedTab = tabFromQuery(route.query.tab)
+const activeTab = ref<HomeworkTab>(requestedTab)
+const mountedTabs = ref<Set<HomeworkTab>>(new Set<HomeworkTab>(['overview', requestedTab]))
+watch(activeTab, (tab) => {
+  mountedTabs.value.add(tab)
+})
+
+const mine = computed(() => task.value?.members.find((row) => row.user_id === userStore.user?.id))
+const myId = computed(() => mine.value?.user_id ?? userStore.user?.id ?? '')
+const viewAll = computed(() => {
+  const current = task.value
+  if (!current) return false
+  return current.can_manage || nowTick.value >= Date.parse(current.due_at)
+})
+
+const tabs = computed<Array<{ key: HomeworkTab; label: string }>>(() => {
+  const items: Array<{ key: HomeworkTab; label: string }> = [
+    { key: 'overview', label: t('teams.hw.overview') },
+    { key: 'problems', label: t('teams.hw.problems') },
+    { key: 'submissions', label: t('teams.hw.attempts') },
+  ]
+  if (task.value?.can_manage) {
+    items.push({ key: 'roster', label: t('teams.hw.roster') })
+  }
+  return items
+})
+
+function clampTab(tab: HomeworkTab): HomeworkTab {
+  return tab === 'roster' && !task.value?.can_manage ? 'overview' : tab
 }
-async function select(row: Progress, next = 1) {
-  const seq = ++version
-  if (selected.value?.user_id !== row.user_id) feedback.value = row.feedback ?? ''
-  selected.value = row
-  submission.value = undefined
-  attempts.value = []
-  total.value = 0
-  try {
-    const data = await api.value.attempts(row.user_id, next)
-    if (seq !== version) return
-    attempts.value = data.items
-    page.value = next
-    total.value = data.total
-  } catch (error) { fail(error) }
+
+function syncTabToUrl(tab: HomeworkTab): void {
+  const target = tab === 'overview' ? undefined : tab
+  const current = typeof route.query.tab === 'string' ? route.query.tab : undefined
+  if (current === target) return
+  const query = { ...route.query }
+  if (target) query.tab = target
+  else delete query.tab
+  void router.replace({ query })
 }
-async function load(keep = false) {
-  const uid = keep ? selected.value?.user_id : null
-  const seq = ++version
-  selected.value = undefined
-  task.value = undefined
+
+function tabClass(tab: HomeworkTab, layout: string): string {
+  return activeTab.value === tab ? layout : 'hidden'
+}
+
+function onTabChange(value: string | number): void {
+  const next = value as HomeworkTab
+  activeTab.value = next
+  syncTabToUrl(next)
+}
+
+watch(
+  () => route.query.tab,
+  (raw) => {
+    const next = tabFromQuery(raw)
+    const applied = task.value ? clampTab(next) : next
+    if (applied !== next) syncTabToUrl(applied)
+    activeTab.value = applied
+  },
+)
+
+let loadSeq = 0
+let clockTimer: number | null = null
+let startHandled = false
+let dueHandled = false
+
+function reflectBoundaries(current: HomeworkDetail): void {
+  const now = Date.now()
+  startHandled = now >= Date.parse(current.starts_at)
+  dueHandled = now >= Date.parse(current.due_at)
+}
+
+function syncBoundaries(): void {
+  const current = task.value
+  if (!current) return
+  const now = Date.now()
+  if (!startHandled && now >= Date.parse(current.starts_at)) {
+    startHandled = true
+    void load(true)
+  }
+  if (!dueHandled && now >= Date.parse(current.due_at)) {
+    dueHandled = true
+    void load(true)
+  }
+}
+
+async function load(silent = false): Promise<void> {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await api.value.detail()
-    if (seq !== version) return
+    if (seq !== loadSeq) return
     task.value = data
-    const row = data.members.find(m => m.user_id === uid) ?? mine.value
-    if (row) void select(row)
-  } catch (error) { fail(error) }
-  finally { if (task.value || seq === version) loading.value = false }
+    reflectBoundaries(data)
+    const next = clampTab(activeTab.value)
+    if (next !== activeTab.value) activeTab.value = next
+    syncTabToUrl(activeTab.value)
+  } catch (error) {
+    if (seq !== loadSeq) return
+    if (!silent || !task.value) {
+      message.error(error instanceof Error ? error.message : t('teams.hw.loadFailed'))
+    }
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
 }
-async function inspect(id: string) {
-  const seq = ++version
-  try {
-    const result = await api.value.submission(id)
-    if (version === seq) submission.value = result
-  } catch (error) { fail(error) }
+
+watch(
+  api,
+  () => {
+    task.value = null
+    void load()
+  },
+  { immediate: true },
+)
+
+function openProblem(problemId: string): void {
+  void router.push(`${contextBase.value}/problems/${problemId}`)
 }
-async function save(row: Progress) {
-  const text = feedback.value
-  try {
-    await api.value.feedback(row.user_id, text)
-    row.feedback = text
-    message.success(t('teams.hw.saved'))
-  } catch (error) { fail(error) }
+
+function openAttempt(attempt: HomeworkAttempt): void {
+  void router.push(`${contextBase.value}/submissions/${attempt.id}`)
 }
-watch(api, () => load(), { immediate: true })
+
+function refreshAll(): void {
+  refreshToken.value += 1
+  void load()
+}
+
+onMounted(() => {
+  if (clockTimer !== null) return
+  clockTimer = window.setInterval(() => {
+    nowTick.value = Date.now()
+    syncBoundaries()
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer !== null) {
+    window.clearInterval(clockTimer)
+    clockTimer = null
+  }
+})
 </script>
 
 <template>
-  <WorkbenchShell :title="task?.title || t('teams.hw.title')">
-    <template #actions>
-      <RouterLink class="text-sm text-primary" :to="`/teams/${team}?tab=homework`">{{ t('teams.hw.back') }}</RouterLink>
-      <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load(true)" />
-    </template>
-    <div v-if="task" class="space-y-5 overflow-auto pb-6 text-sm">
-      <div class="flex flex-wrap gap-3 text-muted-foreground">
-        <span>{{ formatDateTime(task.starts_at) }} – {{ formatDateTime(task.due_at) }}</span>
-        <span>{{ t(task.allow_late ? 'teams.hw.allow' : 'teams.hw.noLate') }}</span>
-        <span v-if="!task.can_submit">{{ t(task.problems.length ? 'teams.hw.disabled' : 'teams.hw.wait') }}</span>
-      </div>
-      <p v-if="task.instructions" class="whitespace-pre-wrap break-words">{{ task.instructions }}</p>
-      <section v-if="task.problems.length" class="divide-y rounded-lg border bg-card">
-        <div class="flex justify-between p-3 font-medium">
-          <span>{{ t('teams.hw.problems') }}</span>
-          <span v-if="mine">{{ t('teams.hw.progress') }} {{ mine.solved.length }} / {{ task.problems.length }}</span>
+  <WorkbenchShell>
+    <div class="flex min-h-0 flex-1 flex-col gap-3">
+      <Card v-if="!task" class="grid flex-1 place-items-center">
+        <div v-if="loading" class="w-full max-w-xl space-y-4 p-8">
+          <div class="flex items-center gap-4">
+            <div class="size-16 animate-pulse rounded-lg bg-muted" />
+            <div class="flex-1 space-y-2">
+              <div class="h-4 w-1/3 animate-pulse rounded bg-muted" />
+              <div class="h-3 w-2/3 animate-pulse rounded bg-muted" />
+              <div class="h-3 w-1/2 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
         </div>
-        <RouterLink v-for="(problem, i) in task.problems" :key="problem.id"
-          class="flex justify-between gap-3 p-3 hover:bg-muted" :to="`${route.path}/problems/${problem.id}`">
-          <span>{{ i + 1 }}. {{ problem.title }}</span>
-          <span class="tabular-nums">{{ mine?.solved.includes(problem.id) ? 'AC' : '' }} {{ mine?.scores[problem.id] ?? '—' }}</span>
-        </RouterLink>
-      </section>
-      <p v-if="mine?.feedback" class="whitespace-pre-wrap rounded-lg bg-muted p-3">{{ t('teams.hw.feedback') }} · {{ mine.feedback }}</p>
-      <section v-if="task.can_manage" class="space-y-2">
-        <h2 class="font-semibold">{{ t('teams.hw.roster') }} · {{ task.members.length }}</h2>
-        <div class="overflow-x-auto rounded-lg border">
-          <table class="w-full whitespace-nowrap text-left tabular-nums">
-            <thead class="bg-muted text-xs text-muted-foreground">
-              <tr>
-                <th class="p-3">{{ t('teams.hw.member') }}</th>
-                <th class="p-3">{{ t('teams.hw.progress') }}</th>
-                <th class="p-3">{{ t('teams.hw.score') }}</th>
-                <th v-for="(problem, i) in task.problems" :key="problem.id" class="p-3" :title="problem.title">#{{ i + 1 }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in task.members" :key="row.user_id" class="cursor-pointer border-t hover:bg-muted"
-                :class="{ 'bg-muted': selected?.user_id === row.user_id }" @click="select(row)">
-                <td class="p-3"><button class="text-primary">{{ row.nickname }}</button> {{ row.late ? t('teams.hw.late') : '' }}</td>
-                <td class="p-3">{{ row.solved.length }} / {{ task.problems.length }}</td>
-                <td class="p-3">{{ sum(row) }}</td>
-                <td v-for="problem in task.problems" :key="problem.id" class="p-3">
-                  {{ row.solved.includes(problem.id) ? 'AC' : '' }} {{ row.scores[problem.id] ?? '—' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div v-else class="py-16">
+          <ErrorState :message="t('teams.hw.loadFailed')" @retry="load()" />
         </div>
-      </section>
-      <section v-if="selected" class="space-y-3">
-        <h2 class="font-semibold">{{ selected.nickname }} · {{ t('teams.hw.attempts') }}</h2>
-        <div v-if="task.can_manage" class="flex items-end gap-2">
-          <textarea v-model="feedback" maxlength="2000" :placeholder="t('teams.hw.feedback')" :aria-label="t('teams.hw.feedback')"
-            class="min-w-0 flex-1 rounded-lg border bg-background p-2" />
-          <Button @click="save(selected)">{{ t('teams.hw.save') }}</Button>
-        </div>
-        <p v-if="!attempts.length" class="text-muted-foreground">{{ t('teams.hw.none') }}</p>
-        <button v-for="row in attempts" :key="row.id" class="flex w-full flex-wrap items-center gap-4 border-b p-2 text-left hover:bg-muted" @click="inspect(row.id)">
-          <span class="flex-1">{{ title(row.problem_id) }}</span>
-          <span v-if="row.is_late">{{ t('teams.hw.late') }}</span>
-          <StatusTag :status="row.status" />
-          <span>{{ row.score }}</span><span>{{ row.language }}</span><span>{{ formatDateTime(row.created_at!) }}</span>
-        </button>
-        <div v-if="total > 20" class="flex gap-3">
-          <Button variant="outline" :disabled="page === 1" @click="select(selected, page - 1)">←</Button>
-          {{ page }} / {{ Math.ceil(total / 20) }}
-          <Button variant="outline" :disabled="page * 20 >= total" @click="select(selected, page + 1)">→</Button>
-        </div>
-        <SubmissionResult v-if="submission" :key="submission.id" :submission="submission" />
-      </section>
+      </Card>
+
+      <template v-else>
+        <HomeworkHeader :task="task" :now="nowTick">
+          <RefreshButton :loading="loading" :label="t('action.refresh')" @click="refreshAll" />
+        </HomeworkHeader>
+
+        <Tabs
+          :model-value="activeTab"
+          :unmount-on-hide="false"
+          class="min-h-0 flex-1 gap-2"
+          @update:model-value="onTabChange"
+        >
+          <TabsList class="max-w-full shrink-0 overflow-x-auto overflow-y-hidden">
+            <TabsTrigger
+              v-for="tab in tabs"
+              :key="tab.key"
+              :value="tab.key"
+              class="px-3 text-[12.5px]"
+            >
+              {{ tab.label }}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent
+            v-if="mountedTabs.has('overview')"
+            value="overview"
+            :class="
+              tabClass('overview', 'flex min-h-0 flex-col overflow-y-auto pr-1 lg:overflow-hidden')
+            "
+          >
+            <HomeworkOverviewPanel :task="task" :mine="mine" />
+          </TabsContent>
+
+          <TabsContent
+            v-if="mountedTabs.has('problems')"
+            value="problems"
+            :class="tabClass('problems', 'flex min-h-0 flex-col')"
+          >
+            <HomeworkProblemsPanel :task="task" :mine="mine" :now="nowTick" @open="openProblem" />
+          </TabsContent>
+
+          <TabsContent
+            v-if="mountedTabs.has('submissions')"
+            value="submissions"
+            :class="tabClass('submissions', 'flex min-h-0 flex-col')"
+          >
+            <HomeworkAttemptsBrowser
+              :team-id="teamId"
+              :homework-id="homeworkId"
+              :user-id="myId"
+              :view-all="viewAll"
+              :problems="task.problems"
+              :active="activeTab === 'submissions'"
+              :refresh-token="refreshToken"
+              @open="openAttempt"
+            />
+          </TabsContent>
+
+          <TabsContent
+            v-if="task.can_manage && mountedTabs.has('roster')"
+            value="roster"
+            :class="tabClass('roster', 'flex min-h-0 flex-col')"
+          >
+            <HomeworkRosterPanel :task="task" />
+          </TabsContent>
+        </Tabs>
+      </template>
     </div>
   </WorkbenchShell>
 </template>

@@ -21,6 +21,8 @@ vi.mock('@/components/common/ColumnLineList.vue', () => ({
   },
 }))
 
+import { listContestProblems } from '@/api/contests'
+import { listTeamContestProblems } from '@/api/teams'
 import type { ContestDetail } from '@/types'
 import ProblemsPanel from './ProblemsPanel.vue'
 
@@ -67,6 +69,35 @@ describe('ProblemsPanel', () => {
     } finally {
       app.unmount()
       host.remove()
+    }
+  })
+
+  it.each(['ACM', 'IOI'] as const)('虚拟 %s 复用正式赛列并且不拉取原赛统计', (rule) => {
+    const shared = { ...detail, rule_type: rule, status: 'running' as const }
+    const original = document.createElement('div')
+    const virtual = document.createElement('div')
+    const first = createApp(ProblemsPanel, { detail: shared })
+    const second = createApp(ProblemsPanel, {
+      detail: shared,
+      virtual: true,
+      active: true,
+      teamId: 'team',
+    })
+    first.mount(original)
+    second.mount(virtual)
+    try {
+      expect(virtual.innerHTML).toBe(original.innerHTML)
+      const keys = Array.from(virtual.querySelectorAll('[data-key]'), (el) =>
+        el.getAttribute('data-key'),
+      )
+      const columns = ['solved', 'letter', 'title', 'stats']
+      if (rule === 'IOI') columns.push('score')
+      expect(keys).toEqual([...columns, ...columns])
+      expect(listContestProblems).not.toHaveBeenCalled()
+      expect(listTeamContestProblems).not.toHaveBeenCalled()
+    } finally {
+      first.unmount()
+      second.unmount()
     }
   })
 })

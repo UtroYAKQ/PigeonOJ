@@ -514,9 +514,9 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 - `homeworks` 保存 id、team_id、creator_id、set_id、title、instructions、starts_at、due_at、allow_late、show_editorial、created_at。
 - `homework_problems` 主键 (homework_id, problem_id)，position 从 0 开始。
-- `homework_members` 主键 (homework_id, user_id)，feedback 为教练给该成员的评语。
+- `homework_members` 主键 (homework_id, user_id)。
 
-下表路径以 `/teams/{tid}/homeworks` 为根，列表和提交记录接受 page、page_size（默认 1、20，上限 100）。
+下表路径以 `/teams/{tid}/homeworks` 为根，列表和提交记录接受 page、page_size（默认 1、20，上限 100）；列表另接受 keyword 按作业名称模糊匹配，成员提交记录另接受 problem_id、language、status 精确过滤，作业提交记录另接受 keyword 按提交人昵称模糊匹配。
 
 | 方法 | 相对路径 | 规则 |
 | --- | --- | --- |
@@ -526,11 +526,11 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /{hid}/problems/{pid} | 校验作业归属、成员与题目。show_editorial 控制截止前作业页题解入口，其他入口仍遵循题目原权限 |
 | POST | /{hid}/problems/{pid}/run-code | 作业内自测，同团队题单自测 |
 | POST | /{hid}/problems/{pid}/submissions | language、code。仅名单内成员，时间窗 [starts_at, due_at)，允许补交时截止后标记 is_late。未开放或禁止补交返回 3002，题目不可见返回 3001 |
-| GET | /{hid}/members/{uid}/submissions | 本人或团队管理者，按提交时间倒序 |
-| GET | /{hid}/submissions/{sid} | 本人或团队管理者查看本作业提交详情与逐点结果 |
-| PUT | /{hid}/members/{uid}/feedback | 管理者保存 feedback（至多 2000 字，空串清空） |
+| GET | /{hid}/members/{uid}/submissions | 本人或团队管理者，按提交时间倒序，返回用时与内存 |
+| GET | /{hid}/submissions | 作业提交记录（含提交人，支持 keyword 按昵称模糊匹配）：管理者随时可看，本作业成员在截止后可看 |
+| GET | /{hid}/submissions/{sid} | 本人或团队管理者查看本作业提交详情与逐点结果；截止后本作业成员均可查看 |
 
-成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。无团队管理权的成员不能查阅其他成员的作业记录或修改评语（2003）。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
+成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。截止前，无团队管理权的成员不能查阅其他成员的作业记录（2003）；截止后本作业成员可查看全员提交记录与详情。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
 
 ## 7. 题库
 
@@ -859,6 +859,36 @@ CHECK (register_end_time <= end_time)
 
 ---
 
+### 9.7 虚拟参赛
+
+公开赛和团队赛结束且未封榜或已解冻时，登录用户可以创建虚拟比赛。无需报名原赛，但须具有全部比赛题目的赛后访问和交题权限，所有题目均须已发布。团队赛按原比赛 team_id 校验当前团队角色。每次查看场次、参加、读题、交题和查看结果均重新校验。链接仅用于定位场次。使用当前生效的题面与测试数据，历史排名仅供参考。
+
+- `contest_virtual_sessions` 保存 id（UUID 主键）、contest_id、user_id（创建者，均为外键）、start_time、end_time、created_at、finished_at（均为 TIMESTAMPTZ，finished_at 仅兼容旧版提前结束记录）及 penalty_factor（INT，创建时罚时分钟数）。保留索引 (user_id, start_time)。
+- `contest_virtual_participants` 保存 session_id、user_id（外键，联合主键）和 joined_at（TIMESTAMPTZ）。索引 (user_id, session_id)。创建者自动加入，无额外管理权限。其他人通过链接主动加入，可在开赛前或赛中加入，截止前重复加入幂等。未加入者只看到比赛概况和人数，赛前对所有人隐藏题目、榜单及提交。
+- 创建和加入时按用户锁定并校验时间冲突。可以预约多场，实际参加的区间不能重叠，首尾相接允许。统一按 UTC 服务端时钟划分 scheduled / running / finished。服务端按原赛时长计算 [start_time, end_time)，不可暂停或提前结束，中途加入者与其他选手同时结束。无需创建定时任务。截止前受理的提交即使迟到判完也有效。过期提交拒绝，赛后补题走原赛入口。
+
+以下接口均需登录，前缀为 `/contests/{cid}/virtual-sessions`。时间格式错误、开始时间已过等参数错误返回 1001，团队权限不足 2003，场次归属不符、未加入时访问题目或他人提交等返回 3001，场次时间重叠、原赛不可用或不在操作时间窗返回 3002。
+
+| 方法 | 相对路径 | 用途 |
+| --- | --- | --- |
+| GET | 根路径 | active（本人正在参加的该原赛虚拟场次 ID）、solved（已通过题数） |
+| POST | 根路径 | 可选 `start_time` 为带时区的未来时间，缺省或 null 即时开赛。返回场次摘要 |
+| POST | /{sid}/join | 加入同一场次，返回场次摘要 |
+| GET | /{sid} | 可选 board=auto / room / history。返回 session、detail（本场比赛详情）、joined、now、frozen、board_mode、me、rows 和 records（本人在本场的提交摘要）。赛前及未加入时 me 为 null，榜单、题目和提交为空 |
+| GET | /{sid}/problems/{pid} | 比赛期间读取题面，隐藏题解、标签和难度 |
+| POST | /{sid}/problems/{pid}/submissions | 比赛期间交题，入参 language、code，返回 submission_id 和 status |
+| GET | /{sid}/submissions/{record_id} | 仅本场本人提交详情，赛后仍可查阅 |
+
+个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、start_time、end_time、finished_at、status、running。虚拟参与记录不写入正式报名表。
+
+**榜单及计分**
+
+- 本场榜单包含全部虚拟参赛者，按统一开始时间计算 ACM 罚时，IOI 取本场各题最高分。历史回放榜单将本场参赛者与原比赛 official 成绩合并，排除所有已加入者的原成绩，一血按开赛后的相对用时比较。默认单人显示历史回放，多人显示本场榜单。均沿用正式排序。
+- 历史榜按已用时向下取整至 30 秒，聚合严格早于回放边界的正式提交。到达原赛相对封榜点时冻结其他人的成绩和题目统计，自己的成绩继续更新。结束后自动揭榜，历史榜使用正式终榜。不公开他人的提交或代码。
+- 虚拟提交不进入原赛提交列表、详情、作答状态、逐题统计、封榜、滚榜或排名。按补题口径计入个人与题库统计。
+
+---
+
 ## 10. 判题与沙箱
 
 ### 10.1 `submissions`
@@ -882,7 +912,8 @@ CHECK (register_end_time <= end_time)
 | score | INT | 服务端按赛制派生 |
 | time_used_ms / memory_used_kb | INT | 峰值 |
 | error_message | TEXT | 编译错误 / 运行错误 |
-| contest_phase | VARCHAR(8) | 比赛提交必填 pre / official / post（赛前测试、正式、补题），其他类型 NULL |
+| contest_phase | VARCHAR(8) | 比赛提交必填 pre / official / post / virtual（赛前测试、正式、补题、虚拟），其他类型 NULL |
+| virtual_session_id | UUID | 仅 virtual 必填，FK → contest_virtual_sessions.id，独立索引 |
 | homework_id | UUID | 仅作业必填，FK → homeworks.id，context_type=team |
 | is_late | BOOLEAN | 仅作业补交为 true |
 | created_at / updated_at | TIMESTAMPTZ | |
@@ -1047,7 +1078,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ### 10.13 通过率口径
 
-练习、作业、正式比赛与补题提交到达终态且 `status <> 'system_error'` 时对 `problem_counters` 累加：`submission_count+1`，AC 再 `accepted_count+1`；**验题与 system_error 不计入**；计数与判题落库同事务。
+练习、作业、正式比赛、虚拟参赛与补题提交到达终态且 `status <> 'system_error'` 时对 `problem_counters` 累加：`submission_count+1`，AC 再 `accepted_count+1`；**验题与 system_error 不计入**；计数与判题落库同事务。
 
 ---
 

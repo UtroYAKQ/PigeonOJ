@@ -209,4 +209,3 @@ class HomeworkMember(Base):
     __tablename__ = "homework_members"
     homework_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homeworks.id"), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    feedback: Mapped[str | None] = mapped_column(Text)

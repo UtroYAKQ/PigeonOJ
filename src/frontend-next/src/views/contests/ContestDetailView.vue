@@ -17,6 +17,9 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { message } from '@/utils/feedback'
+import { useUserStore } from '@/stores/user'
+import VirtualEntry from './components/VirtualEntry.vue'
+import VirtualPanel from './VirtualPanel.vue'
 import ContestHeader from './components/ContestHeader.vue'
 import OverviewPanel from './components/OverviewPanel.vue'
 import ProblemsPanel from './components/ProblemsPanel.vue'
@@ -33,6 +36,7 @@ function tabFromQuery(raw: unknown): ContestTab {
   return (TAB_KEYS as string[]).includes(value) ? (value as ContestTab) : 'home'
 }
 
+const userStore = useUserStore()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -238,8 +242,13 @@ function stopClock(): void {
   }
 }
 
+watch(() => route.query.virtual, (sid) => {
+  if (!sid && !detail.value) void load()
+  if (sid) registerOpen.value = false
+})
+
 onMounted(() => {
-  void load()
+  if (!route.query.virtual) void load()
   startClock()
 })
 
@@ -250,8 +259,15 @@ onBeforeUnmount(stopClock)
 <template>
   <WorkbenchShell>
     <div class="flex min-h-0 flex-1 flex-col gap-3">
+      <VirtualPanel
+        v-if="route.query.virtual"
+        :key="String(route.query.virtual)"
+        :cid="contestId"
+        :team-id="teamId"
+        :sid="String(route.query.virtual)"
+      />
       <Card
-        v-if="!detail"
+        v-else-if="!detail"
         class="grid flex-1 place-items-center"
       >
         <div v-if="loading" class="w-full max-w-xl space-y-4 p-8">
@@ -279,7 +295,9 @@ onBeforeUnmount(stopClock)
           @edit="goEdit"
           @tools="goTools"
           @view-real-board="goRealBoard"
-        />
+        >
+          <VirtualEntry v-if="userStore.isLoggedIn && detail.can_submit && !detail.board_frozen && nowTick > Date.parse(detail.end_time)" :detail="detail" />
+        </ContestHeader>
 
         <Tabs
           :model-value="activeTab"

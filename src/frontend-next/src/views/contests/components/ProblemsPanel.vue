@@ -16,6 +16,7 @@ const props = withDefaults(
     /** 团队比赛上下文；非空时统计走团队端点 */
     teamId?: string | null
     /** 题目 tab 是否处于激活态：仅激活时轮询统计 */
+    virtual?: boolean
     active?: boolean
   }>(),
   { teamId: null, active: false },
@@ -58,7 +59,7 @@ async function refreshStats(): Promise<void> {
 }
 
 function shouldPoll(): boolean {
-  if (!props.active || !props.detail.can_view_problems) return false
+  if (props.virtual || !props.active || !props.detail.can_view_problems) return false
   if (props.detail.status !== 'running') return false
   // 封榜期普通用户读到的统计已按封榜边界截断，不再轮询；管理角色仍看实时值
   return props.detail.can_manage || !props.detail.board_frozen
@@ -85,7 +86,7 @@ watch(
   () => props.active,
   (active) => {
     // 进入题目 tab 立即拉一次最新统计，之后由定时器续更
-    if (active && props.detail.can_view_problems) void refreshStats()
+    if (!props.virtual && active && props.detail.can_view_problems) void refreshStats()
     syncPolling()
   },
   { immediate: true },

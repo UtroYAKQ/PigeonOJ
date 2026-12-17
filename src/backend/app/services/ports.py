@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Protocol
 
 from app.enums import RuleType, SubmissionContextType
@@ -54,6 +55,8 @@ class ContestSubmissionPort(Protocol):
         code: str,
         contest_phase: str,
         rule_type: RuleType,
+        virtual_session_id: uuid.UUID | None = None,
+        submitted_at: datetime | None = None,
         context_type: str = SubmissionContextType.GLOBAL,
         context_org_id: uuid.UUID | None = None,
         context_team_id: uuid.UUID | None = None,

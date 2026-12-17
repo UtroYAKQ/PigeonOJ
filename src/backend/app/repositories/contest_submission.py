@@ -57,7 +57,7 @@ class ContestSubmissionQueryRepository:
         return dict(rows.all())
 
     async def list_contest_submissions(
-        self, contest_id: uuid.UUID
+        self, contest_id: uuid.UUID, *, before: datetime | None = None
     ) -> list[ContestSubmissionRow]:
         """比赛内正式提交的最小投影（不含赛后补题），按提交时间正序。
 
@@ -78,6 +78,7 @@ class ContestSubmissionQueryRepository:
                     Submission.contest_id == contest_id,
                     Submission.submit_type == SubmitType.CONTEST,
                     Submission.contest_phase == "official",
+                    Submission.created_at < before if before is not None else True,
                 )
                 .order_by(Submission.created_at)
             )
@@ -94,6 +95,7 @@ class ContestSubmissionQueryRepository:
         keyword 模糊匹配提交人昵称；language / status / problem_id 精确过滤。
         """
         conditions = [
+            Submission.virtual_session_id.is_(None),
             Submission.contest_id == contest_id,
             Submission.submit_type == SubmitType.CONTEST,
         ]
@@ -136,6 +138,7 @@ class ContestSubmissionQueryRepository:
         return await self.db.scalar(
             select(Submission).where(
                 Submission.id == submission_id,
+                Submission.virtual_session_id.is_(None),
                 Submission.contest_id == contest_id,
                 Submission.submit_type == SubmitType.CONTEST,
             )

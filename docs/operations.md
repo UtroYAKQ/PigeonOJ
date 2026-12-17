@@ -192,6 +192,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | `user:snapshot:<user_id>` | 认证用户资料 / 状态最小快照（只读；不含密码，封禁 / 解封 / 注销 / 资料变更主动失效） | 15 秒 |
 | `email:code:<email>:<purpose>` | 邮箱验证码 + 错误计数 | 验证码有效期 |
 | `email:resend:<email>:<purpose>` | 验证码重发间隔计数 | 重发间隔 |
+| `rank:contest:<id>:replay:<cutoff>` | 虚拟参赛回放，按原赛截止时间戳共享，仅存正式成绩，虚拟参赛者及昵称在读取后合并 | 60s |
 | `rank:contest:<id>:live` | 实时榜读缓存（权威在 `contest_rankings`；只存成绩/格子，昵称等展示字段读时按当前资料补齐） | 进行中 20s / 完赛永久 |
 | `rank:contest:<id>:frozen` | 封榜快照缓存（权威在 `contest_board_snapshots`） | 24h |
 | `rank:contest:<id>:live:lock` | 实时榜缓存重建互斥锁（防击穿） | 10s |
@@ -334,6 +335,10 @@ python -m scripts.crawl_loj --begin 100 --end 199         # LibreOJ 题目爬取
 > 判题镜像内置 `src/judge/node/testlib.h`（Polygon checker 常用头文件），SPJ 编译命令带 `-I/opt/judge-node`。
 
 ### 9.1 作业与比赛阶段迁移
+
+0073 新增虚拟比赛参与者表，将已有场次创建者回填为首位参与者，并保留原时间和提交。部署时暂停旧版本写入，备份后执行 `alembic upgrade head` 并同步发布 API 和前端。已出现多位参与者或未来预约时，迁移会拒绝降级到 0072，以免丢失参与者或提前开放比赛。未增加周期任务。
+
+0072 新增虚拟参赛表和提交关联，部署前备份并执行 `alembic upgrade head`，同步更新 API、网关和前端。已有虚拟参赛记录时降级会被拒绝，需恢复升级前备份并单独保留新增记录。
 
 升级至 0071 前备份数据库，暂停旧版服务写入并等待判题任务完成。按部署流程执行 `alembic upgrade head`，同步更新 API、网关、后台调度器和前端。迁移对比赛提交按原 is_after_contest 转成 post 或 official，其他提交的 contest_phase 为 NULL，随后删除旧列。迁移会更新历史比赛行并建索引，大库请预留维护时间。已有作业或赛前测试时禁止直接降级，需恢复升级前备份并单独处理新增数据。
 

@@ -24,7 +24,7 @@ export interface AdminSubmission {
   problem_title: string | null
   contest_title: string | null
   rule_type: 'ACM' | 'IOI' | null
-  contest_phase: 'pre' | 'official' | 'post' | null
+  contest_phase: 'pre' | 'official' | 'post' | 'virtual' | null
   homework_title: string | null
   is_late: boolean
   /** 提交入口，沿用历史字段名 */

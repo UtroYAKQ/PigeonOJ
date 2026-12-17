@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
@@ -18,6 +19,10 @@ from app.core.exceptions import APIError
 from app.enums import SubmissionStatus
 from app.models.user import User
 from app.schemas.contest import (
+    VirtualCreate,
+    VirtualPreview,
+    VirtualState,
+    VirtualSummary,
     AnnouncementUpdate,
     BoardOut,
     ContestCreate,
@@ -39,6 +44,77 @@ from app.utils.pagination import PaginatedResponse
 from app.utils.response import ApiResponse, ok
 
 router = APIRouter(prefix="/contests", tags=["contests"])
+
+
+@router.get("/me/virtual-sessions", response_model=ApiResponse[PaginatedResponse[VirtualSummary]])
+async def virtual_history(
+    service: ContestServiceDep,
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    keyword: str = Query("", max_length=128),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[VirtualSummary]]:
+    rows, total = await service.virtual_history(user, page, size, keyword)
+    return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=size))
+
+
+@router.get("/{cid}/virtual-sessions", response_model=ApiResponse[VirtualPreview])
+async def virtual_preview(
+    service: ContestServiceDep, cid: uuid.UUID, user: User = Depends(get_current_user),
+) -> ApiResponse[VirtualPreview]:
+    return ok(await service.virtual_preview(user, cid))
+
+
+@router.post("/{cid}/virtual-sessions", response_model=ApiResponse[VirtualSummary])
+async def start_virtual(
+    service: ContestServiceDep,
+    cid: uuid.UUID,
+    body: VirtualCreate | None = None,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[VirtualSummary]:
+    return ok(await service.start_virtual(user, cid, body.start_time if body else None))
+
+
+@router.get("/{cid}/virtual-sessions/{sid}", response_model=ApiResponse[VirtualState])
+async def virtual_state(
+    service: ContestServiceDep,
+    cid: uuid.UUID,
+    sid: uuid.UUID,
+    board: Literal["auto", "room", "history"] = "auto",
+    user: User = Depends(get_current_user),
+) -> ApiResponse[VirtualState]:
+    return ok(await service.virtual_state(user, cid, sid, board))
+
+
+@router.post("/{cid}/virtual-sessions/{sid}/join", response_model=ApiResponse[VirtualSummary])
+async def join_virtual(
+    service: ContestServiceDep,
+    cid: uuid.UUID,
+    sid: uuid.UUID,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[VirtualSummary]:
+    return ok(await service.join_virtual(user, cid, sid))
+
+
+@router.get("/{cid}/virtual-sessions/{sid}/problems/{pid}", response_model=ApiResponse[ProblemDetail])
+async def virtual_problem(
+    service: ContestServiceDep, cid: uuid.UUID, sid: uuid.UUID, pid: uuid.UUID, user: User = Depends(get_current_user),
+) -> ApiResponse[ProblemDetail]:
+    return ok(await service.virtual_problem(user, cid, sid, pid))
+
+
+@router.post("/{cid}/virtual-sessions/{sid}/problems/{pid}/submissions", response_model=ApiResponse[SubmissionCreatedResponse])
+async def virtual_submit(
+    service: ContestServiceDep, cid: uuid.UUID, sid: uuid.UUID, pid: uuid.UUID, body: ContestSubmissionBody, user: User = Depends(get_current_user),
+) -> ApiResponse[SubmissionCreatedResponse]:
+    return ok(await service.virtual_submit(user, cid, sid, pid, body))
+
+
+@router.get("/{cid}/virtual-sessions/{sid}/submissions/{record_id}", response_model=ApiResponse[SubmissionDetailOut])
+async def virtual_result(
+    service: ContestServiceDep, cid: uuid.UUID, sid: uuid.UUID, record_id: uuid.UUID, user: User = Depends(get_current_user),
+) -> ApiResponse[SubmissionDetailOut]:
+    return ok(await service.virtual_result(user, cid, sid, record_id))
 
 
 @router.get("", response_model=ApiResponse[PaginatedResponse[ContestSummary]])

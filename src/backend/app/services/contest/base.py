@@ -27,6 +27,7 @@ from app.core.exceptions import (
 from app.enums import RegistrationStatus
 from app.models.contest import Contest
 from app.models.user import User
+from app.repositories.virtual import VirtualRepository
 from app.repositories.contest import ContestRepository
 from app.repositories.contest_lifecycle import ContestLifecycleRepository
 from app.repositories.contest_ranking import ContestRankingRepository
@@ -61,6 +62,7 @@ class ContestBase(ActorScope):
         self.db = db
         self.role_service = RoleService(db)
         self.repo = ContestRepository(db)
+        self.virtual = VirtualRepository(db)
         self.lifecycle = ContestLifecycleRepository(db)
         self._contest_policy = ContestPolicy()
         self._contest_scope = contest_scope or ContestScopePolicy()

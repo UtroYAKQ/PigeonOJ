@@ -10,6 +10,7 @@ import uuid as uuid_mod
 from datetime import datetime, timedelta, timezone
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
@@ -1719,3 +1720,176 @@ async def test_contest_problem_hides_tags_until_finished(client: httpx.AsyncClie
     resp = await client.get(f"/api/v1/contests/{cid}/problems/{p1}", headers=user_headers)
     assert resp.json()["code"] == 0, resp.text
     assert [t["name"] for t in resp.json()["data"]["tags"]] == ["动态规划"]
+
+
+@pytest.mark.parametrize("rule", ["ACM", "IOI"])
+async def test_virtual_contest(client, admin_headers, user_headers, rule):
+    pid = await _seed_problem("Virtual")
+    payload = _contest_payload(problems=[{"problem_id": pid}], start_offset=-7200,
+                               end_offset=-60, rule=rule, freeze_before_end=600)
+    response = await client.post("/api/v1/contests", json=payload, headers=admin_headers)
+    cid = response.json()["data"]["id"]
+    base = f"/api/v1/contests/{cid}"
+    url = base + "/virtual-sessions"
+    assert (await client.get(url, headers=user_headers)).json()["data"]["active"] is None
+    start = await client.post(url, headers=user_headers)
+    sid = start.json()["data"]["id"]
+    path = f"{url}/{sid}"
+    invite = (await client.get(path, headers=admin_headers)).json()["data"]
+    assert not invite["joined"] and invite["detail"]["can_register"]
+    assert not invite["detail"]["problems"] and not invite["rows"] and invite["me"] is None
+    assert (await client.post(url, headers=user_headers)).json()["code"] == 3002
+    problem = f"{path}/problems/{pid}"
+    detail = (await client.get(problem, headers=user_headers)).json()["data"]
+    assert not detail["tags"] and not detail["can_view_editorial"]
+    body = {"language": "cpp17", "code": "int main(){}"}
+    result = await client.post(problem + "/submissions", headers=user_headers, json=body)
+    record = result.json()["data"]["submission_id"]
+    assert (await client.get(f"{base}/submissions/{record}", headers=admin_headers)).json()["code"] == 3001
+    assert (await client.get(f"{base}/submissions", headers=user_headers)).json()["data"]["total"] == 0
+    assert (await client.get(f"{path}/submissions/{record}", headers=user_headers)).json()["code"] == 0
+    from app.models.contest import VirtualSession
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(sid))
+        contest = await db.get(Contest, session.contest_id)
+        # A second participant submits before freeze, then another submission after freeze.
+        for minute in [30, 112]:
+            db.add(Submission(user_id=contest.owner_id, contest_id=contest.id,
+                              problem_id=uuid_mod.UUID(pid), language="cpp17", code="",
+                              status="wrong_answer", submit_type="contest", rule_type=rule,
+                              created_at=contest.start_time + timedelta(minutes=minute)))
+        await db.commit()
+    assert len((await client.get(path, headers=user_headers)).json()["data"]["rows"]) == 1
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(sid))
+        session.start_time -= timedelta(seconds=7000)
+        session.end_time -= timedelta(seconds=7000)
+        sub = await db.get(Submission, uuid_mod.UUID(record))
+        sub.status = "accepted"
+        sub.score = 100
+        sub.created_at = session.start_time + timedelta(minutes=8)
+        await db.commit()
+    state = (await client.get(path, headers=user_headers)).json()["data"]
+    assert state["frozen"] and state["me"]["solved"] == 1
+    assert len(state["rows"]) == 2 and state["rows"][1]["cells"][0]["attempts"] == 1
+    assert state["me"]["total_penalty" if rule == "ACM" else "total_score"] == (8 if rule == "ACM" else 100)
+    assert (await client.post(path + "/finish", headers=user_headers)).status_code in (404, 405)
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(sid))
+        session.end_time = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await db.commit()
+    assert (await client.post(problem + "/submissions", headers=user_headers, json=body)).json()["code"] == 3002
+    state = (await client.get(path, headers=user_headers)).json()["data"]
+    assert not state["frozen"] and not state["session"]["running"]
+    assert (await client.get(base + "/board", headers=user_headers)).json()["data"]["rows"] == []
+    history = await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)
+    assert history.json()["data"]["items"][0]["id"] == sid
+    again = (await client.post(url, headers=user_headers)).json()["data"]["id"]
+    assert again != sid
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(again))
+        session.start_time -= timedelta(hours=3)
+        session.end_time -= timedelta(hours=3)
+        await db.commit()
+    retry = f"{url}/{again}"
+    assert (await client.post(f"{retry}/problems/{pid}/submissions", headers=user_headers, json=body)).json()["code"] == 3002
+    ended = (await client.get(retry, headers=user_headers)).json()["data"]
+    assert not ended["session"]["running"] and not ended["records"]
+
+
+async def test_virtual_team_access_and_concurrent_start(client, user_headers, admin_headers):
+    import asyncio
+    from .conftest import create_org
+
+    uid = (await client.get("/api/v1/users/me", headers=user_headers)).json()["data"]["id"]
+    org = await create_org(client, "Virtual training", [uid])
+    team = await client.post(f"/api/v1/orgs/{org}/teams", headers=user_headers,
+                             json={"name": "Training"})
+    tid = team.json()["data"]["id"]
+    pid = await _seed_problem("Practice")
+    payload = _contest_payload(problems=[{"problem_id": pid}], start_offset=-7200, end_offset=-60)
+    contest = await client.post(f"/api/v1/teams/{tid}/contests", headers=user_headers, json=payload)
+    cid = contest.json()["data"]["id"]
+    root = f"/api/v1/contests/{cid}/virtual-sessions"
+    assert (await client.post(root, headers=admin_headers)).json()["code"] == 2003
+    starts = await asyncio.gather(*(client.post(root, headers=user_headers) for _ in range(2)))
+    assert sorted(response.json()["code"] for response in starts) == [0, 3002]
+    sid = (await client.get(root, headers=user_headers)).json()["data"]["active"]
+    listing = await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)
+    assert listing.json()["data"]["items"][0]["team_id"] == tid
+    response = await client.post(f"{root}/{sid}/problems/{pid}/submissions", headers=user_headers,
+                                 json={"language": "cpp17", "code": "int main(){}"})
+    async with SessionLocal() as db:
+        submission = await db.get(Submission, uuid_mod.UUID(response.json()["data"]["submission_id"]))
+        assert str(submission.context_team_id) == tid and submission.context_type == "team"
+
+async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_headers):
+    from app.models.contest import VirtualSession
+
+    pid = await _seed_problem("Shared contest")
+    payload = _contest_payload(problems=[{"problem_id": pid}], start_offset=-7260, end_offset=-60,
+                               freeze_before_end=900)
+    response = await client.post("/api/v1/contests", headers=admin_headers, json=payload)
+    cid = response.json()["data"]["id"]
+    root = f"/api/v1/contests/{cid}/virtual-sessions"
+    now = datetime.now(timezone.utc)
+    start = (now + timedelta(hours=4)).astimezone(timezone(timedelta(hours=8)))
+
+    async def create(at, headers=user_headers):
+        return (await client.post(root, headers=headers, json={"start_time": at.isoformat()})).json()
+
+    assert (await create(now - timedelta(seconds=5)))["code"] == 1001
+    assert (await create(start.replace(tzinfo=None)))["code"] == 1001
+    session = (await create(start))["data"]
+    assert session["status"] == "scheduled" and not session["running"]
+    assert datetime.fromisoformat(session["end_time"]) == start + timedelta(hours=2)
+    assert (await create(start + timedelta(minutes=30)))["code"] == 3002
+    assert (await create(start + timedelta(hours=2)))["code"] == 0
+    sid = session["id"]
+    path = f"{root}/{sid}"
+    problem = f"{path}/problems/{pid}"
+    body = {"language": "cpp17", "code": "int main(){}"}
+
+    async def state(headers, mode="auto"):
+        return (await client.get(path, headers=headers, params={"board": mode})).json()["data"]
+
+    assert not (await state(admin_headers))["joined"]
+    assert (await client.get(problem, headers=admin_headers)).json()["code"] == 3001
+    for _ in range(2):
+        assert (await client.post(path + "/join", headers=admin_headers)).json()["code"] == 0
+    waiting = await state(user_headers)
+    assert waiting["detail"]["registered_count"] == 2
+    assert waiting["joined"] and not waiting["detail"]["can_submit"]
+    assert not waiting["detail"]["problems"] and not waiting["rows"]
+    assert (await create(start, admin_headers))["code"] == 3002
+    assert (await client.get(problem, headers=admin_headers)).json()["code"] == 3002
+    assert (await client.post(problem + "/submissions", headers=user_headers, json=body)).json()["code"] == 3002
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(sid))
+        session.start_time = now - timedelta(minutes=110)
+        session.end_time = now + timedelta(minutes=10)
+        await db.commit()
+    response = await client.post(problem + "/submissions", headers=admin_headers, json=body)
+    record = response.json()["data"]["submission_id"]
+    async with SessionLocal() as db:
+        submission = await db.get(Submission, uuid_mod.UUID(record))
+        submission.status = "accepted"
+        submission.score = 100
+        await db.commit()
+    own = await state(admin_headers)
+    assert own["board_mode"] == "room" and own["frozen"] and len(own["rows"]) == 2
+    assert own["me"]["solved"] == 1 and own["records"][0]["id"] == record
+    assert own["detail"]["problems"][0]["solved"]
+    for mode in ("room", "history"):
+        other = await state(user_headers, mode)
+        assert not other["records"] and other["detail"]["problems"][0]["submission_count"] == 0
+        assert len(other["rows"]) == 2 and all(not row["solved"] for row in other["rows"])
+    assert (await client.get(f"{path}/submissions/{record}", headers=user_headers)).json()["code"] == 3001
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(sid))
+        session.end_time = datetime.now(timezone.utc) - timedelta(microseconds=1)
+        await db.commit()
+    final = await state(user_headers)
+    assert not final["frozen"] and final["rows"][0]["solved"] == 1
+    assert not final["records"] and final["detail"]["status"] == "finished"
+    assert (await client.post(path + "/join", headers=admin_headers)).json()["code"] == 3002

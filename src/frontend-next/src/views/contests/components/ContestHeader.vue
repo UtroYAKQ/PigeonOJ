@@ -20,6 +20,7 @@ import type { ContestDetail } from '@/types'
 defineProps<{
   detail: ContestDetail
   now: number
+  virtual?: boolean
   registering?: boolean
   canViewRealBoard?: boolean
 }>()
@@ -59,11 +60,15 @@ function formatRange(start: string, end: string): string {
       />
 
       <div class="min-w-0 flex-1 space-y-2">
-        <h1 class="break-words text-[18px] font-semibold leading-snug tracking-tight sm:text-[22px] sm:leading-tight">
-          {{ detail.title }}
-        </h1>
+        <div class="flex items-center gap-1">
+          <h1 class="min-w-0 break-words text-[18px] font-semibold leading-snug tracking-tight sm:text-[22px] sm:leading-tight">
+            {{ detail.title }}
+          </h1>
+          <slot name="share" />
+        </div>
 
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <ToneBadge v-if="virtual" tone="primary" :label="t('contests.virtual.badge')" />
           <ContestStatusBadge :status="detail.status" />
           <ToneBadge tone="default" :label="detail.rule_type" />
           <ToneBadge
@@ -88,7 +93,7 @@ function formatRange(start: string, end: string): string {
           </span>
           <span class="inline-flex items-center gap-1.5">
             <Users class="size-3.5 shrink-0" />
-            {{ t('contests.detail.registeredCount') }}
+            {{ t(virtual?'contests.virtual.people':'contests.detail.registeredCount') }}
             <strong class="font-semibold tabular-nums text-foreground">{{
               detail.registered_count
             }}</strong>
@@ -101,6 +106,7 @@ function formatRange(start: string, end: string): string {
       </div>
 
       <div class="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-3">
+        <slot />
         <ContestCountdown
           :start-time="detail.start_time"
           :end-time="detail.end_time"
@@ -114,7 +120,7 @@ function formatRange(start: string, end: string): string {
           @click="emit('register')"
         >
           <Loader2 v-if="registering" class="size-4 animate-spin" />
-          {{ t('contests.detail.register') }}
+          {{ t(virtual?'contests.virtual.join':'contests.detail.register') }}
         </Button>
         <DropdownMenu v-if="detail.can_manage">
           <DropdownMenuTrigger as-child>

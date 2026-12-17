@@ -25,7 +25,7 @@ def upgrade() -> None:
         position integer NOT NULL, PRIMARY KEY(homework_id, problem_id))""")
     op.execute("""CREATE TABLE homework_members (
         homework_id uuid REFERENCES homeworks(id), user_id uuid REFERENCES users(id),
-        feedback text, PRIMARY KEY(homework_id, user_id))""")
+        PRIMARY KEY(homework_id, user_id))""")
     op.execute("""ALTER TABLE submissions
         ADD COLUMN homework_id uuid REFERENCES homeworks(id),
         ADD COLUMN is_late boolean NOT NULL DEFAULT false,

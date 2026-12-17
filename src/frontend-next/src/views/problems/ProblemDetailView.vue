@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import { virtualApi } from '@/api/virtual'
 import { homeworkApi } from '@/api/homework'
 import { createSubmission } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
@@ -31,6 +32,10 @@ import { useSelfTest } from '@/composables/useSelfTest'
 import { confirmDialog, message } from '@/utils/feedback'
 import type { ContestDetail, ProblemDetail, ProblemLanguage } from '@/types'
 
+const props = defineProps<{ attempt?: { cid: string; sid: string; pid: string } }>()
+const emit = defineEmits<{ records: [id?: string] }>()
+const attempt = props.attempt
+const virtual = attempt && virtualApi(attempt.cid, attempt.sid)
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -41,7 +46,7 @@ const submitting = ref(false)
 const subsVisible = ref(false)
 const language = ref<ProblemLanguage>('cpp17')
 
-const problemId = computed(() => String(route.params.problemId ?? route.params.id))
+const problemId = computed(() => attempt?.pid ?? String(route.params.problemId ?? route.params.id))
 const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
 const homework = route.params.homeworkId
   ? homeworkApi(String(route.params.teamId), String(route.params.homeworkId))
@@ -50,7 +55,7 @@ const homeworkOpen = ref(false)
 const contestTest = ref(false)
 const contestReady = ref(false)
 const submitLabel = computed(() =>
-  contestTest.value ? t('teams.hw.test') : homework ? t('teams.hw.submit') : t('problems.detail.submit'),
+  virtual ? t('contests.virtual.submit') : contestTest.value ? t('teams.hw.test') : homework ? t('teams.hw.submit') : t('problems.detail.submit'),
 )
 const context = computed<
   | 'problems'
@@ -144,7 +149,7 @@ const solutionsHref = computed(() => {
 
 const code = ref('')
 const { restore: restoreDraft } = useCodeDraft({
-  problemId: () => problemId.value,
+  problemId: () => attempt ? attempt.sid + "." + attempt.pid : problemId.value,
   code,
   language,
 })
@@ -179,6 +184,11 @@ const {
 async function load(): Promise<void> {
   problemLoading.value = true
   try {
+    if (virtual) {
+      problem.value = await virtual.problem(problemId.value)
+      contestReady.value = true
+      return
+    }
     if (homework) {
       const [item, task] = await Promise.all([homework.problem(problemId.value), homework.detail()])
       homeworkOpen.value = task.can_submit
@@ -221,6 +231,7 @@ async function loadContestWindow(): Promise<void> {
 }
 
 function openSubs(): void {
+  if (virtual) return emit('records')
   subsVisible.value = true
 }
 
@@ -243,6 +254,11 @@ async function submit(): Promise<void> {
   submitting.value = true
   try {
     let result: { submission_id: string }
+    if (virtual) {
+      result = await virtual.submit(current.id, { language: language.value, code: code.value })
+      emit('records', result.submission_id)
+      return
+    }
     if (homework) {
       result = await homework.submit(current.id, { language: language.value, code: code.value })
     } else if (context.value === 'team-contests') {
@@ -300,9 +316,9 @@ onMounted(() => {
   // 不再等 API 返回、Workbench 挂载后才开始拉 CodeMirror。
   void import('@/components/common/CodeEditorImpl.vue')
   restoreDraft()
-  void loadContestWindow()
+  if (!virtual) void loadContestWindow()
   void load()
-  if (isContestContext.value) startContestNotice()
+  if (!virtual && isContestContext.value) startContestNotice()
 })
 </script>
 
@@ -358,7 +374,7 @@ onMounted(() => {
       :self-test-result="selfTestResult"
       :solutions-href="solutionsHref"
       :show-solution="false"
-      :bookmark-disabled="isContestContext && !contestEnded"
+      :bookmark-disabled="!!virtual || (isContestContext && !contestEnded)"
       hide-published-status
       @show-submissions="openSubs"
       @submit="submit"

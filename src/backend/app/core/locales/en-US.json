@@ -1,5 +1,13 @@
 {
   "messages": {
+    "虚拟参赛已结束": "This virtual attempt has ended.",
+    "比赛结束且解冻后可虚拟参赛": "Virtual participation opens after the contest ends and standings are unfrozen.",
+    "当前比赛无法完整参赛": "The complete problem set is unavailable.",
+    "虚拟比赛尚未开始": "This virtual contest has not started.",
+    "与已参加的虚拟比赛时间重叠": "This overlaps another virtual contest you joined.",
+    "请选择未来的开始时间": "Choose a future start time.",
+    "开始时间超出范围": "The start time is out of range.",
+    "虚拟参赛不存在": "Virtual attempt not found.",
     "当前无法向该用户发送私信": "You cannot send messages to this user",
     "请等待对方回复后再发送": "Wait for a reply before sending more messages",
     "参数不合法": "Invalid parameter",

@@ -32,6 +32,8 @@ async def test_team_homework(client):
     hid = result.json()["data"]["id"]
     url = root + "/" + hid
     assert (await client.get(root, headers=member)).json()["data"]["total"] == 1
+    assert (await client.get(root, params={"keyword": "第一次"}, headers=member)).json()["data"]["total"] == 1
+    assert (await client.get(root, params={"keyword": "不存在"}, headers=member)).json()["data"]["total"] == 0
     assert (await client.get(url, headers=outsider)).json()["code"] == 2003
     future = await client.post(root, json={
         **body, "starts_at": (now + timedelta(hours=1)).isoformat(),
@@ -50,6 +52,10 @@ async def test_team_homework(client):
     result = await client.post(problem + "/submissions", json=data, headers=member)
     assert result.json()["code"] == 0, result.text
     sid = result.json()["data"]["submission_id"]
+    owner_result = await client.post(problem + "/submissions", json=data, headers=owner)
+    assert owner_result.json()["code"] == 0, owner_result.text
+    owner_sid = owner_result.json()["data"]["submission_id"]
+    assert (await client.get(url + "/submissions", headers=member)).json()["code"] == 2003
     async with SessionLocal() as db:
         sub = await db.get(Submission, UUID(sid))
         assert sub.submit_type == "homework" and str(sub.context_team_id) == team
@@ -60,6 +66,10 @@ async def test_team_homework(client):
         hw.due_at = now - timedelta(hours=1)
         await db.commit()
     assert (await client.post(problem + "/submissions", json=data, headers=member)).json()["code"] == 3002
+    after_due = await client.get(url + "/submissions", headers=member)
+    assert after_due.json()["data"]["total"] == 2
+    owner_detail = await client.get(url + "/submissions/" + owner_sid, headers=member)
+    assert owner_detail.json()["data"]["code"] == data["code"]
     assert (await client.get(target + "/submissions", headers=owner)).json()["data"]["total"] == 1
     result = await client.get(url + "/submissions/" + sid, headers=owner)
     assert result.json()["data"]["code"] == data["code"]
@@ -70,11 +80,28 @@ async def test_team_homework(client):
     other_id = next(m["user_id"] for m in manager_view["members"] if m["user_id"] != uid)
     other_attempts = await client.get(url + "/members/" + other_id + "/submissions", headers=member)
     assert other_attempts.json()["code"] == 2003
-    feedback = {"feedback": "完成"}
-    assert (await client.put(target + "/feedback", json=feedback, headers=member)).json()["code"] == 2003
-    await client.put(target + "/feedback", json=feedback, headers=owner)
+    all_rows = await client.get(url + "/submissions", headers=owner)
+    assert all_rows.json()["data"]["total"] == 2
+    assert {item["nickname"] for item in all_rows.json()["data"]["items"]} == {
+        "作业学生", "作业教练",
+    }
+    assert (await client.get(url + "/submissions", headers=member)).json()["code"] == 0
+    assert (await client.get(url + "/submissions", params={"keyword": "学生"},
+                             headers=owner)).json()["data"]["total"] == 1
+    assert (await client.get(url + "/submissions", params={"keyword": "教练"},
+                             headers=owner)).json()["data"]["total"] == 1
+    assert (await client.get(url + "/submissions", params={"keyword": "不存在"},
+                             headers=owner)).json()["data"]["total"] == 0
+    assert (await client.get(url + "/submissions", params={"status": "accepted"},
+                             headers=owner)).json()["data"]["total"] == 1
+    accepted = await client.get(target + "/submissions", params={"status": "accepted"}, headers=member)
+    assert accepted.json()["data"]["total"] == 1
+    assert accepted.json()["data"]["items"][0]["nickname"] == "作业学生"
+    assert "time_used_ms" in accepted.json()["data"]["items"][0]
+    assert (await client.get(target + "/submissions", params={"language": "python3.12"},
+                             headers=member)).json()["data"]["total"] == 0
     row = (await client.get(url, headers=member)).json()["data"]["members"][0]
-    assert row["solved"] == [pid] and row["feedback"] == "完成"
+    assert row["solved"] == [pid] and "feedback" not in row
     async with SessionLocal() as db:
         hw = await db.get(Homework, UUID(hid))
         hw.allow_late = True

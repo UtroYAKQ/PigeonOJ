@@ -14,10 +14,6 @@ class HomeworkCreate(BaseModel):
     show_editorial: bool = False
 
 
-class HomeworkFeedback(BaseModel):
-    feedback: str = Field(max_length=2000)
-
-
 class HomeworkSummary(HomeworkCreate):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -32,7 +28,6 @@ class HomeworkItem(BaseModel):
 class HomeworkProgress(BaseModel):
     user_id: UUID
     nickname: str
-    feedback: str | None
     scores: dict[UUID, int] = Field(default_factory=dict)
     solved: set[UUID] = Field(default_factory=set)
     late: bool = False
@@ -48,9 +43,13 @@ class HomeworkDetail(HomeworkSummary):
 class HomeworkAttempt(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
+    user_id: UUID
+    nickname: str
     problem_id: UUID
     status: str
     score: int
+    time_used_ms: int | None
+    memory_used_kb: int | None
     language: str
     is_late: bool
     created_at: datetime

@@ -38,6 +38,7 @@ const props = withDefaults(
     forceReveal?: boolean
     /** 后台真实榜不插入「我的成绩」额外行；普通榜默认插入 */
     showMe?: boolean
+    virtualBoard?: Board
   }>(),
   {
     showMe: true,
@@ -53,7 +54,9 @@ const BOARD_PAGE_SIZE = 20
 /** 进行中榜单轮询间隔：须小于后端读缓存 TTL（当前 20s），让轮询命中缓存 */
 const POLL_INTERVAL_MS = 15000
 
-const board = ref<Board | null>(null)
+const emit = defineEmits<{ refresh: [] }>()
+const originalBoard = ref<Board | null>(null)
+const board = computed(() => props.virtualBoard ?? originalBoard.value)
 const loading = ref(false)
 const loaded = ref(false)
 const keyword = ref('')
@@ -136,6 +139,7 @@ interface BoardRowView {
 
 /** 榜单 AC 格可点：与提交记录同一窗口与角色门控（封榜格子保持冻结态，不可点） */
 const canViewSubmissions = computed(() => {
+  if (props.virtualBoard) return false
   const detail = props.detail
   if (detail.can_manage) return true
   return userStore.isLoggedIn && Date.now() >= new Date(detail.end_time).getTime()
@@ -308,9 +312,13 @@ function openSubmission(item: ContestSubmissionItem): void {
 
 
 async function loadBoard(silent = false): Promise<void> {
+  if (props.virtualBoard) {
+    emit('refresh')
+    return
+  }
   loading.value = !silent
   try {
-    board.value = await (props.teamId
+    originalBoard.value = await (props.teamId
       ? getTeamContestBoard(props.teamId, props.detail.id, reveal.value)
       : getContestBoard(props.detail.id, reveal.value))
     loaded.value = true
@@ -323,7 +331,7 @@ async function loadBoard(silent = false): Promise<void> {
 }
 
 function shouldPoll(): boolean {
-  if (!props.active || !props.pageActive || !loaded.value) return false
+  if (props.virtualBoard || !props.active || !props.pageActive || !loaded.value) return false
   // 后台真实榜（reveal）看实时榜：进行中 / 封榜期都轮询（封榜期提交仍进实时榜）；
   // 普通榜封榜后读只读快照，不再轮询。
   if (reveal.value) return props.detail.status !== 'finished'
@@ -354,7 +362,7 @@ function onSearch(): void {
 watch(
   [() => props.active, () => props.pageActive],
   () => {
-    if (props.active && props.pageActive && !loaded.value) {
+    if (!props.virtualBoard && props.active && props.pageActive && !loaded.value) {
       void loadBoard()
       return
     }
@@ -391,6 +399,7 @@ onBeforeUnmount(stopPolling)
       @search="onSearch"
       @reset="onSearch"
     >
+      <slot name="board-mode" />
       <template #actions>
         <FilterCheckbox
           v-if="userStore.isLoggedIn && showMe !== false"
@@ -402,8 +411,9 @@ onBeforeUnmount(stopPolling)
       </template>
     </SearchFilterBar>
 
+    <slot name="notice" />
     <InlineNotice v-if="detail.board_frozen && !reveal" tone="warning">
-      {{ t('contests.frozenHint') }}
+      {{ t(virtualBoard ? 'contests.virtual.freeze' : 'contests.frozenHint') }}
     </InlineNotice>
 
     <InlineNotice v-if="reveal" tone="info">

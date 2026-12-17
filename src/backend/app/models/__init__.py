@@ -13,6 +13,8 @@ from app.models.contest import (  # noqa: F401
     ContestProblem,
     ContestRanking,
     ContestRegistration,
+    VirtualParticipant,
+    VirtualSession,
 )
 from app.models.judge import SandboxConfig, Submission, SubmissionTestCaseResult  # noqa: F401
 from app.models.org import Organization, OrgMember  # noqa: F401
@@ -66,6 +68,8 @@ __all__ = [
     "Contest",
     "ContestProblem",
     "ContestRegistration",
+    "VirtualParticipant",
+    "VirtualSession",
     "ContestRanking",
     "ContestBoardSnapshot",
     "SystemConfig",

@@ -68,6 +68,7 @@ def _aggregate_cells(
     contest: Contest,
     subs: list[ContestSubmissionRow],
     factor: int,
+    start_time: datetime | None = None,
 ) -> dict[tuple[uuid.UUID, uuid.UUID], tuple[CellState, ContestSubmissionRow | None]]:
     """榜单聚合唯一实现：终态提交 → 每格 CellState + 首过提交。
 
@@ -75,7 +76,7 @@ def _aggregate_cells(
     保证两条路径口径恒等。ACM：attempts = 首过前错误提交数，penalty = 分钟差 +
     attempts × 系数；IOI：score = 组内历史最高分。纯函数不落库。
     """
-    start = _aware(contest.start_time)
+    start = _aware(start_time or contest.start_time)
     grouped = _group_terminal(subs)
     result: dict[tuple[uuid.UUID, uuid.UUID], tuple[CellState, ContestSubmissionRow | None]] = {}
     for key, group in grouped.items():
@@ -110,6 +111,7 @@ def _aggregate_final_rows(
     contest_problems: list,
     factor: int,
     nickname_of: dict[uuid.UUID, str],
+    start_time: datetime | None = None,
 ) -> tuple[list[BoardRow], dict[tuple[uuid.UUID, uuid.UUID], CellState]]:
     """以 submissions 现算最终榜（与 _recompute_rankings 同口径，纯函数不落库）。
 
@@ -118,7 +120,7 @@ def _aggregate_final_rows(
     每格带上首过提交时刻（accepted_at）：滚榜大屏据此算「一血」，
     与实时榜口径一致，不改动缓存与落库字段。
     """
-    cell_state_full = _aggregate_cells(contest, subs, factor)
+    cell_state_full = _aggregate_cells(contest, subs, factor, start_time)
     cell_state = {key: state for key, (state, _first) in cell_state_full.items()}
     # 首过时刻：一血判定用（无首过 = 未通过）
     accepted_at_of = {

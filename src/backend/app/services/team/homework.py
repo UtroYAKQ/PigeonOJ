@@ -9,6 +9,7 @@ from app.enums import ProblemSetStatus, ProblemStatus, TeamStatus, SubmissionSta
 from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.team import Homework, HomeworkMember, HomeworkProblem, Team
+from app.models.user import User
 from app.schemas.homework import HomeworkDetail, HomeworkItem, HomeworkProgress, HomeworkSummary
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
 from app.services.problem import to_problem_detail
@@ -16,6 +17,11 @@ from app.services.team.scope import TeamScopedCases
 from app.utils.datetime import utcnow
 
 GATES = frozenset({GATE_VISIBILITY, GATE_ORG})
+
+
+def _contains(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 class HomeworkCases(TeamScopedCases):
@@ -45,11 +51,13 @@ class HomeworkCases(TeamScopedCases):
             raise APIError(RESOURCE_NOT_FOUND, "作业不存在", 404)
         return task, manager, member
 
-    async def list_tasks(self, user, team_id, page, page_size):
+    async def list_tasks(self, user, team_id, page, page_size, keyword=None):
         manager = await self._scope(user, team_id)
         stmt = select(Homework).where(Homework.team_id == team_id)
         if not manager:
             stmt = stmt.join(HomeworkMember).where(HomeworkMember.user_id == user.id)
+        if keyword and keyword.strip():
+            stmt = stmt.where(Homework.title.ilike(_contains(keyword.strip()), escape="\\"))
         total = await self.db.scalar(select(func.count()).select_from(stmt.subquery()))
         rows = await self.db.scalars(stmt.order_by(Homework.created_at.desc(), Homework.id)
                                      .offset((page - 1) * page_size).limit(page_size))
@@ -93,8 +101,8 @@ class HomeworkCases(TeamScopedCases):
             names = {person.user_id: person.nickname for person in people}
         roster = await self.db.scalars(select(HomeworkMember).where(
             HomeworkMember.homework_id == task.id, HomeworkMember.user_id.in_(names.keys())))
-        progress = {m.user_id: HomeworkProgress(user_id=m.user_id, nickname=names[m.user_id],
-                    feedback=m.feedback) for m in roster}
+        progress = {m.user_id: HomeworkProgress(user_id=m.user_id, nickname=names[m.user_id])
+                    for m in roster}
         rows = await self.db.execute(select(
             Submission.user_id, Submission.problem_id, func.max(Submission.score),
             func.bool_or(Submission.status == SubmissionStatus.ACCEPTED), func.bool_or(Submission.is_late)
@@ -146,29 +154,63 @@ class HomeworkCases(TeamScopedCases):
         await self._require_dispatcher().dispatch(sub)
         return SubmissionCreatedResponse(submission_id=str(sub.id), status=sub.status)
 
-    async def _student(self, user, team_id, homework_id, uid, *, edit=False):
-        _, manager, _ = await self._access(user, team_id, homework_id)
-        if not manager and (edit or uid != user.id):
-            await self.require_manager(user, team_id)
+    async def _student(self, user, team_id, homework_id, uid, *, after_due=False):
+        task, manager, viewer = await self._access(user, team_id, homework_id)
+        if not manager and uid != user.id:
+            if not (after_due and viewer and utcnow() >= task.due_at):
+                await self.require_manager(user, team_id)
         member = await self.db.get(HomeworkMember, (homework_id, uid))
         if not member or not await self.teams.is_active_member(team_id, uid):
             raise APIError(RESOURCE_NOT_FOUND, "成员不存在", 404)
         return member
 
-    async def feedback(self, user, team_id, homework_id, uid, body):
-        member = await self._student(user, team_id, homework_id, uid, edit=True)
-        member.feedback = body.feedback.strip() or None
-        await self.db.commit()
+    def _submission_query(self, homework_id):
+        return (
+            select(
+                Submission.id, Submission.user_id, User.nickname, Submission.problem_id,
+                Submission.status, Submission.score, Submission.time_used_ms,
+                Submission.memory_used_kb, Submission.language, Submission.created_at,
+                Submission.is_late,
+            )
+            .join(User, User.id == Submission.user_id)
+            .where(Submission.homework_id == homework_id)
+        )
 
-    async def attempts(self, user, team_id, homework_id, uid, page, page_size):
-        await self._student(user, team_id, homework_id, uid)
-        stmt = select(Submission.id, Submission.problem_id, Submission.status, Submission.score,
-                      Submission.language, Submission.created_at, Submission.is_late).where(
-            Submission.homework_id == homework_id, Submission.user_id == uid)
+    async def _page_submissions(self, stmt, page, page_size, *,
+                                problem_id=None, language=None, status=None):
+        if problem_id is not None:
+            stmt = stmt.where(Submission.problem_id == problem_id)
+        if language:
+            stmt = stmt.where(Submission.language == language)
+        if status:
+            stmt = stmt.where(Submission.status == status)
         total = await self.db.scalar(select(func.count()).select_from(stmt.subquery()))
         rows = await self.db.execute(stmt.order_by(Submission.created_at.desc(), Submission.id)
                                      .offset((page - 1) * page_size).limit(page_size))
         return rows.all(), total
+
+    async def attempts(self, user, team_id, homework_id, uid, page, page_size,
+                       problem_id=None, language=None, status=None):
+        await self._student(user, team_id, homework_id, uid)
+        await self.submissions.validate_language_filter(language)
+        stmt = self._submission_query(homework_id).where(Submission.user_id == uid)
+        return await self._page_submissions(stmt, page, page_size, problem_id=problem_id,
+                                            language=language, status=status)
+
+    async def all_submissions(self, user, team_id, homework_id, page, page_size,
+                              problem_id=None, language=None, status=None, keyword=None):
+        task, manager, viewer = await self._access(user, team_id, homework_id)
+        if not manager and not (viewer and utcnow() >= task.due_at):
+            await self.require_manager(user, team_id)
+        await self.submissions.validate_language_filter(language)
+        member_ids = await self.teams.list_active_member_ids(team_id)
+        if not member_ids:
+            return [], 0
+        stmt = self._submission_query(homework_id).where(Submission.user_id.in_(member_ids))
+        if keyword and keyword.strip():
+            stmt = stmt.where(User.nickname.ilike(_contains(keyword.strip()), escape="\\"))
+        return await self._page_submissions(stmt, page, page_size, problem_id=problem_id,
+                                            language=language, status=status)
 
     async def submission(self, user, team_id, homework_id, sid):
         uid = await self.db.scalar(select(Submission.user_id).where(
@@ -176,5 +218,5 @@ class HomeworkCases(TeamScopedCases):
         ))
         if uid is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
-        await self._student(user, team_id, homework_id, uid)
+        await self._student(user, team_id, homework_id, uid, after_due=True)
         return await self.submissions.build_detail_by_id(sid)

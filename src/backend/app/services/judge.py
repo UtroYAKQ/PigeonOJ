@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -450,6 +451,8 @@ class SubmissionService(ActorScope):
         code: str,
         contest_phase: str,
         rule_type: RuleType,
+        virtual_session_id: uuid.UUID | None = None,
+        submitted_at: datetime | None = None,
         context_type: str = SubmissionContextType.GLOBAL,
         context_org_id: uuid.UUID | None = None,
         context_team_id: uuid.UUID | None = None,
@@ -476,6 +479,8 @@ class SubmissionService(ActorScope):
                 contest_id=contest_id,
                 rule_type=rule_type,
                 contest_phase=contest_phase,
+                virtual_session_id=virtual_session_id,
+                created_at=submitted_at,
                 status=SubmissionStatus.PENDING,
                 context_type=context_type,
                 context_org_id=context_org_id,
@@ -592,7 +597,7 @@ class SubmissionService(ActorScope):
         )
         submission = await self.submissions.get_by_id(submission_id)
         if (submission is None or submission.problem_id != problem_id
-                or ((submission.contest_phase == "pre" or submission.homework_id is not None)
+                or ((submission.contest_phase in ("pre", "virtual") or submission.homework_id is not None)
                     and not (await self._actor_for(user)).is_admin)):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return await self.build_detail(submission)
