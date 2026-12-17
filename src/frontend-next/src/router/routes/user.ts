@@ -2,7 +2,7 @@ import { withRelatedPages, userContexts } from './relatedPages'
 import type { RouteRecordRaw } from 'vue-router'
 
 import { contextRoot } from '../contextNavigation'
-import { buildProblemContextRoutes } from './problemContextRoutes'
+import { buildProblemContextRoutes, buildVirtualProblemRoute } from './problemContextRoutes'
 
 /** 个人中心复用 UserCenterLayout，详情页保留 /user 上下文，侧栏仍为前台导航。 */
 function contestChildren(kind: 'team' | 'public'): RouteRecordRaw[] {
@@ -10,6 +10,9 @@ function contestChildren(kind: 'team' | 'public'): RouteRecordRaw[] {
   const base = team ? 'contests/team/:teamId/:cid' : 'contests/public/:cid'
   const name = team ? 'user-team-contest' : 'user-public-contest'
   return [
+    buildVirtualProblemRoute(base, `${name}-virtual-problem`, [
+      { titleKey: 'userHome.contests', path: '/user/contests' },
+    ]),
     buildProblemContextRoutes({
       groupPath: `${base}/problems/:problemId`,
       problemName: `${name}-problem`,

@@ -1,5 +1,7 @@
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router'
 
+import { virtualContestViewPath, virtualProblemContestPath } from '../virtualContestNavigation'
+
 export interface ProblemCrumb {
   titleKey: string
   path: string | ((route: RouteLocationNormalizedLoaded) => string)
@@ -130,6 +132,50 @@ export function buildProblemContextRoutes(def: ProblemContextDef): RouteRecordRa
           contextPage: true,
           contestGate,
           breadcrumbParent: solutionParents,
+        },
+      },
+    ],
+  }
+}
+
+/** Use the normal editor/result page layout with virtual-session-only endpoints. */
+export function buildVirtualProblemRoute(
+  contestPath: string,
+  name: string,
+  parents: ProblemCrumb[] = [],
+): RouteRecordRaw {
+  const problemRoute = (route: RouteLocationNormalizedLoaded) =>
+    route.path.replace(/\/submissions\/[^/]+\/?$/, '')
+  const problemParents: ProblemCrumb[] = [
+    ...parents,
+    {
+      titleKey: 'contests.detail.title',
+      path: (route) =>
+        virtualContestViewPath(virtualProblemContestPath(problemRoute(route)), String(route.params.virtualId), 'problems'),
+    },
+  ]
+  const pageMeta = { requiresAuth: true, hidden: true, contextPage: true }
+  return {
+    path: `${contestPath}/virtual/:virtualId/problems/:problemId`,
+    children: [
+      {
+        path: '',
+        name,
+        component: () => import('@/views/contests/VirtualProblemView.vue'),
+        meta: {
+          ...pageMeta,
+          titleKey: 'problems.detail.title',
+          breadcrumbParent: problemParents,
+        },
+      },
+      {
+        path: 'submissions/:id',
+        name: `${name}-submission`,
+        component: () => import('@/views/contests/VirtualSubmissionView.vue'),
+        meta: {
+          ...pageMeta,
+          titleKey: 'problems.submission.title',
+          breadcrumbParent: [...problemParents, { titleKey: 'problems.detail.title', path: problemRoute }],
         },
       },
     ],
