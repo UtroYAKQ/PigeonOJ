@@ -27,6 +27,8 @@ export const adminContexts = {
   '/admin/problem-sets': 'nav.problemSetsManage',
   '/admin/contests/:cid': 'contests.tools.title',
   '/admin/contests': 'nav.contestsManage',
+  '/admin/virtual-sessions': 'nav.virtualManage',
+  '/admin/homeworks': 'nav.homeworksManage',
   '/admin/teams': 'nav.teamsManage',
   '/admin/orgs': 'nav.orgsManage',
   '/admin/solutions': 'nav.solutionsManage',

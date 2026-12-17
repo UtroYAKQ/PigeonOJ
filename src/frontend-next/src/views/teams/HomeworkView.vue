@@ -264,7 +264,11 @@ onBeforeUnmount(() => {
             value="roster"
             :class="tabClass('roster', 'flex min-h-0 flex-col')"
           >
-            <HomeworkRosterPanel :task="task" />
+            <HomeworkRosterPanel
+              :team-id="teamId"
+              :task="task"
+              :active="activeTab === 'roster'"
+            />
           </TabsContent>
         </Tabs>
       </template>

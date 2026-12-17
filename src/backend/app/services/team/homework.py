@@ -4,15 +4,27 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 
-from app.access import GATE_ORG, GATE_VISIBILITY
-from app.access import SubmissionScope
+from app.access import GATE_ORG, GATE_VISIBILITY, SubmissionScope, require_org_role
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
-from app.enums import ProblemSetStatus, ProblemStatus, TeamStatus, SubmissionStatus, SubmissionContextType
+from app.enums import (
+    ProblemSetStatus, ProblemStatus, ProblemVisibility, RoleLevel, SubmissionContextType, TeamStatus,
+)
 from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.team import Homework, HomeworkMember, HomeworkProblem, Team
 from app.models.user import User
-from app.schemas.homework import HomeworkDetail, HomeworkItem, HomeworkProgress, HomeworkSummary
+from app.schemas.homework import (
+    AdminHomeworkDetail,
+    AdminHomeworkProblem,
+    AdminHomeworkRow,
+    AdminHomeworkUpdate,
+    HomeworkAdminSummary,
+    HomeworkDetail,
+    HomeworkItem,
+    HomeworkProgress,
+    HomeworkStanding,
+    HomeworkSummary,
+)
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
 from app.services.problem import to_problem_detail
 from app.services.team.scope import TeamScopedCases
@@ -32,8 +44,12 @@ def _submissions_scope(task: Homework, manager: bool, now: datetime) -> Submissi
 
 
 class HomeworkCases(TeamScopedCases):
-    def __init__(self, db, *, teams, problems, submissions, set_repo, team_roles, self_test, dispatcher):
-        super().__init__(db, team_roles=team_roles, self_test=self_test, dispatcher=dispatcher)
+    def __init__(self, db, *, teams, problems, submissions, set_repo, problem_repo, homework_repo,
+                 team_roles, org_roles, self_test, dispatcher):
+        super().__init__(db, team_roles=team_roles, org_roles=org_roles,
+                         self_test=self_test, dispatcher=dispatcher)
+        self.problem_repo = problem_repo
+        self.homework_repo = homework_repo
         self.teams = teams
         self.problems = problems
         self.submissions = submissions
@@ -70,26 +86,129 @@ class HomeworkCases(TeamScopedCases):
                                      .offset((page - 1) * page_size).limit(page_size))
         return rows.all(), total
 
+    async def count_team_homeworks(self, team_ids: list[UUID]) -> dict[UUID, int]:
+        """批量统计各团队作业数（团队空间管理端展示用）。"""
+        return await self.teams.count_team_homeworks(team_ids)
+
+    async def admin_list_tasks(self, team_id: UUID, *, keyword: str | None,
+                               page: int, page_size: int) -> tuple[list[HomeworkAdminSummary], int]:
+        """团队作业管理视图（admin 全量，免成员门与团队状态门）。"""
+        stmt = select(Homework).where(Homework.team_id == team_id)
+        if keyword and keyword.strip():
+            stmt = stmt.where(Homework.title.ilike(_contains(keyword.strip()), escape="\\"))
+        total = await self.db.scalar(select(func.count()).select_from(stmt.subquery()))
+        rows = (await self.db.scalars(
+            stmt.order_by(Homework.created_at.desc(), Homework.id)
+            .offset((page - 1) * page_size).limit(page_size)
+        )).all()
+        ids = [row.id for row in rows]
+        problem_counts: dict[UUID, int] = {}
+        member_counts: dict[UUID, int] = {}
+        if ids:
+            problem_rows = await self.db.execute(
+                select(HomeworkProblem.homework_id, func.count())
+                .where(HomeworkProblem.homework_id.in_(ids))
+                .group_by(HomeworkProblem.homework_id)
+            )
+            problem_counts = {homework_id: int(count) for homework_id, count in problem_rows.all()}
+            active_ids = await self.teams.list_active_member_ids(team_id)
+            if active_ids:
+                member_rows = await self.db.execute(
+                    select(HomeworkMember.homework_id, func.count())
+                    .where(HomeworkMember.homework_id.in_(ids),
+                           HomeworkMember.user_id.in_(active_ids))
+                    .group_by(HomeworkMember.homework_id)
+                )
+                member_counts = {homework_id: int(count) for homework_id, count in member_rows.all()}
+        items = []
+        for row in rows:
+            data = HomeworkSummary.model_validate(row)
+            items.append(HomeworkAdminSummary(
+                **data.model_dump(),
+                problem_count=problem_counts.get(row.id, 0),
+                member_count=member_counts.get(row.id, 0),
+            ))
+        return items, int(total or 0)
+
+    async def admin_page(self, *, page, page_size, keyword, status, allow_late):
+        rows, total = await self.homework_repo.admin_page(
+            page=page, page_size=page_size, keyword=keyword, status=status, allow_late=allow_late, now=utcnow()
+        )
+        return [AdminHomeworkRow.model_validate(row) for row in rows], total
+
+    async def admin_detail(self, homework_id: UUID) -> AdminHomeworkDetail:
+        row = await self.homework_repo.admin_detail(homework_id)
+        if row is None:
+            raise APIError(RESOURCE_NOT_FOUND, "作业不存在", 404)
+        problems = await self.homework_repo.admin_problems(homework_id)
+        return AdminHomeworkDetail(
+            **AdminHomeworkRow.model_validate(row).model_dump(), instructions=row.instructions,
+            problems=[AdminHomeworkProblem(id=pid, title=title, org_id=org) for pid, title, org in problems],
+        )
+
+    async def admin_members(self, homework_id: UUID, page, page_size, keyword):
+        task = await self.db.get(Homework, homework_id)
+        if task is None:
+            raise APIError(RESOURCE_NOT_FOUND, "作业不存在", 404)
+        return await self._standings(task, page, page_size, keyword)
+
+    async def admin_update(self, homework_id: UUID, body: AdminHomeworkUpdate) -> None:
+        row = await self.homework_repo.for_update(homework_id)
+        if row is None:
+            raise APIError(RESOURCE_NOT_FOUND, "作业不存在", 404)
+        task, team_status = row
+        if team_status != TeamStatus.ACTIVE:
+            raise APIError(RESOURCE_STATE_CONFLICT, "团队已解散", 409)
+        now = utcnow()
+        start, due = body.starts_at or task.starts_at, body.due_at or task.due_at
+        if start != task.starts_at:
+            if task.starts_at <= now:
+                raise APIError(RESOURCE_STATE_CONFLICT, "作业开始后不能修改开始时间", 409)
+            if start <= now:
+                raise APIError(RESOURCE_STATE_CONFLICT, "新的开始时间须晚于当前时间", 400)
+        if due <= start or (due != task.due_at and due <= now):
+            raise APIError(RESOURCE_STATE_CONFLICT, "截止时间必须晚于开始时间和当前时间", 400)
+        for key, value in body.model_dump(exclude_unset=True).items():
+            setattr(task, key, value)
+
+    async def _problem_ids(self, user, team_id, body) -> list[UUID]:
+        if body.problem_ids is not None:
+            found = await self.problem_repo.list_team_arrangeable(team_id, user.id, body.problem_ids)
+            if len(found) != len(body.problem_ids):
+                raise APIError(RESOURCE_STATE_CONFLICT, "作业包含未发布或不可用的题目", 400)
+            return body.problem_ids
+
+        team = await self.teams.get_team_or_404(team_id)
+        if team.org_id is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
+        await require_org_role(await self._actor_for(user), team.org_id, level=RoleLevel.ADMIN)
+        source = await self.set_repo.get_by_id(body.org_set_id)
+        if not source or source.org_id != team.org_id or source.status != ProblemSetStatus.ACTIVE:
+            raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
+        items = await self.set_repo.list_items_with_problem(source.id)
+        if not items or any(
+            p.status != ProblemStatus.PUBLISHED or not (
+                p.org_id == team.org_id or (p.org_id is None and p.visibility == ProblemVisibility.PUBLIC)
+            ) for _, p in items
+        ):
+            raise APIError(RESOURCE_STATE_CONFLICT, "请选择非空且题目均可用的组织题单", 400)
+        return [p.id for _, p in items]
+
     async def create(self, user, team_id, body):
         await self.require_manager(user, team_id)
         await self._scope(user, team_id)
-        source = await self.set_repo.get_by_id(body.set_id)
-        if not source or source.team_id != team_id or source.status != ProblemSetStatus.ACTIVE:
-            raise APIError(RESOURCE_NOT_FOUND, "团队题单不存在", 404)
-        items = await self.set_repo.list_items_with_problem(source.id)
-        if not items or any(problem.status != ProblemStatus.PUBLISHED for _, problem in items):
-            raise APIError(RESOURCE_STATE_CONFLICT, "请选择非空且题目均已发布的题单", 400)
+        problem_ids = await self._problem_ids(user, team_id, body)
         now = utcnow()
         start = body.starts_at or now
         if body.due_at <= max(start, now):
             raise APIError(RESOURCE_STATE_CONFLICT, "截止时间必须晚于开始时间和当前时间", 400)
         ids = await self.teams.list_active_member_ids(team_id)
-        task = Homework(team_id=team_id, creator_id=user.id, starts_at=start,
-                        **body.model_dump(exclude={"starts_at"}))
+        task = Homework(team_id=team_id, creator_id=user.id, starts_at=start, set_id=body.org_set_id,
+                        **body.model_dump(exclude={"starts_at", "org_set_id", "problem_ids"}))
         self.db.add(task)
         await self.db.flush()
-        self.db.add_all(HomeworkProblem(homework_id=task.id, problem_id=p.id, position=i)
-                        for i, (_, p) in enumerate(items))
+        self.db.add_all(HomeworkProblem(homework_id=task.id, problem_id=pid, position=i)
+                        for i, pid in enumerate(problem_ids))
         self.db.add_all(HomeworkMember(homework_id=task.id, user_id=uid) for uid in ids)
         await self.db.commit()
         return task
@@ -102,30 +221,34 @@ class HomeworkCases(TeamScopedCases):
             rows = await self.db.execute(select(Problem.id, Problem.title).join(HomeworkProblem)
                 .where(HomeworkProblem.homework_id == task.id).order_by(HomeworkProblem.position))
             problems = [HomeworkItem(id=pid, title=title) for pid, title in rows]
-        names = {user.id: user.nickname}
-        if manager:
-            people = await self.teams.list_active_member_briefs(team_id)
-            names = {person.user_id: person.nickname for person in people}
-        roster = await self.db.scalars(select(HomeworkMember).where(
-            HomeworkMember.homework_id == task.id, HomeworkMember.user_id.in_(names.keys())))
-        progress = {m.user_id: HomeworkProgress(user_id=m.user_id, nickname=names[m.user_id])
-                    for m in roster}
-        rows = await self.db.execute(select(
-            Submission.user_id, Submission.problem_id, func.max(Submission.score),
-            func.bool_or(Submission.status == SubmissionStatus.ACCEPTED), func.bool_or(Submission.is_late)
-        ).where(Submission.homework_id == task.id, Submission.user_id.in_(progress.keys()))
-         .group_by(Submission.user_id, Submission.problem_id))
-        for uid, pid, score, accepted, late in rows:
+        mine = [HomeworkProgress(user_id=user.id, nickname=user.nickname)] if member else []
+        await self._fill_scores(task.id, mine)
+        return HomeworkDetail(**HomeworkSummary.model_validate(task).model_dump(),
+            problems=problems, members=mine,
+            member_count=await self.homework_repo.member_count(team_id, task.id) if manager else None,
+            submissions_scope=_submissions_scope(task, manager, now), server_now=now,
+            can_manage=manager, can_submit=bool(member and now >= task.starts_at
+                                               and (now < task.due_at or task.allow_late)))
+
+    async def members(self, user, team_id, homework_id, page, page_size, keyword):
+        await self.require_manager(user, team_id)
+        task, _, _ = await self._access(user, team_id, homework_id)
+        return await self._standings(task, page, page_size, keyword)
+
+    async def _standings(self, task: Homework, page, page_size, keyword):
+        rows, total = await self.homework_repo.member_page(task.team_id, task.id, page, page_size, keyword)
+        standings = [HomeworkStanding(user_id=uid, nickname=name, rank=rank) for uid, name, rank in rows]
+        await self._fill_scores(task.id, standings)
+        return standings, total
+
+    async def _fill_scores(self, homework_id: UUID, members: list[HomeworkProgress]) -> None:
+        progress = {row.user_id: row for row in members}
+        for uid, pid, score, accepted, late in await self.homework_repo.scores(homework_id, list(progress)):
             row = progress[uid]
             row.scores[pid] = score
             row.late |= late
             if accepted:
                 row.solved.add(pid)
-        return HomeworkDetail(**HomeworkSummary.model_validate(task).model_dump(),
-            problems=problems, members=sorted(progress.values(), key=lambda row: row.nickname),
-            submissions_scope=_submissions_scope(task, manager, now), server_now=now,
-            can_manage=manager, can_submit=bool(member and now >= task.starts_at
-                                               and (now < task.due_at or task.allow_late)))
 
     async def _problem(self, user, team_id, homework_id, problem_id):
         task, manager, member = await self._access(user, team_id, homework_id)

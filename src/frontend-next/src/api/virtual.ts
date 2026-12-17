@@ -1,8 +1,10 @@
 import { apiRequest } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
+  Board,
   BoardRow,
   ContestDetail,
+  ContestRuleType,
   ContestStatusType,
   ContestSubmissionItem,
   PageResult,
@@ -20,6 +22,55 @@ export interface Attempt {
   finished_at: string | null
   status: ContestStatusType
   running: boolean
+}
+
+export interface AdminVirtualSummary extends Attempt {
+  creator_id: string
+  creator_nickname: string
+  team_name: string | null
+  rule_type: ContestRuleType
+  participant_count: number
+  submission_count: number
+}
+
+export interface AdminVirtualDetail extends AdminVirtualSummary {
+  participants: { user_id: string; nickname: string; joined_at: string }[]
+  problems: ContestDetail['problems']
+  board: Board
+}
+
+export function adminVirtualSessions(query: {
+  page: number
+  page_size: number
+  keyword?: string
+  status?: ContestStatusType
+  contest_type?: 'public' | 'team'
+}) {
+  return apiRequest<PageResult<AdminVirtualSummary>>(
+    'GET',
+    '/admin/virtual-sessions' + buildQuery(query),
+  )
+}
+
+export function adminVirtualDetail(id: string) {
+  return apiRequest<AdminVirtualDetail>('GET', `/admin/virtual-sessions/${id}`)
+}
+
+export function adminVirtualSubmissions(
+  id: string,
+  query: {
+    page?: number
+    page_size?: number
+    keyword?: string
+    language?: string
+    problem_id?: string
+    status?: string
+  } = {},
+) {
+  return apiRequest<PageResult<ContestSubmissionItem>>(
+    'GET',
+    `/admin/virtual-sessions/${id}/submissions${buildQuery(query)}`,
+  )
 }
 
 export type VirtualBoard = 'room' | 'history'
@@ -59,11 +110,15 @@ export function virtualApi(cid: string, sid = '') {
         startTime == null ? {} : { start_time: new Date(startTime).toISOString() },
       ),
     state: (board?: VirtualBoard, options?: { includeBoard: boolean; includeRecords: boolean }) =>
-      apiRequest<VirtualState>('GET', path + buildQuery({
-        board,
-        include_board: options?.includeBoard === false ? 'false' : undefined,
-        include_records: options?.includeRecords === false ? 'false' : undefined,
-      })),
+      apiRequest<VirtualState>(
+        'GET',
+        path +
+          buildQuery({
+            board,
+            include_board: options?.includeBoard === false ? 'false' : undefined,
+            include_records: options?.includeRecords === false ? 'false' : undefined,
+          }),
+      ),
     join: () => apiRequest<Attempt>('POST', path + '/join'),
     problem: (id: string) =>
       apiRequest<ProblemDetail>('GET', path + '/problems/' + encodeURIComponent(id)),

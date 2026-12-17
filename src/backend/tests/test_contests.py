@@ -1781,6 +1781,28 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     assert state["frozen"] and state["me"]["solved"] == 1
     assert len(state["rows"]) == 2 and state["rows"][1]["cells"][0]["attempts"] == 1
     assert state["me"]["total_penalty" if rule == "ACM" else "total_score"] == (8 if rule == "ACM" else 100)
+    # Admin reads never join a room or merge the original contest into its board.
+    admin_root = "/api/v1/admin/virtual-sessions"
+    room = f"{admin_root}/{sid}"
+    for endpoint in (admin_root, room, room + "/submissions"):
+        assert (await client.get(endpoint, headers=user_headers)).json()["code"] == 2003
+    for keyword in (sid[:8], state["me"]["nickname"]):
+        result = await client.get(admin_root, headers=admin_headers, params={
+            "keyword": keyword, "contest_type": "public", "status": "running", "page_size": 1,
+        })
+        assert result.json()["code"] == 0, result.text
+        assert result.json()["data"]["items"][0]["id"] == sid
+    overview = (await client.get(room, headers=admin_headers)).json()["data"]
+    assert overview["participant_count"] == overview["submission_count"] == 1
+    assert overview["participants"][0]["user_id"] == overview["creator_id"]
+    assert overview["board"]["rows"] == [state["me"]]
+    assert not overview["board"]["board_frozen"]
+    records = (await client.get(room + "/submissions", headers=admin_headers, params={
+        "problem_id": pid, "status": "accepted", "language": "cpp17", "keyword": state["me"]["nickname"],
+    })).json()["data"]
+    assert records["total"] == 1 and records["items"][0]["id"] == record
+    assert "code" not in records["items"][0]
+    assert not (await client.get(path, headers=admin_headers)).json()["data"]["joined"]
     assert (await client.post(path + "/finish", headers=user_headers)).status_code in (404, 405)
     async with SessionLocal() as db:
         session = await db.get(VirtualSession, uuid_mod.UUID(sid))
@@ -1794,6 +1816,10 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     assert history.json()["data"]["items"][0]["id"] == sid
     again = (await client.post(url, headers=user_headers)).json()["data"]["id"]
     assert again != sid
+    assert (await client.get(f"{admin_root}/{again}/submissions", headers=admin_headers)).json()["data"]["total"] == 0
+    finished = (await client.get(admin_root, headers=admin_headers,
+                                 params={"status": "finished", "keyword": sid})).json()["data"]
+    assert finished["total"] == 1 and finished["items"][0]["id"] == sid
     async with SessionLocal() as db:
         session = await db.get(VirtualSession, uuid_mod.UUID(again))
         session.start_time -= timedelta(hours=3)

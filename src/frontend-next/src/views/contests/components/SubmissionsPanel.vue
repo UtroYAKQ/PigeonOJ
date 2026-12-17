@@ -30,7 +30,14 @@ import { formatDateTime } from '@/utils/format'
 import type { ContestDetail, ContestSubmissionItem } from '@/types'
 
 const props = defineProps<{
-  detail: ContestDetail
+  detail: Pick<
+    ContestDetail,
+    'id' | 'can_manage' | 'end_time' | 'status' | 'submissions_scope' | 'my_registration' | 'problems' | 'rule_type'
+  >
+  loadVirtualRecords?: (
+    query: Parameters<typeof listContestSubmissions>[1],
+  ) => ReturnType<typeof listContestSubmissions>
+  recordPath?: (row: ContestSubmissionItem) => string
   teamId: string | null
   contextBase: string
   active: boolean
@@ -100,7 +107,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
     {
       key: 'problem_title',
       title: t('contests.submissions.problem'),
-      width: '220px',
+      width: props.loadVirtualRecords ? undefined : '220px',
       cell: (row) =>
         h(
           'span',
@@ -112,7 +119,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
     {
       key: 'nickname',
       title: t('contests.submissions.user'),
-      width: '150px',
+      width: props.loadVirtualRecords ? '130px' : '150px',
       cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
       cellClass: 'font-medium',
     },
@@ -165,7 +172,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
       cellClass: 'text-[12.5px] text-muted-foreground',
     },
   )
-  return list
+  return props.loadVirtualRecords ? list.filter((col) => col.key !== 'contest_phase') : list
 })
 
 async function load(silent = false, retryDenied = true): Promise<void> {
@@ -182,23 +189,19 @@ async function load(silent = false, retryDenied = true): Promise<void> {
   const seq = beginLoad()
   subsLoading.value = !silent
   try {
-    const result = await (props.teamId
-      ? listTeamContestSubmissions(props.teamId, props.detail.id, {
-          page: page.value,
-          page_size: pageSize.value,
-          keyword: query.keyword || undefined,
-          language: query.language === 'all' ? undefined : query.language,
-          problem_id: query.problemId === 'all' ? undefined : query.problemId,
-          status: query.status === 'all' ? undefined : query.status,
-        })
-      : listContestSubmissions(props.detail.id, {
-          page: page.value,
-          page_size: pageSize.value,
-          keyword: query.keyword || undefined,
-          language: query.language === 'all' ? undefined : query.language,
-          problem_id: query.problemId === 'all' ? undefined : query.problemId,
-          status: query.status === 'all' ? undefined : query.status,
-        }))
+    const params = {
+      page: page.value,
+      page_size: pageSize.value,
+      keyword: query.keyword || undefined,
+      language: query.language === 'all' ? undefined : query.language,
+      problem_id: query.problemId === 'all' ? undefined : query.problemId,
+      status: query.status === 'all' ? undefined : query.status,
+    }
+    const result = await (props.loadVirtualRecords
+      ? props.loadVirtualRecords(params)
+      : props.teamId
+        ? listTeamContestSubmissions(props.teamId, props.detail.id, params)
+        : listContestSubmissions(props.detail.id, params))
     if (!isCurrent(seq)) return
     submissions.value = result.items
     total.value = result.total
@@ -233,7 +236,7 @@ function onSearch(): void {
 
 function openSubmission(row: ContestSubmissionItem): void {
   if (props.personalRecords !== undefined) return emit('record', row.id)
-  void router.push(`${props.contextBase}/submissions/${row.id}`)
+  void router.push(props.recordPath?.(row) ?? `${props.contextBase}/submissions/${row.id}`)
 }
 
 function onPageChange(value: number): void {

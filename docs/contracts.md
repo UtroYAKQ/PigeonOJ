@@ -510,9 +510,14 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 ### 6.7 团队作业
 
-团队管理者从本团队启用中的非空题单发布作业，所有题目须已发布。发布时复制题目 ID 和顺序、当前在册成员 ID（含教练），题面和测试数据仍使用当前题目。之后加入的成员不自动纳入，退队成员不能进入，管理视图只显示仍在册的作业成员。团队解散后停止访问。
+团队管理者独立编排作业。发布时复制题目 ID 和顺序、当前在册成员 ID（含教练），题面和测试数据仍使用当前题目。之后加入的成员不自动纳入，退队成员不能进入，管理视图只显示仍在册的作业成员。团队解散后停止团队端访问，站点管理员仍可通过 §12.3 只读查看。
 
-- `homeworks` 保存 id、team_id、creator_id、set_id、title、instructions、starts_at、due_at、allow_late、show_editorial、created_at。
+创建时以下两种来源必须且只能选一种，均不创建团队题单或新增团队题库引用。旧创建参数 `set_id` 不再接受。
+
+- `problem_ids` 按传入顺序保存 1–200 个不重复的题目 ID，候选与团队题单编排一致（已发布的团队引用题或全站公开题）。
+- `org_set_id` 选择本团队所属组织的启用中非空预设题单。须同时具有该组织管理权限，按题单顺序复制已发布的本组织题或全站公开题。题单可重复用于不同作业，后续编排不改变既有作业。跨组织、团队题单、已下线题单返回 3001，题目不可用或空题单返回 3002。
+
+- `homeworks` 保存 id、team_id、creator_id、set_id、title、instructions、starts_at、due_at、allow_late、show_editorial、created_at。响应中的 set_id 为来源组织题单 ID，自主组题为 null，历史作业保留原来源 ID。
 - `homework_problems` 主键 (homework_id, problem_id)，position 从 0 开始。
 - `homework_members` 主键 (homework_id, user_id)。
 
@@ -521,8 +526,9 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 方法 | 相对路径 | 规则 |
 | --- | --- | --- |
 | GET | 根 | 管理者查看全部，成员查看分配给本人的作业，按发布时间倒序 |
-| POST | 根 | 管理者发布，传 set_id、title（1–128 字）、instructions（至多 4000 字）、starts_at（省略或 null 立即开始）、due_at（晚于当前及开始时间）、allow_late 和 show_editorial（默认 false）。时间须含时区 |
-| GET | /{hid} | problems、members、can_manage、can_submit、submissions_scope、server_now。管理者可看全队进度，成员仅见本人。开始前仅管理者可见题目 |
+| POST | 根 | 管理者发布，传上述来源之一、title（1–128 字）、instructions（至多 4000 字）、starts_at（省略或 null 立即开始）、due_at（晚于当前及开始时间）、allow_late 和 show_editorial（默认 false）。时间须含时区 |
+| GET | /{hid} | problems、members、member_count、can_manage、can_submit、submissions_scope、server_now。members 只含本人进度，未分配则为空；member_count 为仍在册的作业成员数，仅管理者可见，其他人返回 null。开始前仅管理者可见题目 |
+| GET | /{hid}/members | 仅团队管理者可查成员成绩。总分降序，同分并列（1、1、3），同分按昵称、用户 ID 升序。keyword 按昵称模糊匹配并保留原排名，page、page_size 默认 1、20，最大每页 100。返回 items、total、page、page_size，每项含 rank、user_id、nickname、scores、solved、late，未提交者以零分纳入分页 |
 | GET | /{hid}/problems/{pid} | 校验作业归属、成员与题目。show_editorial 控制截止前作业页题解入口，其他入口仍遵循题目原权限 |
 | POST | /{hid}/problems/{pid}/run-code | 作业内自测，同团队题单自测 |
 | POST | /{hid}/problems/{pid}/submissions | language、code。仅名单内成员，时间窗 [starts_at, due_at)，允许补交时截止后标记 is_late。未开放或禁止补交返回 3002，题目不可见返回 3001 |
@@ -883,6 +889,8 @@ CHECK (register_end_time <= end_time)
 
 个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、start_time、end_time、finished_at、status、running。虚拟参与记录不写入正式报名表。
 
+站点管理员通过 §12.3 的独立接口查看全站场次。管理员访问前台场次链接时仍受上述参赛规则限制。
+
 **榜单及计分**
 
 - 本场榜单包含全部虚拟参赛者，按统一开始时间计算 ACM 罚时，IOI 取本场各题最高分。历史回放榜单将本场参赛者与原比赛 official 成绩合并，排除所有已加入者的原成绩，一血按开赛后的相对用时比较。默认单人显示历史回放，多人显示本场榜单。均沿用正式排序。
@@ -1206,6 +1214,13 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | /admin/users | 用户列表 |
+| GET | /admin/virtual-sessions | 按开始时间倒序查询全站场次。keyword 匹配原比赛名、团队名、参赛人昵称或场次 UUID 前缀，支持 status（scheduled / running / finished）和 contest_type（public / team）。返回 §9.7 摘要及 creator_id、creator_nickname、team_name、rule_type、participant_count、submission_count。场次和提交列表均按 page、page_size 分页（默认 1、20，上限 100） |
+| GET | /admin/virtual-sessions/{sid} | 场次摘要、participants（user_id、nickname、joined_at）、problems 和真实 board（仅本场，含封榜期成绩，无历史回放，me 为 null） |
+| GET | /admin/virtual-sessions/{sid}/submissions | 本场提交摘要，按提交时间倒序，支持 keyword（提交人昵称）、problem_id、language、status，列表不含代码。场次不存在返回 3001 |
+| GET | /admin/homeworks | 全站作业，按创建时间倒序。keyword 匹配作业、团队、组织名或布置人昵称，status 为 scheduled / running / closed（未开始 / 进行中 / 已截止），allow_late 为布尔筛选。返回 id、title、team_id、team_name、team_status、org_name、creator_nickname、problem_count、member_count 及四项可调设置。与下方成员接口均按 page、page_size 分页（默认 1、20，上限 100） |
+| GET | /admin/homeworks/{hid} | 上述字段及 instructions、按作业顺序排列的 problems（id、title、org_id） |
+| GET | /admin/homeworks/{hid}/members | 成员成绩，keyword 按昵称搜索，范围、排名与 §6.7 一致 |
+| PATCH | /admin/homeworks/{hid} | 只接受 starts_at、due_at、allow_late、show_editorial 的非空子集，成功返回 null。作业开始后锁定开始时间，修改的时间必须在未来，截止时间须晚于开始时间。允许延期重开，不重算历史补交标记和成绩。时间冲突或团队已解散返回 3002 |
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
 | GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备；`keyword` 模糊匹配昵称 / 邮箱） |
 | GET | /admin/submissions | 全站提交面板。历史字段 `problem_scope` 按提交入口（global / team / org）展示和筛选，附 `team_name`、`org_name`、`contest_title`、`rule_type`、`contest_phase`、`homework_title`、`is_late`。支持 `submission_id`、`problem_id` 精确查询，`submission_prefix`、`problem_prefix` 按 UUID 前 8 位十六进制跨页匹配，`contest_title` 和 `source_name` 分别按比赛名称、来源团队或组织名称模糊匹配。各条件取交集 |

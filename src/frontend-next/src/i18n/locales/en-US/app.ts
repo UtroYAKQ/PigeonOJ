@@ -54,6 +54,8 @@ export default {
     problemSets: 'Problem sets',
     problemSetsManage: 'Manage problem sets',
     contestsManage: 'Manage contests',
+    virtualManage: 'Virtual contests',
+    homeworksManage: 'Manage assignments',
     teamsManage: 'Manage teams',
     problemsManage: 'Manage problems',
     contests: 'Contests',

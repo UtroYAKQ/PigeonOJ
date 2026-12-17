@@ -5,6 +5,7 @@ from app.services.contest.team import TeamContestCases
 from app.services.problem.team import TeamProblemCases
 from app.services.problem_set.team import TeamProblemSetCases
 from app.services.team import TeamService
+from app.services.team.homework import HomeworkCases
 from app.schemas.team import TeamAdminDetail, TeamAdminSummary
 
 class TeamAdminService:
@@ -16,11 +17,13 @@ class TeamAdminService:
         problem_team: TeamProblemCases,
         set_team: TeamProblemSetCases,
         contest_team: TeamContestCases,
+        homework_team: HomeworkCases,
     ) -> None:
         self.teams = teams
         self.problem_team = problem_team
         self.set_team = set_team
         self.contest_team = contest_team
+        self.homework_team = homework_team
 
     async def list_teams(
         self,
@@ -45,7 +48,9 @@ class TeamAdminService:
         problem_counts = await self.problem_team.count_team_refs(ids)
         set_counts = await self.set_team.count_by_teams(ids)
         contest_counts = await self.contest_team.count_team_contests(ids)
+        homework_counts = await self.homework_team.count_team_homeworks(ids)
         for item in items:
             item.problem_count = problem_counts.get(item.id, 0)
             item.problem_set_count = set_counts.get(item.id, 0)
             item.contest_count = contest_counts.get(item.id, 0)
+            item.homework_count = homework_counts.get(item.id, 0)

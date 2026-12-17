@@ -52,7 +52,7 @@ const { t } = useI18n()
             <Users class="size-3.5 shrink-0" />
             {{ t('teams.hw.member') }}
             <strong class="font-semibold tabular-nums text-foreground">
-              {{ task.members.length }}
+              {{ task.member_count }}
             </strong>
           </span>
           <span class="inline-flex min-w-0 items-center gap-1.5 tabular-nums">

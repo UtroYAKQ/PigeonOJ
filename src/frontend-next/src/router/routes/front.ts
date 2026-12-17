@@ -453,6 +453,20 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
         },
       },
       {
+        path: ':teamId/homeworks/new',
+        name: 'team-homework-create',
+        component: () => import('@/views/teams/HomeworkCreateView.vue'),
+        meta: {
+          titleKey: 'teams.hw.create',
+          requiresAuth: true,
+          hidden: true,
+          breadcrumbParent: [{
+            titleKey: 'teams.detail.title',
+            path: (route) => `/teams/${String(route.params.teamId)}?tab=homework`,
+          }],
+        },
+      },
+      {
         path: ':teamId/homeworks/:homeworkId',
         name: 'team-homework',
         component: () => import('@/views/teams/HomeworkView.vue'),

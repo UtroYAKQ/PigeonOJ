@@ -10,6 +10,7 @@ from app.enums import (
 )
 from app.models.contest import VirtualSession
 from app.schemas.contest import (
+    AdminVirtualDetail, AdminVirtualParticipant, AdminVirtualSummary,
     BoardCell, BoardOut, BoardRow, ContestDetail, ContestProblemItemOut, ContestSubmissionItem,
     VirtualPreview, VirtualState, VirtualSummary,
 )
@@ -86,7 +87,53 @@ def _room_rows(contest, session, problems, submissions, members):
     return rows
 
 
+def _admin_summary(row, now):
+    session, contest, team, creator, participants, submissions = row
+    return AdminVirtualSummary(
+        **_summary(session, contest.title, contest.team_id, now).model_dump(),
+        creator_id=session.user_id, creator_nickname=creator, team_name=team,
+        rule_type=contest.rule_type, participant_count=participants, submission_count=submissions,
+    )
+
+
 class VirtualCases:
+    async def admin_virtual_sessions(self, page, page_size, keyword, status, contest_type):
+        now = utcnow()
+        rows, total = await self.virtual.admin_sessions(page, page_size, keyword, status, contest_type, now)
+        return [_admin_summary(row, now) for row in rows], total
+
+    async def _admin_virtual_session(self, sid):
+        row = await self.virtual.admin_session(sid)
+        if row is None:
+            raise APIError(RESOURCE_NOT_FOUND, "虚拟参赛不存在", 404)
+        return row
+
+    async def admin_virtual_detail(self, sid) -> AdminVirtualDetail:
+        row = await self._admin_virtual_session(sid)
+        session, contest = row[:2]
+        summary = _admin_summary(row, utcnow())
+        participants = [AdminVirtualParticipant.model_validate(p)
+                        for p in await self.virtual.admin_participants(sid)]
+        names = {p.user_id: p.nickname for p in participants}
+        problems = await self.repo.list_contest_problems(contest.id)
+        # Only the current room, with no historical replay or freeze cutoff.
+        submissions = await self.virtual.standings(sid, None, None)
+        rows = _room_rows(contest, session, problems, submissions, names)
+        rows.sort(key=lambda item: _row_key(contest.rule_type, item))
+        for rank, item in enumerate(rows, 1):
+            item.rank = rank
+            item.nickname = names.get(item.user_id, "")
+        return AdminVirtualDetail(
+            **summary.model_dump(), participants=participants,
+            problems=_problem_items(problems, submissions, None),
+            board=BoardOut(contest_id=contest.id, rule_type=contest.rule_type, board_frozen=False, rows=rows),
+        )
+
+    async def admin_virtual_records(self, sid, page, page_size, keyword, language, status, problem_id):
+        await self._admin_virtual_session(sid)
+        rows, total = await self.virtual.admin_records(sid, page, page_size, keyword, language, status, problem_id)
+        return [ContestSubmissionItem.model_validate(row) for row in rows], total
+
     async def virtual_history(self, user, page, size, keyword):
         rows, total = await self.virtual.history(user.id, page, size, keyword)
         now = utcnow()

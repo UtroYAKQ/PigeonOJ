@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
-import HomeworkCreateDialog from './HomeworkCreateDialog.vue'
 
 const props = defineProps<{ teamId: string; isAdmin: boolean }>()
 
@@ -25,7 +24,6 @@ const api = homeworkApi(props.teamId)
 const rows = ref<Homework[]>([])
 const loading = ref(false)
 const keyword = ref('')
-const createOpen = ref(false)
 const now = ref(Date.now())
 const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
 
@@ -127,7 +125,7 @@ onBeforeUnmount(() => {
       @reset="onSearch"
     >
       <template #actions>
-        <Button v-if="isAdmin" size="toolbar" @click="createOpen = true">
+        <Button v-if="isAdmin" size="toolbar" @click="router.push(`/teams/${teamId}/homeworks/new`)">
           <Plus class="size-4" />
           {{ t('teams.hw.create') }}
         </Button>
@@ -151,11 +149,5 @@ onBeforeUnmount(() => {
       </template>
     </PaginatedTable>
 
-    <HomeworkCreateDialog
-      v-if="isAdmin"
-      v-model:open="createOpen"
-      :team-id="teamId"
-      @created="open"
-    />
   </div>
 </template>

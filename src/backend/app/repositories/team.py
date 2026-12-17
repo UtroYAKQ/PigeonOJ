@@ -8,7 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import TeamApplicationStatus, TeamMemberStatus, TeamStatus, TeamVisibility
-from app.models.team import Team, TeamMember, TeamMemberApplication
+from app.models.team import Homework, Team, TeamMember, TeamMemberApplication
 from app.models.user import User
 from app.schemas.team import TeamMemberBrief
 
@@ -212,6 +212,17 @@ class TeamRepository:
             .group_by(TeamMember.team_id)
         )
         return {tid: int(count) for tid, count in (await self.db.execute(stmt)).all()}
+
+    async def count_team_homeworks(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """批量统计各团队的作业数（团队空间管理端展示用）。"""
+        if not team_ids:
+            return {}
+        rows = await self.db.execute(
+            select(Homework.team_id, func.count())
+            .where(Homework.team_id.in_(team_ids))
+            .group_by(Homework.team_id)
+        )
+        return {team_id: int(count) for team_id, count in rows.all()}
 
     async def list_active_teams(self, org_id: uuid.UUID) -> list[Team]:
         """组织名下在册团队（组织解散级联用）。"""

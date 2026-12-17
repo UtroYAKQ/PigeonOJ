@@ -30,6 +30,7 @@ from app.access import Actor, require_site_admin
 from app.models.user import User
 from app.utils.security import hash_token
 from app.schemas.admin import SitePublicConfig
+from app.repositories.homework import HomeworkRepository
 from app.repositories.problem import ProblemRepository
 from app.repositories.problem_set import ProblemSetRepository
 
@@ -323,6 +324,7 @@ def get_homework_cases(
 ) -> HomeworkCases:
     return HomeworkCases(
         db, teams=teams, problems=problems, submissions=submissions, team_roles=roles,
+        problem_repo=ProblemRepository(db), homework_repo=HomeworkRepository(db), org_roles=roles,
         set_repo=ProblemSetRepository(db), self_test=self_test, dispatcher=dispatcher,
     )
 
@@ -409,9 +411,10 @@ def get_team_admin_service(
     problem_team: ProblemTeamCasesDep,
     set_team: SetTeamCasesDep,
     contest_team: ContestTeamCasesDep,
+    homework_team: HomeworkCasesDep,
 ) -> TeamAdminService:
     """管理后台团队视图：团队基础信息 + 各域团队用例汇总。"""
-    return TeamAdminService(teams, problem_team, set_team, contest_team)
+    return TeamAdminService(teams, problem_team, set_team, contest_team, homework_team)
 
 
 TeamAdminServiceDep = Annotated[TeamAdminService, Depends(get_team_admin_service)]

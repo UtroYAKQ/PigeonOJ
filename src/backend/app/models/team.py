@@ -184,7 +184,7 @@ class Homework(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
     creator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("problem_sets.id"))
+    set_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("problem_sets.id"))
     title: Mapped[str] = mapped_column(String(128))
     instructions: Mapped[str] = mapped_column(Text)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

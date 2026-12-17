@@ -33,6 +33,10 @@ class TeamQueryCases:
         """全部在册成员 id（提交记录过滤等只需要 id 的场景；不 join 用户表）。"""
         return await self.teams.list_active_member_ids(team_id)
 
+    async def count_team_homeworks(self, team_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """批量统计各团队作业数（后台团队视图展示用）。"""
+        return await self.teams.count_team_homeworks(team_ids)
+
     async def get_detail(self, user: User, team_id: uuid.UUID) -> TeamDetail:
         """团队详情（成员可见；非在册成员 2003）。"""
         team = await self._team_or_404(team_id)
@@ -129,7 +133,6 @@ class TeamQueryCases:
                 member_count=counts.get(team.id, 0),
                 my_role=None,
                 status=TeamStatus(team.status),
-                creator_id=team.creator_id,
                 creator_nickname=nickname,
             )
             for team, nickname in rows

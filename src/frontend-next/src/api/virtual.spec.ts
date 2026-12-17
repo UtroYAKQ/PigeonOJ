@@ -1,10 +1,34 @@
 import { describe, expect, it, vi } from 'vitest'
 import { apiRequest } from './http'
-import { duration, virtualApi, virtualHistory, virtualLocation } from './virtual'
+import {
+  adminVirtualDetail,
+  adminVirtualSessions,
+  adminVirtualSubmissions,
+  duration,
+  virtualApi,
+  virtualHistory,
+  virtualLocation,
+} from './virtual'
 
 vi.mock('./http', () => ({ apiRequest: vi.fn() }))
 
 describe('virtual contests', () => {
+  it('uses the admin session scope for filtered lists, boards and submissions', () => {
+    const root = '/admin/virtual-sessions'
+    adminVirtualSessions({ page: 2, page_size: 20, status: 'running', contest_type: 'team' })
+    adminVirtualDetail('room')
+    adminVirtualSubmissions('room', { page: 1, problem_id: 'p', status: 'accepted' })
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      root + '?page=2&page_size=20&status=running&contest_type=team',
+    )
+    expect(apiRequest).toHaveBeenCalledWith('GET', root + '/room')
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      root + '/room/submissions?page=1&problem_id=p&status=accepted',
+    )
+  })
+
   it('keeps submission, problem and result requests in the selected attempt', () => {
     const api = virtualApi('contest', 'attempt')
     const root = '/contests/contest/virtual-sessions/attempt'

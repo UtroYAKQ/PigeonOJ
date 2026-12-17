@@ -7,6 +7,7 @@ from fastapi import Query
 
 from app.api.deps import (
     ContestTeamCasesDep,
+    HomeworkCasesDep,
     ProblemTeamCasesDep,
     SetTeamCasesDep,
     TeamAdminServiceDep,
@@ -17,6 +18,7 @@ from app.api.v1.admin.common import _admin
 from app.enums import TeamStatus
 from app.models.user import User
 from app.schemas.contest import ContestSummary
+from app.schemas.homework import HomeworkAdminSummary
 from app.schemas.problem import (
     TeamProblemSummary,
 )
@@ -115,6 +117,24 @@ async def admin_list_team_contests(
     """团队比赛列表（admin 管理视图：全部状态比赛）。"""
     items, total = await contest_team.admin_list_contests(
         team_id, keyword=keyword, status=status, page=page, page_size=page_size
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@router.get(
+    "/teams/{team_id}/homeworks", response_model=ApiResponse[PaginatedResponse[HomeworkAdminSummary]]
+)
+async def admin_list_team_homeworks(
+    team_id: uuid.UUID,
+    homework_team: HomeworkCasesDep,
+    admin: User = _admin,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    keyword: str | None = Query(default=None, max_length=64),
+) -> ApiResponse[PaginatedResponse[HomeworkAdminSummary]]:
+    """团队作业列表（admin 管理视图：含已解散团队，附题目数与在册成员数）。"""
+    items, total = await homework_team.admin_list_tasks(
+        team_id, keyword=keyword, page=page, page_size=page_size
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 

@@ -4,6 +4,7 @@
  * 注：模型配置与 Token 用量端点随 AI 模块暂缓实现，未包含在本模块。
  */
 import { apiRequest } from './http'
+import type { Homework, HomeworkProblem, HomeworkStanding } from './homework'
 import { buildQuery } from '@/utils/query'
 import type {
   AdminProblemSetListQuery,
@@ -155,6 +156,71 @@ export function adminListTeamContests(
     'GET',
     `/admin/teams/${teamId}/contests${buildQuery(query)}`,
   )
+}
+
+/** 团队作业管理列表项（admin；附题目数与在册成员数） */
+export interface TeamHomeworkAdminRow extends Homework {
+  problem_count: number
+  member_count: number
+}
+
+/** GET /admin/teams/:id/homeworks — 团队作业列表（admin 管理视图：全部作业） */
+export function adminListTeamHomeworks(
+  teamId: string,
+  query: { page?: number; page_size?: number; keyword?: string } = {},
+) {
+  return apiRequest<PageResult<TeamHomeworkAdminRow>>(
+    'GET',
+    `/admin/teams/${teamId}/homeworks${buildQuery(query)}`,
+  )
+}
+
+export interface AdminHomeworkRow extends Omit<TeamHomeworkAdminRow, 'set_id' | 'instructions'> {
+  team_id: string
+  team_name: string
+  team_status: 'active' | 'disbanded'
+  org_name: string | null
+  creator_nickname: string
+}
+
+export interface AdminHomeworkDetail extends AdminHomeworkRow {
+  instructions: string
+  problems: (HomeworkProblem & { org_id: string | null })[]
+}
+
+export type AdminHomeworkSettings = Partial<
+  Pick<Homework, 'starts_at' | 'due_at' | 'allow_late' | 'show_editorial'>
+>
+export type HomeworkStatus = 'scheduled' | 'running' | 'closed'
+
+export function adminListHomeworks(query: {
+  page: number
+  page_size: number
+  keyword?: string
+  status?: HomeworkStatus
+  allow_late?: boolean
+}) {
+  // buildQuery skips false, but disallowing late submissions is a real filter.
+  const params = buildQuery({ ...query, allow_late: query.allow_late?.toString() })
+  return apiRequest<PageResult<AdminHomeworkRow>>('GET', `/admin/homeworks${params}`)
+}
+
+export function adminGetHomework(id: string) {
+  return apiRequest<AdminHomeworkDetail>('GET', `/admin/homeworks/${id}`)
+}
+
+export function adminHomeworkMembers(
+  id: string,
+  query: { page: number; page_size: number; keyword?: string },
+) {
+  return apiRequest<PageResult<HomeworkStanding>>(
+    'GET',
+    `/admin/homeworks/${id}/members${buildQuery(query)}`,
+  )
+}
+
+export function adminUpdateHomework(id: string, body: AdminHomeworkSettings) {
+  return apiRequest<null>('PATCH', `/admin/homeworks/${id}`, body)
 }
 
 // ---------------- 用户管理 ----------------

@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { MessagesSquare, Bell, Settings2, Megaphone } from '@lucide/vue'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import PageShell from '@/components/common/PageShell.vue'
-import { counts } from './poll'
 import Chats from './Chats.vue'
 import Notices from './Notices.vue'
 import Preferences from './Preferences.vue'
@@ -25,21 +24,14 @@ function change(value: unknown) {
   <PageShell :title="t('inbox.title')" fill>
     <Tabs :model-value="tab" class="mb-4 overflow-x-auto" @update:model-value="change">
       <TabsList>
-        <TabsTrigger value="events"
-          ><Bell class="size-4" />{{ t('inbox.events') }}
-          <span v-if="counts?.interaction" class="text-primary">{{
-            counts.interaction
-          }}</span></TabsTrigger
-        >
-        <TabsTrigger value="chat"
-          ><MessagesSquare class="size-4" />{{ t('inbox.chat') }}
-          <span v-if="counts?.private_message" class="text-primary">{{
-            counts.private_message
-          }}</span></TabsTrigger
-        >
+        <TabsTrigger value="events">
+          <Bell class="size-4" />{{ t('inbox.events') }}
+        </TabsTrigger>
+        <TabsTrigger value="chat">
+          <MessagesSquare class="size-4" />{{ t('inbox.chat') }}
+        </TabsTrigger>
         <TabsTrigger value="system">
           <Megaphone class="size-4" />{{ t('inbox.system') }}
-          <span v-if="counts?.system" class="text-primary">{{ counts.system }}</span>
         </TabsTrigger>
         <TabsTrigger value="settings"
           ><Settings2 class="size-4" />{{ t('inbox.settings') }}</TabsTrigger

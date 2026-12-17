@@ -106,6 +106,14 @@ const isActive = computed(() => props.detail.status === 'active')
           {{ t('admin.teams.statContests') }}
         </span>
       </div>
+      <div class="flex min-w-[52px] flex-col items-center gap-0.5">
+        <span class="text-lg font-semibold leading-tight tabular-nums">{{
+          detail.homework_count
+        }}</span>
+        <span class="whitespace-nowrap text-[11.5px] text-muted-foreground">
+          {{ t('admin.teams.statHomeworks') }}
+        </span>
+      </div>
     </div>
   </Card>
 </template>

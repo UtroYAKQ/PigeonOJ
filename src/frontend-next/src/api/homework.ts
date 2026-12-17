@@ -8,17 +8,19 @@ import type {
   SubmissionStatus,
 } from '@/types'
 
-export interface HomeworkForm {
+interface HomeworkFields {
   title: string
   instructions: string
-  set_id: string
   starts_at: string | null
   due_at: string
   allow_late: boolean
   show_editorial: boolean
 }
-export interface Homework extends HomeworkForm {
+export type HomeworkForm = HomeworkFields &
+  ({ org_set_id: string; problem_ids?: never } | { problem_ids: string[]; org_set_id?: never })
+export interface Homework extends HomeworkFields {
   id: string
+  set_id: string | null
   starts_at: string
 }
 export interface HomeworkProblem {
@@ -32,6 +34,9 @@ export interface Progress {
   scores: Record<string, number>
   late: boolean
 }
+export interface HomeworkStanding extends Progress {
+  rank: number
+}
 export interface HomeworkDetail extends Homework {
   can_manage: boolean
   /** Current submission permission as evaluated by the server. */
@@ -41,6 +46,7 @@ export interface HomeworkDetail extends Homework {
   can_submit: boolean
   problems: HomeworkProblem[]
   members: Progress[]
+  member_count: number | null
 }
 export interface HomeworkAttempt {
   id: string
@@ -76,6 +82,8 @@ export function homeworkApi(teamId: string, taskId = '') {
       apiRequest<PageResult<Homework>>('GET', `${root}${buildQuery(query)}`),
     create: (body: HomeworkForm) => apiRequest<Homework>('POST', root, body),
     detail: () => apiRequest<HomeworkDetail>('GET', task),
+    members: (query: { page: number; page_size: number; keyword?: string }) =>
+      apiRequest<PageResult<HomeworkStanding>>('GET', `${task}/members${buildQuery(query)}`),
     problem: (pid: string) => apiRequest<ProblemDetail>('GET', `${task}/problems/${pid}`),
     run: (pid: string, body: { language: string; code: string; input?: string }) =>
       apiRequest<SelfTestResult>('POST', `${task}/problems/${pid}/run-code`, body),

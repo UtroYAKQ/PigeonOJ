@@ -171,19 +171,21 @@ export interface TeamAdminSummary extends TeamSummary {
   /** 归属组织（组织化改造后新建团队必填；存量可空） */
   org_id?: string | null
   org_name?: string | null
-  /** 团队空间资源计数（题库 / 题单 / 比赛，全部状态） */
+  /** 团队空间资源计数（题库 / 题单 / 比赛 / 作业，全部状态） */
   problem_count: number
   problem_set_count: number
   contest_count: number
+  homework_count: number
 }
 
 /** 团队管理详情（admin 免成员校验） */
 export interface TeamAdminDetail extends TeamDetail {
   creator_nickname: string | null
-  /** 团队空间资源计数（题库 / 题单 / 比赛，全部状态） */
+  /** 团队空间资源计数（题库 / 题单 / 比赛 / 作业，全部状态） */
   problem_count: number
   problem_set_count: number
   contest_count: number
+  homework_count: number
 }
 
 /** 团队管理列表查询 */

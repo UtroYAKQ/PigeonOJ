@@ -225,6 +225,14 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
+    key: 'homework_count',
+    title: t('admin.teams.statHomeworks'),
+    width: '70px',
+    align: 'center',
+    cell: (row) => String(row.homework_count),
+    cellClass: 'tabular-nums text-muted-foreground',
+  },
+  {
     key: 'status',
     title: t('admin.teams.status'),
     width: '96px',

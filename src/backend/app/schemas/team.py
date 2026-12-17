@@ -99,20 +99,22 @@ class TeamAdminSummary(TeamSummary):
     status: TeamStatus
     creator_id: uuid.UUID
     creator_nickname: str | None = None
-    # 团队空间资源计数（题库非归档 / 题单未下线 / 比赛全部状态）
+    # 团队空间资源计数（题库非归档 / 题单未下线 / 比赛与作业全部状态）
     problem_count: int = 0
     problem_set_count: int = 0
     contest_count: int = 0
+    homework_count: int = 0
 
 
 class TeamAdminDetail(TeamDetail):
     """团队管理详情（admin 视图，免团队成员校验）：在成员详情上追加创建人昵称
-    与团队空间资源计数（题库 / 题单 / 比赛，全部状态）。"""
+    与团队空间资源计数（题库 / 题单 / 比赛 / 作业，全部状态）。"""
 
     creator_nickname: str | None = None
     problem_count: int = 0
     problem_set_count: int = 0
     contest_count: int = 0
+    homework_count: int = 0
 
 
 class TeamMemberOut(BaseModel):

@@ -54,6 +54,8 @@ export default {
     problemSets: '题单',
     problemSetsManage: '题单管理',
     contestsManage: '比赛管理',
+    virtualManage: '虚拟参赛管理',
+    homeworksManage: '作业管理',
     teamsManage: '团队管理',
     problemsManage: '题目管理',
     contests: '比赛',

@@ -11,18 +11,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { confirmDialog, message } from '@/utils/feedback'
 import TeamSummaryCard from './team-components/TeamSummaryCard.vue'
 import TeamContestsTable from './team-components/TeamContestsTable.vue'
+import TeamHomeworksTable from './team-components/TeamHomeworksTable.vue'
 import TeamMembersTable from './team-components/TeamMembersTable.vue'
 import TeamProblemsTable from './team-components/TeamProblemsTable.vue'
 import TeamSetsTable from './team-components/TeamSetsTable.vue'
 import type { TeamAdminDetail } from '@/types'
 
-type TeamModule = 'members' | 'problems' | 'sets' | 'contests'
+type TeamModule = 'members' | 'problems' | 'sets' | 'contests' | 'homework'
 
 const MODULES: Array<{ value: TeamModule; labelKey: string }> = [
   { value: 'members', labelKey: 'admin.teams.tabMembers' },
   { value: 'problems', labelKey: 'admin.teams.tabProblems' },
   { value: 'sets', labelKey: 'admin.teams.tabSets' },
   { value: 'contests', labelKey: 'admin.teams.tabContests' },
+  { value: 'homework', labelKey: 'admin.teams.tabHomeworks' },
 ]
 
 const route = useRoute()
@@ -70,6 +72,7 @@ const visited = reactive<Record<TeamModule, boolean>>({
   problems: false,
   sets: false,
   contests: false,
+  homework: false,
 })
 
 function onModuleChange(value: string | number): void {
@@ -150,6 +153,17 @@ function onModuleChange(value: string | number): void {
           class="mt-2.5 flex min-h-0 flex-1 flex-col"
         >
           <TeamContestsTable :team-id="teamId" />
+        </TabsContent>
+        <TabsContent
+          v-if="visited.homework"
+          value="homework"
+          force-mount
+          class="mt-2.5 flex min-h-0 flex-1 flex-col"
+        >
+          <TeamHomeworksTable
+            :team-id="teamId"
+            @open="(id) => $router.push(`/admin/homeworks/${id}`)"
+          />
         </TabsContent>
       </Tabs>
     </template>

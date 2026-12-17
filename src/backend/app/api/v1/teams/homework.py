@@ -9,7 +9,7 @@ from app.core.exceptions import APIError
 from app.enums import SubmissionStatus
 from app.models.user import User
 from app.schemas.homework import (
-    HomeworkAttempt, HomeworkCreate, HomeworkDetail, HomeworkSummary,
+    HomeworkAttempt, HomeworkCreate, HomeworkDetail, HomeworkStanding, HomeworkSummary,
 )
 from app.schemas.judge import SelfTestRequest, SelfTestResultOut, SubmissionCreatedResponse, SubmissionDetailOut
 from app.schemas.problem import ProblemDetail
@@ -57,6 +57,17 @@ async def homework_detail(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[HomeworkDetail]:
     return ok(await service.detail(user, team_id, homework_id))
+
+
+@router.get(TASK + "/members")
+async def homework_members(
+    service: HomeworkCasesDep, team_id: UUID, homework_id: UUID,
+    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+    keyword: str | None = Query(None, max_length=64),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[HomeworkStanding]]:
+    rows, total = await service.members(user, team_id, homework_id, page, page_size, keyword)
+    return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=page_size))
 
 
 @router.get(PROBLEM)

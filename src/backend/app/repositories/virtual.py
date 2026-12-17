@@ -1,11 +1,12 @@
-from sqlalchemy import case, exists, func, select
+from sqlalchemy import String, case, cast, exists, func, or_, select
 
-from app.enums import SubmissionStatus
+from app.enums import ContestStatus, SubmissionStatus
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.contest import Contest, VirtualParticipant, VirtualSession
+from app.models.contest import Contest, ContestProblem, VirtualParticipant, VirtualSession
 from app.models.judge import Submission
-from app.models.team import TeamMember
+from app.models.problem import Problem
+from app.models.team import Team, TeamMember
 from app.models.user import User
 from app.repositories.contest_submission import ContestSubmissionRow
 
@@ -69,6 +70,88 @@ class VirtualRepository:
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))
         rows = await self.db.execute(query.order_by(VirtualSession.start_time.desc())
                                      .limit(size).offset((page - 1) * size))
+        return rows.all(), total
+
+    @staticmethod
+    def _admin_rows():
+        participants = select(func.count()).select_from(VirtualParticipant).where(
+            VirtualParticipant.session_id == VirtualSession.id
+        ).correlate(VirtualSession).scalar_subquery()
+        submissions = select(func.count()).select_from(Submission).where(
+            Submission.virtual_session_id == VirtualSession.id
+        ).correlate(VirtualSession).scalar_subquery()
+        return (
+            select(VirtualSession, Contest, Team.name, User.nickname, participants, submissions)
+            .select_from(VirtualSession)
+            .join(Contest, Contest.id == VirtualSession.contest_id)
+            .join(User, User.id == VirtualSession.user_id)
+            .outerjoin(Team, Team.id == Contest.team_id)
+        )
+
+    async def admin_sessions(self, page, page_size, keyword, status, contest_type, now):
+        stmt = self._admin_rows()
+        if keyword and keyword.strip():
+            term = keyword.strip()
+            stmt = stmt.where(or_(
+                Contest.title.icontains(term, autoescape=True),
+                Team.name.icontains(term, autoescape=True),
+                cast(VirtualSession.id, String).istartswith(term, autoescape=True),
+                exists(select(VirtualParticipant.user_id).join(
+                    User, User.id == VirtualParticipant.user_id
+                ).where(
+                    VirtualParticipant.session_id == VirtualSession.id,
+                    User.nickname.icontains(term, autoescape=True),
+                ).correlate(VirtualSession)),
+            ))
+        if contest_type:
+            stmt = stmt.where(Contest.contest_type == contest_type)
+        if status == ContestStatus.FINISHED:
+            stmt = stmt.where(or_(VirtualSession.finished_at.is_not(None), VirtualSession.end_time <= now))
+        elif status:
+            stmt = stmt.where(VirtualSession.finished_at.is_(None), VirtualSession.end_time > now,
+                              VirtualSession.start_time > now if status == ContestStatus.SCHEDULED
+                              else VirtualSession.start_time <= now)
+        total = await self.db.scalar(stmt.with_only_columns(func.count(), maintain_column_froms=True))
+        rows = await self.db.execute(stmt.order_by(VirtualSession.start_time.desc(), VirtualSession.id)
+                                     .offset((page - 1) * page_size).limit(page_size))
+        return rows.all(), total
+
+    async def admin_session(self, sid):
+        return (await self.db.execute(self._admin_rows().where(VirtualSession.id == sid))).first()
+
+    async def admin_participants(self, sid):
+        rows = await self.db.execute(
+            select(VirtualParticipant.user_id, User.nickname, VirtualParticipant.joined_at)
+            .join(User, User.id == VirtualParticipant.user_id)
+            .where(VirtualParticipant.session_id == sid)
+            .order_by(VirtualParticipant.joined_at, VirtualParticipant.user_id)
+        )
+        return rows.all()
+
+    async def admin_records(self, sid, page, page_size, keyword, language, status, problem_id):
+        stmt = (
+            select(Submission.id, Submission.user_id, User.nickname, Submission.problem_id,
+                   ContestProblem.letter, Problem.title.label("problem_title"), Submission.language,
+                   Submission.status, Submission.score, Submission.time_used_ms, Submission.memory_used_kb,
+                   Submission.created_at, Submission.contest_phase, Submission.rule_type)
+            .select_from(Submission)
+            .join(User, User.id == Submission.user_id)
+            .join(Problem, Problem.id == Submission.problem_id)
+            .outerjoin(ContestProblem, (ContestProblem.contest_id == Submission.contest_id)
+                       & (ContestProblem.problem_id == Submission.problem_id))
+            .where(Submission.virtual_session_id == sid)
+        )
+        if keyword and keyword.strip():
+            stmt = stmt.where(User.nickname.icontains(keyword.strip(), autoescape=True))
+        if language:
+            stmt = stmt.where(Submission.language == language)
+        if status:
+            stmt = stmt.where(Submission.status == status)
+        if problem_id:
+            stmt = stmt.where(Submission.problem_id == problem_id)
+        total = await self.db.scalar(stmt.with_only_columns(func.count(), maintain_column_froms=True))
+        rows = await self.db.execute(stmt.order_by(Submission.created_at.desc(), Submission.id)
+                                     .offset((page - 1) * page_size).limit(page_size))
         return rows.all(), total
 
     async def solved(self, uid, pids):

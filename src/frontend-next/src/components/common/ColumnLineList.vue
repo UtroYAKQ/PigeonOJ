@@ -8,6 +8,7 @@ import VNodeContent from '@/components/common/VNodeContent'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TooltipHint } from '@/components/ui/tooltip'
 import {
   Table,
   TableBody,
@@ -163,7 +164,10 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
               :key="column.key"
               :class="[column.headerClass, alignClass(column), 'px-3 text-xs']"
             >
-              {{ column.title }}
+              <TooltipHint v-if="column.headerHint" :text="column.headerHint">
+                <span tabindex="0" class="cursor-help rounded-sm focus-visible:ring-2 focus-visible:ring-ring">{{ column.title }}</span>
+              </TooltipHint>
+              <template v-else>{{ column.title }}</template>
             </TableHead>
           </TableRow>
         </TableHeader>

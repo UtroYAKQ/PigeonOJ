@@ -16,6 +16,8 @@ _SUBMODULES = (
     "tags",
     "problems",
     "contests",
+    "virtual",
+    "homeworks",
     "problem_sets",
     "teams",
     "orgs",

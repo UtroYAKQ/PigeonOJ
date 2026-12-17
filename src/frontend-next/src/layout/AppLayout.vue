@@ -64,6 +64,8 @@ const adminGroups = computed<NavGroup[]>(() => {
           icon: resolveIcon('Document'),
         },
         { key: '/admin/contests', label: t('nav.contestsManage'), icon: resolveIcon('Trophy') },
+        { key: '/admin/virtual-sessions', label: t('nav.virtualManage'), icon: resolveIcon('Timer') },
+        { key: '/admin/homeworks', label: t('nav.homeworksManage'), icon: resolveIcon('ListChecks') },
         { key: '/admin/tags', label: t('nav.tags'), icon: resolveIcon('PriceTag') },
       ],
     },

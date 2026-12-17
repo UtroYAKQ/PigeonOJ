@@ -27,7 +27,7 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    detail: ContestDetail
+    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'end_time' | 'status' | 'board_frozen'>
     teamId: string | null
     contextBase: string
     active: boolean

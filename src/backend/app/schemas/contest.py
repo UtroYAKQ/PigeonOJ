@@ -299,6 +299,28 @@ class VirtualSummary(BaseModel):
     status: ContestStatus
 
 
+class AdminVirtualSummary(VirtualSummary):
+    creator_id: uuid.UUID
+    creator_nickname: str
+    team_name: str | None
+    rule_type: RuleType
+    participant_count: int
+    submission_count: int
+
+
+class AdminVirtualParticipant(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    user_id: uuid.UUID
+    nickname: str
+    joined_at: datetime
+
+
+class AdminVirtualDetail(AdminVirtualSummary):
+    participants: list[AdminVirtualParticipant]
+    problems: list[ContestProblemItemOut]
+    board: BoardOut
+
+
 class VirtualPreview(BaseModel):
     active: uuid.UUID | None
     solved: int
