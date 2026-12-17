@@ -8,6 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from app.enums import RoleCode, RoleLevel
 from app.access.ports import GlobalRolePort, OrgRolePort, TeamRolePort
@@ -53,6 +54,9 @@ def org_role_allows(codes: set[str], level: str) -> bool:
     if level == RoleLevel.ADMIN:
         return RoleCode.ORG_ADMIN in codes
     return bool({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes)
+
+
+SubmissionScope = Literal["own", "all", "denied"]
 
 
 class Action(StrEnum):

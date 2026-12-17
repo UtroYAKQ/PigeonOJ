@@ -1,9 +1,11 @@
 """团队作业：复制题目与成员，作业成绩只聚合本次作业提交。"""
 from uuid import UUID
+from datetime import datetime
 
 from sqlalchemy import func, select
 
 from app.access import GATE_ORG, GATE_VISIBILITY
+from app.access import SubmissionScope
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import ProblemSetStatus, ProblemStatus, TeamStatus, SubmissionStatus, SubmissionContextType
 from app.models.judge import Submission
@@ -22,6 +24,11 @@ GATES = frozenset({GATE_VISIBILITY, GATE_ORG})
 def _contains(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
+
+
+def _submissions_scope(task: Homework, manager: bool, now: datetime) -> SubmissionScope:
+    # _access guarantees this viewer is either a manager or an assigned member.
+    return "all" if manager or now >= task.due_at else "own"
 
 
 class HomeworkCases(TeamScopedCases):
@@ -116,6 +123,7 @@ class HomeworkCases(TeamScopedCases):
                 row.solved.add(pid)
         return HomeworkDetail(**HomeworkSummary.model_validate(task).model_dump(),
             problems=problems, members=sorted(progress.values(), key=lambda row: row.nickname),
+            submissions_scope=_submissions_scope(task, manager, now), server_now=now,
             can_manage=manager, can_submit=bool(member and now >= task.starts_at
                                                and (now < task.due_at or task.allow_late)))
 
@@ -154,11 +162,10 @@ class HomeworkCases(TeamScopedCases):
         await self._require_dispatcher().dispatch(sub)
         return SubmissionCreatedResponse(submission_id=str(sub.id), status=sub.status)
 
-    async def _student(self, user, team_id, homework_id, uid, *, after_due=False):
-        task, manager, viewer = await self._access(user, team_id, homework_id)
+    async def _student(self, user, team_id, homework_id, uid):
+        _, manager, _ = await self._access(user, team_id, homework_id)
         if not manager and uid != user.id:
-            if not (after_due and viewer and utcnow() >= task.due_at):
-                await self.require_manager(user, team_id)
+            await self.require_manager(user, team_id)
         member = await self.db.get(HomeworkMember, (homework_id, uid))
         if not member or not await self.teams.is_active_member(team_id, uid):
             raise APIError(RESOURCE_NOT_FOUND, "成员不存在", 404)
@@ -199,8 +206,8 @@ class HomeworkCases(TeamScopedCases):
 
     async def all_submissions(self, user, team_id, homework_id, page, page_size,
                               problem_id=None, language=None, status=None, keyword=None):
-        task, manager, viewer = await self._access(user, team_id, homework_id)
-        if not manager and not (viewer and utcnow() >= task.due_at):
+        task, manager, _ = await self._access(user, team_id, homework_id)
+        if _submissions_scope(task, manager, utcnow()) != "all":
             await self.require_manager(user, team_id)
         await self.submissions.validate_language_filter(language)
         member_ids = await self.teams.list_active_member_ids(team_id)
@@ -213,10 +220,14 @@ class HomeworkCases(TeamScopedCases):
                                             language=language, status=status)
 
     async def submission(self, user, team_id, homework_id, sid):
-        uid = await self.db.scalar(select(Submission.user_id).where(
-            Submission.id == sid, Submission.homework_id == homework_id
-        ))
-        if uid is None:
+        task, manager, _ = await self._access(user, team_id, homework_id)
+        stmt = select(Submission.user_id).where(
+            Submission.id == sid, Submission.homework_id == task.id
+        ).join(HomeworkMember, (HomeworkMember.homework_id == task.id)
+               & (HomeworkMember.user_id == Submission.user_id))
+        if _submissions_scope(task, manager, utcnow()) == "own":
+            stmt = stmt.where(Submission.user_id == user.id)
+        uid = await self.db.scalar(stmt)
+        if uid is None or not await self.teams.is_active_member(team_id, uid):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
-        await self._student(user, team_id, homework_id, uid, after_due=True)
         return await self.submissions.build_detail_by_id(sid)

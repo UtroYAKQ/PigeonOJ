@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.access import SubmissionScope
 from app.enums import ContestStatus, ContestType, RegistrationStatus, RuleType, SubmissionStatus
 
 
@@ -162,6 +163,8 @@ class ContestDetail(ContestSummary):
     can_test: bool = False
     can_submit: bool = False
     can_manage: bool = False
+    submissions_scope: SubmissionScope = "denied"
+    server_now: datetime | None = None
     # 比赛公告（Markdown，赛时可改；主页 tab 公告条展示，空 = 未发布公告）
     announcement: str | None = None
     announcement_updated_at: datetime | None = None
@@ -307,6 +310,7 @@ class VirtualState(BaseModel):
     joined: bool
     now: datetime
     frozen: bool
+    pending: bool = False
     board_mode: Literal["room", "history"]
     me: BoardRow | None = None
     rows: list[BoardRow] = Field(default_factory=list)

@@ -44,9 +44,12 @@ const joining = ref(false)
 const error = ref('')
 const now = ref(Date.now())
 const boardMode = ref<VirtualBoard>()
+const boardReady = ref(false)
+const recordsReady = ref(false)
+const requestedPanel = computed(() => route.query.view === 'records' ? 'submissions' : route.query.view)
 const board = computed<Board | undefined>(() => {
   const data = state.value
-  if (!data) return
+  if (!data || !boardReady.value) return
   return {
     contest_id: props.cid,
     rule_type: data.detail.rule_type,
@@ -56,7 +59,7 @@ const board = computed<Board | undefined>(() => {
   }
 })
 const pending = computed(() =>
-  state.value?.records.some((r) => ['pending', 'judging'].includes(r.status)),
+  state.value?.pending ?? state.value?.records.some((r) => ['pending', 'judging'].includes(r.status)),
 )
 const tab = computed(() => {
   if (!detail.value?.can_view_problems) return 'home'
@@ -70,7 +73,7 @@ const selected = computed(() =>
     : undefined,
 )
 const record = computed(() =>
-  tab.value === 'submissions'
+  tab.value === 'submissions' && recordsReady.value
     ? state.value?.records.find((r) => r.id === route.query.record)
     : undefined,
 )
@@ -100,12 +103,10 @@ function openProblem(id: string) {
 }
 function openRecords(id?: string) {
   navigate('submissions', undefined, id)
-  void refresh()
 }
 function changeBoard(value: unknown) {
   if (value !== 'room' && value !== 'history') return
   boardMode.value = value
-  void refresh()
 }
 
 const POLL_MS = 15000
@@ -124,13 +125,19 @@ async function refresh() {
   }
   busy = true
   try {
-    const data = await api.state(boardMode.value)
-    if (disposed) return
+    const panel = requestedPanel.value
+    const mode = boardMode.value
+    const includeBoard = panel === 'board'
+    const includeRecords = panel === 'submissions'
+    const data = await api.state(includeBoard ? mode : undefined, { includeBoard, includeRecords })
+    if (disposed || panel !== requestedPanel.value || mode !== boardMode.value) return
     if (data.session.team_id !== props.teamId) {
       throw new ApiError(3001, t('common.loadFailed'))
     }
     offset = Date.parse(data.now) - Date.now()
     now.value = Date.now() + offset
+    boardReady.value = includeBoard
+    recordsReady.value = includeRecords
     state.value = data
     error.value = ''
     nextPoll = pending.value
@@ -145,7 +152,11 @@ async function refresh() {
     if (disposed) return
     error.value = e instanceof Error ? e.message : t('common.loadFailed')
     const denied = e instanceof ApiError && e.code >= 2000 && e.code < 4000
-    if (denied) state.value = undefined
+    if (denied) {
+      state.value = undefined
+      boardReady.value = false
+      recordsReady.value = false
+    }
     nextPoll = denied ? Infinity : Date.now() + POLL_MS
   } finally {
     busy = false
@@ -169,6 +180,12 @@ async function join() {
     joining.value = false
   }
 }
+
+watch([requestedPanel, boardMode], () => {
+  boardReady.value = false
+  recordsReady.value = false
+  void refresh()
+})
 
 watch([() => record.value?.id, () => record.value?.status], async ([id], _previous, onCleanup) => {
   let stale = false
@@ -339,7 +356,7 @@ onBeforeUnmount(() => {
         <SubmissionResult v-else-if="result" :submission="result" />
       </div>
       <SubmissionsPanel
-        v-else
+        v-else-if="tab === 'submissions' && recordsReady"
         :detail="detail"
         :team-id="teamId"
         :context-base="route.path"
@@ -348,6 +365,9 @@ onBeforeUnmount(() => {
         @record="openRecords"
         @refresh="refresh"
       />
+      <div v-else class="grid flex-1 place-items-center text-sm text-muted-foreground">
+        {{ t('contests.virtual.loading') }}
+      </div>
     </Tabs>
   </template>
 </template>

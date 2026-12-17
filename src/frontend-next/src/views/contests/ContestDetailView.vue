@@ -17,6 +17,7 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { message } from '@/utils/feedback'
+import { submissionClock } from '@/composables/submissionClock'
 import { useUserStore } from '@/stores/user'
 import VirtualEntry from './components/VirtualEntry.vue'
 import VirtualPanel from './VirtualPanel.vue'
@@ -129,20 +130,27 @@ function restorePendingTab(): void {
   syncTabToUrl(requested, true)
 }
 
+let loadSeq = 0
+const clock = submissionClock()
+
 async function load(silent = false): Promise<void> {
+  const seq = ++loadSeq
   if (!silent) loading.value = true
   try {
-    detail.value = await (teamId.value
+    const data = await (teamId.value
       ? getTeamContest(teamId.value, contestId.value)
       : getContest(contestId.value))
-    reflectTimeBoundaries()
+    if (seq !== loadSeq) return
+    clock.sync(data.server_now)
+    nowTick.value = clock.now()
+    detail.value = data
     const next = clampTab(activeTab.value)
     if (next !== activeTab.value) activeTab.value = next
     restorePendingTab()
   } catch (error) {
-    if (!silent) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (seq === loadSeq && !silent) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
-    if (!silent) loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -200,37 +208,19 @@ async function register(): Promise<void> {
 
 let clockTimer: number | null = null
 const pageActive = true
-let startHandled = false
-let endHandled = false
-
-/** load 完成后对齐边界标志：已开赛 / 已结束不触发补拉，避免循环刷新 */
-function reflectTimeBoundaries(): void {
-  const current = detail.value
-  if (!current) return
-  const now = Date.now()
-  startHandled = now >= new Date(current.start_time).getTime()
-  endHandled = now >= new Date(current.end_time).getTime()
-}
-
-/** 倒计时归零跨点：自动重拉详情，让题目 / 榜单 / 提交随状态开放 */
+let boundaryBusy = false
 function syncTimeBoundaries(): void {
   const current = detail.value
-  if (!current) return
-  const now = Date.now()
-  if (!startHandled && now >= new Date(current.start_time).getTime()) {
-    startHandled = true
-    if (current.status === 'scheduled') void load(true)
-  }
-  if (!endHandled && now >= new Date(current.end_time).getTime()) {
-    endHandled = true
-    if (current.status === 'running') void load(true)
+  if (!boundaryBusy && current && !route.query.virtual && clock.due(nowTick.value, current.start_time, current.end_time)) {
+    boundaryBusy = true
+    void load(true).finally(() => { boundaryBusy = false })
   }
 }
 
 function startClock(): void {
   if (clockTimer !== null) return
   clockTimer = window.setInterval(() => {
-    nowTick.value = Date.now()
+    nowTick.value = clock.now()
     syncTimeBoundaries()
   }, 1000)
 }
@@ -371,6 +361,7 @@ onBeforeUnmount(stopClock)
               :context-base="contextBase"
               :active="activeTab === 'submissions'"
               :now="nowTick"
+              :refresh-scope="() => load(true)"
             />
           </TabsContent>
         </Tabs>

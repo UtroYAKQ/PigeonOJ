@@ -81,9 +81,13 @@ async def virtual_state(
     cid: uuid.UUID,
     sid: uuid.UUID,
     board: Literal["auto", "room", "history"] = "auto",
+    include_records: bool = True,
+    include_board: bool = True,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[VirtualState]:
-    return ok(await service.virtual_state(user, cid, sid, board))
+    return ok(await service.virtual_state(
+        user, cid, sid, board, include_records=include_records, include_board=include_board,
+    ))
 
 
 @router.post("/{cid}/virtual-sessions/{sid}/join", response_model=ApiResponse[VirtualSummary])

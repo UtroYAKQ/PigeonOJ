@@ -87,6 +87,10 @@ export interface ContestDetail extends ContestSummary {
   can_test?: boolean
   can_submit: boolean
   can_manage: boolean
+  /** Current submission permission as evaluated by the server. */
+  submissions_scope?: 'own' | 'all' | 'denied'
+  /** Server time when this permission snapshot was evaluated. */
+  server_now?: string
   /** 比赛公告（Markdown，赛时可改；空 = 未发布） */
   announcement?: string | null
   announcement_updated_at?: string | null

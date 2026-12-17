@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,12 +103,14 @@ class ContestBase(ActorScope):
 
 
     async def _contest_environment(
-        self, contest: Contest, user: User | None
+        self, contest: Contest, user: User | None, *, now: datetime | None = None,
+        registered: bool | None = None,
     ) -> Environment:
-        registered = await self._is_registered(contest, user) if user is not None else False
+        if registered is None:
+            registered = await self._is_registered(contest, user) if user is not None else False
         return Environment.for_contest(
             contest.status,
-            now=_now(),
+            now=now if now is not None else _now(),
             registered=registered,
             frozen=bool(contest.board_frozen),
         )

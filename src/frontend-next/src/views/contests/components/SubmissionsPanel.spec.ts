@@ -2,6 +2,7 @@ import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { ApiError } from '@/api/http'
 import { listContestSubmissions } from '@/api/contests'
 import { listTeamContestSubmissions } from '@/api/teams'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -32,6 +33,7 @@ function row(id: string, nickname: string): ContestSubmissionItem {
 const detail = {
   id: 'c1',
   can_manage: false,
+  submissions_scope: 'own',
   my_registration: 'registered',
   start_time: '2026-12-17T00:00:00Z',
   end_time: '2026-12-17T01:00:00Z',
@@ -51,6 +53,7 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     .mockResolvedValueOnce({ items: [row('s2', '其他选手')], total: 1, page: 1, page_size: 20 })
 
   const now = ref(Date.parse(detail.start_time))
+  const snapshot = ref<ContestDetail>(detail)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -63,7 +66,7 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     render: () =>
       h(TooltipProvider, null, {
         default: () =>
-          h(SubmissionsPanel, { detail, teamId, contextBase, active: true, now: now.value }),
+          h(SubmissionsPanel, { detail: snapshot.value, teamId, contextBase, active: true, now: now.value }),
       }),
   })
     .use(router)
@@ -74,7 +77,15 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     expect(host.textContent).toContain('仅显示你的提交')
     expect(host.querySelector('input')).toBeNull()
 
-    now.value = Date.parse(detail.end_time)
+    // A fast browser clock alone must neither widen scope nor reload the list.
+    now.value = Date.parse(detail.end_time) + 60_000
+    await nextTick()
+    expect(method).toHaveBeenCalledOnce()
+    expect(host.textContent).toContain('仅显示你的提交')
+
+    // A slow clock does not prevent applying the server’s intentional transition.
+    now.value = Date.parse(detail.end_time) - 60_000
+    snapshot.value = { ...detail, submissions_scope: 'all' }
     await vi.waitFor(() => expect(host.textContent).toContain('其他选手'))
     expect(method).toHaveBeenCalledTimes(2)
     expect(method.mock.lastCall?.at(-1)).toMatchObject({ page: 1 })
@@ -133,6 +144,37 @@ it('keeps an empty virtual record list local and emits the virtual detail action
     expect(router.currentRoute.value.fullPath).toBe('/contests/c1?virtual=v1')
     expect(listContestSubmissions).not.toHaveBeenCalled()
     expect(listTeamContestSubmissions).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('revalidates a rejected contest scope and retries exactly once', async () => {
+  vi.clearAllMocks()
+  const method = vi.mocked(listContestSubmissions)
+  method.mockRejectedValueOnce(new ApiError(2003, 'wait for refreshed scope', 403))
+    .mockResolvedValueOnce({ items: [row('s1', '重新加载成功')], total: 1, page: 1, page_size: 20 })
+  const refreshScope = vi.fn(async () => {})
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+  })
+  await router.push('/contests/c1')
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({
+    render: () => h(TooltipProvider, null, {
+      default: () => h(SubmissionsPanel, {
+        detail, teamId: null, contextBase: '/contests/c1', active: true, refreshScope,
+      }),
+    }),
+  }).use(router).use(i18n)
+  try {
+    app.mount(host)
+    await vi.waitFor(() => expect(host.textContent).toContain('重新加载成功'))
+    expect(refreshScope).toHaveBeenCalledOnce()
+    expect(method).toHaveBeenCalledTimes(2)
   } finally {
     app.unmount()
     host.remove()

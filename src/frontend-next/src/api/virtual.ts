@@ -34,6 +34,7 @@ export interface VirtualState {
   me: BoardRow | null
   rows: BoardRow[]
   records: ContestSubmissionItem[]
+  pending?: boolean
 }
 
 /** Share only the session, never a private profile path, editor or result URL. */
@@ -57,7 +58,12 @@ export function virtualApi(cid: string, sid = '') {
         root,
         startTime == null ? {} : { start_time: new Date(startTime).toISOString() },
       ),
-    state: (board?: VirtualBoard) => apiRequest<VirtualState>('GET', path + buildQuery({ board })),
+    state: (board?: VirtualBoard, options?: { includeBoard: boolean; includeRecords: boolean }) =>
+      apiRequest<VirtualState>('GET', path + buildQuery({
+        board,
+        include_board: options?.includeBoard === false ? 'false' : undefined,
+        include_records: options?.includeRecords === false ? 'false' : undefined,
+      })),
     join: () => apiRequest<Attempt>('POST', path + '/join'),
     problem: (id: string) =>
       apiRequest<ProblemDetail>('GET', path + '/problems/' + encodeURIComponent(id)),

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Info } from '@lucide/vue'
 
+import { ApiError } from '@/api/http'
 import { listContestSubmissions } from '@/api/contests'
 import { listTeamContestSubmissions } from '@/api/teams'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
@@ -35,6 +36,7 @@ const props = defineProps<{
   active: boolean
   personalRecords?: ContestSubmissionItem[]
   now?: number
+  refreshScope?: () => Promise<void>
 }>()
 
 const emit = defineEmits<{ record: [id: string]; refresh: [] }>()
@@ -58,10 +60,12 @@ const query = reactive({
 const currentTime = computed(() => props.now ?? Date.now())
 const subsScope = computed<'own' | 'all' | 'personal' | null>(() => {
   if (props.personalRecords !== undefined) return 'personal'
-  if (props.detail.can_manage) return 'all'
   if (!userStore.isLoggedIn) return null
-  if (currentTime.value >= new Date(props.detail.end_time).getTime()) return 'all'
-  if (currentTime.value >= new Date(props.detail.start_time).getTime() && props.detail.my_registration === 'registered') {
+  const scope = props.detail.submissions_scope
+  if (scope) return scope === 'denied' ? null : scope
+  // Compatibility with an API version that has no explicit scope.
+  if (props.detail.can_manage || props.detail.status === 'finished') return 'all'
+  if (props.detail.status === 'running' && props.detail.my_registration === 'registered') {
     return 'own'
   }
   return null
@@ -164,7 +168,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
   return list
 })
 
-async function load(silent = false): Promise<void> {
+async function load(silent = false, retryDenied = true): Promise<void> {
   if (props.personalRecords !== undefined) {
     const items = props.personalRecords.filter(item =>
       (query.problemId === 'all' || item.problem_id === query.problemId) &&
@@ -201,6 +205,11 @@ async function load(silent = false): Promise<void> {
     loaded.value = true
   } catch (error) {
     if (!isCurrent(seq)) return
+    if (retryDenied && props.refreshScope && error instanceof ApiError && error.httpStatus === 403) {
+      await props.refreshScope()
+      if (isCurrent(seq) && props.active && subsScope.value) await load(silent, false)
+      return
+    }
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
     if (isCurrent(seq)) subsLoading.value = false
@@ -210,6 +219,12 @@ async function load(silent = false): Promise<void> {
 watch(() => props.personalRecords, records => {
   if (records !== undefined) void load()
 })
+
+async function refreshList(): Promise<void> {
+  const scope = subsScope.value
+  await props.refreshScope?.()
+  if (subsScope.value === scope && scope) void load(false, false)
+}
 
 function onSearch(): void {
   resetPage()
@@ -304,7 +319,7 @@ watch(
         </Select>
 
         <template #actions>
-          <RefreshButton :loading="subsLoading" :label="t('action.refresh')" @click="personalRecords ? emit('refresh') : load()" />
+          <RefreshButton :loading="subsLoading" :label="t('action.refresh')" @click="personalRecords ? emit('refresh') : refreshList()" />
         </template>
       </SearchFilterBar>
 

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { ApiError } from '@/api/http'
 import { homeworkApi, type HomeworkAttempt, type HomeworkProblem } from '@/api/homework'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -27,6 +28,7 @@ const props = withDefaults(
     problems: HomeworkProblem[]
     active?: boolean
     refreshToken?: number
+    refreshScope?: () => Promise<void>
   }>(),
   { viewAll: false, active: true, refreshToken: 0 },
 )
@@ -61,7 +63,7 @@ const statusOptions = computed(() =>
   })),
 )
 
-async function load(nextPage = page.value): Promise<void> {
+async function load(nextPage = page.value, retryDenied = true): Promise<void> {
   if (!props.viewAll && !props.userId) return
   const seq = beginLoad()
   loading.value = true
@@ -86,10 +88,21 @@ async function load(nextPage = page.value): Promise<void> {
     loaded.value = true
   } catch (error) {
     if (!isCurrent(seq)) return
+    if (retryDenied && props.refreshScope && error instanceof ApiError && error.httpStatus === 403) {
+      await props.refreshScope()
+      if (isCurrent(seq)) await load(nextPage, false)
+      return
+    }
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
     if (isCurrent(seq)) loading.value = false
   }
+}
+
+async function refreshList(): Promise<void> {
+  const scope = props.viewAll
+  await props.refreshScope?.()
+  if (scope === props.viewAll) void load(page.value, false)
 }
 
 function onSearch(): void {
@@ -120,8 +133,14 @@ watch(
   () => props.viewAll,
   () => {
     if (!props.viewAll && !props.userId) return
+    beginLoad()
+    attempts.value = []
+    total.value = 0
+    query.keyword = ''
+    loaded.value = false
+    loading.value = false
     resetPage()
-    void load(1)
+    if (props.active) void load(1)
   },
 )
 </script>
@@ -173,7 +192,7 @@ watch(
       </Select>
 
       <template #actions>
-        <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load()" />
+        <RefreshButton :loading="loading" :label="t('action.refresh')" @click="refreshList" />
       </template>
     </SearchFilterBar>
 

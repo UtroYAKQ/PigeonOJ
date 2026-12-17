@@ -1,5 +1,6 @@
 from uuid import UUID
 from datetime import datetime
+from app.access import SubmissionScope
 from pydantic import BaseModel, Field, AwareDatetime, ConfigDict
 
 
@@ -37,6 +38,8 @@ class HomeworkDetail(HomeworkSummary):
     problems: list[HomeworkItem]
     members: list[HomeworkProgress]
     can_manage: bool
+    submissions_scope: SubmissionScope
+    server_now: datetime
     can_submit: bool
 
 

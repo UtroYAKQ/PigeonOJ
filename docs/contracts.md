@@ -522,15 +522,15 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | --- | --- | --- |
 | GET | 根 | 管理者查看全部，成员查看分配给本人的作业，按发布时间倒序 |
 | POST | 根 | 管理者发布，传 set_id、title（1–128 字）、instructions（至多 4000 字）、starts_at（省略或 null 立即开始）、due_at（晚于当前及开始时间）、allow_late 和 show_editorial（默认 false）。时间须含时区 |
-| GET | /{hid} | problems、members、can_manage、can_submit。管理者可看全队进度，成员仅见本人。开始前仅管理者可见题目 |
+| GET | /{hid} | problems、members、can_manage、can_submit、submissions_scope、server_now。管理者可看全队进度，成员仅见本人。开始前仅管理者可见题目 |
 | GET | /{hid}/problems/{pid} | 校验作业归属、成员与题目。show_editorial 控制截止前作业页题解入口，其他入口仍遵循题目原权限 |
 | POST | /{hid}/problems/{pid}/run-code | 作业内自测，同团队题单自测 |
 | POST | /{hid}/problems/{pid}/submissions | language、code。仅名单内成员，时间窗 [starts_at, due_at)，允许补交时截止后标记 is_late。未开放或禁止补交返回 3002，题目不可见返回 3001 |
 | GET | /{hid}/members/{uid}/submissions | 本人或团队管理者，按提交时间倒序，返回用时与内存 |
 | GET | /{hid}/submissions | 作业提交记录（含提交人，支持 keyword 按昵称模糊匹配）：管理者随时可看，本作业成员在截止后可看 |
-| GET | /{hid}/submissions/{sid} | 本人或团队管理者查看本作业提交详情与逐点结果；截止后本作业成员均可查看 |
+| GET | /{hid}/submissions/{sid} | 本人或团队管理者查看本作业提交详情与逐点结果；截止后本作业成员均可查看；截止前他人的详情与不存在的记录都返回 3001 |
 
-成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。截止前，无团队管理权的成员不能查阅其他成员的作业记录（2003）；截止后本作业成员可查看全员提交记录与详情。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
+成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。截止前，无团队管理权的成员不能查阅其他成员的作业列表（2003）或详情（3001）；截止后本作业成员可查看全员提交记录与详情。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
 
 ## 7. 题库
 
@@ -828,9 +828,9 @@ CHECK (register_end_time <= end_time)
 | POST | /contests/{id}/problems/{pid}/submissions | auth | 比赛交题（赛后自动标记补题） |
 | GET | /contests/{id}/submissions | 管理随时 / 赛中已报名者仅本人 / 赛后有比赛访问权的登录用户 | 提交记录列表。全站赛与团队赛的提交列表及榜单单格成功提交均返回 `letter`、`problem_title` 及提交者 `user_id` 和 `nickname` |
 | GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口，含 `problem_title`）；赛中报名者访问别人的提交与不存在的提交一样返回 404（3001） |
-
-全站赛与团队赛的提交记录共用规则：管理者随时可看，赛前对其他人关闭；从开赛到结束前，已报名选手只可看自己的比赛提交（不含赛前测试）。后端先限制提交人，再统计总数、筛选、分页。赛后向有访问权的登录用户开放（含未报名者），团队赛仍限团队成员或管理者。榜单单格成功提交的查看时机不变。
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
+
+全站赛与团队赛的提交记录共用规则：管理者随时可看，赛前对其他人关闭；从开赛到结束前，已报名选手只可看自己的比赛提交（不含赛前测试）。后端先限制提交人，再统计总数、筛选、分页。赛后向有访问权的登录用户开放（含未报名者），团队赛仍限团队成员或管理者。榜单单格成功提交的查看时机不变。正式比赛和作业详情中的 `submissions_scope` 是当前请求者的服务端快照（`own` 仅自己、`all` 当前场次全量、`denied` 不可看），`server_now` 为 UTC 服务端采样时间。后续查询仍独立校验权限。
 
 **窗口规则**：赛前（`now < start_time`）仅本场管理者可看题和免报名测试提交；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
 
@@ -876,7 +876,7 @@ CHECK (register_end_time <= end_time)
 | GET | 根路径 | active（本人正在参加的该原赛虚拟场次 ID）、solved（已通过题数） |
 | POST | 根路径 | 可选 `start_time` 为带时区的未来时间，缺省或 null 即时开赛。返回场次摘要 |
 | POST | /{sid}/join | 加入同一场次，返回场次摘要 |
-| GET | /{sid} | 可选 board=auto / room / history。返回 session、detail（本场比赛详情）、joined、now、frozen、board_mode、me、rows 和 records（本人在本场的提交摘要）。赛前及未加入时 me 为 null，榜单、题目和提交为空 |
+| GET | /{sid} | 可选 board=auto / room / history；include_records 和 include_board 默认 true，置 false 则分别不读取 records 或 rows/me（空数组/null）。题目统计与本人 pending（待判或评测中）不受投影控制。返回 session、detail（本场比赛详情）、joined、now、frozen、board_mode、me、rows 和 records（本人在本场的提交摘要）。赛前及未加入时 me 为 null，榜单、题目和提交为空 |
 | GET | /{sid}/problems/{pid} | 比赛期间读取题面，隐藏题解、标签和难度 |
 | POST | /{sid}/problems/{pid}/submissions | 比赛期间交题，入参 language、code，返回 submission_id 和 status |
 | GET | /{sid}/submissions/{record_id} | 仅本场本人提交详情，赛后仍可查阅 |

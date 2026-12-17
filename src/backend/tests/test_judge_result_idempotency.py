@@ -22,7 +22,7 @@ from app.models.user import User
 from app.rpc.judge_jobs import CaseOutcome, JudgeOutcome, apply_job_result
 from app.services.contest import ContestService
 
-from .test_contests import _contest_payload, _manager_headers
+from .test_contests import _contest_payload
 
 
 async def _any_user_id() -> str:
@@ -156,7 +156,7 @@ async def test_stale_dispatch_token_is_rejected(fake_storage):
 async def test_replay_contest_result_is_noop(client, admin_headers, fake_storage, monkeypatch):
     """比赛提交：结果重放不重复累加榜单（IOI score / attempts）且缓存失效只触发一次。"""
     p1 = await _seed_judged_problem(fake_storage)
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": p1, "score": 100}],
         start_offset=-7200, end_offset=3600, reg_start_offset=-10800, reg_end_offset=-5400,
@@ -239,11 +239,11 @@ async def test_replay_after_terminal_status_rejected(fake_storage):
     counter = await _get_counter(pid)
     assert counter is None  # 拒绝路径不产生任何计数
 
-async def test_pre_contest_result_keeps_score_out_of_rankings(client, fake_storage):
+async def test_pre_contest_result_keeps_score_out_of_rankings(client, admin_headers, fake_storage):
     from app.models.contest import ContestRanking
 
     pid = await _seed_judged_problem(fake_storage)
-    manager = await _manager_headers(client)
+    manager = admin_headers
     payload = _contest_payload(
         problems=[{"problem_id": pid, "score": 100}], start_offset=3600, end_offset=7200,
         reg_start_offset=-3600, reg_end_offset=1800, rule="IOI",
