@@ -65,7 +65,6 @@ export const REPORT_TYPE = labels('dictionary.reportType', [
   'plaza_post',
   'post',
   'comment',
-  'message',
   'user',
 ] as const) as Record<ReportType, string>
 export const configCategories = () =>

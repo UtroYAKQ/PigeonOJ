@@ -375,7 +375,6 @@
   dictionary: {
     reportStatus: { pending: 'Pending', handled: 'Handled', ignored: 'Ignored' },
     reportType: {
-      message: 'Private message',
       problem: 'Problem',
       solution: 'Solution',
       plaza_post: 'Plaza content',

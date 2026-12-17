@@ -50,15 +50,18 @@ it('keeps private pasted files local until sending and serializes image position
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:local-preview')
 })
 
-it('keeps markdown tools for comments', async () => {
+it('shows emoji, image and publish without formatting buttons for comments and replies', async () => {
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(RichComposer, { busy: false, placeholder: 'text', label: 'send' })
   try {
     app.mount(host)
     await vi.waitFor(() => expect(host.querySelector('.tiptap')).not.toBeNull())
+    expect(host.querySelector('button[aria-label="community.comment.emoji"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="community.comment.image"]')).not.toBeNull()
+    expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'send')).toBe(true)
     for (const label of ['editor.bold', 'editor.italic', 'editor.inlineCode']) {
-      expect(host.querySelector(`button[aria-label="${label}"]`)).not.toBeNull()
+      expect(host.querySelector(`button[aria-label="${label}"]`)).toBeNull()
     }
   } finally {
     app.unmount()

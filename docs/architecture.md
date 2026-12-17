@@ -252,7 +252,7 @@ src/backend/
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
-- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。仅已收到的消息可举报，举报详情只向管理员显示该条证据，沿用请求审计，不记录私信正文到日志。私信图片在独立存储前缀下，读取必须通过会话成员或具体举报的管理员校验，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
+- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。私信不支持举报，管理员也没有独立的私信证据接口；不记录私信正文到日志。私信图片在独立存储前缀下，只有相关会话成员可读取，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
 - 内容类资源（题解 / 评论 / 广场内容）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `PlazaPostPolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
 - 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底

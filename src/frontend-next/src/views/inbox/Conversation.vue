@@ -19,7 +19,6 @@ import ChatSkeleton from './ChatSkeleton.vue'
 import PrivateContent from './PrivateContent.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
-import ReportDialog from '@/components/community/ReportDialog.vue'
 import { failure, poll } from './poll'
 const props = defineProps<{ peer: string; preview?: Person }>()
 const emit = defineEmits<{ back: []; refresh: [] }>()
@@ -37,9 +36,7 @@ const items = ref<Letter[]>([]),
   history = ref<HTMLElement>(),
   older = ref(false)
 const sending = ref(false),
-  disconnected = ref(false),
-  reported = ref(''),
-  reportOpen = ref(false)
+  disconnected = ref(false)
 let active = true,
   marked = '',
   pending: Promise<void> | undefined
@@ -177,10 +174,6 @@ async function toggle() {
     blockPending.value = false
   }
 }
-function report(id: string) {
-  reported.value = id
-  reportOpen.value = true
-}
 </script>
 <template>
   <section class="flex min-w-0 flex-1 flex-col">
@@ -250,16 +243,7 @@ function report(id: string) {
           class="flex flex-col gap-1"
           :class="m.sender_id === peer ? 'items-start' : 'items-end'"
         >
-          <div class="flex items-center gap-3 text-[11px] text-muted-foreground">
-            <time>{{ formatDateTime(m.created_at) }}</time>
-            <button
-              v-if="m.sender_id === peer && m.content"
-              class="hover:text-primary"
-              @click="report(m.id)"
-            >
-              {{ t('community.report.short') }}
-            </button>
-          </div>
+          <time class="text-[11px] text-muted-foreground">{{ formatDateTime(m.created_at) }}</time>
           <div
             class="max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
             :class="
@@ -297,7 +281,6 @@ function report(id: string) {
           @send="send"
         />
       </div>
-      <ReportDialog v-model:open="reportOpen" target-type="message" :target-id="reported" />
     </template>
     <ChatSkeleton v-else-if="loading" :preview="preview" @back="emit('back')" />
     <div v-else class="list-empty">

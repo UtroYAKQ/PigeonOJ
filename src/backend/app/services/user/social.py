@@ -108,6 +108,7 @@ class UserSocialCases:
             nickname=target.nickname,
             avatar_url=target.avatar_url,
             signature=target.signature,
+            affiliation=target.affiliation,
             created_at=target.created_at,
             followers_count=await self.follows.count_followers(target.id),
             following_count=await self.follows.count_following(target.id),

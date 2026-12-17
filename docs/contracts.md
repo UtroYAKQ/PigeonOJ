@@ -212,6 +212,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | nickname | VARCHAR(64) | NOT NULL | |
 | avatar_url | VARCHAR(512) | NULL | 站内完整文件 URL（`/api/v1/files/users/{uid}/avatar/{uuid}`）或可信外链 |
 | signature | VARCHAR(255) | NULL | |
+| affiliation | VARCHAR(80) | NULL | 用户自填学校 / 机构，非 OJ 组织成员关系 |
 | theme | VARCHAR(32) | NOT NULL DEFAULT 'light' | 主题偏好 |
 | editor_font_size | INT | NOT NULL DEFAULT 14 | 编辑器字号（11–24） |
 | editor_font_family | VARCHAR(32) | NOT NULL DEFAULT 'jetbrains-mono' | 编辑器字体（白名单见前端 constants/editorFonts） |
@@ -277,6 +278,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 只能读写本人资料与会话：SQL 必须带 `WHERE user_id = ?`
 - 注销为软注销：`status='deleted'`，`email` 替换为脱敏值（`u<id>@invalid.local`）释放邮箱并保持唯一
 - 会话撤销仅本人可执行；返回用户对象必须排除 `password`
+- `affiliation` 仅本人通过 `PUT /users/me` 修改。值去掉首尾空白后至多 80 字符、为单行纯文本；省略字段保持原值，空白或 `null` 清除。填写后在 `GET /users/{id}` 的公开个人主页输出，不改变组织成员身份或权限。
 - 公开社交字段（昵称 / 头像 / 签名 / 关注时间）与关注、粉丝列表是显式公开数据，不适用上述本人所有权约束；但**不得**返回邮箱、账号状态、登录信息或编辑器偏好
 - 对外个人主页（`/users/{id}`）可公开展示：公开社交字段、关注 / 粉丝计数、做题活跃聚合（每日提交 / 通过数）以及该用户的公开题解 / 广场内容；做题明细、错题本、参赛记录、具体提交内容仍属私有，不得输出
 
@@ -294,7 +296,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/me | auth | 当前用户 | - |
 | GET | /users/me/stats | auth | 个人做题统计（历史汇总 + 近一年每日提交/通过；排除验题，按 Asia/Shanghai 切日） | - |
 | GET | /users/me/problems/{problem_id} | auth（仅本人提交过或已加入错题本） | 个人中心题目豁免入口（错题本 / 最近提交共用）：本人有提交或错题本记录时放行题目详情，经 `Environment.gates` 豁免可见性；两者都没有按 404 | - |
-| PUT | /users/me | auth | 更新资料（昵称 / 签名 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
+| PUT | /users/me | auth | 更新资料（昵称 / 签名 / 学校或机构 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
 | DELETE | /users/me | auth | 注销（软注销，需密码） | password |
 | GET | /users/me/sessions | auth | 会话列表（带 `current` / `online`——5 分钟活跃窗口） | - |
 | DELETE | /users/me/sessions/{sid} | owner | 注销指定会话 | - |
@@ -304,7 +306,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/{id}/followers | public | 某用户的粉丝（分页，按关注时间倒序；只展示 active / frozen 账号） | page, page_size, keyword |
 | POST | /users/{id}/follow | auth | 关注用户（幂等）；自关注 1001、目标不可见 3001、超上限 3002、频控 4002 | - |
 | DELETE | /users/{id}/follow | auth | 取消关注（幂等；目标封禁 / 注销后仍可清理关系） | - |
-| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
+| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 学校或机构 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
 | GET | /users/{id}/activity | public | 对外个人主页题海星图（每日提交 / 通过聚合；目标不可见 404） | - |
 | GET | /users/{id}/solutions | public | 该用户公开题解（仅 published 且题目全站公开可见，分页） | page, page_size |
 | GET | /users/{id}/plaza-posts | public | 该用户已发布的广场内容（分页） | page, page_size |
@@ -1059,7 +1061,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **`comments`**：`user_id` / `target_type`（`solution` / `plaza_post`；CHECK 预留 `problem` / `post` / `submission`）/ `target_id` / `parent_id`（**仅允许挂一级评论**，两级存储，不提供三级楼中楼）/ `reply_to_id`（可空，指向同一 `parent_id` 下的一条回复，用于点名回复）/ `content`（≤2000 字符）/ `is_deleted`。索引 INDEX(`target_type`,`target_id`,`created_at`)、INDEX(`parent_id`)。
 
-**`reports`**：`reporter_id` / `target_type`（仅 `solution` / `plaza_post` / `comment` / `message`，与前台举报入口一致）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
+**`reports`**：`reporter_id` / `target_type`（新举报仅 `solution` / `plaza_post` / `comment`）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
 
 信箱表见 §11.8。`posts` 属于规划中的讨论区。
 
@@ -1085,10 +1087,10 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **广场（广场内容）**：`GET/POST /plaza`、`GET/PUT/DELETE /plaza/{id}`。发布无草稿态，60s 冷却。前端广场路由为 `/plaza`，旧 `/codes` 前台链接重定向到 `/plaza`；后端 API 前缀为 `/api/v1/plaza`。
 
-**评论**：`GET/POST /comments`、`DELETE /comments/{id}`。一级评论分页（升序，每条附前 2 条回复 + `reply_count`）；`parent_id=` 取回复分页；POST 可选 `reply_to_id` 点名同 `parent_id` 下的一条回复（不能指向已删除回复；仍保持两级存储，`parent_id` 指向回复仍返回 3002）；评论输出含 `reply_to`（被回复回复的 `id`、`author`、`is_deleted`，目标软删后 `author=null`、`is_deleted=true`）；3s 频控（按目标 / 父评论隔离）。
+**评论**：`GET/POST /comments`、`DELETE /comments/{id}`。一级评论分页（升序，每条附前 2 条回复 + `reply_count`）；`parent_id=` 取回复分页。信箱链接在取一级评论时可传 `focus_comment_id`，按 ID 直接查本目标内的未删评论，相关一级评论提到第 1 页首条（若目标为回复，同时置于该楼的预览首条），后续页不重复，`total` 不变；无效或不可见的定位按普通排序。POST 可选 `reply_to_id` 点名同 `parent_id` 下的一条回复（不能指向已删除回复；仍保持两级存储，`parent_id` 指向回复仍返回 3002）；评论输出含 `reply_to`（被回复回复的 `id`、`author`、`is_deleted`，目标软删后 `author=null`、`is_deleted=true`）；3s 频控（按目标 / 父评论隔离）。
 
-**举报**：`POST /reports`（同用户同目标 pending 中重复 3003，60s 频控）。
-`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`，私信 `removed=true`）；`ignored` = 仅驳回举报、不动内容。
+**举报**：`POST /reports` 仅接受 `solution`、`plaza_post`、`comment`（同用户同目标 pending 中重复 3003，60s 频控）。私信目标 `message` 返回 HTTP 400 / 1001，不创建记录。
+`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`）；`ignored` = 仅驳回举报、不动内容。
 
 **管理**：`GET /admin/reports`、`GET /admin/reports/{report_id}`、`POST /admin/reports/{report_id}/handle`、`GET /admin/solutions*` + `PUT /admin/solutions/{id}/status`、`GET /admin/comments/{id}` + `PUT /admin/comments/{id}/status`（无独立评论列表页）、`GET /admin/plaza*` + `PUT /admin/plaza/{id}/status`（见 §12.3）。
 
@@ -1123,7 +1125,6 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET /conversations/{pid} | pid 是对方用户 UUID。返回 peer、blocked（本人是否拉黑对方）、waiting_reply（是否已达到陌生人上限）、is_following（本人是否关注对方）、is_followed_by（对方是否关注本人）、items。默认最近 50 条，after 或 before 传同一会话的消息 UUID，结果按发送顺序排列 |
 | POST /conversations/{pid} | 表单字段 content 为统一的 Markdown（1–2000 字符，去首尾空白），可重复的 images 为附件，使用 multipart/form-data。返回新消息，image_count 为附件数 |
 | GET /messages/{mid}/images/{index} | 会话双方读取未移除消息的第 index 张图片，索引从 0 起，无权或越界返回 404 |
-| GET /reports/{report_id}/images/{index} | 仅站点管理员按有效私信举报读取该条消息的图片，详情中的 message_image_count 为附件数 |
 | POST /messages/{mid}/read | 仅推进本人在该会话的已读位置，重复和过期请求安全 |
 | GET / PUT /settings | 三个事件同名布尔开关默认开启，receive 为 all（默认）/ following（收件人关注的用户）/ none，整份保存 |
 | GET /blocks，PUT / DELETE /blocks/{pid} | 本人的私信黑名单、添加、移除 |
@@ -1134,8 +1135,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 - `notifications` 按 (user_id, comment_id) 唯一，保存 kind、created_at、read_at。创建题解或广场评论时分别通知原作者（solution_comment、plaza_comment），回复通知被回复评论的作者（comment_reply；回复一级评论时即一级评论作者，点名回复某条回复时通知该回复作者）。跳过自己，同一人优先使用启用的回复提醒。开关只影响后续事件。删除评论仅返回删除标志和通知元数据，原文下架或失权不返回原文、评论、作者及关联 ID。
 - `conversations` 按排序后的用户 UUID 对 (a,b) 唯一，首次发送建会话，行锁串行化发送。`messages` 保存 UUID、递增 seq、会话、发送者、正文、时间、移除标记。last_seq 和 `conversation_members` 的 last_read 使用内部序号，未读排除本人和已移除消息。
 - `inbox_settings` 每用户一行，`user_blocks` 按用户和对方组成联合主键。禁止自发和自拉黑（3001）。对方非 active、双方任一拉黑、收信偏好拒绝时禁止发送（3002），历史仍可读。收件人未关注发件人且从未回复时最多发三条。文字、图片、图文每次发送均计一条，包含已被移除的消息，超限 3002。每人每秒一次，频控 4002。
-- 私信使用 Tiptap 编辑并保存 Markdown，0069 将旧正文转义一次，保留消息和已读位置。`messages.image_keys` 为非空 JSONB 数组，按附件顺序保存服务端生成的私有对象键，不对外返回。每条最多 4 张 JPG、PNG、WebP 或 GIF，每张 ≤5 MiB，标记为 `![image](attachment:0)` 等，上传图片和评论共享配额。读取返回图片字节，禁止共享缓存。被移除后正常会话不再提供正文与图片，举报证据保留。
-- 通过现有 `POST /reports` 举报收到的私信（message），非收件人按目标不存在处理。管理员仅在单条举报详情的 target_summary 获取该条正文，列表不含正文。处置后会话正文为 null，举报证据保留。
+- 私信使用 Tiptap 编辑并保存 Markdown，0069 将旧正文转义一次，保留消息和已读位置。`messages.image_keys` 为非空 JSONB 数组，按附件顺序保存服务端生成的私有对象键，不对外返回。每条最多 4 张 JPG、PNG、WebP 或 GIF，每张 ≤5 MiB，标记为 `![image](attachment:0)` 等，上传图片和评论共享配额。读取返回图片字节，禁止共享缓存。历史已移除消息仍不在会话中提供正文与图片。
+- 私信不提供举报入口；管理员不通过举报访问私信正文或图片。迁移 0072 删除旧私信举报及其处理结果通知和收件记录，不修改私信、附件、会话及其他举报。
 
 ## 12. 管理 / 运维
 

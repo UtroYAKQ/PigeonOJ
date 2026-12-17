@@ -95,6 +95,48 @@ async def test_me_requires_login(client: httpx.AsyncClient) -> None:
     assert resp.json()["code"] == 2002
 
 
+async def test_affiliation_is_optional_public_and_owner_writable(
+    client: httpx.AsyncClient, user_headers: dict[str, str], admin_headers: dict[str, str]
+) -> None:
+    me = "/api/v1/users/me"
+    initial = (await client.get(me, headers=user_headers)).json()["data"]
+    public = f"/api/v1/users/{initial['id']}"
+    assert initial["affiliation"] is None
+    assert (await client.get(public)).json()["data"]["affiliation"] is None
+
+    raw = "<b>青岚大学</b>"
+    assert (await client.put(me, json={"affiliation": raw})).status_code == 401
+    assert (await client.put(public, json={"affiliation": raw}, headers=admin_headers)).status_code == 405
+
+    updated = await client.put(me, json={"affiliation": f"  {raw}  "}, headers=user_headers)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["data"]["affiliation"] == raw
+    # Check both DB-backed and cached session reads after updating the profile.
+    for _ in range(2):
+        assert (await client.get(me, headers=user_headers)).json()["data"]["affiliation"] == raw
+
+    projections = [(await client.get(public, headers=headers)).json()["data"] for headers in ({}, admin_headers)]
+    for projection in projections:
+        assert projection["affiliation"] == raw
+        assert not {"email", "password", "status", "editor_theme", "theme"} & projection.keys()
+
+    for invalid in ("校" * 81, "两行\n机构", "含\x00字符", ["机构"]):
+        response = await client.put(me, json={"affiliation": invalid}, headers=user_headers)
+        assert response.status_code == 400, response.text
+        assert response.json()["code"] == 1001
+
+    omitted = await client.put(me, json={"signature": "仍保留机构"}, headers=user_headers)
+    assert omitted.json()["data"]["affiliation"] == raw
+
+    cleared = await client.put(me, json={"affiliation": "　 "}, headers=user_headers)
+    assert cleared.json()["data"]["affiliation"] is None
+    assert (await client.get(public)).json()["data"]["affiliation"] is None
+    await client.put(me, json={"affiliation": "青岚大学"}, headers=user_headers)
+    cleared = await client.put(me, json={"affiliation": None}, headers=user_headers)
+    assert cleared.json()["data"]["affiliation"] is None
+    assert (await client.get(me, headers=user_headers)).json()["data"]["affiliation"] is None
+
+
 async def test_update_profile(client: httpx.AsyncClient) -> None:
     await register_user(client, "profile@pigeonoj.dev")
     token = await api_login(client, "profile@pigeonoj.dev", PASSWORD)
