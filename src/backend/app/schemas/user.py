@@ -26,6 +26,7 @@ class UserPublic(BaseModel):
     nickname: str
     avatar_url: str | None
     signature: str | None
+    affiliation: str | None = None
     theme: Theme
     editor_font_size: int
     editor_font_family: EditorFontFamily
@@ -83,6 +84,7 @@ class UserPublicProfileOut(BaseModel):
     nickname: str
     avatar_url: str | None = None
     signature: str | None = None
+    affiliation: str | None = None
     created_at: datetime
     followers_count: int
     following_count: int
@@ -101,11 +103,22 @@ class LoginResult(BaseModel):
 class ProfileUpdate(BaseModel):
     nickname: str | None = None
     signature: str | None = None
+    affiliation: str | None = Field(default=None, max_length=80)
     avatar_url: str | None = None
     theme: Theme | None = None
     editor_font_size: int | None = None
     editor_font_family: EditorFontFamily | None = None
     editor_theme: EditorTheme | None = None
+
+    @field_validator("affiliation", mode="before")
+    @classmethod
+    def normalize_affiliation(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip()
+            if any(ch in "\x00\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029" for ch in value):
+                raise ValueError("学校 / 机构须为单行文本")
+            return value or None
+        return value
 
     @field_validator("editor_font_size")
     @classmethod

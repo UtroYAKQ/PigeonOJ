@@ -94,6 +94,9 @@ class SubmissionSummary(BaseModel):
     problem_id: uuid.UUID
     language: str
     submit_type: SubmitType
+    contest_phase: str | None = None
+    homework_id: uuid.UUID | None = None
+    is_late: bool = False
     # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）
     context_type: str = "global"
     context_org_id: uuid.UUID | None = None
@@ -156,7 +159,12 @@ class AdminSubmissionItem(BaseModel):
     id: uuid.UUID
     problem_id: uuid.UUID
     problem_title: str | None = None
-    # 题目归属：global=全站题 / team=团队题 / org=组织题（管理端据此区分）
+    contest_title: str | None = None
+    rule_type: RuleType | None = None
+    contest_phase: str | None
+    homework_title: str | None
+    is_late: bool
+    # 历史字段名，实际表示提交来源
     problem_scope: Literal["global", "team", "org"] = "global"
     team_name: str | None = None
     org_name: str | None = None
@@ -183,6 +191,9 @@ class SubmissionDetail(BaseModel):
     nickname: str | None = None
     language: str
     submit_type: SubmitType
+    contest_phase: str | None = None
+    homework_id: uuid.UUID | None = None
+    is_late: bool = False
     # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）
     context_type: str = "global"
     context_org_id: uuid.UUID | None = None

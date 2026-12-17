@@ -46,6 +46,7 @@ class UserProfileCases:
             nickname=user.nickname,
             avatar_url=user.avatar_url,
             signature=user.signature,
+            affiliation=user.affiliation,
             theme=user.theme,
             editor_font_size=user.editor_font_size,
             editor_font_family=user.editor_font_family,
@@ -73,6 +74,8 @@ class UserProfileCases:
             if len(patch.signature) > 255:
                 raise APIError(PARAM_FORMAT_INVALID, "个性签名过长（≤255）", 400)
             user.signature = patch.signature
+        if "affiliation" in patch.model_fields_set:
+            user.affiliation = patch.affiliation
         if patch.avatar_url is not None:
             # 统一形态：当前用户站内头像文件 URL 或可信外链；拒绝裸 oss_id 与越权路径（docs/contracts.md §4）
             site_prefix = f"/api/v1/files/users/{user.id}/avatar/"

@@ -78,6 +78,7 @@ export function listComments(query: {
   page_size?: number
   parent_id?: string
   include_deleted?: boolean
+  focus_comment_id?: string
 }): Promise<PageResult<CommentNode>> {
   return apiRequest('GET', `/comments${buildQuery(query)}`)
 }

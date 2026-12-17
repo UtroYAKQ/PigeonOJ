@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarDays, Mail, UserPlus, Users } from '@lucide/vue'
+import { Building2, CalendarDays, Mail, UserPlus, Users } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
@@ -95,6 +95,11 @@ function onFollowChange(state: FollowState): void {
     <Separator />
 
     <CardFooter class="mt-auto flex-col items-start gap-1 py-4 text-[11.5px] text-muted-foreground">
+      <p v-if="profile.affiliation" class="flex w-full items-start gap-1.5">
+        <Building2 class="mt-px size-3.5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+        <span class="sr-only">{{ t('profile.affiliation') }}：</span>
+        <span class="min-w-0 [overflow-wrap:anywhere]">{{ profile.affiliation }}</span>
+      </p>
       <p class="flex items-center gap-1.5">
         <CalendarDays class="size-3.5 shrink-0" :stroke-width="1.8" />
         {{ t('userProfile.joinedAt') }} · {{ formatDateTime(profile.created_at) }}

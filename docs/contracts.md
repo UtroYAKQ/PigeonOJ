@@ -212,6 +212,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | nickname | VARCHAR(64) | NOT NULL | |
 | avatar_url | VARCHAR(512) | NULL | 站内完整文件 URL（`/api/v1/files/users/{uid}/avatar/{uuid}`）或可信外链 |
 | signature | VARCHAR(255) | NULL | |
+| affiliation | VARCHAR(80) | NULL | 用户自填学校 / 机构，非 OJ 组织成员关系 |
 | theme | VARCHAR(32) | NOT NULL DEFAULT 'light' | 主题偏好 |
 | editor_font_size | INT | NOT NULL DEFAULT 14 | 编辑器字号（11–24） |
 | editor_font_family | VARCHAR(32) | NOT NULL DEFAULT 'jetbrains-mono' | 编辑器字体（白名单见前端 constants/editorFonts） |
@@ -277,6 +278,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 只能读写本人资料与会话：SQL 必须带 `WHERE user_id = ?`
 - 注销为软注销：`status='deleted'`，`email` 替换为脱敏值（`u<id>@invalid.local`）释放邮箱并保持唯一
 - 会话撤销仅本人可执行；返回用户对象必须排除 `password`
+- `affiliation` 仅本人通过 `PUT /users/me` 修改。值去掉首尾空白后至多 80 字符、为单行纯文本；省略字段保持原值，空白或 `null` 清除。填写后在 `GET /users/{id}` 的公开个人主页输出，不改变组织成员身份或权限。
 - 公开社交字段（昵称 / 头像 / 签名 / 关注时间）与关注、粉丝列表是显式公开数据，不适用上述本人所有权约束；但**不得**返回邮箱、账号状态、登录信息或编辑器偏好
 - 对外个人主页（`/users/{id}`）可公开展示：公开社交字段、关注 / 粉丝计数、做题活跃聚合（每日提交 / 通过数）以及该用户的公开题解 / 广场内容；做题明细、错题本、参赛记录、具体提交内容仍属私有，不得输出
 
@@ -294,7 +296,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/me | auth | 当前用户 | - |
 | GET | /users/me/stats | auth | 个人做题统计（历史汇总 + 近一年每日提交/通过；排除验题，按 Asia/Shanghai 切日） | - |
 | GET | /users/me/problems/{problem_id} | auth（仅本人提交过或已加入错题本） | 个人中心题目豁免入口（错题本 / 最近提交共用）：本人有提交或错题本记录时放行题目详情，经 `Environment.gates` 豁免可见性；两者都没有按 404 | - |
-| PUT | /users/me | auth | 更新资料（昵称 / 签名 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
+| PUT | /users/me | auth | 更新资料（昵称 / 签名 / 学校或机构 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
 | DELETE | /users/me | auth | 注销（软注销，需密码） | password |
 | GET | /users/me/sessions | auth | 会话列表（带 `current` / `online`——5 分钟活跃窗口） | - |
 | DELETE | /users/me/sessions/{sid} | owner | 注销指定会话 | - |
@@ -304,7 +306,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/{id}/followers | public | 某用户的粉丝（分页，按关注时间倒序；只展示 active / frozen 账号） | page, page_size, keyword |
 | POST | /users/{id}/follow | auth | 关注用户（幂等）；自关注 1001、目标不可见 3001、超上限 3002、频控 4002 | - |
 | DELETE | /users/{id}/follow | auth | 取消关注（幂等；目标封禁 / 注销后仍可清理关系） | - |
-| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
+| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 学校或机构 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
 | GET | /users/{id}/activity | public | 对外个人主页题海星图（每日提交 / 通过聚合；目标不可见 404） | - |
 | GET | /users/{id}/solutions | public | 该用户公开题解（仅 published 且题目全站公开可见，分页） | page, page_size |
 | GET | /users/{id}/plaza-posts | public | 该用户已发布的广场内容（分页） | page, page_size |
@@ -453,7 +455,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
 - **团队题库 = 引用真实题**：`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
-- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 练习提交，排除比赛提交与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
+- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 练习提交，排除比赛、作业与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
 - **组织模板导入**：`POST /teams/{tid}/problem-sets/import`（团队管理者 + 来源组织管理员双门）；目标团队必须归属来源组织（跨组织不互通）；同团队同来源题单只导入一次（3003）；导入为**快照复制**（组织题先引用进团队 `team_problem_refs`，再生成团队题单条目），团队题单落 `source_org_id` / `source_set_id` 并在列表 / 详情标注来源组织。源题单须 active，题目须全部仍可引用，否则整体回退（1001）不落任何团队题单。
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
@@ -505,6 +507,30 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 `3001` 团队 / 邀请链接 / 题目不存在；`2003` 越权管理 / 非成员访问 / 私有团队无 token 申请；`3003` 重复申请 / 二次引用 / 编排重复；`3002` 邀请过期 / 团队已解散；`1001` 编排含不可见题目 / 可见性非法。
 
 ---
+
+### 6.7 团队作业
+
+团队管理者从本团队启用中的非空题单发布作业，所有题目须已发布。发布时复制题目 ID 和顺序、当前在册成员 ID（含教练），题面和测试数据仍使用当前题目。之后加入的成员不自动纳入，退队成员不能进入，管理视图只显示仍在册的作业成员。团队解散后停止访问。
+
+- `homeworks` 保存 id、team_id、creator_id、set_id、title、instructions、starts_at、due_at、allow_late、show_editorial、created_at。
+- `homework_problems` 主键 (homework_id, problem_id)，position 从 0 开始。
+- `homework_members` 主键 (homework_id, user_id)，feedback 为教练给该成员的评语。
+
+下表路径以 `/teams/{tid}/homeworks` 为根，列表和提交记录接受 page、page_size（默认 1、20，上限 100）。
+
+| 方法 | 相对路径 | 规则 |
+| --- | --- | --- |
+| GET | 根 | 管理者查看全部，成员查看分配给本人的作业，按发布时间倒序 |
+| POST | 根 | 管理者发布，传 set_id、title（1–128 字）、instructions（至多 4000 字）、starts_at（省略或 null 立即开始）、due_at（晚于当前及开始时间）、allow_late 和 show_editorial（默认 false）。时间须含时区 |
+| GET | /{hid} | problems、members、can_manage、can_submit。管理者可看全队进度，成员仅见本人。开始前仅管理者可见题目 |
+| GET | /{hid}/problems/{pid} | 校验作业归属、成员与题目。show_editorial 控制截止前作业页题解入口，其他入口仍遵循题目原权限 |
+| POST | /{hid}/problems/{pid}/run-code | 作业内自测，同团队题单自测 |
+| POST | /{hid}/problems/{pid}/submissions | language、code。仅名单内成员，时间窗 [starts_at, due_at)，允许补交时截止后标记 is_late。未开放或禁止补交返回 3002，题目不可见返回 3001 |
+| GET | /{hid}/members/{uid}/submissions | 本人或团队管理者，按提交时间倒序 |
+| GET | /{hid}/submissions/{sid} | 本人或团队管理者查看本作业提交详情与逐点结果 |
+| PUT | /{hid}/members/{uid}/feedback | 管理者保存 feedback（至多 2000 字，空串清空） |
+
+成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。无团队管理权的成员不能查阅其他成员的作业记录或修改评语（2003）。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
 
 ## 7. 题库
 
@@ -804,9 +830,11 @@ CHECK (register_end_time <= end_time)
 | GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口，含 `problem_title`） |
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
-**窗口规则**：赛前（`now < start_time`）题目仅管理角色可见；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
+**窗口规则**：赛前（`now < start_time`）仅本场管理者可看题和免报名测试提交；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
 
-**逐题统计口径**：`accepted_count` = 本场 AC 去重人数，`submission_count` = 本场提交条数；均只计 `submit_type=contest` 且排除赛后补题。封榜期对非管理角色的统计按封榜边界（`frozen_at`）截断，与榜单同口径；管理角色与解冻后为全量实时值。详情与列表端点共用该口径。
+公开赛和团队赛的详情返回 `can_test` 与 `can_submit`。测试提交沿用比赛入口，可传查询参数 `test_only=true`，若比赛已开始则拒绝（3002），防止旧页面误交。阶段由服务端按交题时权限和时间确定，判题完成时间及后续赛程变动不影响阶段。赛前测试使用本场赛制，比赛记录列表和详情仅向比赛管理者展示测试记录，赛后仍隐藏。提交者可看自己的评测结果。测试不参与实时榜、封榜快照、滚榜、单格 AC、个人活跃、题目通过率、团队累计或做题状态。
+
+**逐题统计口径**：`accepted_count` = 本场 AC 去重人数，`submission_count` = 本场提交条数；均只计 `submit_type=contest` 且 `contest_phase=official`。封榜期对非管理角色的统计按封榜边界（`frozen_at`）截断，与榜单同口径；管理角色与解冻后为全量实时值。详情与列表端点共用该口径。
 
 **详情页 tab**：赛前对非管理角色隐藏，赛中仅已报名可见，管理角色随时可见，赛后全员恢复。
 
@@ -842,7 +870,7 @@ CHECK (register_end_time <= end_time)
 | problem_id | UUID | NOT NULL, FK |
 | contest_id | UUID | NULL, FK（`submit_type='contest'`） |
 | verification_id | UUID | NULL, FK（`submit_type='verify'`） |
-| submit_type | VARCHAR(16) | `practice` / `contest` / `verify`（提交业务类型） |
+| submit_type | VARCHAR(16) | `practice` / `contest` / `verify` / `homework`（提交业务类型） |
 | context_type | VARCHAR(16) | 提交来源上下文（与 `submit_type` 正交）：`global` / `org` / `team` |
 | context_org_id | UUID | NULL, FK → organizations.id（组织来源 / 团队所属组织） |
 | context_team_id | UUID | NULL, FK → teams.id（团队来源） |
@@ -854,7 +882,9 @@ CHECK (register_end_time <= end_time)
 | score | INT | 服务端按赛制派生 |
 | time_used_ms / memory_used_kb | INT | 峰值 |
 | error_message | TEXT | 编译错误 / 运行错误 |
-| is_after_contest | BOOLEAN | 赛后补题标记 |
+| contest_phase | VARCHAR(8) | 比赛提交必填 pre / official / post（赛前测试、正式、补题），其他类型 NULL |
+| homework_id | UUID | 仅作业必填，FK → homeworks.id，context_type=team |
+| is_late | BOOLEAN | 仅作业补交为 true |
 | created_at / updated_at | TIMESTAMPTZ | |
 
 索引：INDEX(`user_id`,`problem_id`,`created_at DESC`)、INDEX(`contest_id`,`created_at`)、INDEX(`verification_id`)、INDEX(`status`)、INDEX(`context_type`,`context_org_id`)、INDEX(`context_type`,`context_team_id`)。
@@ -867,7 +897,8 @@ CHECK (register_end_time <= end_time)
 CHECK (
   (submit_type='practice' AND contest_id IS NULL     AND verification_id IS NULL) OR
   (submit_type='contest'  AND contest_id IS NOT NULL AND verification_id IS NULL) OR
-  (submit_type='verify'   AND verification_id IS NOT NULL AND contest_id IS NULL)
+  (submit_type='verify'   AND verification_id IS NOT NULL AND contest_id IS NULL) OR
+  (submit_type='homework' AND contest_id IS NULL AND verification_id IS NULL AND homework_id IS NOT NULL)
 )
 CHECK (
   (context_type='global' AND context_org_id IS NULL AND context_team_id IS NULL) OR
@@ -1016,7 +1047,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ### 10.13 通过率口径
 
-练习 / 比赛提交到达终态且 `status <> 'system_error'` 时对 `problem_counters` 累加：`submission_count+1`，AC 再 `accepted_count+1`；**验题与 system_error 不计入**；计数与判题落库同事务。
+练习、作业、正式比赛与补题提交到达终态且 `status <> 'system_error'` 时对 `problem_counters` 累加：`submission_count+1`，AC 再 `accepted_count+1`；**验题与 system_error 不计入**；计数与判题落库同事务。
 
 ---
 
@@ -1030,7 +1061,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **`comments`**：`user_id` / `target_type`（`solution` / `plaza_post`；CHECK 预留 `problem` / `post` / `submission`）/ `target_id` / `parent_id`（**仅允许挂一级评论**，两级存储，不提供三级楼中楼）/ `reply_to_id`（可空，指向同一 `parent_id` 下的一条回复，用于点名回复）/ `content`（≤2000 字符）/ `is_deleted`。索引 INDEX(`target_type`,`target_id`,`created_at`)、INDEX(`parent_id`)。
 
-**`reports`**：`reporter_id` / `target_type`（仅 `solution` / `plaza_post` / `comment` / `message`，与前台举报入口一致）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
+**`reports`**：`reporter_id` / `target_type`（新举报仅 `solution` / `plaza_post` / `comment`）/ `target_id` / `reason` / `status`（`pending` / `handled` / `ignored`）/ `handled_by` / `handled_at`。索引 INDEX(`status`,`created_at`)。
 
 信箱表见 §11.8。`posts` 属于规划中的讨论区。
 
@@ -1056,10 +1087,10 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **广场（广场内容）**：`GET/POST /plaza`、`GET/PUT/DELETE /plaza/{id}`。发布无草稿态，60s 冷却。前端广场路由为 `/plaza`，旧 `/codes` 前台链接重定向到 `/plaza`；后端 API 前缀为 `/api/v1/plaza`。
 
-**评论**：`GET/POST /comments`、`DELETE /comments/{id}`。一级评论分页（升序，每条附前 2 条回复 + `reply_count`）；`parent_id=` 取回复分页；POST 可选 `reply_to_id` 点名同 `parent_id` 下的一条回复（不能指向已删除回复；仍保持两级存储，`parent_id` 指向回复仍返回 3002）；评论输出含 `reply_to`（被回复回复的 `id`、`author`、`is_deleted`，目标软删后 `author=null`、`is_deleted=true`）；3s 频控（按目标 / 父评论隔离）。
+**评论**：`GET/POST /comments`、`DELETE /comments/{id}`。一级评论分页（升序，每条附前 2 条回复 + `reply_count`）；`parent_id=` 取回复分页。信箱链接在取一级评论时可传 `focus_comment_id`，按 ID 直接查本目标内的未删评论，相关一级评论提到第 1 页首条（若目标为回复，同时置于该楼的预览首条），后续页不重复，`total` 不变；无效或不可见的定位按普通排序。POST 可选 `reply_to_id` 点名同 `parent_id` 下的一条回复（不能指向已删除回复；仍保持两级存储，`parent_id` 指向回复仍返回 3002）；评论输出含 `reply_to`（被回复回复的 `id`、`author`、`is_deleted`，目标软删后 `author=null`、`is_deleted=true`）；3s 频控（按目标 / 父评论隔离）。
 
-**举报**：`POST /reports`（同用户同目标 pending 中重复 3003，60s 频控）。
-`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`，私信 `removed=true`）；`ignored` = 仅驳回举报、不动内容。
+**举报**：`POST /reports` 仅接受 `solution`、`plaza_post`、`comment`（同用户同目标 pending 中重复 3003，60s 频控）。私信目标 `message` 返回 HTTP 400 / 1001，不创建记录。
+`POST /admin/reports/{report_id}/handle`：`handled` = 通过举报并**实际处置被举报内容**（题解 / 广场内容置 `removed`，评论 `is_deleted=true`）；`ignored` = 仅驳回举报、不动内容。
 
 **管理**：`GET /admin/reports`、`GET /admin/reports/{report_id}`、`POST /admin/reports/{report_id}/handle`、`GET /admin/solutions*` + `PUT /admin/solutions/{id}/status`、`GET /admin/comments/{id}` + `PUT /admin/comments/{id}/status`（无独立评论列表页）、`GET /admin/plaza*` + `PUT /admin/plaza/{id}/status`（见 §12.3）。
 
@@ -1094,7 +1125,6 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET /conversations/{pid} | pid 是对方用户 UUID。返回 peer、blocked（本人是否拉黑对方）、waiting_reply（是否已达到陌生人上限）、is_following（本人是否关注对方）、is_followed_by（对方是否关注本人）、items。默认最近 50 条，after 或 before 传同一会话的消息 UUID，结果按发送顺序排列 |
 | POST /conversations/{pid} | 表单字段 content 为统一的 Markdown（1–2000 字符，去首尾空白），可重复的 images 为附件，使用 multipart/form-data。返回新消息，image_count 为附件数 |
 | GET /messages/{mid}/images/{index} | 会话双方读取未移除消息的第 index 张图片，索引从 0 起，无权或越界返回 404 |
-| GET /reports/{report_id}/images/{index} | 仅站点管理员按有效私信举报读取该条消息的图片，详情中的 message_image_count 为附件数 |
 | POST /messages/{mid}/read | 仅推进本人在该会话的已读位置，重复和过期请求安全 |
 | GET / PUT /settings | 三个事件同名布尔开关默认开启，receive 为 all（默认）/ following（收件人关注的用户）/ none，整份保存 |
 | GET /blocks，PUT / DELETE /blocks/{pid} | 本人的私信黑名单、添加、移除 |
@@ -1105,8 +1135,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 - `notifications` 按 (user_id, comment_id) 唯一，保存 kind、created_at、read_at。创建题解或广场评论时分别通知原作者（solution_comment、plaza_comment），回复通知被回复评论的作者（comment_reply；回复一级评论时即一级评论作者，点名回复某条回复时通知该回复作者）。跳过自己，同一人优先使用启用的回复提醒。开关只影响后续事件。删除评论仅返回删除标志和通知元数据，原文下架或失权不返回原文、评论、作者及关联 ID。
 - `conversations` 按排序后的用户 UUID 对 (a,b) 唯一，首次发送建会话，行锁串行化发送。`messages` 保存 UUID、递增 seq、会话、发送者、正文、时间、移除标记。last_seq 和 `conversation_members` 的 last_read 使用内部序号，未读排除本人和已移除消息。
 - `inbox_settings` 每用户一行，`user_blocks` 按用户和对方组成联合主键。禁止自发和自拉黑（3001）。对方非 active、双方任一拉黑、收信偏好拒绝时禁止发送（3002），历史仍可读。收件人未关注发件人且从未回复时最多发三条。文字、图片、图文每次发送均计一条，包含已被移除的消息，超限 3002。每人每秒一次，频控 4002。
-- 私信使用 Tiptap 编辑并保存 Markdown，0069 将旧正文转义一次，保留消息和已读位置。`messages.image_keys` 为非空 JSONB 数组，按附件顺序保存服务端生成的私有对象键，不对外返回。每条最多 4 张 JPG、PNG、WebP 或 GIF，每张 ≤5 MiB，标记为 `![image](attachment:0)` 等，上传图片和评论共享配额。读取返回图片字节，禁止共享缓存。被移除后正常会话不再提供正文与图片，举报证据保留。
-- 通过现有 `POST /reports` 举报收到的私信（message），非收件人按目标不存在处理。管理员仅在单条举报详情的 target_summary 获取该条正文，列表不含正文。处置后会话正文为 null，举报证据保留。
+- 私信使用 Tiptap 编辑并保存 Markdown，0069 将旧正文转义一次，保留消息和已读位置。`messages.image_keys` 为非空 JSONB 数组，按附件顺序保存服务端生成的私有对象键，不对外返回。每条最多 4 张 JPG、PNG、WebP 或 GIF，每张 ≤5 MiB，标记为 `![image](attachment:0)` 等，上传图片和评论共享配额。读取返回图片字节，禁止共享缓存。历史已移除消息仍不在会话中提供正文与图片。
+- 私信不提供举报入口；管理员不通过举报访问私信正文或图片。迁移 0072 删除旧私信举报及其处理结果通知和收件记录，不修改私信、附件、会话及其他举报。
 
 ## 12. 管理 / 运维
 
@@ -1145,7 +1175,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/users | 用户列表 |
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
 | GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备；`keyword` 模糊匹配昵称 / 邮箱） |
-| GET | /admin/submissions | 全站提交面板（行内含题目归属 `problem_scope`：`global`=全站题 / `team`=团队题 / `org`=组织题，附 `team_name` / `org_name`；支持 `problem_scope` 按题目来源筛选） |
+| GET | /admin/submissions | 全站提交面板。历史字段 `problem_scope` 按提交入口（global / team / org）展示和筛选，附 `team_name`、`org_name`、`contest_title`、`rule_type`、`contest_phase`、`homework_title`、`is_late`。支持 `submission_id`、`problem_id` 精确查询，`submission_prefix`、`problem_prefix` 按 UUID 前 8 位十六进制跨页匹配，`contest_title` 和 `source_name` 分别按比赛名称、来源团队或组织名称模糊匹配。各条件取交集 |
 | PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色） |
 | POST | /admin/users/{id}/ban、/unban | 封禁 / 解封 |
 | POST | /admin/users/{id}/freeze、/unfreeze | 冻结（`duration_minutes` 1–10080，缺省 15）/ 解冻 |

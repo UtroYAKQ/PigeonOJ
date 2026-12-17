@@ -97,3 +97,23 @@ describe('SubmissionResult score display', () => {
     unmount()
   })
 })
+
+
+describe('submission context', () => {
+  it('marks pre-contest tests separately from official results', async () => {
+    const { host, unmount } = await mount({ ...submissionWith('ACM'), contest_phase: 'pre' })
+    expect(host.textContent).toContain(translate('teams.hw.pre'))
+    expect(host.textContent).not.toContain(translate('teams.hw.official'))
+    unmount()
+  })
+
+  it('marks late homework and keeps the score visible', async () => {
+    const { host, unmount } = await mount({
+      ...submissionWith('IOI'), rule_type: null, submit_type: 'homework', is_late: true,
+    })
+    expect(host.textContent).toContain(translate('teams.hw.title'))
+    expect(host.textContent).toContain(translate('teams.hw.late'))
+    expect(host.textContent).toContain(scoreLabel)
+    unmount()
+  })
+})

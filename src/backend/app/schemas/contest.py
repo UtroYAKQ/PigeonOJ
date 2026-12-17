@@ -157,6 +157,7 @@ class ContestDetail(ContestSummary):
     my_registration: RegistrationStatus | None = None
     can_register: bool = False
     can_view_problems: bool = False
+    can_test: bool = False
     can_submit: bool = False
     can_manage: bool = False
     # 比赛公告（Markdown，赛时可改；主页 tab 公告条展示，空 = 未发布公告）
@@ -202,7 +203,9 @@ class BoardOut(BaseModel):
 
 
 class ContestSubmissionItem(BaseModel):
-    """比赛提交记录列表项（比赛期间对所有人隐藏，赛后开放；docs/contracts.md §9 第 7 条）。"""
+    """比赛记录。赛前测试仅比赛管理者可见。"""
+
+    contest_phase: str
 
     model_config = ConfigDict(from_attributes=True)
 

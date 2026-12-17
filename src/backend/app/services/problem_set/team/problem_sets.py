@@ -334,7 +334,7 @@ class TeamProblemSetCases(TeamScopedCases):
         brief = await self.submissions.get_submission_brief(submission_id)
         if (
             brief is None
-            or brief.submit_type == SubmitType.VERIFY
+            or brief.submit_type != SubmitType.PRACTICE
             or brief.contest_id is not None
         ):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)

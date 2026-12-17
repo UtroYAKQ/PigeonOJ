@@ -125,6 +125,8 @@ class ContestPolicy:
             if denied is not None:
                 return denied
             if now is not None and now < start:
+                if await self.can_manage(actor, contest):
+                    return AccessDecision(capabilities=frozenset({Capability.SUBMIT, Capability.PRE_TEST}))
                 return AccessDecision.deny(message="比赛尚未开始，不可提交")
             if now is not None and now <= end and not registered:
                 return AccessDecision.deny(
@@ -139,6 +141,8 @@ class ContestPolicy:
                 return AccessDecision.deny(
                     message="未报名该比赛，比赛结束后开放补题"
                 )
+            if now is not None and now > end:
+                return AccessDecision(capabilities=frozenset({Capability.SUBMIT, Capability.UPSOLVE}))
             return AccessDecision(capabilities=frozenset({Capability.SUBMIT}))
 
         return AccessDecision.deny(message="未定义的操作")

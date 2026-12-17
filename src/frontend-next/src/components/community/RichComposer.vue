@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ImagePlus, Loader2, Bold, Italic, Code } from '@lucide/vue'
+import { ImagePlus, Loader2 } from '@lucide/vue'
 import { message } from '@/utils/feedback'
 import { Button } from '@/components/ui/button'
 import MessageComposer from './MessageComposer.vue'
@@ -22,11 +22,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ send: [content: string, images: File[]] }>()
 const { t } = useI18n()
-const marks = [
-  { name: 'bold', icon: Bold, label: 'editor.bold' },
-  { name: 'italic', icon: Italic, label: 'editor.italic' },
-  { name: 'code', icon: Code, label: 'editor.inlineCode' },
-]
 const content = ref('')
 const drafts = new Map<string, File>()
 const IMAGE_ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -255,23 +250,6 @@ defineExpose({ clear, focus })
         <Loader2 v-if="uploading" class="size-4 animate-spin" />
         <ImagePlus v-else class="size-4" />
       </Button>
-      <template v-if="!privateMessage">
-        <Button
-          v-for="mark in marks"
-          :key="mark.name"
-          type="button"
-          size="icon-sm"
-          class="size-7"
-          :aria-label="t(mark.label)"
-          :aria-pressed="editor?.isActive(mark.name)"
-          :variant="editor?.isActive(mark.name) ? 'secondary' : 'ghost'"
-          :disabled="disabled || busy"
-          @mousedown.prevent
-          @click="editor?.chain().focus().toggleMark(mark.name).run()"
-        >
-          <component :is="mark.icon" class="size-4" />
-        </Button>
-      </template>
     </template>
   </MessageComposer>
 </template>

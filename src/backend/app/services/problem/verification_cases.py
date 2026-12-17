@@ -181,6 +181,8 @@ class ProblemVerificationCases:
         - 练习/比赛提交：回写通过率计数；verify（非真实作答）与 system_error（平台故障）不计入
           （docs/contracts.md §10.13）
         """
+        if submission.contest_phase == "pre":
+            return
         if submission.submit_type == SubmitType.VERIFY:
             if submission.verification_id:
                 await complete_verification(

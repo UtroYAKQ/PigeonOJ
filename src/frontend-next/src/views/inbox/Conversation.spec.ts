@@ -12,7 +12,6 @@ vi.mock('@/components/common/UserProfileLink.vue', () => ({
   default: { template: '<span><slot /></span>' },
 }))
 vi.mock('@/components/common/BaseAvatar.vue', () => ({ default: { template: '<span />' } }))
-vi.mock('@/components/community/ReportDialog.vue', () => ({ default: { template: '<span />' } }))
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: { template: '<div><slot /></div>' },
   DropdownMenuTrigger: { template: '<div><slot /></div>' },
@@ -94,6 +93,7 @@ describe('Conversation', () => {
       await vi.waitFor(() => expect(inbox.mark).toHaveBeenCalledWith('one'))
       expect(host.querySelector('[role="status"]')).toBeNull()
       expect(host.textContent).toContain(first.content)
+      expect(host.textContent).not.toContain('community.report.short')
       expect(host.querySelector('b')).toBeNull()
       const input = host.querySelector<HTMLElement & { editor: Editor }>('.tiptap')!
       const editor = input.editor

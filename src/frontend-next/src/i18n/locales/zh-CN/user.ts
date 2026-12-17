@@ -109,6 +109,8 @@
     nickname: '昵称',
     signature: '个性签名',
     signatureHint: '一句话介绍自己',
+    affiliation: '学校 / 机构',
+    affiliationHint: '选填。填写后会显示在公开个人主页，留空可清除。',
     theme: '主题',
     light: '浅色',
     dark: '深色',

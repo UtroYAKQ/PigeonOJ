@@ -45,11 +45,11 @@ const query = reactive({
   submitType: 'all',
   status: 'all',
   language: 'all',
-  /** 题目来源筛选：global=全站题 / team=团队题 / org=组织题 */
   problemScope: 'all',
-  /** 题号筛选：题目短 ID（UUID 前 8 位）或完整 UUID，按回车 / 查询时解析为 problem_id 精确过滤 */
   problemQuery: '',
-  resolvedProblemId: null as string | null,
+  submissionId: '',
+  contestTitle: '',
+  sourceName: '',
 })
 
 /** 提交状态筛选项：覆盖后端全部状态（系统错误 / 运行时错误 / 各类超限均可过滤） */
@@ -60,7 +60,6 @@ const statusOptions = computed(() =>
   })),
 )
 
-/** 题目来源：管理端需区分团队题与全站题（组织题单独标注） */
 const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: string; tone: TagType }> =
   {
     global: { labelKey: 'admin.submissions.scopeGlobal', tone: 'info' },
@@ -68,35 +67,47 @@ const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: str
     org: { labelKey: 'admin.submissions.scopeOrg', tone: 'warning' },
   }
 
-/** 题目来源筛选项（与行内来源徽标同一套文案） */
+/** 提交来源筛选项（与行内来源徽标同一套文案） */
 const problemScopeOptions = (
   ['global', 'team', 'org'] as Array<AdminSubmission['problem_scope']>
 ).map((value) => ({ value, label: t(problemScopeMeta[value].labelKey) }))
 
 const submitTypes = [
+  { value: 'homework', labelKey: 'teams.hw.title' },
   { value: 'practice', labelKey: 'problems.submissionsManage.typePractice' },
   { value: 'contest', labelKey: 'problems.submissionsManage.typeContest' },
   { value: 'verify', labelKey: 'problems.submissionsManage.typeVerify' },
 ] as const
 
 const submitTypeMeta: Record<string, { labelKey: string; tone: TagType }> = {
+  homework: { tone: 'info', labelKey: 'teams.hw.title' },
   practice: { labelKey: 'problems.submissionsManage.typePractice', tone: 'primary' },
   contest: { labelKey: 'problems.submissionsManage.typeContest', tone: 'info' },
   verify: { labelKey: 'problems.submissionsManage.typeVerify', tone: 'warning' },
 }
 
-/** 短 ID（8 位十六进制）→ 在当前列表中反查完整 problem_id；否则视为完整 UUID */
-function resolveProblemId(raw: string): string | null {
-  const value = raw.trim()
-  if (!value) return null
-  if (/^[0-9a-fA-F]{8}$/.test(value)) {
-    const hit = list.value.find((item) => item.problem_id.startsWith(value.toLowerCase()))
-    return hit?.problem_id ?? null
-  }
-  return value
+const searchFields = [
+  { key: 'problemQuery', param: 'problem_query', limit: 37 },
+  { key: 'submissionId', param: 'submission_id', limit: 37 },
+  { key: 'contestTitle', param: 'contest_title', limit: 128 },
+  { key: 'sourceName', param: 'source_name', limit: 64 },
+] as const
+
+function parseId(raw: string) {
+  const value = raw.trim().replace(/^#/, '')
+  if (!raw.trim()) return {}
+  if (/^[a-f0-9]{8}$/i.test(value)) return { prefix: value }
+  if (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) return { id: value }
+  return null
 }
 
 async function load(): Promise<void> {
+  const problem = parseId(query.problemQuery)
+  const submission = parseId(query.submissionId)
+  if (!problem || !submission) {
+    message.warning(t('admin.submissions.invalidId'))
+    return
+  }
   const seq = beginLoad()
   loading.value = true
   try {
@@ -111,21 +122,16 @@ async function load(): Promise<void> {
           ? undefined
           : (query.problemScope as AdminSubmission['problem_scope']),
       keyword: query.keyword || undefined,
-      problem_id: query.resolvedProblemId || undefined,
+      problem_id: problem.id,
+      problem_prefix: problem.prefix,
+      submission_id: submission.id,
+      submission_prefix: submission.prefix,
+      contest_title: query.contestTitle.trim() || undefined,
+      source_name: query.sourceName.trim() || undefined,
     })
     if (!isCurrent(seq)) return
     list.value = result.items
     total.value = result.total
-    // 短 ID 在当前页反查成功后回填完整 UUID，翻页 / 筛选时保持精确过滤
-    if (query.problemQuery && !query.resolvedProblemId) {
-      const resolved = resolveProblemId(query.problemQuery)
-      query.resolvedProblemId = resolved
-      if (resolved && resolved !== query.problemQuery) {
-        void load()
-        return
-      }
-      if (!resolved) message.warning(t('admin.submissions.problemNotFound'))
-    }
   } catch (error) {
     if (!isCurrent(seq)) return
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
@@ -183,34 +189,20 @@ const { sync } = useListQuery(
       type: 'string',
       defaultValue: 'all',
     },
-    {
-      key: 'problem_query',
-      get: () => query.problemQuery,
+    ...searchFields.map(({ key, param }) => ({
+      key: param,
+      get: () => query[key],
       set: (value: string) => {
-        query.problemQuery = value
+        query[key] = value
       },
-      type: 'string',
+      type: 'string' as const,
       defaultValue: '',
-    },
-    {
-      key: 'resolved_problem_id',
-      get: () => query.resolvedProblemId,
-      set: (value: string | null) => {
-        query.resolvedProblemId = value
-      },
-      type: 'string',
-      defaultValue: null,
-    },
+    })),
   ],
   { onChange: () => void load() },
 )
 
 function onSearch(): void {
-  query.resolvedProblemId = resolveProblemId(query.problemQuery)
-  if (query.problemQuery && !query.resolvedProblemId) {
-    message.warning(t('admin.submissions.problemNotFound'))
-    return
-  }
   resetPage()
   sync()
   void load()
@@ -248,12 +240,6 @@ function changeProblemScope(value: unknown): void {
   onSearch()
 }
 
-function clearProblem(): void {
-  query.problemQuery = ''
-  query.resolvedProblemId = null
-  onSearch()
-}
-
 /** 提交查看上下文评测详情（复用评测详情组件；返回与面包屑留在提交查看动线） */
 function goDetail(row: AdminSubmission): void {
   router.push(`/admin/submissions/problems/${row.problem_id}/submissions/${row.id}`)
@@ -265,6 +251,12 @@ function goProblem(row: AdminSubmission): void {
 }
 
 const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
+  {
+    key: 'id',
+    title: t('admin.submissions.submissionId'),
+    width: '112px',
+    cell: (row) => h('code', { title: row.id, class: 'text-[12px]' }, `#${row.id.slice(0, 8)}`),
+  },
   {
     key: 'problem_id',
     title: t('admin.submissions.problemId'),
@@ -284,17 +276,29 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     cell: (row) => {
       const scope = row.problem_scope in problemScopeMeta ? row.problem_scope : 'global'
       const meta = problemScopeMeta[scope]
-      const ownerName =
-        scope === 'team' ? row.team_name : scope === 'org' ? row.org_name : null
-      return h(ToneBadge, {
-        tone: meta.tone,
-        label: t(meta.labelKey),
-        title: ownerName ?? undefined,
-      })
+      const name = [row.org_name, row.team_name].filter(Boolean).join(' / ')
+      return h('div', [
+        h(ToneBadge, { tone: meta.tone, label: t(meta.labelKey) }),
+        name && h('div', { class: 'max-w-24 truncate text-xs', title: name }, name),
+      ])
     },
   },
   {
-
+    key: 'contest_title',
+    title: t('teams.hw.task'),
+    width: '150px',
+    cell: (row) => {
+      const title = row.homework_title ?? row.contest_title
+      if (!title) return '—'
+      const info = [row.rule_type, row.contest_phase && t(`teams.hw.${row.contest_phase}`),
+        row.is_late && t('teams.hw.late')]
+      return h('div', [
+        h('div', { class: 'max-w-36 truncate', title }, title),
+        h('div', { class: 'text-xs text-muted-foreground' }, info.filter(Boolean).join(' · ')),
+      ])
+    },
+  },
+  {
     key: 'nickname',
     title: t('admin.submissions.submitter'),
     width: '140px',
@@ -311,7 +315,7 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     title: t('problems.submission.score'),
     width: '76px',
     align: 'right',
-    cell: (row) => row.score ?? '-',
+    cell: (row) => (row.rule_type === 'ACM' ? '—' : row.score ?? '-'),
     cellClass: 'tabular-nums',
   },
   {
@@ -422,20 +426,21 @@ onMounted(load)
           </SelectContent>
         </Select>
 
-        <div class="relative w-[200px]">
+        <div v-for="field in searchFields" :key="field.key" class="relative w-[176px]">
           <Input
-            v-model="query.problemQuery"
+            v-model="query[field.key]"
             class="h-9 pr-7 text-[13px]"
-            :placeholder="t('admin.submissions.problemQuery')"
-            :aria-label="t('admin.submissions.problemQuery')"
+            :maxlength="field.limit"
+            :placeholder="t(`admin.submissions.${field.key}`)"
+            :aria-label="t(`admin.submissions.${field.key}`)"
             @keyup.enter="onSearch"
           />
           <button
-            v-if="query.problemQuery"
+            v-if="query[field.key]"
             type="button"
-            class="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            :aria-label="t('action.reset')"
-            @click="clearProblem"
+            class="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-muted"
+            :aria-label="t('action.clearSearch')"
+            @click="query[field.key] = ''; onSearch()"
           >
             <X class="size-3.5" />
           </button>
@@ -447,9 +452,9 @@ onMounted(load)
       </SearchFilterBar>
     </template>
 
-    <!-- 固定列共 1216px，给弹性题目列预留 224px，避免窄屏表头重叠。 -->
+    <!-- 固定列共 1478px，给弹性题目列预留 224px，避免窄屏表头重叠。 -->
     <PaginatedTable
-      min-width="1440px"
+      min-width="1702px"
       :columns="columns"
       :data="list"
       :loading="loading"

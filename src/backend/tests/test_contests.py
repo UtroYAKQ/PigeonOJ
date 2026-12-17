@@ -340,10 +340,34 @@ async def test_register_window(client: httpx.AsyncClient, user_headers, admin_he
     assert resp.json()["code"] == 0, resp.text
     manager_detail = (await client.get(f"/api/v1/contests/{cid}", headers=manager)).json()["data"]
     assert manager_detail["can_view_problems"] is True
-
-    # 重复报名 → 3003
-    resp = await client.post(f"/api/v1/contests/{cid}/register", headers=user_headers)
-    assert resp.json()["code"] == 3003
+    assert (await client.post(f"/api/v1/contests/{cid}/register", headers=user_headers)).json()["code"] == 3003
+    assert manager_detail["can_submit"] is True and manager_detail["can_test"] is True
+    url = f"/api/v1/contests/{cid}"
+    body = {"language": "cpp17", "code": "int main(){}"}
+    issue = f"{url}/problems/{p1}/submissions"
+    assert (await client.post(issue, json=body, headers=user_headers)).json()["code"] == 2003
+    result = await client.post(issue, json=body, headers=manager)
+    assert result.json()["code"] == 0, result.text
+    sid = result.json()["data"]["submission_id"]
+    items = (await client.get(url + "/submissions", headers=manager)).json()["data"]["items"]
+    assert items[0]["contest_phase"] == "pre"
+    from app.models.judge import Submission
+    from app.repositories.contest_submission import ContestSubmissionQueryRepository
+    async with SessionLocal() as db:
+        contest = await db.get(Contest, uuid_mod.UUID(cid))
+        sub = await db.get(Submission, uuid_mod.UUID(sid))
+        sub.status = "accepted"
+        contest.start_time = datetime.now(timezone.utc) - timedelta(hours=2)
+        contest.end_time = datetime.now(timezone.utc) - timedelta(hours=1)
+        contest.register_start_time = contest.start_time
+        contest.register_end_time = contest.start_time
+        await db.commit()
+        assert not await ContestSubmissionQueryRepository(db).list_contest_submissions(contest.id)
+    stale = await client.post(issue + "?test_only=true", json=body, headers=manager)
+    assert stale.json()["code"] == 3002
+    records = await client.get(url + "/submissions", headers=user_headers)
+    assert records.json()["data"]["total"] == 0
+    assert (await client.get(url + "/submissions/" + sid, headers=user_headers)).json()["code"] == 3001
 
 
 async def test_contest_access_and_submission_flow(client: httpx.AsyncClient, user_headers) -> None:
@@ -390,7 +414,7 @@ async def test_contest_access_and_submission_flow(client: httpx.AsyncClient, use
 
         sub = (await db.execute(select(Submission).where(Submission.contest_id == row.id))).scalar_one()
         assert sub.submit_type == "contest"
-        assert sub.is_after_contest is False
+        assert sub.contest_phase == "official"
 
 
 async def test_contest_detail_problem_solved(client: httpx.AsyncClient, user_headers) -> None:
@@ -483,7 +507,7 @@ async def test_contest_detail_problem_solved(client: httpx.AsyncClient, user_hea
 async def test_contest_after_end_open_to_unregistered(
     client: httpx.AsyncClient, user_headers, admin_headers
 ) -> None:
-    """赛后开放（第 2 / 6 条）：未报名登录用户可看公开题、可补题（is_after_contest、不计榜单）；
+    """赛后开放（第 2 / 6 条）：未报名登录用户可看公开题、可补题（contest_phase、不计榜单）；
     编排进来的私有题对其按不存在处理（3001），不泄漏私有题存在性。"""
     p_pub = await _seed_problem("赛后公开题")
     p_priv = await _seed_problem("赛后私有题", visibility="private")
@@ -527,7 +551,7 @@ async def test_contest_after_end_open_to_unregistered(
     assert (await client.get(f"/api/v1/contests/{cid}/problems/{p_pub}", headers=user_headers)).json()["code"] == 0
     assert (await client.get(f"/api/v1/contests/{cid}/problems/{p_priv}", headers=user_headers)).json()["code"] == 3001
 
-    # 补题：公开题放行且标记 is_after_contest、不落榜单；私有题拒绝（3001）
+    # 补题：公开题放行且标记 contest_phase、不落榜单；私有题拒绝（3001）
     resp = await client.post(
         f"/api/v1/contests/{cid}/problems/{p_pub}/submissions",
         json={"language": "cpp17", "code": "int main(){}"},
@@ -551,7 +575,7 @@ async def test_contest_after_end_open_to_unregistered(
             )
         ).scalar_one()
         assert sub.submit_type == "contest"
-        assert sub.is_after_contest is True
+        assert sub.contest_phase == "post"
         assert (
             await db.execute(
                 select(ContestRanking).where(
@@ -943,7 +967,7 @@ async def test_contest_rule_type_snapshot_and_after_contest(
         db.add(ContestRegistration(contest_id=cid, user_id=uid))
         await db.commit()
 
-    # 赛后补题（已结束仍可交，is_after_contest=true）
+    # 赛后补题（已结束仍可交，contest_phase=post）
     resp = await client.post(
         f"/api/v1/contests/{cid}/problems/{p1}/submissions",
         json={"language": "cpp17", "code": "int main(){}"},
@@ -954,7 +978,7 @@ async def test_contest_rule_type_snapshot_and_after_contest(
         from app.models.judge import Submission
 
         sub = (await db.execute(select(Submission).where(Submission.contest_id == cid))).scalar_one()
-        assert sub.is_after_contest is True
+        assert sub.contest_phase == "post"
         # 赛制快照：创建时从所属比赛写入提交行，判题计分按快照派生
         assert sub.rule_type == "ACM"
         # 补题不进榜单
@@ -1113,7 +1137,7 @@ async def test_board_cell_accepted_submissions(client: httpx.AsyncClient, user_h
         db.add(Submission(**common, status="wrong_answer"))
         ac = Submission(**common, status="accepted")
         db.add(ac)
-        db.add(Submission(**common, status="accepted", is_after_contest=True))  # 补题不算「当时」
+        db.add(Submission(**common, status="accepted", contest_phase="post"))  # 补题不算「当时」
         await db.commit()
         ac_id, uid_str = str(ac.id), str(uid)
 

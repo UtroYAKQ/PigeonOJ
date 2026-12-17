@@ -368,6 +368,8 @@ class SubmissionService(ActorScope):
 
     async def create(
         self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset(),
+        homework_id: uuid.UUID | None = None,
+        is_late: bool = False,
         context_type: str | None = None,
         context_org_id: uuid.UUID | None = None,
         context_team_id: uuid.UUID | None = None,
@@ -401,7 +403,9 @@ class SubmissionService(ActorScope):
                 problem_id=body.problem_id,
                 language=body.language,
                 code=body.code,
-                submit_type=SubmitType.PRACTICE,
+                submit_type=SubmitType.HOMEWORK if homework_id else SubmitType.PRACTICE,
+                homework_id=homework_id,
+                is_late=is_late,
                 status=SubmissionStatus.PENDING,
                 context_type=context_type,
                 context_org_id=context_org_id,
@@ -444,7 +448,7 @@ class SubmissionService(ActorScope):
         problem_id: uuid.UUID,
         language: str,
         code: str,
-        after_contest: bool,
+        contest_phase: str,
         rule_type: RuleType,
         context_type: str = SubmissionContextType.GLOBAL,
         context_org_id: uuid.UUID | None = None,
@@ -453,7 +457,7 @@ class SubmissionService(ActorScope):
         """比赛提交（docs/contracts.md §9 统一入口）：窗口 / 报名 / 存在性校验由比赛服务完成。
 
         赛制与补题标记在创建时由比赛上下文经命令参数快照进提交行
-        （submissions.rule_type / is_after_contest），判题计分按快照派生；
+        （submissions.rule_type / contest_phase），判题计分按快照派生；
         判题上下文不回查比赛模型（docs/architecture.md 上下文协作）。
         提交来源上下文随比赛归属传入（团队赛 → team，公开赛 → global）。
         """
@@ -471,7 +475,7 @@ class SubmissionService(ActorScope):
                 submit_type=SubmitType.CONTEST,
                 contest_id=contest_id,
                 rule_type=rule_type,
-                is_after_contest=after_contest,
+                contest_phase=contest_phase,
                 status=SubmissionStatus.PENDING,
                 context_type=context_type,
                 context_org_id=context_org_id,
@@ -495,6 +499,9 @@ class SubmissionService(ActorScope):
     async def list_admin_summaries(
         self, *, submit_type: str | None, user_id: uuid.UUID | None,
         problem_id: uuid.UUID | None, status: str | None, language: str | None,
+        submission_id: uuid.UUID | None = None, problem_prefix: str | None = None,
+        submission_prefix: str | None = None, contest_title: str | None = None,
+        source_name: str | None = None,
         problem_scope: str | None, keyword: str | None, page: int, page_size: int,
     ) -> tuple[list[AdminSubmissionItem], int]:
         """全站提交面板（admin 专用，docs/contracts.md §12）：跨题目 / 跨用户，
@@ -502,6 +509,8 @@ class SubmissionService(ActorScope):
         keyword 模糊匹配昵称。"""
         rows, total = await self.submissions.list_all_for_admin(
             submit_type=submit_type, user_id=user_id, problem_id=problem_id,
+            submission_id=submission_id, problem_prefix=problem_prefix,
+            submission_prefix=submission_prefix, contest_title=contest_title, source_name=source_name,
             status=status, language=language, problem_scope=problem_scope,
             keyword=keyword, page=page, page_size=page_size,
         )
@@ -511,6 +520,11 @@ class SubmissionService(ActorScope):
                 problem_id=row.submission.problem_id,
                 problem_title=row.problem_title,
                 problem_scope=row.problem_scope,
+                contest_title=row.contest_title,
+                rule_type=row.submission.rule_type,
+                contest_phase=row.submission.contest_phase,
+                homework_title=row.homework_title,
+                is_late=row.submission.is_late,
                 team_name=row.team_name,
                 org_name=row.org_name,
                 user_id=row.submission.user_id,
@@ -545,6 +559,7 @@ class SubmissionService(ActorScope):
         )
         rows, total = await self.submissions.list_for_problem(
             problem_id, status, keyword, language, submit_type, page, page_size,
+            site_admin=(await self._actor_for(user)).is_admin,
         )
         return [
             ProblemSubmissionItem(
@@ -576,7 +591,9 @@ class SubmissionService(ActorScope):
             ),
         )
         submission = await self.submissions.get_by_id(submission_id)
-        if submission is None or submission.problem_id != problem_id:
+        if (submission is None or submission.problem_id != problem_id
+                or ((submission.contest_phase == "pre" or submission.homework_id is not None)
+                    and not (await self._actor_for(user)).is_admin)):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return await self.build_detail(submission)
 

@@ -12,6 +12,7 @@ _SUBMODULES = (
     "applications",
     "problems",
     "problem_sets",
+    "homework",
     "contests",
 )
 

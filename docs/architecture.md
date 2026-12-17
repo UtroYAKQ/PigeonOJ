@@ -127,6 +127,7 @@ src/backend/
 | 团队（teams） | 团队、邀请、成员、角色（挂在组织下） | `teams`、`team_members`、`team_member_applications` |
 | 题库（problems） | 题目统一管理 | `problems`、`test_cases`、`problem_tags`、`problem_verifications` |
 | 题单（problem-sets） | 全站 / 团队题单 | `problem_sets`、`problem_set_items` |
+| 团队作业（homeworks） | 成员和题目快照、进度、评语 | `homeworks`、`homework_problems`、`homework_members` |
 | 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots` |
 | 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`、`sandbox_configs` |
 | 社区（community） | 官方题解展示、题解分享、广场（广场内容）、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`plaza_posts` |
@@ -236,6 +237,8 @@ src/backend/
 - 用户**私有数据**查询必须带 `WHERE user_id = ?`（当前登录用户）；公开社交字段与关注 / 粉丝列表按 `contracts.md` §4.2.1 显式公开，不适用本人所有权约束，但不得返回邮箱、账号状态、登录信息或编辑器偏好
 - 团队资源查询必须带 `WHERE team_id = ?`；全站比赛详情 / 榜单的团队门对全局 admin 放行只读兜底，团队前缀端点仍仅按团队角色判定
 - 提交 `contest_id` 由服务端从请求上下文推导，不信任客户端传入
+- 赛前测试由 ContestPolicy 判定，只有比赛管理者可提交。正式统计只接受 official，测试结果不产生做题统计或榜单副作用。
+- 团队作业在团队角色和在册校验后检查作业名单、题目及时间窗。作业提交按 homework_id 隔离，评语仅管理者可写。提交类型与关联 ID 由服务端决定。
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
 - 团队比赛交题必须过 `ContestPolicy.SUBMIT` 的团队成员门；退队 / 被踢后即使报名记录残留也不再具备交题能力
 - 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单
@@ -249,7 +252,7 @@ src/backend/
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
-- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。仅已收到的消息可举报，举报详情只向管理员显示该条证据，沿用请求审计，不记录私信正文到日志。私信图片在独立存储前缀下，读取必须通过会话成员或具体举报的管理员校验，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
+- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。私信不支持举报，管理员也没有独立的私信证据接口；不记录私信正文到日志。私信图片在独立存储前缀下，只有相关会话成员可读取，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
 - 内容类资源（题解 / 评论 / 广场内容）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `PlazaPostPolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
 - 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底

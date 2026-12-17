@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import {
   BookOpen,
   Layers,
+  ClipboardList,
   Loader2,
   Settings2,
   ShieldAlert,
@@ -27,6 +28,7 @@ import { Card } from '@/components/ui/card'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import type { TeamDetail } from '@/types'
+import HomeworkPanel from './components/HomeworkPanel.vue'
 import ContestsPanel from './components/ContestsPanel.vue'
 import InvitesPanel from './components/InvitesPanel.vue'
 import MembersPanel from './components/MembersPanel.vue'
@@ -35,11 +37,12 @@ import SetsPanel from './components/SetsPanel.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import TeamHeader from './components/TeamHeader.vue'
 
-type TeamTab = 'members' | 'problems' | 'sets' | 'contests' | 'invites' | 'settings'
+type TeamTab = 'members' | 'problems' | 'sets' | 'homework' | 'contests' | 'invites' | 'settings'
 const TEAM_TAB_KEYS: TeamTab[] = [
   'members',
   'problems',
   'sets',
+  'homework',
   'contests',
   'invites',
   'settings',
@@ -135,6 +138,7 @@ const tabs = computed<Array<{ key: TeamTab; label: string; icon: Component }>>((
     { key: 'members', label: t('teams.detail.tabMembers'), icon: Users },
     { key: 'problems', label: t('teams.modules.problems'), icon: BookOpen },
     { key: 'sets', label: t('teams.modules.sets'), icon: Layers },
+    { key: 'homework', label: t('teams.hw.title'), icon: ClipboardList },
     { key: 'contests', label: t('teams.modules.contests'), icon: Trophy },
   ]
   if (isAdmin.value) {
@@ -320,6 +324,12 @@ onMounted(loadTeam)
                 :is-admin="isAdmin"
                 :org-id="team?.org_id ?? null"
                 :org-name="team?.org_name ?? null"
+              />
+              <HomeworkPanel
+                v-if="activeTab === 'homework'"
+                :key="teamId"
+                :team-id="teamId"
+                :is-admin="isAdmin"
               />
               <ContestsPanel
                 v-if="mountedTabs.has('contests')"

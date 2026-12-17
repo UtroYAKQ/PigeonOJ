@@ -158,10 +158,3 @@ async def read_image(
     service: InboxServiceDep, mid: UUID, index: int, user: User = Depends(get_current_user)
 ) -> Response:
     return _private_response(await service.image(user.id, mid, index))
-
-
-@router.get("/reports/{report_id}/images/{index}")
-async def reported_image(
-    service: InboxServiceDep, report_id: UUID, index: int, admin: User = Depends(get_current_admin)
-) -> Response:
-    return _private_response(await service.reported_image(report_id, index))

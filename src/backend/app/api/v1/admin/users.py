@@ -75,16 +75,17 @@ async def list_all_submissions(
     submit_type: str | None = Query(default=None, max_length=32),
     user_id: uuid.UUID | None = Query(default=None),
     problem_id: uuid.UUID | None = Query(default=None),
+    submission_id: uuid.UUID | None = Query(default=None),
+    problem_prefix: str | None = Query(None, pattern=r"^[a-fA-F0-9]{8}$"),
+    submission_prefix: str | None = Query(None, pattern=r"^[a-fA-F0-9]{8}$"),
+    contest_title: str | None = Query(None, max_length=128),
+    source_name: str | None = Query(None, max_length=64),
     status: str | None = Query(default=None),
     language: str | None = Query(default=None, max_length=32),
     problem_scope: Literal["global", "team", "org"] | None = Query(default=None),
     keyword: str | None = Query(default=None, max_length=64),
 ) -> ApiResponse[PaginatedResponse[AdminSubmissionItem]]:
-    """全站提交面板（admin）：提交类型 / 用户 / 题目 / 状态 / 语言 / 题目来源筛选，keyword 模糊匹配昵称。
-
-    user_id 亦可经「提交人昵称」搜索定位；problem_scope 按题目归属过滤
-    （global=全站题 / team=团队题 / org=组织题）。
-    """
+    """problem_scope 按提交入口过滤，source_name 匹配来源团队或组织名称。"""
     try:
         status_value = SubmissionStatus(status) if status else None
         submit_type_value = SubmitType(submit_type) if submit_type else None
@@ -92,6 +93,8 @@ async def list_all_submissions(
         raise APIError.bad_query(exc) from exc
     items, total = await service.list_admin_summaries(
         submit_type=submit_type_value, user_id=user_id, problem_id=problem_id,
+        submission_id=submission_id, problem_prefix=problem_prefix,
+        submission_prefix=submission_prefix, contest_title=contest_title, source_name=source_name,
         status=status_value, language=language, problem_scope=problem_scope,
         keyword=keyword, page=page, page_size=page_size,
     )

@@ -5,6 +5,7 @@ from enum import StrEnum
 
 
 class SubmitType(StrEnum):
+    HOMEWORK = "homework"
     PRACTICE = "practice"
     CONTEST = "contest"
     VERIFY = "verify"

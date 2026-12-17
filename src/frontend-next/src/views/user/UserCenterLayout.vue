@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   Bookmark,
+  Building2,
   CalendarDays,
   Camera,
   CircleCheckBig,
@@ -262,6 +263,11 @@ function go(value: string | number): void {
             <p class="flex w-full items-center gap-1.5 truncate" :title="user.email">
               <Mail class="size-3.5 shrink-0" :stroke-width="1.8" />
               <span class="truncate">{{ user.email }}</span>
+            </p>
+            <p v-if="user.affiliation" class="flex w-full items-start gap-1.5">
+              <Building2 class="mt-px size-3.5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+              <span class="sr-only">{{ t('profile.affiliation') }}：</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{ user.affiliation }}</span>
             </p>
             <p class="flex items-center gap-1.5">
               <CalendarDays class="size-3.5" :stroke-width="1.8" />

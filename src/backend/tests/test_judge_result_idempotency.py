@@ -238,3 +238,33 @@ async def test_replay_after_terminal_status_rejected(fake_storage):
         assert await apply_job_result(db, _outcome(sid, case_id, "wrong_answer"), storage=fake_storage) is False
     counter = await _get_counter(pid)
     assert counter is None  # 拒绝路径不产生任何计数
+
+async def test_pre_contest_result_keeps_score_out_of_rankings(client, fake_storage):
+    from app.models.contest import ContestRanking
+
+    pid = await _seed_judged_problem(fake_storage)
+    manager = await _manager_headers(client)
+    payload = _contest_payload(
+        problems=[{"problem_id": pid, "score": 100}], start_offset=3600, end_offset=7200,
+        reg_start_offset=-3600, reg_end_offset=1800, rule="IOI",
+    )
+    result = await client.post("/api/v1/contests", json=payload, headers=manager)
+    cid = result.json()["data"]["id"]
+    url = f"/api/v1/contests/{cid}/problems/{pid}/submissions?test_only=true"
+    result = await client.post(url, json={"language": "cpp17", "code": "x"}, headers=manager)
+    sid = result.json()["data"]["submission_id"]
+    async with SessionLocal() as db:
+        sub = await db.get(Submission, uuid_mod.UUID(sid))
+        sub.status, sub.dispatch_token = "judging", "tok"
+        await db.commit()
+    outcome = _outcome(sid, await _case_id_of(pid), "accepted")
+    async with SessionLocal() as db:
+        assert await apply_job_result(db, outcome, storage=fake_storage)
+        sub = await db.get(Submission, uuid_mod.UUID(sid))
+        assert sub.score == 100 and sub.contest_phase == "pre"
+        assert await db.scalar(select(ContestRanking).where(ContestRanking.contest_id == sub.contest_id)) is None
+        counter = await db.get(ProblemCounter, sub.problem_id)
+        assert counter is None or counter.submission_count == 0
+    detail = (await client.get(f"/api/v1/contests/{cid}", headers=manager)).json()["data"]
+    assert detail["problems"][0]["submission_count"] == 0
+    assert detail["problems"][0]["solved"] is None

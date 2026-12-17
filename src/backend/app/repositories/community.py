@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -167,6 +167,7 @@ class CommentRepository:
         page: int,
         page_size: int,
         include_deleted: bool = False,
+        focus: Comment | None = None,
     ) -> tuple[list[Comment], int]:
         """一级评论分页（升序）。
 
@@ -192,11 +193,19 @@ class CommentRepository:
             )
         count_stmt = select(func.count()).select_from(Comment).where(*conditions)
         total = (await self.db.execute(count_stmt)).scalar_one()
-        stmt = self._ordered(select(Comment).where(*conditions)).offset(
-            (page - 1) * page_size
-        ).limit(page_size)
-        rows = list((await self.db.execute(stmt)).scalars().all())
-        return rows, int(total)
+        offset = (page - 1) * page_size
+        limit = page_size
+        pinned: list[Comment] = []
+        if focus is not None:
+            conditions.append(Comment.id != focus.id)
+            if page == 1:
+                pinned = [focus]
+                limit -= 1
+            else:
+                offset -= 1
+        stmt = self._ordered(select(Comment).where(*conditions)).offset(offset).limit(limit)
+        rows = list((await self.db.execute(stmt)).scalars().all()) if limit else []
+        return pinned + rows, int(total)
 
     async def list_replies(
         self,
@@ -218,14 +227,23 @@ class CommentRepository:
         return rows, int(total)
 
     async def replies_for_parents(
-        self, parent_ids: list[uuid.UUID], include_deleted: bool = False
+        self, parent_ids: list[uuid.UUID], limit: int, include_deleted: bool = False
     ) -> dict[uuid.UUID, list[Comment]]:
-        """一级评论页内回复预览：按 parent 分组（升序），service 侧截断前 N 条。"""
+        """每个一级评论只查询前 limit 条回复，避免将全部回复载入内存。"""
         if not parent_ids:
             return {}
-        stmt = self._ordered(select(Comment).where(Comment.parent_id.in_(parent_ids)))
+        parent = aliased(Comment)
+        rows = select(Comment).where(Comment.parent_id == parent.id)
         if not include_deleted:
-            stmt = stmt.where(Comment.is_deleted.is_(False))
+            rows = rows.where(Comment.is_deleted.is_(False))
+        preview = self._ordered(rows).limit(limit).lateral()
+        stmt = (
+            select(aliased(Comment, preview))
+            .select_from(parent)
+            .join(preview, true())
+            .where(parent.id.in_(parent_ids))
+            .order_by(preview.c.created_at, preview.c.id)
+        )
         grouped: dict[uuid.UUID, list[Comment]] = {}
         for row in (await self.db.execute(stmt)).scalars().all():
             grouped.setdefault(row.parent_id, []).append(row)

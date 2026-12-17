@@ -431,10 +431,11 @@ export function createTeamContestSubmission(
   contestId: string,
   problemId: string,
   body: { language: string; code: string },
+  testOnly = false,
 ): Promise<{ submission_id: string; status: string }> {
   return apiRequest(
     'POST',
-    `/teams/${teamId}/contests/${contestId}/problems/${problemId}/submissions`,
+    `/teams/${teamId}/contests/${contestId}/problems/${problemId}/submissions${testOnly ? '?test_only=true' : ''}`,
     body,
   )
 }

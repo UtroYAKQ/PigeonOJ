@@ -49,6 +49,7 @@ const statusOptions = computed(() =>
 )
 
 const submitTypes = [
+  { value: 'homework', labelKey: 'teams.hw.title', tone: 'info' },
   { value: 'practice', labelKey: 'problems.submissionsManage.typePractice', tone: 'primary' },
   { value: 'contest', labelKey: 'problems.submissionsManage.typeContest', tone: 'info' },
   { value: 'verify', labelKey: 'problems.submissionsManage.typeVerify', tone: 'warning' },

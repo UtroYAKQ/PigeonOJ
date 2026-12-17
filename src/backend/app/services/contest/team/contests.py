@@ -129,10 +129,11 @@ class TeamContestCases(TeamScopedCases):
         *,
         language: str,
         code: str,
+        test_only: bool = False,
     ):
         await self.require_team_contest(user, team_id, contest_id)
         return await self.contests.submit_problem(
-            user, contest_id, problem_id, language=language, code=code
+            user, contest_id, problem_id, language=language, code=code, test_only=test_only
         )
 
     async def get_contest_board(

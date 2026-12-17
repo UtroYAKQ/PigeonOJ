@@ -60,6 +60,7 @@ from app.services.tag import TagService
 from app.services.team import TeamService
 from app.services.contest.team import TeamContestCases
 from app.services.problem.team import TeamProblemCases
+from app.services.team.homework import HomeworkCases
 from app.services.problem_set.team import TeamProblemSetCases
 from app.services.user import AuthService, UserEntryService, UserService
 
@@ -309,6 +310,24 @@ def get_set_team_cases(
 
 
 SetTeamCasesDep = Annotated[TeamProblemSetCases, Depends(get_set_team_cases)]
+
+
+def get_homework_cases(
+    db: SessionDep,
+    teams: TeamServiceDep,
+    problems: ProblemServiceDep,
+    submissions: SubmissionServiceDep,
+    roles: RoleServiceDep,
+    self_test: SelfTestServiceDep,
+    dispatcher: SubmissionDispatcherDep,
+) -> HomeworkCases:
+    return HomeworkCases(
+        db, teams=teams, problems=problems, submissions=submissions, team_roles=roles,
+        set_repo=ProblemSetRepository(db), self_test=self_test, dispatcher=dispatcher,
+    )
+
+
+HomeworkCasesDep = Annotated[HomeworkCases, Depends(get_homework_cases)]
 
 
 def get_contest_team_cases(

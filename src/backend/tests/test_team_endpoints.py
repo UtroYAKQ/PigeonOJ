@@ -698,6 +698,16 @@ async def test_team_contest_flow(
     resp = await client.post(f"/api/v1/contests/{contest['id']}/register", headers=member)
     assert resp.json()["code"] == 3003
 
+    task = f"/api/v1/teams/{team_id}/contests/{contest['id']}"
+    submission_url = f"{task}/problems/{copy_id}/submissions?test_only=true"
+    code = {"language": "cpp17", "code": "int main(){}"}
+    denied = await client.post(submission_url, headers=member, json=code)
+    assert denied.json()["code"] == 2003
+    tested = await client.post(submission_url, headers=mentor, json=code)
+    assert tested.json()["code"] == 0, tested.text
+    records = await client.get(task + "/submissions", headers=mentor)
+    assert records.json()["data"]["items"][0]["contest_phase"] == "pre"
+
     # 非成员：报名 403 / 详情 2003 / 不出现在比赛中心
     outsider = await _user_headers(client, "outsider2@pigeonoj.dev")
     resp = await client.post(f"/api/v1/contests/{contest['id']}/register", headers=outsider)

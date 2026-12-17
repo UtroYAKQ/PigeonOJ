@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -177,3 +177,36 @@ class TeamUserProblemStat(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     __table_args__ = (Index("ix_team_user_problem_stat_team", "team_id"),)
+
+
+class Homework(Base):
+    __tablename__ = "homeworks"
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    creator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("problem_sets.id"))
+    title: Mapped[str] = mapped_column(String(128))
+    instructions: Mapped[str] = mapped_column(Text)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    show_editorial: Mapped[bool] = mapped_column(Boolean)
+    allow_late: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        Index("ix_homeworks_team_created", "team_id", "created_at"),
+        CheckConstraint("starts_at < due_at", name="ck_homework_window"),
+    )
+
+
+class HomeworkProblem(Base):
+    __tablename__ = "homework_problems"
+    homework_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homeworks.id"), primary_key=True)
+    problem_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("problems.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class HomeworkMember(Base):
+    __tablename__ = "homework_members"
+    homework_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homeworks.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    feedback: Mapped[str | None] = mapped_column(Text)

@@ -78,10 +78,11 @@ class CommentCases:
         page_size: int,
         parent_id: uuid.UUID | None,
         include_deleted: bool,
+        focus_comment_id: uuid.UUID | None = None,
     ) -> tuple[list[CommentOut], int]:
         if include_deleted:
             await require_site_admin(await self._actor_for(user))
-        await self._require_comment_target(target_type, target_id, user)
+        target = await self._require_comment_target(target_type, target_id, user)
         if parent_id is not None:
             parent = await self.comments.get_by_id(parent_id)
             if (
@@ -98,20 +99,31 @@ class CommentCases:
             authors = await self._author_briefs([r.user_id for r in rows] + target_authors)
             items = [_comment_out(row, authors, targets) for row in rows]
             return items, total
+        focus = focus_top = None
+        if focus_comment_id is not None and target.status == "published":
+            row = await self.comments.get_by_id(focus_comment_id)
+            if row and row.target_type == target_type and row.target_id == target_id and not row.is_deleted:
+                top = await self.comments.get_by_id(row.parent_id) if row.parent_id else row
+                if top and top.parent_id is None and top.target_type == target_type and top.target_id == target_id:
+                    focus, focus_top = row, top
         rows, total = await self.comments.list_top(
-            target_type, target_id, page, page_size, include_deleted
+            target_type, target_id, page, page_size, include_deleted, focus_top
         )
         reply_counts = await self.comments.count_replies([r.id for r in rows])
-        grouped = await self.comments.replies_for_parents([r.id for r in rows], include_deleted)
-        previews = {
-            row.id: grouped.get(row.id, [])[:COMMENT_REPLY_PREVIEW_LIMIT] for row in rows
-        }
+        previews = await self.comments.replies_for_parents(
+            [r.id for r in rows], COMMENT_REPLY_PREVIEW_LIMIT, include_deleted
+        )
+        if page == 1 and focus and focus.parent_id:
+            others = previews.get(focus.parent_id, [])
+            previews[focus.parent_id] = (
+                [focus] + [reply for reply in others if reply.id != focus.id]
+            )[:COMMENT_REPLY_PREVIEW_LIMIT]
         targets, target_authors = await self._reply_targets(
             [reply for preview in previews.values() for reply in preview]
         )
         authors = await self._author_briefs(
             [r.user_id for r in rows]
-            + [c.user_id for group in grouped.values() for c in group]
+            + [c.user_id for group in previews.values() for c in group]
             + target_authors
         )
         items: list[CommentOut] = []
@@ -119,7 +131,7 @@ class CommentCases:
             out = _comment_out(row, authors)
             out.reply_count = reply_counts.get(row.id, 0)
             out.replies = [
-                _comment_out(reply, authors, targets) for reply in previews[row.id]
+                _comment_out(reply, authors, targets) for reply in previews.get(row.id, [])
             ]
             items.append(out)
         return items, total

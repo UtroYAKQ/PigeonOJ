@@ -448,6 +448,40 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
           ],
         },
       },
+      {
+        path: ':teamId/homeworks/:homeworkId',
+        name: 'team-homework',
+        component: () => import('@/views/teams/HomeworkView.vue'),
+        meta: {
+          titleKey: 'teams.hw.title',
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: [{
+            titleKey: 'teams.detail.title',
+            path: (route) => `/teams/${String(route.params.teamId)}?tab=homework`,
+          }],
+        },
+      },
+      buildProblemContextRoutes({
+        groupPath: ':teamId/homeworks/:homeworkId/problems/:problemId',
+        problemName: 'team-homework-problem',
+        submissionName: 'team-homework-problem-submission',
+        solutionPrefix: 'team-homework',
+        problemRoutePath: (route) =>
+          `/teams/${String(route.params.teamId)}/homeworks/${String(route.params.homeworkId)}/problems/${String(route.params.problemId)}`,
+        contextParents: [
+          {
+            titleKey: 'teams.detail.title',
+            path: (route) => `/teams/${String(route.params.teamId)}`,
+          },
+          {
+            titleKey: 'teams.hw.title',
+            path: (route) =>
+              `/teams/${String(route.params.teamId)}/homeworks/${String(route.params.homeworkId)}`,
+          },
+        ],
+      }),
       buildProblemContextRoutes({
         groupPath: ':teamId/sets/:setId/problems/:problemId',
         problemName: 'team-set-problem',

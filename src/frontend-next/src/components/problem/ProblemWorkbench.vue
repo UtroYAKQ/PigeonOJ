@@ -37,6 +37,7 @@ const props = withDefaults(
   defineProps<{
     problem: ProblemDetail
     submitting?: boolean
+    submitLabel?: string
     submitDisabled?: boolean
     showSolution?: boolean
     hidePublishedStatus?: boolean
@@ -564,13 +565,13 @@ function importSampleInput(input: string): void {
                 size="sm"
                 class="px-2"
                 :disabled="submitDisabled || submitting"
-                :aria-label="t('problems.detail.submit')"
-                :title="t('problems.detail.submit')"
+                :aria-label="submitLabel || t('problems.detail.submit')"
+                :title="submitLabel || t('problems.detail.submit')"
                 @click="emit('submit')"
               >
                 <Loader2 v-if="submitting" class="size-4 animate-spin" />
                 <Send v-else class="size-4" />
-                <span class="toolbar-label">{{ t('problems.detail.submit') }}</span>
+                <span class="toolbar-label">{{ submitLabel || t('problems.detail.submit') }}</span>
               </Button>
             </div>
 

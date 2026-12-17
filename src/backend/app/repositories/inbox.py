@@ -185,13 +185,6 @@ class InboxRepository:
             .where(Member.user_id==uid, Message.id==mid)
         )
 
-    async def received(self, uid, mid):
-        return await self.db.scalar(
-            select(Message)
-            .join(Member, Member.conversation_id == Message.conversation_id)
-            .where(Member.user_id == uid, Message.id == mid, Message.sender_id != uid)
-        )
-
     async def history(self, cid, after, before):
         stmt = select(Message).where(Message.conversation_id == cid)
         if after or before:

@@ -230,12 +230,13 @@ async def create_contest_submission(
     problem_id: uuid.UUID,
     body: ContestSubmissionBody,
     service: ContestServiceDep,
+    test_only: bool = Query(False),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[SubmissionCreatedResponse]:
     """比赛交题（统一入口）：窗口校验后落 contest 提交并派发判题。
 
     判题上下文端口（ContestSubmissionPort / SubmissionDispatchPort）由 deps.py 装配。
-    赛后（end_time 之后）自动标记 is_after_contest 补题，不计榜单。
+    赛后（end_time 之后）自动标记 contest_phase 补题，不计榜单。
     """
     return ok(
         await service.submit_problem(
@@ -243,7 +244,7 @@ async def create_contest_submission(
             contest_id,
             problem_id,
             language=body.language,
-            code=body.code,
+            test_only=test_only, code=body.code,
         )
     )
 
