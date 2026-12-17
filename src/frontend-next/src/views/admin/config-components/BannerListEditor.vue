@@ -88,10 +88,12 @@ async function onFileChange(event: Event): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="@container/banner-editor space-y-4">
     <LineList :items="banner" :empty-text="t('config.bannersEmpty')">
       <template #item="{ item, index }">
-        <div class="flex flex-wrap items-start gap-4 py-4 sm:flex-nowrap">
+        <div
+          class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 py-4 @xl/banner-editor:grid-cols-[auto_auto_minmax(0,1fr)_auto] @xl/banner-editor:gap-4"
+        >
           <span
             class="mt-2 grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums"
           >
@@ -100,7 +102,7 @@ async function onFileChange(event: Event): Promise<void> {
 
           <button
             type="button"
-            class="relative grid aspect-video w-[132px] shrink-0 place-items-center overflow-hidden rounded-md border border-dashed border-border bg-surface text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            class="relative col-start-2 row-start-1 grid aspect-video w-full max-w-[132px] place-items-center @xl/banner-editor:w-[132px] overflow-hidden rounded-md border border-dashed border-border bg-surface text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
             :disabled="uploading && uploadIndex === index"
             :aria-label="item.image ? t('config.changeImage') : t('config.uploadImage')"
             @click="pickImage(index)"
@@ -124,10 +126,13 @@ async function onFileChange(event: Event): Promise<void> {
             </span>
           </button>
 
-          <div class="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+          <div
+            class="col-span-3 row-start-2 grid min-w-0 gap-3 @xl/banner-editor:col-span-1 @xl/banner-editor:col-start-3 @xl/banner-editor:row-start-1 @xl/banner-editor:grid-cols-2"
+          >
             <Input
               :model-value="item.title"
               maxlength="60"
+              :aria-label="t('config.bannerTitle')"
               :placeholder="t('config.bannerTitle')"
               class="h-10 text-sm"
               @update:model-value="patch(index, 'title', String($event))"
@@ -135,13 +140,14 @@ async function onFileChange(event: Event): Promise<void> {
             <Input
               :model-value="item.link"
               maxlength="255"
+              :aria-label="t('config.bannerLink')"
               :placeholder="t('config.bannerLink')"
               class="h-10 font-mono text-[13px]"
               @update:model-value="patch(index, 'link', String($event))"
             />
           </div>
 
-          <div class="flex shrink-0 items-center gap-0.5 self-start">
+          <div class="col-start-3 row-start-1 flex items-center gap-0.5 @xl/banner-editor:col-start-4">
             <Button
               type="button"
               variant="ghost"
