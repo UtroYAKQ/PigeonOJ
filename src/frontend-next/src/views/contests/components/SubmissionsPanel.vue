@@ -34,6 +34,7 @@ const props = defineProps<{
   contextBase: string
   active: boolean
   personalRecords?: ContestSubmissionItem[]
+  now?: number
 }>()
 
 const emit = defineEmits<{ record: [id: string]; refresh: [] }>()
@@ -53,16 +54,19 @@ const query = reactive({
   status: 'all',
 })
 
-/** 比赛期间（end_time 之前）提交记录对参赛者隐藏；管理角色随时可见 */
-const subsLocked = computed(
-  () => !props.personalRecords && !props.detail.can_manage && Date.now() < new Date(props.detail.end_time).getTime(),
-)
-/** 赛后向所有登录用户开放（含未报名者）；管理角色随时可见 */
-const subsAllowed = computed(
-  () =>
-    !!props.personalRecords || props.detail.can_manage ||
-    (userStore.isLoggedIn && Date.now() >= new Date(props.detail.end_time).getTime()),
-)
+/** 展示口径跟随比赛时钟；真正的可见记录范围由接口校验。 */
+const currentTime = computed(() => props.now ?? Date.now())
+const subsScope = computed<'own' | 'all' | 'personal' | null>(() => {
+  if (props.personalRecords !== undefined) return 'personal'
+  if (props.detail.can_manage) return 'all'
+  if (!userStore.isLoggedIn) return null
+  if (currentTime.value >= new Date(props.detail.end_time).getTime()) return 'all'
+  if (currentTime.value >= new Date(props.detail.start_time).getTime() && props.detail.my_registration === 'registered') {
+    return 'own'
+  }
+  return null
+})
+const subsLocked = computed(() => !subsScope.value && currentTime.value < new Date(props.detail.end_time).getTime())
 
 const problemOptions = computed(() =>
   props.detail.problems.map((problem) => ({
@@ -161,7 +165,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
 })
 
 async function load(silent = false): Promise<void> {
-  if (props.personalRecords) {
+  if (props.personalRecords !== undefined) {
     const items = props.personalRecords.filter(item =>
       (query.problemId === 'all' || item.problem_id === query.problemId) &&
       (query.status === 'all' || item.status === query.status) &&
@@ -204,7 +208,7 @@ async function load(silent = false): Promise<void> {
 }
 
 watch(() => props.personalRecords, records => {
-  if (records) void load()
+  if (records !== undefined) void load()
 })
 
 function onSearch(): void {
@@ -213,7 +217,7 @@ function onSearch(): void {
 }
 
 function openSubmission(row: ContestSubmissionItem): void {
-  if (props.personalRecords) return emit('record', row.id)
+  if (props.personalRecords !== undefined) return emit('record', row.id)
   void router.push(`${props.contextBase}/submissions/${row.id}`)
 }
 
@@ -224,9 +228,19 @@ function onPageChange(value: number): void {
 }
 
 watch(
-  [() => props.active, subsAllowed],
-  () => {
-    if (props.active && subsAllowed.value && !loaded.value) void load()
+  [() => props.active, subsScope],
+  ([active, scope], [, previousScope]) => {
+    if (scope !== previousScope) {
+      // 比赛结束时重新加载，防止旧「仅自己」响应覆盖赛后列表。
+      beginLoad()
+      submissions.value = []
+      total.value = 0
+      resetPage()
+      query.keyword = ''
+      subsLoading.value = false
+      loaded.value = false
+    }
+    if (active && scope && !loaded.value) void load()
   },
   { immediate: true },
 )
@@ -237,13 +251,16 @@ watch(
     <InlineNotice v-if="subsLocked" :icon="Info">
       {{ t('contests.submissions.hiddenDuringContest') }}
     </InlineNotice>
-    <InlineNotice v-else-if="!subsAllowed" :icon="Info">
+    <InlineNotice v-else-if="!subsScope" :icon="Info">
       {{ t('contests.submissions.loginRequired') }}
     </InlineNotice>
 
     <template v-else>
+      <InlineNotice v-if="subsScope === 'own'" :icon="Info">
+        {{ t('contests.submissions.ownDuringContest') }}
+      </InlineNotice>
       <SearchFilterBar
-        :show-search="!personalRecords"
+        :show-search="subsScope === 'all'"
         :keyword="query.keyword"
         :placeholder="t('contests.submissions.search')"
         @update:keyword="query.keyword = $event"
