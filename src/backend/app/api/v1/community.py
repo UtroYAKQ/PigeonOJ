@@ -135,10 +135,11 @@ async def list_comments(
     page_size: int = Query(default=20, ge=1, le=100),
     parent_id: uuid.UUID | None = Query(default=None),
     include_deleted: bool = Query(default=False),
+    focus_comment_id: uuid.UUID | None = Query(default=None),
 ) -> ApiResponse[PaginatedResponse[CommentOut]]:
     """评论分页：一级评论（含回复预览）或 parent_id 指定回复页；include_deleted 仅 admin。"""
     items, total = await service.list_comments(
-        target_type, target_id, user, page, page_size, parent_id, include_deleted
+        target_type, target_id, user, page, page_size, parent_id, include_deleted, focus_comment_id
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 

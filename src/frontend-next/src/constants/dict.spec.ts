@@ -29,7 +29,6 @@ describe('constants/dict（随 locale 动态翻译）', () => {
       'plaza_post',
       'post',
       'comment',
-      'message',
       'user',
     ])
     expect(Object.keys(REPORT_STATUS)).toEqual(['pending', 'handled', 'ignored'])

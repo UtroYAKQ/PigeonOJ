@@ -140,7 +140,6 @@ class ReportOut(BaseModel):
     target_type: ReportTargetType
     target_id: str
     target_summary: str | None
-    message_image_count: int | None = None
     reporter_id: str
     reporter_nickname: str
     reason: str

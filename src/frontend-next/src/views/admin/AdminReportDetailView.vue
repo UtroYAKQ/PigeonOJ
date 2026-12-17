@@ -18,7 +18,6 @@ import {
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import CommentThread from '@/components/community/CommentThreadAsync'
-import PrivateContent from '@/views/inbox/PrivateContent.vue'
 import { message } from '@/utils/feedback'
 import type {
   AdminPlazaPostDetail,
@@ -105,18 +104,7 @@ onMounted(load)
     </div>
 
     <div v-else class="space-y-6">
-      <section v-if="report.target_type === 'message'" class="space-y-3">
-        <h2 class="font-semibold">{{ t('dictionary.reportType.message') }}</h2>
-        <PrivateContent
-          v-if="report.message_image_count != null && report.target_summary"
-          :id="report.id"
-          :count="report.message_image_count"
-          :content="report.target_summary"
-          report
-        />
-        <p v-else>{{ t('admin.reports.targetMissing') }}</p>
-      </section>
-      <section v-else-if="targetSolution">
+      <section v-if="targetSolution">
         <AdminSolutionContent :solution="targetSolution" />
       </section>
 

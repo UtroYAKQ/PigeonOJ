@@ -15,7 +15,6 @@ from app.core.exceptions import (
 from app.core.redis import get_redis
 from app.models.inbox import Message, SystemEvent
 from app.models.user import User
-from app.repositories.admin import ReportRepository
 from app.repositories.follow import UserFollowRepository
 from app.repositories.inbox import InboxRepository
 from app.repositories.user import UserRepository
@@ -56,7 +55,6 @@ def brief(user: User) -> AuthorBrief:
 class InboxService:
     def __init__(self, db: AsyncSession, community: CommunityService, files: FileService) -> None:
         self.files = files
-        self.reports = ReportRepository(db)
         self.follows = UserFollowRepository(db)
         self.repo = InboxRepository(db)
         self.users = UserRepository(db)
@@ -150,13 +148,6 @@ class InboxService:
     async def image(self, uid: UUID, mid: UUID, index: int) -> tuple[bytes, str]:
         row = await self.repo.participant_message(uid, mid)
         return await self._image(row if row and not row.removed else None, index)
-
-    async def reported_image(self, report_id: UUID, index: int) -> tuple[bytes, str]:
-        report = await self.reports.get_by_id(report_id)
-        row = None
-        if report and report.target_type == "message":
-            row = await self.repo.received(report.reporter_id, report.target_id)
-        return await self._image(row, index)
 
     async def _image(self, row: Message | None, index: int) -> tuple[bytes, str]:
         if not row or not row.image_keys or not 0 <= index < len(row.image_keys):

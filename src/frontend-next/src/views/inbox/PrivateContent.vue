@@ -5,7 +5,7 @@ import { inbox } from '@/api/inbox'
 import { renderCommentMarkdown } from '@/utils/markdown'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 
-const props = defineProps<{ id: string; content: string; count: number; report?: boolean }>()
+const props = defineProps<{ id: string; content: string; count: number }>()
 const emit = defineEmits<{ loaded: [] }>()
 const { t } = useI18n()
 const host = ref<HTMLElement>()
@@ -16,7 +16,7 @@ const zoom = ref('')
 let observer: IntersectionObserver | undefined
 
 async function fetchUrl(index: number) {
-  const blob = await inbox.image(props.id, index, !!props.report, controller.signal)
+  const blob = await inbox.image(props.id, index, controller.signal)
   controller.signal.throwIfAborted()
   return URL.createObjectURL(blob)
 }

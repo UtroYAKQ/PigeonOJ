@@ -7,7 +7,8 @@ vi.mock('vue-i18n', () => ({
       params?.name ? `${key}:${params.name}` : key,
   }),
 }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+const route = vi.hoisted(() => ({ query: {} as { comment?: string } }))
+vi.mock('vue-router', () => ({ useRoute: () => route }))
 vi.mock('@lucide/vue', () => ({
   Loader2: { template: '<span />' },
   MessageSquare: { template: '<span />' },
@@ -17,7 +18,6 @@ vi.mock('@lucide/vue', () => ({
 vi.mock('@/stores/user', () => ({
   useUserStore: () => ({ isLoggedIn: true, user: { id: 'me', nickname: '我', avatar_url: null } }),
 }))
-vi.mock('@/api/inbox', () => ({ inbox: { locate: vi.fn() } }))
 vi.mock('@/api/community', () => ({
   listComments: vi.fn(),
   createComment: vi.fn(),
@@ -115,10 +115,44 @@ function replyButton(host: HTMLElement, id: string) {
 
 describe('CommentThread', () => {
   beforeEach(() => {
+    route.query = {}
     vi.mocked(listComments).mockReset()
     vi.mocked(createComment).mockReset()
     vi.mocked(listComments).mockResolvedValue(page() as never)
     vi.mocked(createComment).mockResolvedValue(comment() as never)
+  })
+
+  it.each([false, true])('scrolls to the focused reply (reduced motion: %s)', async (reduce) => {
+    const id = '82cec972-4cd7-4b20-b503-d6144b9d9968'
+    route.query = { comment: id }
+    vi.mocked(listComments).mockResolvedValueOnce({
+      ...page(),
+      items: [comment({
+        replies: [comment({ id, parent_id: 'top', content: '来自信箱的回复' })],
+        reply_count: 1,
+      })],
+    } as never)
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: reduce })))
+    const scroll = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scroll, configurable: true })
+    const { host, app } = await mount()
+    try {
+      await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({
+        behavior: reduce ? 'instant' : 'smooth',
+        block: 'center',
+      }))
+      expect(host.querySelector('#comment-' + id)?.classList.contains('comment-focused')).toBe(true)
+      expect(listComments).toHaveBeenCalledTimes(1)
+      expect(listComments).toHaveBeenCalledWith(expect.objectContaining({
+        focus_comment_id: id,
+        page: 1,
+      }))
+    } finally {
+      app.unmount()
+      host.remove()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+      vi.unstubAllGlobals()
+    }
   })
 
   it('replies to a reply under the same top-level comment and shows the target name', async () => {

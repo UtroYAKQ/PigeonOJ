@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.core.database import SessionLocal
 from app.core.redis import get_redis
+from app.models.community import Comment
 from app.models.contest import Contest, ContestProblem
 from app.models.problem import Problem
 from app.models.user import User
@@ -541,6 +542,60 @@ async def test_comment_reply_to_reply(client, admin_headers, user_headers):
         headers=user_headers,
     )
     assert resp.json()["code"] == 3002
+
+
+@pytest.mark.asyncio
+async def test_comment_focus_orders_thread_without_duplicating_or_leaking(client, admin_headers):
+    async def make_post(title):
+        return (await client.post(
+            "/api/v1/plaza", json={"title": title, "description": "正文"}, headers=admin_headers
+        )).json()["data"]["id"]
+
+    sid = await make_post("焦点测试")
+    # Plaza posting is rate-limited; a comment with a different target is seeded directly.
+    foreign_sid = uuid.uuid4()
+    author = (await client.get("/api/v1/users/me", headers=admin_headers)).json()["data"]["id"]
+    target = uuid.UUID(sid)
+    ids = [uuid.uuid4() for _ in range(118)]
+    top_ids = ids[:5]
+    focus = ids[-1]
+    now = datetime.now(timezone.utc)
+    async with SessionLocal() as db:
+        for i, cid in enumerate(ids):
+            db.add(Comment(
+                id=cid, user_id=uuid.UUID(author), target_type="plaza_post",
+                target_id=foreign_sid if i == 5 else target,
+                parent_id=top_ids[-1] if i >= 6 else None,
+                content=f"comment {i}", created_at=now + timedelta(seconds=i),
+                is_deleted=cid == top_ids[-1] or i == 7,
+            ))
+            if i == 5:
+                await db.flush()
+        await db.commit()
+
+    async def comments(**params):
+        response = await client.get(
+            "/api/v1/comments", params={"target_type": "plaza_post", "target_id": sid, **params}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    ordinary = await comments()
+    assert [row["id"] for row in ordinary["items"]] == list(map(str, top_ids))
+    assert [r["id"] for r in ordinary["items"][-1]["replies"]] == [str(ids[6]), str(ids[8])]
+
+    pages = [await comments(focus_comment_id=focus, page=i, page_size=2) for i in range(1, 4)]
+    assert all(result["total"] == 5 for result in pages)
+    rows = [row for result in pages for row in result["items"]]
+    assert [row["id"] for row in rows] == list(map(str, top_ids[-1:] + top_ids[:-1]))
+    assert rows[0]["content"] is None and rows[0]["author"] is None
+    assert rows[0]["reply_count"] == len(ids) - 7
+    assert [r["id"] for r in rows[0]["replies"]] == [str(focus), str(ids[6])]
+
+    first = await comments(focus_comment_id=top_ids[3], page_size=1)
+    assert [row["id"] for row in first["items"]] == [str(top_ids[3])]
+    for invalid_focus in (ids[5], ids[7], uuid.uuid4(), top_ids[-1]):
+        assert await comments(focus_comment_id=invalid_focus) == ordinary
 
 
 @pytest.mark.asyncio

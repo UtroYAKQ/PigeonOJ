@@ -89,10 +89,9 @@ export const inbox = {
     for (const image of images) form.append('images', image, 'image')
     return requestUpload<Letter>('/inbox/' + chat(id), form)
   },
-  image: async (id: string, index: number, report: boolean, signal: AbortSignal) => {
-    const path = report ? 'reports' : 'messages'
+  image: async (id: string, index: number, signal: AbortSignal) => {
     const response = await httpClient.get<Blob>(
-      `/inbox/${path}/${encodeURIComponent(id)}/images/${index}`,
+      `/inbox/messages/${encodeURIComponent(id)}/images/${index}`,
       { responseType: 'blob', signal },
     )
     return response.data

@@ -57,13 +57,7 @@ class ReportService:
             raise APIError(RESOURCE_NOT_FOUND, "举报不存在", 404)
         nicknames = await self.users.get_nicknames([report.reporter_id])
         summaries = await self._target_summaries([report])
-        result = self._to_out(report, nicknames, summaries)
-        if report.target_type == ReportTargetType.MESSAGE:
-            row = await self.inbox.received(report.reporter_id, report.target_id)
-            if row:
-                result.target_summary = row.content
-                result.message_image_count = len(row.image_keys)
-        return result
+        return self._to_out(report, nicknames, summaries)
 
     def _to_out(
         self,
@@ -136,10 +130,6 @@ class ReportService:
             row = await self.plaza_posts.get_by_id(report.target_id)
             if row is not None:
                 row.status = PlazaPostStatus.REMOVED
-        elif report.target_type == ReportTargetType.MESSAGE:
-            row = await self.inbox.received(report.reporter_id, report.target_id)
-            if row:
-                row.removed = True
         elif report.target_type == ReportTargetType.COMMENT:
             row = await self.comments.get_by_id(report.target_id)
             if row is not None:
