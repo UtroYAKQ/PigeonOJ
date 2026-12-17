@@ -18,3 +18,7 @@ export function virtualContestViewPath(
   if (record) query.set('record', record)
   return `${contestPath}?${query}`
 }
+
+export function virtualProblemSubmissionPath(problemPath: string, id: string): string {
+  return `${problemPath.replace(/\/$/, '')}/submissions/${encodeURIComponent(id)}`
+}

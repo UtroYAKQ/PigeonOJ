@@ -138,29 +138,46 @@ export function buildProblemContextRoutes(def: ProblemContextDef): RouteRecordRa
   }
 }
 
-/** Only the editor is a standalone route. Virtual records stay on the virtual contest page. */
+/** Use the normal editor/result page layout with virtual-session-only endpoints. */
 export function buildVirtualProblemRoute(
   contestPath: string,
   name: string,
   parents: ProblemCrumb[] = [],
 ): RouteRecordRaw {
+  const problemRoute = (route: RouteLocationNormalizedLoaded) =>
+    route.path.replace(/\/submissions\/[^/]+\/?$/, '')
+  const problemParents: ProblemCrumb[] = [
+    ...parents,
+    {
+      titleKey: 'contests.detail.title',
+      path: (route) =>
+        virtualContestViewPath(virtualProblemContestPath(problemRoute(route)), String(route.params.virtualId), 'problems'),
+    },
+  ]
+  const pageMeta = { requiresAuth: true, hidden: true, contextPage: true }
   return {
     path: `${contestPath}/virtual/:virtualId/problems/:problemId`,
-    name,
-    component: () => import('@/views/contests/VirtualProblemView.vue'),
-    meta: {
-      titleKey: 'problems.detail.title',
-      requiresAuth: true,
-      hidden: true,
-      contextPage: true,
-      breadcrumbParent: [
-        ...parents,
-        {
-          titleKey: 'contests.detail.title',
-          path: (route) =>
-            virtualContestViewPath(virtualProblemContestPath(route.path), String(route.params.virtualId), 'problems'),
+    children: [
+      {
+        path: '',
+        name,
+        component: () => import('@/views/contests/VirtualProblemView.vue'),
+        meta: {
+          ...pageMeta,
+          titleKey: 'problems.detail.title',
+          breadcrumbParent: problemParents,
         },
-      ],
-    },
+      },
+      {
+        path: 'submissions/:id',
+        name: `${name}-submission`,
+        component: () => import('@/views/contests/VirtualSubmissionView.vue'),
+        meta: {
+          ...pageMeta,
+          titleKey: 'problems.submission.title',
+          breadcrumbParent: [...problemParents, { titleKey: 'problems.detail.title', path: problemRoute }],
+        },
+      },
+    ],
   }
 }

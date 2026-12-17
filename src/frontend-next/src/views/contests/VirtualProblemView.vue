@@ -2,7 +2,11 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { virtualContestViewPath, virtualProblemContestPath } from '@/router/virtualContestNavigation'
+import {
+  virtualContestViewPath,
+  virtualProblemContestPath,
+  virtualProblemSubmissionPath,
+} from '@/router/virtualContestNavigation'
 import ProblemDetailView from '@/views/problems/ProblemDetailView.vue'
 
 const route = useRoute()
@@ -14,7 +18,11 @@ const attempt = computed(() => ({
 }))
 
 function openRecords(record?: string): void {
-  // Keep the existing virtual contest's records tab and embedded evaluation result.
+  if (record) {
+    void router.push(virtualProblemSubmissionPath(route.path, record))
+    return
+  }
+  // “我的提交” still opens the current virtual contest's records tab.
   void router.push(
     virtualContestViewPath(virtualProblemContestPath(route.path), attempt.value.sid, 'submissions', record),
   )
