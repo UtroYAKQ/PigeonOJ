@@ -237,6 +237,7 @@ const typeTabs = computed(() => [
     </template>
 
     <PaginatedTable
+      min-width="960px"
       :columns="columns"
       :data="rows"
       :loading="loading"

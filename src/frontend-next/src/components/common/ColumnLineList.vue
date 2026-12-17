@@ -56,8 +56,27 @@ const emit = defineEmits<ColumnLineListEmits>()
 
 const { t } = useI18n()
 
+const SELECT_COLUMN_WIDTH = 40
+const DEFAULT_MIN_WIDTH = 640
+const FLEX_COLUMN_MIN_WIDTH = 160
 
-const effectiveMinWidth = computed(() => props.minWidth ?? '640px')
+const effectiveMinWidth = computed(() => {
+  if (props.minWidth !== undefined) return props.minWidth
+
+  let totalWidth = props.selectable ? SELECT_COLUMN_WIDTH : 0
+  for (const column of props.columns) {
+    const width = colWidth(column)
+    if (width === undefined) {
+      totalWidth += FLEX_COLUMN_MIN_WIDTH
+    } else if (/^\d+(?:\.\d+)?px$/.test(width)) {
+      totalWidth += Number.parseFloat(width)
+    } else {
+      // 百分比等非像素宽度不能直接相加，保留原有默认值。
+      return `${DEFAULT_MIN_WIDTH}px`
+    }
+  }
+  return `${Math.max(DEFAULT_MIN_WIDTH, totalWidth)}px`
+})
 
 const selectedSet = computed(() => new Set(props.selectedKeys))
 
@@ -126,7 +145,7 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
         :style="{ minWidth: effectiveMinWidth }"
       >
         <colgroup>
-          <col v-if="selectable" style="width: 40px" />
+          <col v-if="selectable" :style="{ width: `${SELECT_COLUMN_WIDTH}px` }" />
           <col v-for="column in columns" :key="column.key" :style="{ width: colWidth(column) }" />
         </colgroup>
 
