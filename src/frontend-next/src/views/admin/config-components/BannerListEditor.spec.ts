@@ -1,4 +1,4 @@
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -8,8 +8,10 @@ vi.mock('@/utils/feedback', () => ({
 }))
 
 import BannerListEditor from './BannerListEditor.vue'
+import type { BannerDraft } from './banners'
 
-function mountInForm() {
+function mountInForm(initial: BannerDraft[] = []) {
+  const banners = ref(initial)
   const host = document.createElement('div')
   document.body.appendChild(host)
   let submits = 0
@@ -23,12 +25,18 @@ function mountInForm() {
             submits += 1
           },
         },
-        h(BannerListEditor),
+        h(BannerListEditor, {
+          modelValue: banners.value,
+          'onUpdate:modelValue': (value: BannerDraft[]) => {
+            banners.value = value
+          },
+        }),
       ),
   })
   app.mount(host)
   return {
     host,
+    banners,
     submits: () => submits,
     unmount: () => {
       app.unmount()
@@ -51,5 +59,36 @@ describe('BannerListEditor', () => {
     expect(submits()).toBe(0)
     expect(host.querySelectorAll('input').length).toBeGreaterThan(0)
     unmount()
+  })
+
+  it('keeps edited title and link with their image when reordering without submitting', async () => {
+    const { host, banners, submits, unmount } = mountInForm([
+      { title: 'A', link: '/a', image: '/a.png' },
+      { title: 'B', link: '/b', image: '/b.png' },
+    ])
+    const firstTitle = host.querySelector<HTMLInputElement>(
+      'input[aria-label="config.bannerTitle"]',
+    )!
+    const firstLink = host.querySelector<HTMLInputElement>('input[aria-label="config.bannerLink"]')!
+    try {
+      firstTitle.value = 'Edited banner'
+      firstTitle.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+      firstLink.value = '/contests'
+      firstLink.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="problemSets.detail.orderLabel ↓"]')!
+        .click()
+      await nextTick()
+
+      expect(banners.value).toEqual([
+        { title: 'B', link: '/b', image: '/b.png' },
+        { title: 'Edited banner', link: '/contests', image: '/a.png' },
+      ])
+      expect(submits()).toBe(0)
+    } finally {
+      unmount()
+    }
   })
 })
