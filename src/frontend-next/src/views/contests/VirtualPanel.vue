@@ -22,6 +22,7 @@ import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import type { Board, Submission } from '@/types'
 import ContestHeader from './components/ContestHeader.vue'
+import ContestLoadingState from './components/ContestLoadingState.vue'
 import OverviewPanel from './components/OverviewPanel.vue'
 import ProblemsPanel from './components/ProblemsPanel.vue'
 import StandingsPanel from './components/StandingsPanel.vue'
@@ -233,10 +234,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Card v-if="!state || !detail" class="grid flex-1 place-items-center">
-    <ErrorState v-if="error" :message="error" @retry="refresh" />
-    <span v-else class="text-sm text-muted-foreground">{{ t('contests.virtual.loading') }}</span>
-  </Card>
+  <template v-if="!state || !detail">
+    <Card v-if="error" class="grid flex-1 place-items-center">
+      <ErrorState :message="error" @retry="refresh" />
+    </Card>
+    <ContestLoadingState v-else />
+  </template>
   <template v-else>
     <ContestHeader virtual :detail="detail" :now="now" :registering="joining" @register="join">
       <template #share>
@@ -363,9 +366,7 @@ onBeforeUnmount(() => {
         @record="openRecords"
         @refresh="refresh"
       />
-      <div v-else class="grid flex-1 place-items-center text-sm text-muted-foreground">
-        {{ t('contests.virtual.loading') }}
-      </div>
+      <ContestLoadingState v-else-if="!error" />
     </Tabs>
   </template>
 </template>

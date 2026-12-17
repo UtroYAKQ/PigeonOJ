@@ -22,6 +22,7 @@ import { useUserStore } from '@/stores/user'
 import VirtualEntry from './components/VirtualEntry.vue'
 import VirtualPanel from './VirtualPanel.vue'
 import ContestHeader from './components/ContestHeader.vue'
+import ContestLoadingState from './components/ContestLoadingState.vue'
 import OverviewPanel from './components/OverviewPanel.vue'
 import ProblemsPanel from './components/ProblemsPanel.vue'
 import RegisterDialog from './components/RegisterDialog.vue'
@@ -256,24 +257,14 @@ onBeforeUnmount(stopClock)
         :team-id="teamId"
         :sid="String(route.query.virtual)"
       />
-      <Card
-        v-else-if="!detail"
-        class="grid flex-1 place-items-center"
-      >
-        <div v-if="loading" class="w-full max-w-xl space-y-4 p-8">
-          <div class="flex items-center gap-4">
-            <div class="size-16 animate-pulse rounded-lg bg-muted" />
-            <div class="flex-1 space-y-2">
-              <div class="h-4 w-1/3 animate-pulse rounded bg-muted" />
-              <div class="h-3 w-2/3 animate-pulse rounded bg-muted" />
-              <div class="h-3 w-1/2 animate-pulse rounded bg-muted" />
-            </div>
+      <template v-else-if="!detail">
+        <ContestLoadingState v-if="loading" />
+        <Card v-else class="grid flex-1 place-items-center">
+          <div class="flex flex-col items-center gap-3 py-16">
+            <ErrorState :message="t('common.loadFailed')" @retry="load" />
           </div>
-        </div>
-        <div v-else class="flex flex-col items-center gap-3 py-16">
-          <ErrorState :message="t('common.loadFailed')" @retry="load" />
-        </div>
-      </Card>
+        </Card>
+      </template>
 
       <template v-else>
         <ContestHeader

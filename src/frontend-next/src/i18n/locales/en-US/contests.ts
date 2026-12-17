@@ -39,7 +39,6 @@
       instructions: 'Your submissions are private. Switch between room standings and historical replay on the standings tab.',
       finished: 'The contest has ended. Review the standings and your submissions.',
       link: 'Invitation link',
-      loading: 'Loading virtual contest',
     },
     statusScheduled: 'Upcoming',
     statusRunning: 'Running',

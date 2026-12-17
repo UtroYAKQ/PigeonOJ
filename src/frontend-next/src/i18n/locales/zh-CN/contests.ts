@@ -39,7 +39,6 @@
       instructions: '个人提交仅自己可见。可以在榜单中切换本场成绩与原赛历史回放。',
       finished: '本场已结束，可查看榜单及本人的提交记录。',
       link: '邀请链接',
-      loading: '正在加载虚拟比赛',
     },
     statusScheduled: '即将开始',
     statusRunning: '进行中',
