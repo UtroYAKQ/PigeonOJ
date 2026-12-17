@@ -28,10 +28,10 @@ def _status(session: VirtualSession, now: datetime) -> ContestStatus:
     return ContestStatus.SCHEDULED if now < session.start_time else ContestStatus.RUNNING
 
 
-def _summary(session, title, team_id, now):
+def _summary(session, title, team_id, now, *, logo):
     status = _status(session, now)
     return VirtualSummary(
-        id=session.id, contest_id=session.contest_id, title=title, team_id=team_id,
+        id=session.id, contest_id=session.contest_id, title=title, team_id=team_id, logo=logo,
         start_time=session.start_time, end_time=session.end_time, finished_at=session.finished_at,
         status=status, running=status == ContestStatus.RUNNING,
     )
@@ -90,7 +90,10 @@ class VirtualCases:
     async def virtual_history(self, user, page, size, keyword):
         rows, total = await self.virtual.history(user.id, page, size, keyword)
         now = utcnow()
-        return [_summary(session, title, team, now) for session, title, team in rows], total
+        return [
+            _summary(session, title, team_id, now, logo=logo)
+            for session, title, team_id, logo in rows
+        ], total
 
     async def _virtual_context(self, user, cid):
         contest = await self._get_contest(cid)
@@ -142,7 +145,7 @@ class VirtualCases:
             )),
         )
         await self.virtual.create(session)
-        return _summary(session, contest.title, contest.team_id, now)
+        return _summary(session, contest.title, contest.team_id, now, logo=contest.logo)
 
     async def _session(self, cid, sid, *, participant=None):
         session = await self.virtual.session(cid, sid)
@@ -160,7 +163,7 @@ class VirtualCases:
         if not await self.virtual.joined(user.id, sid):
             await self._check_overlap(user.id, max(now, session.start_time), session.end_time)
             await self.virtual.enroll(session, user.id, now)
-        return _summary(session, contest.title, contest.team_id, now)
+        return _summary(session, contest.title, contest.team_id, now, logo=contest.logo)
 
     async def virtual_problem(self, user, cid, sid, pid):
         session = await self._session(cid, sid, participant=user.id)
@@ -217,7 +220,7 @@ class VirtualCases:
         members = set(await self.virtual.participants(sid))
         joined = user.id in members
         now = utcnow()
-        summary = _summary(session, contest.title, contest.team_id, now)
+        summary = _summary(session, contest.title, contest.team_id, now, logo=contest.logo)
         freeze_time = (session.start_time + (contest.freeze_time - contest.start_time)
                        if contest.freeze_time else None)
         frozen = bool(summary.running and freeze_time and now >= freeze_time)

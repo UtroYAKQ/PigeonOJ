@@ -295,6 +295,7 @@ class VirtualSummary(BaseModel):
     finished_at: datetime | None
     title: str
     team_id: uuid.UUID | None
+    logo: str | None = None
     running: bool
     status: ContestStatus
 
