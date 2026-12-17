@@ -1,11 +1,12 @@
 import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it } from 'vitest'
+import { RouterLink } from 'vue-router'
 
 import { i18n } from '@/i18n'
 import type { UserPublicProfile } from '@/types'
 import UserPublicProfileCard from './UserPublicProfileCard.vue'
 
-it('renders affiliation as plain text and omits it after clearing', async () => {
+it('renders affiliation in the metadata above the join date and removes it when cleared', async () => {
   const affiliation = '<em>青岚大学</em>'
   const profile = ref<UserPublicProfile>({
     id: 'u1',
@@ -24,9 +25,13 @@ it('renders affiliation as plain text and omits it after clearing', async () => 
   const app = createApp({ render: () => h(UserPublicProfileCard, { profile: profile.value }) }).use(
     i18n,
   )
+  app.component('RouterLink', RouterLink)
   app.mount(host)
   try {
-    expect(host.textContent).toContain(affiliation)
+    const row = [...host.querySelectorAll('p')].find((p) => p.textContent?.includes(affiliation))
+    expect(row?.nextElementSibling?.textContent).toContain('加入于')
+    expect(row?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(host.textContent?.split(affiliation)).toHaveLength(2)
     expect(host.querySelector('em')).toBeNull()
     profile.value = { ...profile.value, affiliation: null }
     await nextTick()
