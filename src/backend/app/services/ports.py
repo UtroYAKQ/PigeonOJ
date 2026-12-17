@@ -52,7 +52,7 @@ class ContestSubmissionPort(Protocol):
         problem_id: uuid.UUID,
         language: str,
         code: str,
-        after_contest: bool,
+        contest_phase: str,
         rule_type: RuleType,
         context_type: str = SubmissionContextType.GLOBAL,
         context_org_id: uuid.UUID | None = None,

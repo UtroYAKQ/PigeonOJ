@@ -70,6 +70,7 @@ class UserStatsCases:
     async def _compute_stats(self, user: User) -> UserStatsOut:
         base = (
             Submission.user_id == user.id,
+            Submission.contest_phase.is_distinct_from("pre"),
             Submission.submit_type != SubmitType.VERIFY,
         )
         accepted_cond = Submission.status == SubmissionStatus.ACCEPTED
@@ -198,6 +199,7 @@ class UserStatsCases:
         accepted_cond = Submission.status == SubmissionStatus.ACCEPTED
         base = (
             Submission.user_id == target.id,
+            Submission.contest_phase.is_distinct_from("pre"),
             Submission.submit_type != SubmitType.VERIFY,
         )
         total, accepted, solved = (
@@ -251,6 +253,7 @@ class UserStatsCases:
         """本人最近提交分页（排除验题），带题目标题。"""
         base = (
             Submission.user_id == user.id,
+            Submission.contest_phase.is_distinct_from("pre"),
             Submission.submit_type != SubmitType.VERIFY,
         )
         total = (

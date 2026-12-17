@@ -355,7 +355,7 @@ class ContestBoardCases:
         """
         if submission.submit_type != SubmitType.CONTEST or submission.contest_id is None:
             return False
-        if submission.is_after_contest or status == SubmissionStatus.SYSTEM_ERROR:
+        if submission.contest_phase != "official" or status == SubmissionStatus.SYSTEM_ERROR:
             return False
         contest = await self.repo.get_by_id(submission.contest_id)
         if contest is None:

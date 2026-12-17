@@ -4,6 +4,7 @@ import { contextRoot } from '../contextNavigation'
 // 根路径只声明一次。越具体的上下文优先，例如团队赛优先于团队。
 export const frontContexts = {
   '/teams/:teamId/contests/:cid': 'contests.detail.title',
+  '/teams/:teamId/homeworks/:homeworkId': 'teams.hw.title',
   '/teams/:teamId/sets/:setId': 'problemSets.detail.title',
   '/teams/:teamId': 'teams.detail.title',
   '/orgs/:orgId/sets/:setId': 'problemSets.detail.title',

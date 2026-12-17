@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import { homeworkApi } from '@/api/homework'
 import { createSubmission } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
 import { getUserEnteredProblem } from '@/api/users'
@@ -42,6 +43,15 @@ const language = ref<ProblemLanguage>('cpp17')
 
 const problemId = computed(() => String(route.params.problemId ?? route.params.id))
 const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
+const homework = route.params.homeworkId
+  ? homeworkApi(String(route.params.teamId), String(route.params.homeworkId))
+  : null
+const homeworkOpen = ref(false)
+const contestTest = ref(false)
+const contestReady = ref(false)
+const submitLabel = computed(() =>
+  contestTest.value ? t('teams.hw.test') : homework ? t('teams.hw.submit') : t('problems.detail.submit'),
+)
 const context = computed<
   | 'problems'
   | 'problem-sets'
@@ -145,8 +155,11 @@ const {
   selfTestResult,
   runSelfTest: doSelfTest,
 } = useSelfTest(() => problemId.value, {
-  runner:
-    context.value === 'team-sets'
+  runner: homework
+    ? (payload) => homework.run(payload.problem_id, {
+        language: payload.language, code: payload.code, input: payload.input,
+      })
+    : context.value === 'team-sets'
       ? (payload) =>
           runTeamSetProblemCode(teamContextId.value, contextId.value, payload.problem_id, {
             language: payload.language,
@@ -166,6 +179,12 @@ const {
 async function load(): Promise<void> {
   problemLoading.value = true
   try {
+    if (homework) {
+      const [item, task] = await Promise.all([homework.problem(problemId.value), homework.detail()])
+      homeworkOpen.value = task.can_submit
+      problem.value = item
+      return
+    }
     problem.value =
       route.path.startsWith('/user/problems/') || context.value === 'wrong-book'
         ? await getUserEnteredProblem(problemId.value)
@@ -193,6 +212,8 @@ async function loadContestWindow(): Promise<void> {
   if (context.value !== 'contests' && context.value !== 'team-contests') return
   try {
     const contest = await fetchContestDetail()
+    contestTest.value = !!contest.can_test
+    contestReady.value = contest.can_submit
     contestEnded.value = Date.parse(contest.end_time) <= Date.now()
   } catch {
     contestEnded.value = false
@@ -210,9 +231,9 @@ async function submit(): Promise<void> {
     return
   }
   const ok = await confirmDialog({
-    title: t('problems.detail.submit'),
-    content: t('problems.detail.submitConfirm'),
-    positiveText: t('problems.detail.submit'),
+    title: submitLabel.value,
+    content: contestTest.value ? t('teams.hw.testConfirm') : t('problems.detail.submitConfirm'),
+    positiveText: submitLabel.value,
     negativeText: t('action.cancel'),
   })
   if (!ok) return
@@ -222,18 +243,21 @@ async function submit(): Promise<void> {
   submitting.value = true
   try {
     let result: { submission_id: string }
-    if (context.value === 'team-contests') {
+    if (homework) {
+      result = await homework.submit(current.id, { language: language.value, code: code.value })
+    } else if (context.value === 'team-contests') {
       result = await createTeamContestSubmission(
         String(route.params.teamId),
         contextId.value,
         current.id,
         { language: language.value, code: code.value },
+        contestTest.value,
       )
     } else if (context.value === 'contests') {
       result = await createContestSubmission(contextId.value, current.id, {
         language: language.value,
         code: code.value,
-      })
+      }, contestTest.value)
     } else if (context.value === 'team-sets') {
       result = await createTeamSetProblemSubmission(
         teamContextId.value,
@@ -328,7 +352,8 @@ onMounted(() => {
       v-model:self-test-input="selfTestInput"
       :problem="problem"
       :submitting="submitting"
-      :submit-disabled="!code.trim()"
+      :submit-label="submitLabel"
+      :submit-disabled="!code.trim() || (isContestContext && !contestReady) || (!!homework && !homeworkOpen)"
       :self-testing="selfTesting"
       :self-test-result="selfTestResult"
       :solutions-href="solutionsHref"

@@ -2,7 +2,8 @@
 from __future__ import annotations
 import uuid
 from dataclasses import dataclass
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from app.models.contest import Contest
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -11,7 +12,7 @@ from app.models.judge import Submission, SubmissionTestCaseResult
 from app.schemas.judge import CaseResultRow
 from app.models.org import Organization
 from app.models.problem import Problem
-from app.models.team import Team
+from app.models.team import Homework, Team
 from app.models.user import User
 
 
@@ -22,12 +23,14 @@ def _escape_like(value: str) -> str:
 
 @dataclass
 class AdminSubmissionRow:
-    """全站提交面板行：提交 + 提交人 + 题目归属（全站 / 团队 / 组织）。"""
+    """全站提交面板行：提交 + 提交人 + 提交来源（全站 / 团队 / 组织）。"""
 
     submission: Submission
     user: User
     problem_title: str | None
     problem_scope: str
+    contest_title: str | None
+    homework_title: str | None
     team_name: str | None
     org_name: str | None
 
@@ -156,7 +159,7 @@ class SubmissionRepository:
         conditions: list = [
             Submission.problem_id.in_(problem_ids),
             Submission.user_id.in_(user_ids),
-            Submission.submit_type != SubmitType.VERIFY,
+            Submission.submit_type == SubmitType.PRACTICE,
             Submission.contest_id.is_(None),
         ]
         if problem_id:
@@ -213,7 +216,7 @@ class SubmissionRepository:
                 .where(
                     Submission.user_id.in_(user_ids),
                     Submission.problem_id.in_(problem_ids),
-                    Submission.submit_type != SubmitType.VERIFY,
+                    Submission.submit_type == SubmitType.PRACTICE,
                     Submission.contest_id.is_(None),
                 )
                 .group_by(Submission.user_id, Submission.problem_id)
@@ -226,13 +229,18 @@ class SubmissionRepository:
 
     async def list_for_problem(
         self, problem_id: uuid.UUID, status: str | None, keyword: str | None,
-        language: str | None, submit_type: str | None, page: int, page_size: int,
+        language: str | None, submit_type: str | None, page: int, page_size: int, *, site_admin: bool = False,
     ) -> tuple[list[tuple[Submission, User]], int]:
         """题目全员提交（join 用户，提交时间倒序分页；题目管理视角，权限由服务层校验）。
 
         keyword 模糊匹配提交人昵称；language / submit_type 精确匹配。
         """
         conditions = [Submission.problem_id == problem_id]
+        if not site_admin:
+            conditions.extend([
+                Submission.contest_phase.is_distinct_from("pre"),
+                Submission.homework_id.is_(None),
+            ])
         if status:
             conditions.append(Submission.status == status)
         if keyword:
@@ -268,15 +276,26 @@ class SubmissionRepository:
     async def list_all_for_admin(
         self, *, submit_type: str | None, user_id: uuid.UUID | None,
         problem_id: uuid.UUID | None, status: str | None, language: str | None,
+        submission_id: uuid.UUID | None = None, problem_prefix: str | None = None,
+        submission_prefix: str | None = None, contest_title: str | None = None,
+        source_name: str | None = None,
         problem_scope: str | None = None, keyword: str | None, page: int, page_size: int,
     ) -> tuple[list[AdminSubmissionRow], int]:
-        """全站提交（admin 管理面板）：submit_type / user / problem / status / language 精确过滤，
-        problem_scope 按题目归属过滤（global / team / org）；keyword 模糊匹配提交人昵称；
-        join 用户 + 题目取标题，left join 团队 / 组织取归属名称，提交时间倒序分页。
-
-        返回 (行, total)；行内含题目归属（global / team / org），供管理端区分团队题与全站题。
-        """
+        """按提交来源、比赛和用户等条件过滤，分页与总数共用查询条件。"""
         conditions = []
+        if submission_id:
+            conditions.append(Submission.id == submission_id)
+        # UUID 前八位对应连续区间，保留原列上的索引查询能力。
+        for column, prefix in ((Submission.id, submission_prefix), (Submission.problem_id, problem_prefix)):
+            if prefix:
+                conditions.append(column.between(uuid.UUID(prefix + "0" * 24), uuid.UUID(prefix + "f" * 24)))
+        if contest_title:
+            conditions.append(Contest.title.icontains(contest_title.strip(), autoescape=True))
+        if source_name:
+            conditions.append(or_(
+                Team.name.icontains(source_name.strip(), autoescape=True),
+                Organization.name.icontains(source_name.strip(), autoescape=True),
+            ))
         if submit_type:
             conditions.append(Submission.submit_type == submit_type)
         if user_id:
@@ -295,29 +314,18 @@ class SubmissionRepository:
                 User.nickname.ilike(f"%{_escape_like(keyword.strip())}%", escape="\\")
             )
 
-        count_stmt = select(func.count()).select_from(Submission)
         rows_stmt = (
-            select(
-                Submission, User, Problem.title,
-                Submission.context_type, Submission.context_org_id, Submission.context_team_id,
-                Team.name, Organization.name,
-            )
-            # 显式 join：rows_stmt 引用 Problem.title，缺 join 会退化为笛卡尔积
-            # （每行被题目总数放大，列表出现同一提交重复多行，回归修复）
+            select(Submission, User, Problem.title, Contest.title, Homework.title, Team.name, Organization.name)
+            .select_from(Submission)
             .join(User, User.id == Submission.user_id)
             .join(Problem, Problem.id == Submission.problem_id)
-            # 来源组织 / 团队可能为空（全站来源），用 left join 取名称
+            .outerjoin(Homework, Homework.id == Submission.homework_id)
+            .outerjoin(Contest, Contest.id == Submission.contest_id)
             .outerjoin(Team, Team.id == Submission.context_team_id)
             .outerjoin(Organization, Organization.id == Submission.context_org_id)
+            .where(*conditions)
         )
-        if conditions:
-            count_stmt = (
-                count_stmt
-                .join(User, User.id == Submission.user_id)
-                .join(Problem, Problem.id == Submission.problem_id)
-                .where(*conditions)
-            )
-            rows_stmt = rows_stmt.where(*conditions)
+        count_stmt = rows_stmt.with_only_columns(func.count())
         total = (await self.db.scalar(count_stmt)) or 0
         rows = (
             await self.db.execute(
@@ -333,12 +341,14 @@ class SubmissionRepository:
                     submission=submission,
                     user=user,
                     problem_title=title,
-                    problem_scope=context_type or "global",
+                    problem_scope=submission.context_type,
+                    contest_title=contest_title,
+                    homework_title=homework_title,
                     team_name=team_name,
                     org_name=org_name,
                 )
                 for (
-                    submission, user, title, context_type, _ctx_org, _ctx_team,
+                    submission, user, title, contest_title, homework_title,
                     team_name, org_name,
                 ) in rows
             ],

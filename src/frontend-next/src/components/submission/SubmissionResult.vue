@@ -106,6 +106,9 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
           tone="warning"
           :label="t('problems.submission.verifyType')"
         />
+        <ToneBadge v-if="submission.contest_phase" tone="info" :label="t(`teams.hw.${submission.contest_phase}`)" />
+        <ToneBadge v-if="submission.submit_type === 'homework'" tone="info" :label="t('teams.hw.title')" />
+        <ToneBadge v-if="submission.is_late" tone="warning" :label="t('teams.hw.late')" />
         <div v-if="$slots['status-actions']" class="ml-auto">
           <slot name="status-actions" />
         </div>

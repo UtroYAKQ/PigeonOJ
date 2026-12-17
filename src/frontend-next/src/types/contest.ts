@@ -84,6 +84,7 @@ export interface ContestDetail extends ContestSummary {
   my_registration?: RegistrationStatusType | null
   can_register: boolean
   can_view_problems: boolean
+  can_test?: boolean
   can_submit: boolean
   can_manage: boolean
   /** 比赛公告（Markdown，赛时可改；空 = 未发布） */
@@ -161,6 +162,7 @@ export interface MyContestItem extends ContestSummary {
 
 /** 比赛提交记录列表项（比赛期间隐藏，赛后开放；行可点开详情） */
 export interface ContestSubmissionItem {
+  contest_phase?: 'pre' | 'official' | 'post'
   user_id: string
   id: string
   problem_id: string

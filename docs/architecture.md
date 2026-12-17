@@ -127,6 +127,7 @@ src/backend/
 | 团队（teams） | 团队、邀请、成员、角色（挂在组织下） | `teams`、`team_members`、`team_member_applications` |
 | 题库（problems） | 题目统一管理 | `problems`、`test_cases`、`problem_tags`、`problem_verifications` |
 | 题单（problem-sets） | 全站 / 团队题单 | `problem_sets`、`problem_set_items` |
+| 团队作业（homeworks） | 成员和题目快照、进度、评语 | `homeworks`、`homework_problems`、`homework_members` |
 | 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots` |
 | 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`、`sandbox_configs` |
 | 社区（community） | 官方题解展示、题解分享、广场（广场内容）、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`plaza_posts` |
@@ -236,6 +237,8 @@ src/backend/
 - 用户**私有数据**查询必须带 `WHERE user_id = ?`（当前登录用户）；公开社交字段与关注 / 粉丝列表按 `contracts.md` §4.2.1 显式公开，不适用本人所有权约束，但不得返回邮箱、账号状态、登录信息或编辑器偏好
 - 团队资源查询必须带 `WHERE team_id = ?`；全站比赛详情 / 榜单的团队门对全局 admin 放行只读兜底，团队前缀端点仍仅按团队角色判定
 - 提交 `contest_id` 由服务端从请求上下文推导，不信任客户端传入
+- 赛前测试由 ContestPolicy 判定，只有比赛管理者可提交。正式统计只接受 official，测试结果不产生做题统计或榜单副作用。
+- 团队作业在团队角色和在册校验后检查作业名单、题目及时间窗。作业提交按 homework_id 隔离，评语仅管理者可写。提交类型与关联 ID 由服务端决定。
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
 - 团队比赛交题必须过 `ContestPolicy.SUBMIT` 的团队成员门；退队 / 被踢后即使报名记录残留也不再具备交题能力
 - 团队题单仅团队成员可见，owner 身份不得绕过团队成员门；全局 `GET /problem-sets/{id}` 不返回团队题单

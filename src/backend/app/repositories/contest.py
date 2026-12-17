@@ -277,6 +277,7 @@ class ContestRepository:
                 .where(
                     Submission.contest_id == contest_id,
                     Submission.user_id == user_id,
+                    Submission.contest_phase.is_distinct_from("pre"),
                     Submission.submit_type == SubmitType.CONTEST,
                     Submission.problem_id.in_(problem_ids),
                 )
@@ -303,7 +304,7 @@ class ContestRepository:
         conditions = [
             Submission.contest_id == contest_id,
             Submission.submit_type == SubmitType.CONTEST,
-            Submission.is_after_contest == False,  # noqa: E712
+            Submission.contest_phase == "official",
             Submission.problem_id.in_(problem_ids),
         ]
         if cutoff is not None:

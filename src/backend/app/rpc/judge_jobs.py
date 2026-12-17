@@ -511,7 +511,8 @@ async def _persist_result(
     )
     # 3. 团队上下文：团队×成员×题统计累加（仅团队来源的终态提交，docs/contracts.md §6）
     if (
-        submission.submit_type != SubmitType.VERIFY
+        submission.contest_phase != "pre"
+        and submission.submit_type != SubmitType.VERIFY
         and submission.context_type == SubmissionContextType.TEAM
         and submission.context_team_id is not None
         and (outcome.status or SubmissionStatus.SYSTEM_ERROR)
@@ -545,7 +546,7 @@ async def _persist_result(
     await db.commit()
     # 3. commit 后失效榜单缓存：服务层失效发生在事务提交前，并发读可能在删除与提交
     #    之间回填旧榜单；迟到终态还可能重建封榜快照，live/frozen 均需补删保证最终一致
-    if submission.submit_type == SubmitType.CONTEST and submission.contest_id is not None:
+    if submission.contest_phase == "official" and submission.contest_id is not None:
         await contest_service.invalidate_live_board_cache(submission.contest_id)
         await contest_service.invalidate_frozen_board_cache(submission.contest_id)
         # 封榜前提交的迟到终态：commit 后异步重建快照，避免全量重算阻塞结果上行

@@ -333,6 +333,10 @@ python -m scripts.crawl_loj --begin 100 --end 199         # LibreOJ 题目爬取
 > 详细用法见 `src/backend/scripts/README_import_fps_problems.md`、`docs/problem-formats.md` 与 `README_crawl_loj.md`。
 > 判题镜像内置 `src/judge/node/testlib.h`（Polygon checker 常用头文件），SPJ 编译命令带 `-I/opt/judge-node`。
 
+### 9.1 作业与比赛阶段迁移
+
+升级至 0071 前备份数据库，暂停旧版服务写入并等待判题任务完成。按部署流程执行 `alembic upgrade head`，同步更新 API、网关、后台调度器和前端。迁移对比赛提交按原 is_after_contest 转成 post 或 official，其他提交的 contest_phase 为 NULL，随后删除旧列。迁移会更新历史比赛行并建索引，大库请预留维护时间。已有作业或赛前测试时禁止直接降级，需恢复升级前备份并单独处理新增数据。
+
 ## 10. 生产检查清单
 
 - [ ] 环境变量已配置且无默认弱值

@@ -180,6 +180,7 @@ class ProblemRepository:
                 .where(
                     Submission.user_id == user_id,
                     Submission.problem_id.in_(problem_ids),
+                    Submission.contest_phase.is_distinct_from("pre"),
                     Submission.submit_type != SubmitType.VERIFY,
                 )
                 .group_by(Submission.problem_id)

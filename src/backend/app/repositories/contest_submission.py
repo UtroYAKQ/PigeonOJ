@@ -50,7 +50,7 @@ class ContestSubmissionQueryRepository:
             .where(
                 Submission.contest_id == contest_id,
                 Submission.submit_type == SubmitType.CONTEST,
-                Submission.is_after_contest == False,  # noqa: E712
+                Submission.contest_phase == "official",
             )
             .distinct()
         )
@@ -77,7 +77,7 @@ class ContestSubmissionQueryRepository:
                 .where(
                     Submission.contest_id == contest_id,
                     Submission.submit_type == SubmitType.CONTEST,
-                    Submission.is_after_contest == False,  # noqa: E712
+                    Submission.contest_phase == "official",
                 )
                 .order_by(Submission.created_at)
             )
@@ -86,7 +86,7 @@ class ContestSubmissionQueryRepository:
 
     async def list_records_with_users(
         self, contest_id: uuid.UUID, *, page: int, page_size: int,
-        keyword: str | None = None, language: str | None = None,
+        include_pre: bool = False, keyword: str | None = None, language: str | None = None,
         status: str | None = None, problem_id: uuid.UUID | None = None,
     ) -> tuple[list[tuple[Submission, User]], int]:
         """比赛提交记录（join 用户，提交时间倒序分页）。
@@ -97,6 +97,8 @@ class ContestSubmissionQueryRepository:
             Submission.contest_id == contest_id,
             Submission.submit_type == SubmitType.CONTEST,
         ]
+        if not include_pre:
+            conditions.append(Submission.contest_phase.is_distinct_from("pre"))
         if keyword:
             conditions.append(User.nickname.ilike(f"%{keyword}%"))
         if language:
@@ -154,7 +156,7 @@ class ContestSubmissionQueryRepository:
                         Submission.problem_id == problem_id,
                         Submission.submit_type == SubmitType.CONTEST,
                         Submission.status == SubmissionStatus.ACCEPTED,
-                        Submission.is_after_contest == False,  # noqa: E712
+                        Submission.contest_phase == "official",
                     )
                     .order_by(Submission.created_at)
                 )

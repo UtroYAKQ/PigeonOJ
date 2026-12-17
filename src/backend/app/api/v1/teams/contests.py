@@ -157,11 +157,12 @@ async def create_team_contest_submission(
     problem_id: uuid.UUID,
     body: ProblemSetSubmissionCreate,
     contest_team: ContestTeamCasesDep,
+    test_only: bool = Query(False),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[SubmissionCreatedResponse]:
     return ok(
         await contest_team.submit_contest_problem(
-            user, team_id, contest_id, problem_id, language=body.language, code=body.code
+            user, team_id, contest_id, problem_id, language=body.language, test_only=test_only, code=body.code
         )
     )
 

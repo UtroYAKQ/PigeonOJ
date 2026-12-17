@@ -107,6 +107,12 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
       cellClass: 'font-medium',
     },
     {
+      key: 'contest_phase',
+      title: t('teams.hw.phase'),
+      width: '100px',
+      cell: (row) => row.contest_phase ? t(`teams.hw.${row.contest_phase}`) : '—',
+    },
+    {
       key: 'status',
       title: t('problems.detail.status'),
       width: '130px',

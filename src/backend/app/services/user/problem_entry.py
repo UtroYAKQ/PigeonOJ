@@ -28,6 +28,7 @@ class UserProblemEntryCases:
             .where(
                 Submission.user_id == user.id,
                 Submission.problem_id == problem_id,
+                Submission.contest_phase.is_distinct_from("pre"),
                 Submission.submit_type != SubmitType.VERIFY,
             )
             .limit(1)

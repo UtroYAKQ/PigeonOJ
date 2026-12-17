@@ -70,8 +70,9 @@ export function createContestSubmission(
   contestId: string,
   problemId: string,
   body: { language: string; code: string },
+  testOnly = false,
 ): Promise<{ submission_id: string; status: string }> {
-  return apiRequest('POST', `/contests/${contestId}/problems/${problemId}/submissions`, body)
+  return apiRequest('POST', `/contests/${contestId}/problems/${problemId}/submissions${testOnly ? '?test_only=true' : ''}`, body)
 }
 
 /** 榜单（封榜时按冻结快照展示）；reveal=管理角色查看真实榜（含封榜期成绩） */

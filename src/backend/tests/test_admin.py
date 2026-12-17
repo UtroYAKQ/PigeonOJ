@@ -777,6 +777,53 @@ async def test_admin_submissions_no_cross_join(
     resp = await client.get(f"/api/v1/admin/submissions?problem_id={pids[1]}", headers=admin_headers)
     assert resp.json()["data"]["total"] == 0
 
+    for params in (
+        {"submission_id": ids[0]},
+        {"submission_prefix": ids[0][:8].upper(), "problem_prefix": pids[0][:8]},
+    ):
+        result = await client.get("/api/v1/admin/submissions", params=params, headers=admin_headers)
+        data = result.json()["data"]
+        assert data["total"] == 1
+        assert data["items"][0]["id"] == ids[0]
+        assert data["items"][0]["contest_title"] is None
+
+    from datetime import timedelta
+    from app.models.contest import Contest
+    from app.models.team import Team
+    from app.models.judge import Submission
+
+    async with SessionLocal() as db:
+        team = Team(name="面板训练队", creator_id=uid)
+        db.add(team)
+        await db.flush()
+        now = datetime.now()
+        contest = Contest(
+            title="面板周赛", contest_type="team", team_id=team.id, owner_id=uid,
+            rule_type="ACM", start_time=now - timedelta(hours=1), end_time=now,
+            register_start_time=now - timedelta(hours=2), register_end_time=now,
+        )
+        db.add(contest)
+        await db.flush()
+        db.add(Submission(
+            user_id=uid, problem_id=uuid.UUID(pids[0]), code="test", language="cpp17",
+            submit_type="contest", contest_id=contest.id, rule_type="ACM", contest_phase="post",
+            context_type="team", context_team_id=team.id,
+        ))
+        await db.commit()
+
+    for source, expected in (("训练", 1), ("%", 0)):
+        result = await client.get(
+            "/api/v1/admin/submissions", headers=admin_headers,
+            params={"source_name": source, "contest_title": "周赛", "problem_scope": "team"},
+        )
+        data = result.json()["data"]
+        assert data["total"] == len(data["items"]) == expected
+        if expected:
+            item = data["items"][0]
+            assert item["team_name"] == "面板训练队"
+            assert item["contest_title"] == "面板周赛"
+            assert item["rule_type"] == "ACM" and item["contest_phase"] == "post"
+
     # 行点击入口的详情端点可读（题目管理视角统一入口）
     submission_id = ids[0]
     resp = await client.get(

@@ -75,6 +75,8 @@ class Capability(StrEnum):
 
     MANAGE = "manage"
     SUBMIT = "submit"
+    UPSOLVE = "upsolve"
+    PRE_TEST = "pre_test"
     VIEW_ALL_PROBLEMS = "view_all_problems"
 
 

@@ -125,6 +125,7 @@ class ContestQueryCases:
             can_register=in_register_window and not registered,
             can_view_problems=can_view_problems,
             # 交题窗口与 submit_problem 端点一致：赛中限报名者，赛后对所有登录用户开放补题
+            can_test=submit_decision.can(Capability.PRE_TEST),
             can_submit=submit_decision.can(Capability.SUBMIT),
             can_manage=can_manage,
             announcement=contest.announcement,
@@ -366,7 +367,7 @@ class ContestQueryCases:
         contest = await self._get_contest(contest_id)
         await self._ensure_submissions_visible(contest, user)
         rows, total = await self.submissions.list_records_with_users(
-            contest.id, page=page, page_size=page_size,
+            contest.id, page=page, page_size=page_size, include_pre=await self._can_manage(user, contest),
             keyword=keyword, language=language, status=status, problem_id=problem_id,
         )
         problems = await self.repo.list_contest_problems(contest.id)
@@ -385,6 +386,7 @@ class ContestQueryCases:
                 time_used_ms=submission.time_used_ms,
                 memory_used_kb=submission.memory_used_kb,
                 rule_type=submission.rule_type,
+                contest_phase=submission.contest_phase,
                 nickname=user_row.nickname,
                 created_at=submission.created_at,
             )
@@ -398,7 +400,7 @@ class ContestQueryCases:
         contest = await self._get_contest(contest_id)
         await self._ensure_submissions_visible(contest, user)
         submission = await self.submissions.get_contest_submission(contest.id, submission_id)
-        if submission is None:
+        if submission is None or (submission.contest_phase == "pre" and not await self._can_manage(user, contest)):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return submission
 
@@ -439,6 +441,7 @@ class ContestQueryCases:
                 time_used_ms=submission.time_used_ms,
                 memory_used_kb=submission.memory_used_kb,
                 rule_type=submission.rule_type,
+                contest_phase=submission.contest_phase,
                 nickname=target.nickname,
                 created_at=submission.created_at,
             )
