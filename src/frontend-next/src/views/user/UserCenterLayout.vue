@@ -4,7 +4,7 @@
  * 左右布局，左栏资料卡随高度撑满，右栏顶部 Tabs、下面 RouterView 内容。
  * 头像在左栏，点击换头像；不重复显示页面标题。
  */
-import { computed, onActivated, onMounted, provide, ref } from 'vue'
+import { computed, onActivated, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -197,6 +197,26 @@ const tabs = computed(() => [
   { key: '/user/sessions', label: t('user.sessions'), icon: Monitor },
 ])
 
+const tabViewport = ref<HTMLElement | null>(null)
+
+function revealTab(tab: HTMLElement | null): void {
+  const viewport = tabViewport.value
+  if (!viewport || !tab) return
+
+  const frame = viewport.getBoundingClientRect()
+  const item = tab.getBoundingClientRect()
+  if (item.left < frame.left) viewport.scrollBy({ left: item.left - frame.left - 4 })
+  else if (item.right > frame.right) viewport.scrollBy({ left: item.right - frame.right + 4 })
+}
+
+function onTabFocus(event: FocusEvent): void {
+  if (event.target instanceof HTMLElement) revealTab(event.target.closest('[role="tab"]'))
+}
+
+watch([() => route.path, tabViewport], () => {
+  revealTab(tabViewport.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? null)
+}, { flush: 'post' })
+
 function go(value: string | number): void {
   const key = String(value)
   if (route.path !== key) void router.replace(key)
@@ -206,7 +226,7 @@ function go(value: string | number): void {
 <template>
   <RouterView v-if="isContextPage" />
   <WorkbenchShell v-else>
-    <div class="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside class="min-h-0">
         <Card v-if="user" class="flex h-full flex-col">
           <CardContent class="flex flex-col items-center gap-3 pt-6 text-center">
@@ -277,11 +297,16 @@ function go(value: string | number): void {
         </Card>
       </aside>
 
-      <section class="flex min-h-0 flex-col gap-4">
-        <div class="flex justify-start">
-          <Tabs :model-value="route.path" class="w-full" @update:model-value="go">
+      <section class="flex min-h-0 min-w-0 flex-col gap-4">
+        <div
+          ref="tabViewport"
+          class="w-full min-w-0 overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"
+          @focusin="onTabFocus"
+        >
+          <Tabs :model-value="route.path" class="w-max min-w-full" @update:model-value="go">
             <TabsList
-              class="user-tabs h-auto w-full flex-nowrap justify-start gap-0.5 overflow-x-auto p-0.5 sm:flex-wrap sm:justify-start sm:gap-1 sm:overflow-visible sm:p-1"
+              :aria-label="t('nav.userCenter')"
+              class="h-auto w-full flex-nowrap justify-start gap-0.5 p-0.5 sm:gap-1 sm:p-1"
             >
               <TabsTrigger
                 v-for="tab in tabs"
@@ -311,11 +336,3 @@ function go(value: string | number): void {
     />
   </WorkbenchShell>
 </template>
-<style scoped>
-.user-tabs::-webkit-scrollbar {
-  display: none;
-}
-.user-tabs {
-  scrollbar-width: none;
-}
-</style>
