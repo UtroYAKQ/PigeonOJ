@@ -11,9 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
 import { virtualHistory, type Attempt } from '@/api/virtual'
-import { formatDateTimeRange } from '@/utils/format'
 import { listMyContests } from '@/api/contests'
 import PaginatedCardGrid from '@/components/common/PaginatedCardGrid.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -150,19 +148,7 @@ onMounted(load)
       @update:page-size="onPageSizeChange"
     >
       <template #default="{ item }">
-        <button
-          v-if="mode === 'virtual'"
-          class="w-full rounded-lg border bg-card p-4 text-left text-sm hover:bg-muted"
-          @click="openAttempt(item)"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <strong class="truncate">{{ item.title }}</strong>
-            <ContestStatusBadge :status="item.status" />
-          </div>
-          <p class="mt-3 text-xs tabular-nums text-muted-foreground">
-            {{ formatDateTimeRange(item.start_time, item.end_time) }}
-          </p>
-        </button>
+        <ContestCard v-if="mode === 'virtual'" :contest="item" @open="openAttempt" />
         <ContestCard v-else :contest="item" @open="openContest" />
       </template>
       <template #pager-left>
