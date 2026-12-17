@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { virtualProblemPath } from '@/router/virtualContestNavigation'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import type { Board, Submission } from '@/types'
@@ -28,7 +29,6 @@ import StandingsPanel from './components/StandingsPanel.vue'
 import SubmissionsPanel from './components/SubmissionsPanel.vue'
 import VirtualShare from './components/VirtualShare.vue'
 
-const ProblemDetailView = defineAsyncComponent(() => import('../problems/ProblemDetailView.vue'))
 const SubmissionResult = defineAsyncComponent(
   () => import('@/components/submission/SubmissionResult.vue'),
 )
@@ -67,11 +67,6 @@ const tab = computed(() => {
   if (view === 'records') return 'submissions'
   return view === 'board' || view === 'problems' || view === 'submissions' ? view : 'home'
 })
-const selected = computed(() =>
-  tab.value === 'problems' && detail.value?.can_submit
-    ? detail.value.problems.find((p) => p.problem_id === route.query.task)
-    : undefined,
-)
 const record = computed(() =>
   tab.value === 'submissions' && recordsReady.value
     ? state.value?.records.find((r) => r.id === route.query.record)
@@ -92,17 +87,17 @@ const instructions = computed(() => {
     : t('contests.virtual.instructions')
 })
 
-function navigate(view: string | number, task?: string, record?: string) {
+function navigate(view: string | number, record?: string) {
   void router.push({
-    query: { virtual: props.sid, view: view === 'home' ? undefined : String(view), task, record },
+    query: { virtual: props.sid, view: view === 'home' ? undefined : String(view), record },
   })
 }
 function openProblem(id: string) {
-  if (detail.value?.can_submit) navigate('problems', id)
+  if (detail.value?.can_submit) void router.push(virtualProblemPath(route.path, props.sid, id))
   else if (detail.value?.status === 'finished') void router.push(route.path + '/problems/' + id)
 }
 function openRecords(id?: string) {
-  navigate('submissions', undefined, id)
+  navigate('submissions', id)
 }
 function changeBoard(value: unknown) {
   if (value !== 'room' && value !== 'history') return
@@ -145,8 +140,13 @@ async function refresh() {
       : data.session.status === 'finished'
         ? Infinity
         : Date.now() + POLL_MS
-    if (data.session.status === 'finished' && route.query.task) {
-      void router.replace({ query: { virtual: props.sid, view: 'problems' } })
+    const legacyTask = route.query.task
+    if (panel === 'problems' && typeof legacyTask === 'string') {
+      if (data.detail.can_submit && data.detail.problems.some((p) => p.problem_id === legacyTask)) {
+        void router.replace(virtualProblemPath(route.path, props.sid, legacyTask))
+      } else if (data.session.status === 'finished') {
+        void router.replace({ query: { virtual: props.sid, view: 'problems' } })
+      }
     }
   } catch (e) {
     if (disposed) return
@@ -259,12 +259,9 @@ onBeforeUnmount(() => {
             t('contests.detail.tabHome')
           }}</TabsTrigger>
           <template v-if="detail.can_view_problems">
-            <TabsTrigger
-              @click="selected && navigate('problems')"
-              value="problems"
-              class="px-3 text-[12.5px]"
-              >{{ t('contests.detail.tabProblems') }}</TabsTrigger
-            >
+            <TabsTrigger value="problems" class="px-3 text-[12.5px]">{{
+              t('contests.detail.tabProblems')
+            }}</TabsTrigger>
             <TabsTrigger value="board" class="px-3 text-[12.5px]">{{
               t('contests.detail.tabBoard')
             }}</TabsTrigger>
@@ -276,16 +273,6 @@ onBeforeUnmount(() => {
             >
           </template>
         </TabsList>
-        <div v-if="selected" class="flex gap-1 overflow-x-auto">
-          <Button
-            v-for="p in detail.problems"
-            :key="p.problem_id"
-            size="sm"
-            :variant="selected.problem_id === p.problem_id ? 'default' : 'outline'"
-            @click="openProblem(p.problem_id)"
-            >{{ p.letter }}</Button
-          >
-        </div>
         <span v-if="pending" class="ml-auto text-xs text-muted-foreground">{{
           t('contests.virtual.pending')
         }}</span>
@@ -309,13 +296,6 @@ onBeforeUnmount(() => {
             </Card>
           </template>
         </OverviewPanel>
-      </div>
-      <div v-else-if="selected" class="min-h-0 flex-1">
-        <ProblemDetailView
-          :key="selected.problem_id"
-          :attempt="{ cid, sid, pid: selected.problem_id }"
-          @records="openRecords"
-        />
       </div>
       <ProblemsPanel
         v-else-if="tab === 'problems'"

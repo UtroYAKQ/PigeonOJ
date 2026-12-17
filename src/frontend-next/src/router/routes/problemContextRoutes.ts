@@ -1,5 +1,7 @@
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router'
 
+import { virtualContestViewPath, virtualProblemContestPath } from '../virtualContestNavigation'
+
 export interface ProblemCrumb {
   titleKey: string
   path: string | ((route: RouteLocationNormalizedLoaded) => string)
@@ -133,5 +135,32 @@ export function buildProblemContextRoutes(def: ProblemContextDef): RouteRecordRa
         },
       },
     ],
+  }
+}
+
+/** Only the editor is a standalone route. Virtual records stay on the virtual contest page. */
+export function buildVirtualProblemRoute(
+  contestPath: string,
+  name: string,
+  parents: ProblemCrumb[] = [],
+): RouteRecordRaw {
+  return {
+    path: `${contestPath}/virtual/:virtualId/problems/:problemId`,
+    name,
+    component: () => import('@/views/contests/VirtualProblemView.vue'),
+    meta: {
+      titleKey: 'problems.detail.title',
+      requiresAuth: true,
+      hidden: true,
+      contextPage: true,
+      breadcrumbParent: [
+        ...parents,
+        {
+          titleKey: 'contests.detail.title',
+          path: (route) =>
+            virtualContestViewPath(virtualProblemContestPath(route.path), String(route.params.virtualId), 'problems'),
+        },
+      ],
+    },
   }
 }

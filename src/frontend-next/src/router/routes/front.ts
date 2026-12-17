@@ -1,7 +1,7 @@
 import { withRelatedPages, frontContexts } from './relatedPages'
 import type { RouteRecordRaw } from 'vue-router'
 
-import { buildProblemContextRoutes } from './problemContextRoutes'
+import { buildProblemContextRoutes, buildVirtualProblemRoute } from './problemContextRoutes'
 
 
 /**
@@ -129,6 +129,7 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
           contextPage: true,
         },
       },
+      buildVirtualProblemRoute(':cid', 'contest-virtual-problem'),
       buildProblemContextRoutes({
         groupPath: ':cid/problems/:problemId',
         problemName: 'contest-problem',
@@ -344,6 +345,9 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
           },
         },
       },
+      buildVirtualProblemRoute(':teamId/contests/:cid', 'team-contest-virtual-problem', [
+        { titleKey: 'teams.detail.title', path: (route) => `/teams/${String(route.params.teamId)}` },
+      ]),
       buildProblemContextRoutes({
         groupPath: ':teamId/contests/:cid/problems/:problemId',
         problemName: 'team-contest-problem',
