@@ -43,12 +43,12 @@ it('reserves space for the problem title before the source column on narrow scre
   try {
     app.mount(host)
     await vi.waitFor(() =>
-      expect(host.querySelector('tbody td:nth-child(2)')?.textContent).toContain('A + B'),
+      expect(host.querySelector('tbody td:nth-child(3)')?.textContent).toContain('A + B'),
     )
 
     const table = host.querySelector<HTMLElement>('[data-slot="table-container"]')!
     const headers = Array.from(table.querySelectorAll('thead th'), (th) => th.textContent?.trim())
-    expect(headers.slice(1, 3)).toEqual(['题目', '题目来源'])
+    expect(headers.slice(2, 4)).toEqual(['题目', '提交来源'])
 
     // jsdom 不执行布局，按渲染出的 colgroup 检查固定列之外的可用空间。
     const widths = Array.from(
@@ -57,7 +57,7 @@ it('reserves space for the problem title before the source column on narrow scre
     )
     expect(widths.filter((width) => !width)).toHaveLength(1)
     const fixedWidth = widths.reduce((total, width) => total + width, 0)
-    expect(parseFloat(table.style.minWidth) - fixedWidth).toBeGreaterThanOrEqual(160)
+    expect(parseFloat(table.style.minWidth) - fixedWidth).toBeGreaterThanOrEqual(224)
   } finally {
     app.unmount()
     host.remove()

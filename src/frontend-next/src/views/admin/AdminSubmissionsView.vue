@@ -452,9 +452,9 @@ onMounted(load)
       </SearchFilterBar>
     </template>
 
-    <!-- 固定列共 1216px，给弹性题目列预留 224px，避免窄屏表头重叠。 -->
+    <!-- 固定列共 1478px，给弹性题目列预留 224px，避免窄屏表头重叠。 -->
     <PaginatedTable
-      min-width="1440px"
+      min-width="1702px"
       :columns="columns"
       :data="list"
       :loading="loading"
