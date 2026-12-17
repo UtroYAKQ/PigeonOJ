@@ -345,10 +345,8 @@ onBeforeUnmount(() => {
             </SelectContent>
           </Select>
         </template>
-        <template v-if="state.board_mode === 'history'" #notice>
-          <InlineNotice tone="default">{{
-            t(detail.status === 'finished' ? 'contests.virtual.final' : 'contests.virtual.live')
-          }}</InlineNotice>
+        <template v-if="state.board_mode === 'history' && detail.status === 'finished'" #notice>
+          <InlineNotice tone="default">{{ t('contests.virtual.final') }}</InlineNotice>
         </template>
       </StandingsPanel>
       <div v-else-if="record" class="min-h-0 flex-1 overflow-auto">

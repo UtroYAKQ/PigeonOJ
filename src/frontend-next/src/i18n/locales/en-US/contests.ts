@@ -30,7 +30,6 @@
       room: 'Room standings',
       replay: 'Historical replay',
       freeze: 'While frozen, only your own results update. All results will be revealed at the end.',
-      live: 'Replay updates every 30 seconds and excludes the original entries of current participants.',
       final: 'Compared with final standings excluding the original entries of current participants.',
       history: 'Virtual contests',
       submit: 'Virtual submission',
