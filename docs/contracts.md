@@ -212,6 +212,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | nickname | VARCHAR(64) | NOT NULL | |
 | avatar_url | VARCHAR(512) | NULL | 站内完整文件 URL（`/api/v1/files/users/{uid}/avatar/{uuid}`）或可信外链 |
 | signature | VARCHAR(255) | NULL | |
+| affiliation | VARCHAR(80) | NULL | 用户自填学校 / 机构，非 OJ 组织成员关系 |
 | theme | VARCHAR(32) | NOT NULL DEFAULT 'light' | 主题偏好 |
 | editor_font_size | INT | NOT NULL DEFAULT 14 | 编辑器字号（11–24） |
 | editor_font_family | VARCHAR(32) | NOT NULL DEFAULT 'jetbrains-mono' | 编辑器字体（白名单见前端 constants/editorFonts） |
@@ -277,6 +278,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 只能读写本人资料与会话：SQL 必须带 `WHERE user_id = ?`
 - 注销为软注销：`status='deleted'`，`email` 替换为脱敏值（`u<id>@invalid.local`）释放邮箱并保持唯一
 - 会话撤销仅本人可执行；返回用户对象必须排除 `password`
+- `affiliation` 仅本人通过 `PUT /users/me` 修改。值去掉首尾空白后至多 80 字符、为单行纯文本；省略字段保持原值，空白或 `null` 清除。填写后在 `GET /users/{id}` 的公开个人主页输出，不改变组织成员身份或权限。
 - 公开社交字段（昵称 / 头像 / 签名 / 关注时间）与关注、粉丝列表是显式公开数据，不适用上述本人所有权约束；但**不得**返回邮箱、账号状态、登录信息或编辑器偏好
 - 对外个人主页（`/users/{id}`）可公开展示：公开社交字段、关注 / 粉丝计数、做题活跃聚合（每日提交 / 通过数）以及该用户的公开题解 / 广场内容；做题明细、错题本、参赛记录、具体提交内容仍属私有，不得输出
 
@@ -294,7 +296,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/me | auth | 当前用户 | - |
 | GET | /users/me/stats | auth | 个人做题统计（历史汇总 + 近一年每日提交/通过；排除验题，按 Asia/Shanghai 切日） | - |
 | GET | /users/me/problems/{problem_id} | auth（仅本人提交过或已加入错题本） | 个人中心题目豁免入口（错题本 / 最近提交共用）：本人有提交或错题本记录时放行题目详情，经 `Environment.gates` 豁免可见性；两者都没有按 404 | - |
-| PUT | /users/me | auth | 更新资料（昵称 / 签名 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
+| PUT | /users/me | auth | 更新资料（昵称 / 签名 / 学校或机构 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
 | DELETE | /users/me | auth | 注销（软注销，需密码） | password |
 | GET | /users/me/sessions | auth | 会话列表（带 `current` / `online`——5 分钟活跃窗口） | - |
 | DELETE | /users/me/sessions/{sid} | owner | 注销指定会话 | - |
@@ -304,7 +306,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /users/{id}/followers | public | 某用户的粉丝（分页，按关注时间倒序；只展示 active / frozen 账号） | page, page_size, keyword |
 | POST | /users/{id}/follow | auth | 关注用户（幂等）；自关注 1001、目标不可见 3001、超上限 3002、频控 4002 | - |
 | DELETE | /users/{id}/follow | auth | 取消关注（幂等；目标封禁 / 注销后仍可清理关系） | - |
-| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
+| GET | /users/{id} | public | 对外个人主页资料（昵称 / 头像 / 签名 / 学校或机构 / 注册时间 / 关注·粉丝计数 / viewer 关系；目标不可见 404） | - |
 | GET | /users/{id}/activity | public | 对外个人主页题海星图（每日提交 / 通过聚合；目标不可见 404） | - |
 | GET | /users/{id}/solutions | public | 该用户公开题解（仅 published 且题目全站公开可见，分页） | page, page_size |
 | GET | /users/{id}/plaza-posts | public | 该用户已发布的广场内容（分页） | page, page_size |

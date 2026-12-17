@@ -41,6 +41,7 @@ class User(Base):
     nickname: Mapped[str] = mapped_column(String(64), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(512))
     signature: Mapped[str | None] = mapped_column(String(255))
+    affiliation: Mapped[str | None] = mapped_column(String(80))
     theme: Mapped[str] = mapped_column(String(32), nullable=False, default=Theme.LIGHT)
     # 编辑器偏好（docs/contracts.md §4；前端 Monaco 字号 / 字体消费）
     editor_font_size: Mapped[int] = mapped_column(Integer, nullable=False, default=14)
