@@ -9,6 +9,7 @@ import ActivityHeatmap from './ActivityHeatmap.vue'
 const props = defineProps<{
   summary: UserPublicSummary | null
   activity: UserActivityDay[]
+  showEmptyHeatmap?: boolean
 }>()
 const { t } = useI18n()
 
@@ -54,7 +55,7 @@ const statCards = computed(() => [
           <CardDescription>{{ t('userStats.activityHint') }}</CardDescription>
         </CardHeader>
         <CardContent class="flex flex-1 items-center px-5 pb-5">
-          <ActivityHeatmap v-if="activity.length" :activity="activity" />
+          <ActivityHeatmap v-if="activity.length || showEmptyHeatmap" :activity="activity" />
           <p v-else class="mx-auto py-6 text-sm text-muted-foreground">
             {{ t('userStats.noActivity') }}
           </p>
