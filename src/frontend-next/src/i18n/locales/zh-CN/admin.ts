@@ -292,6 +292,7 @@
     },
     teams: {
       assignOrg: '指派组织',
+      searchOrg: '搜索所属组织',
       assignOrgTitle: '指派组织',
       assignOrgHint: '为存量团队指派所属组织（迁移用），指派后方可引用组织题库题目。',
       assignOrgSuccess: '已指派组织',

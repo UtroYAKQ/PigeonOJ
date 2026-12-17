@@ -54,6 +54,46 @@ async def test_admin_teams_list(client: httpx.AsyncClient, admin_headers: dict[s
     assert row["creator_id"] == detail.json()["data"]["creator_id"]
 
 
+async def test_admin_teams_filter_by_organization(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    from tests.test_teams import _create_team, _org_admin_headers
+
+    mentor, org_id = await _org_admin_headers(client, "school-north@pigeonoj.dev")
+    other, other_org_id = await _org_admin_headers(client, "school-south@pigeonoj.dev")
+    a = await _create_team(client, mentor, org_id, {"name": "集训一队"})
+    b = await _create_team(client, mentor, org_id, {"name": "集训二队"})
+    await _create_team(client, other, other_org_id, {"name": "集训一队"})
+    path = "/api/v1/admin/teams"
+
+    for page in (1, 2):
+        resp = await client.get(
+            path, headers=admin_headers,
+            params={"org_name": " SCHOOL-NORTH ", "page": page, "page_size": 1},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["data"]
+        assert data["total"] == 2
+        assert [row["id"] for row in data["items"]] == [[b, a][page - 1]["id"]]
+
+    resp = await client.get(
+        path, headers=admin_headers,
+        params={"org_name": "school-north", "keyword": "一队", "status": "active"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["total"] == 1
+    assert [row["id"] for row in data["items"]] == [a["id"]]
+
+    for org_name in ("school-missing", "%"):
+        resp = await client.get(path, headers=admin_headers, params={"org_name": org_name})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["total"] == 0
+
+    resp = await client.get(path, headers=mentor, params={"org_name": "school-north"})
+    assert resp.status_code == 403, resp.text
+
+
 async def test_contest_edit_keeps_score(
     client: httpx.AsyncClient, admin_headers: dict[str, str]
 ) -> None:

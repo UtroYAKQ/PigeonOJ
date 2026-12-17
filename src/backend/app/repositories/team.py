@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import TeamApplicationStatus, TeamMemberStatus, TeamStatus, TeamVisibility
+from app.models.org import Organization
 from app.models.team import Homework, Team, TeamMember, TeamMemberApplication
 from app.models.user import User
 from app.schemas.team import TeamMemberBrief
@@ -301,14 +302,19 @@ class TeamRepository:
         page_size: int,
         keyword: str | None = None,
         status: TeamStatus | None = None,
+        *,
+        org_name: str | None = None,
     ) -> tuple[list[tuple[Team, str | None]], int]:
         """团队管理列表（admin 全量，创建时间倒序；keyword 模糊团队名称、status 过滤；
-        join 创建人带昵称，docs/contracts.md §6.5）。"""
+        org_name 模糊组织名称，join 创建人带昵称，docs/contracts.md §6.5）。"""
         conditions: list = []
         if keyword:
             conditions.append(Team.name.ilike(f"%{keyword}%"))
         if status:
             conditions.append(Team.status == status)
+        if org_name and (name := org_name.strip()):
+            org_ids = select(Organization.id).where(Organization.name.icontains(name, autoescape=True))
+            conditions.append(Team.org_id.in_(org_ids))
         total = (
             await self.db.scalar(select(func.count()).select_from(Team).where(*conditions)) or 0
         )

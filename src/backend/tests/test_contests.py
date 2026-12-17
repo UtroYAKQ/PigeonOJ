@@ -1795,8 +1795,10 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
             "keyword": keyword, "contest_type": "public", "status": "running", "page_size": 1,
         })
         assert result.json()["code"] == 0, result.text
-        assert result.json()["data"]["items"][0]["id"] == sid
+        summary = result.json()["data"]["items"][0]
+        assert summary["id"] == sid and summary["logo"] == logo
     overview = (await client.get(room, headers=admin_headers)).json()["data"]
+    assert overview["logo"] == logo
     assert overview["participant_count"] == overview["submission_count"] == 1
     assert overview["participants"][0]["user_id"] == overview["creator_id"]
     assert overview["board"]["rows"] == [state["me"]]

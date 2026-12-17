@@ -19,6 +19,7 @@ from app.api.deps import (
     get_contest_service,
     get_contest_team_cases,
     get_dispatcher,
+    get_homework_cases,
     get_org_service,
     get_problem_service,
     get_problem_set_service,
@@ -64,7 +65,8 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
         )
         contest_team = get_contest_team_cases(db, contests, roles)
         org = get_org_service(db, problems, problem_sets)
-        admin = get_team_admin_service(teams, problem_team, set_team, contest_team)
+        homework = get_homework_cases(db, teams, problems, submissions, roles, self_test, dispatcher)
+        admin = get_team_admin_service(teams, problem_team, set_team, contest_team, homework)
 
         assert problems.db is db
         assert auth.config is config
@@ -96,6 +98,7 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
         assert admin.problem_team is problem_team
         assert admin.set_team is set_team
         assert admin.contest_team is contest_team
+        assert admin.homework_team is homework
     finally:
         await db.close()
 

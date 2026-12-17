@@ -31,9 +31,13 @@ class TeamAdminService:
         page_size: int,
         keyword: str | None = None,
         status: object | None = None,
+        *,
+        org_name: str | None = None,
     ) -> tuple[list[TeamAdminSummary], int]:
         """团队管理列表（admin 全量，含已解散）：一次装配资源计数。"""
-        items, total = await self.teams.admin_list_teams(page, page_size, keyword, status)
+        items, total = await self.teams.admin_list_teams(
+            page, page_size, keyword, status, org_name=org_name,
+        )
         await self._fill_counts(items)
         return items, total
 
