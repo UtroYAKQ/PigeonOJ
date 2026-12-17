@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.enums import LogLevel, LoginAction, ReportAction, ReportStatus, ReportTargetType
+from app.enums import ContestStatus, LogLevel, LoginAction, ReportAction, ReportStatus, ReportTargetType
 from app.utils.request_meta import UAInfo
 
 
@@ -296,3 +296,24 @@ class SMTPConfig(BaseModel):
     password: str
     sender: str
     smtp_mode: Literal["ssl", "starttls", "plain"]
+
+
+
+class AdminVirtualSessionItem(BaseModel):
+    id: uuid.UUID
+    contest_id: uuid.UUID
+    contest_title: str
+    team_id: uuid.UUID | None
+    team_name: str | None
+    creator_id: uuid.UUID
+    creator_nickname: str | None
+    participant_count: int
+    start_time: datetime
+    end_time: datetime
+    status: ContestStatus
+
+
+class AdminVirtualSessionDetail(AdminVirtualSessionItem):
+    created_at: datetime
+    finished_at: datetime | None
+    submission_count: int

@@ -7,7 +7,10 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/admin/contests', query: {} }),
 }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock('@lucide/vue', () => ({ Plus: { template: '<span />' } }))
+vi.mock('@lucide/vue', () => ({
+  Plus: { template: '<span />' },
+  Timer: { template: '<span />' },
+}))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
 vi.mock('@/utils/feedback', () => ({ message: { error: vi.fn() } }))
 vi.mock('@/api/admin', () => ({ adminListContests: vi.fn() }))

@@ -30,6 +30,7 @@ from app.access import Actor, require_site_admin
 from app.models.user import User
 from app.utils.security import hash_token
 from app.schemas.admin import SitePublicConfig
+from app.repositories.admin_virtual import AdminVirtualRepository
 from app.repositories.problem import ProblemRepository
 from app.repositories.problem_set import ProblemSetRepository
 
@@ -41,6 +42,8 @@ from app.services.admin import (
     SystemStatusService,
     TeamAdminService,
 )
+from app.services.admin.homework import AdminHomeworkService
+from app.services.admin.virtual_sessions import AdminVirtualSessionService
 from app.services.community import CommunityService
 from app.services.inbox import InboxService
 from app.services.contest import ContestService
@@ -66,6 +69,13 @@ from app.services.user import AuthService, UserEntryService, UserService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 """请求级数据库会话（仅供 Provider 构造 / 系统基础端点使用，路由不提交事务）。"""
+
+
+def get_admin_homework_service(db: SessionDep) -> AdminHomeworkService:
+    return AdminHomeworkService(db)
+
+
+AdminHomeworkServiceDep = Annotated[AdminHomeworkService, Depends(get_admin_homework_service)]
 
 
 def get_current_token_hash(request: Request) -> str:
@@ -415,6 +425,15 @@ def get_team_admin_service(
 
 
 TeamAdminServiceDep = Annotated[TeamAdminService, Depends(get_team_admin_service)]
+
+
+def get_admin_virtual_session_service(db: SessionDep) -> AdminVirtualSessionService:
+    return AdminVirtualSessionService(AdminVirtualRepository(db))
+
+
+AdminVirtualSessionServiceDep = Annotated[
+    AdminVirtualSessionService, Depends(get_admin_virtual_session_service)
+]
 
 
 # ---- 系统基础 ----

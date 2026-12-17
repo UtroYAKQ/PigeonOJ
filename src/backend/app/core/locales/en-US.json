@@ -7,6 +7,7 @@
     "与已参加的虚拟比赛时间重叠": "This overlaps another virtual contest you joined.",
     "请选择未来的开始时间": "Choose a future start time.",
     "开始时间超出范围": "The start time is out of range.",
+    "虚拟场次不存在": "Virtual session not found",
     "虚拟参赛不存在": "Virtual attempt not found.",
     "当前无法向该用户发送私信": "You cannot send messages to this user",
     "请等待对方回复后再发送": "Wait for a reply before sending more messages",

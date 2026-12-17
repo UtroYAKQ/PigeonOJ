@@ -12,6 +12,7 @@ import type {
   AdminUserQuery,
   ConfigCategory,
   ContestListQuery,
+  ContestStatusType,
   ContestSummary,
   GlobalRoleCode,
   LogQuery,
@@ -74,6 +75,44 @@ export function adminListSubmissions(query: AdminSubmissionQuery = {}) {
 /** GET /admin/contests — 比赛管理视图（admin 全量、tutor 仅本人创建，全部状态） */
 export function adminListContests(query: ContestListQuery = {}) {
   return apiRequest<PageResult<ContestSummary>>('GET', `/admin/contests${buildQuery(query)}`)
+}
+
+export interface AdminVirtualSessionItem {
+  id: string
+  contest_id: string
+  contest_title: string
+  team_id: string | null
+  team_name: string | null
+  creator_id: string
+  creator_nickname: string | null
+  participant_count: number
+  start_time: string
+  end_time: string
+  status: ContestStatusType
+}
+
+export interface AdminVirtualSessionDetail extends AdminVirtualSessionItem {
+  created_at: string
+  finished_at: string | null
+  submission_count: number
+}
+
+export interface AdminVirtualSessionQuery {
+  page?: number
+  page_size?: number
+  title?: string
+  team?: string
+  creator?: string
+  source?: 'public' | 'team'
+  status?: ContestStatusType
+}
+
+export function adminListVirtualSessions(query: AdminVirtualSessionQuery = {}) {
+  return apiRequest<PageResult<AdminVirtualSessionItem>>('GET', `/admin/virtual-sessions${buildQuery(query)}`)
+}
+
+export function adminGetVirtualSession(sessionId: string) {
+  return apiRequest<AdminVirtualSessionDetail>('GET', `/admin/virtual-sessions/${sessionId}`)
 }
 
 /** GET /admin/problem-sets — 题单管理视图（admin 全量、tutor 仅本人创建，含私有与已下线；ownership 过滤来源） */

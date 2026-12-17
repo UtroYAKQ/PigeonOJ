@@ -13,7 +13,10 @@ import community from './community'
 import codes from './plaza'
 import userEmailPicker from './userEmailPicker'
 
+import adminHomework from './adminHomework'
+
 export default {
+  adminHomework,
   inbox,
   ...app,
   ...user,

@@ -2,9 +2,11 @@
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatDateTime } from '@/utils/format'
 import type { TeamAdminDetail } from '@/types'
@@ -45,7 +47,12 @@ const isActive = computed(() => props.detail.status === 'active')
           :tone="isActive ? 'success' : 'danger'"
           :label="t(isActive ? 'admin.teams.statusActive' : 'admin.teams.statusDisbanded')"
         />
-        <div v-if="$slots.actions" class="ml-auto flex items-center gap-2">
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <Button as-child variant="outline" size="sm">
+            <RouterLink :to="{ name: 'admin-homeworks', query: { team_id: detail.id } }">
+              {{ t('nav.homeworksManage') }}
+            </RouterLink>
+          </Button>
           <slot name="actions" />
         </div>
       </div>

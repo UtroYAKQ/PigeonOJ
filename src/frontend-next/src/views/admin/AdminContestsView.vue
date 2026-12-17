@@ -2,7 +2,7 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Plus } from '@lucide/vue'
+import { Plus, Timer } from '@lucide/vue'
 
 import { adminListContests } from '@/api/admin'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -213,6 +213,10 @@ const typeTabs = computed(() => [
           @reset="onSearch"
         >
           <template #actions>
+            <Button size="toolbar" variant="outline" @click="router.push('/admin/virtual-sessions')">
+              <Timer class="size-3.5" aria-hidden="true" />
+              {{ t('nav.virtualSessions') }}
+            </Button>
             <Button size="toolbar" @click="router.push('/admin/contests/create')">
               <Plus class="size-3.5" />
               {{ t('contests.list.create') }}

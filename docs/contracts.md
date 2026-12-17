@@ -532,6 +532,17 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。截止前，无团队管理权的成员不能查阅其他成员的作业列表（2003）或详情（3001）；截止后本作业成员可查看全员提交记录与详情。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
 
+站点管理员独立只读入口（不改变团队管理者、成员原权限）：
+
+| GET 路径 | 语义 |
+| --- | --- |
+| `/admin/homeworks` | 分页（上限 100），keyword 搜索作业/团队名称，team_id、status 精确过滤。status=upcoming / active / ended，截止即 ended，即便仍允许补交。 |
+| `/admin/homeworks/{hid}` | 作业概况、说明与题量、在册分配人数、有提交人数、全部完成数。 |
+| `/admin/homeworks/{hid}/progress` | 完成情况分页，昵称、ID 稳定排序，含零提交学员；不含代码或联系方式。 |
+| `/admin/homeworks/{hid}/progress.csv` | 同口径完整名单，不受页码影响；lang=zh（默认）/en，UTF-8 BOM、CSV 标准转义，防止用户昵称被当作公式。最后提交时间为 UTC。 |
+
+分母为发布时分配名单与当前在册成员的交集，不追加后来新成员，不含退队者。尝试为本作业快照内题目的任意提交；通过按题去重、曾 AC 即通过；非空作业全部题目通过才算完成，允许的补交同样计入。无提交者也有一行，和部分完成者分开。跨作业、其他比赛或日常练习不计入。
+
 ## 7. 题库
 
 ### 7.1 `problems`
@@ -882,6 +893,15 @@ CHECK (register_end_time <= end_time)
 | GET | /{sid}/submissions/{record_id} | 仅本场本人提交详情，赛后仍可查阅 |
 
 个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、start_time、end_time、finished_at、status、running。虚拟参与记录不写入正式报名表。
+
+**站点管理员只读视图**（admin，独立于参赛权限，不要求加入场次或所属团队）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | /admin/virtual-sessions | 分页：`page/page_size`（20 默认，最多 100）；`title/team/creator` 分别按原比赛标题、团队名、创建人昵称不区分大小写匹配；`source` 为 public / team，`status` 为 scheduled / running / finished。可组合筛选，开始时间、ID 倒序。 |
+| GET | /admin/virtual-sessions/{session_id} | 单场摘要；未知场次返回 3001。 |
+
+列表返回场次和原比赛 ID、原比赛标题、可空团队 ID/名称、创建人 ID/昵称、实际加入人数（含创建者）、开始/结束时间及按同一 UTC 服务端时刻计算的状态。详情另含创建时间、旧场次实际提前结束时间（可空）、仅当前虚拟场次关联的提交总数。接口不返回参赛名单、成绩或代码，不开放管理操作，不影响正式比赛。
 
 **榜单及计分**
 

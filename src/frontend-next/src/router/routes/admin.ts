@@ -242,6 +242,19 @@ export const adminRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'virtual-sessions',
+        name: 'admin-virtual-sessions',
+        component: () => import('@/views/admin/AdminVirtualSessionsView.vue'),
+        meta: {
+          title: '虚拟场次',
+          titleKey: 'nav.virtualSessions',
+          icon: 'Timer',
+          roles: ['admin'],
+          requiresAuth: true,
+          breadcrumbParent: { titleKey: 'nav.contestsManage', path: '/admin/contests' },
+        },
+      },
+      {
         path: 'contests/create',
         name: 'admin-contest-create',
         component: () => import('@/views/admin/AdminContestBasicView.vue'),
@@ -329,6 +342,30 @@ export const adminRoutes: RouteRecordRaw[] = [
           hidden: true,
           contextPage: true,
           breadcrumbParent: { titleKey: 'nav.contestsManage', path: '/admin/contests' },
+        },
+      },
+      {
+        path: 'homeworks',
+        name: 'admin-homeworks',
+        component: () => import('@/views/admin/AdminHomeworksView.vue'),
+        meta: {
+          titleKey: 'nav.homeworksManage',
+          icon: 'Document',
+          roles: ['admin'],
+          requiresAuth: true,
+        },
+      },
+      {
+        path: 'homeworks/:id',
+        name: 'admin-homework-detail',
+        component: () => import('@/views/admin/AdminHomeworkDetailView.vue'),
+        meta: {
+          titleKey: 'adminHomework.detail',
+          roles: ['admin'],
+          requiresAuth: true,
+          hidden: true,
+          contextPage: true,
+          breadcrumbParent: { titleKey: 'nav.homeworksManage', path: '/admin/homeworks' },
         },
       },
       {
