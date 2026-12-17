@@ -33,15 +33,12 @@ const { t } = useI18n()
         class="shrink-0"
       />
       <div class="min-w-0 flex-1">
-        <div class="flex min-w-0 items-center gap-2">
-          <h3 :title="team.name" class="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5">
-            {{ team.name }}
-          </h3>
-          <TeamRoleBadge v-if="team.my_role" :role="team.my_role" class="shrink-0" />
+        <h3 :title="team.name" class="truncate text-[14px] font-semibold leading-5">
+          {{ team.name }}
+        </h3>
+        <div class="mt-1 flex min-h-5 flex-wrap items-center gap-1.5">
+          <TeamRoleBadge v-if="team.my_role" :role="team.my_role" />
         </div>
-        <p class="mt-1 line-clamp-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground">
-          {{ team.description || t('teams.detail.descEmpty') }}
-        </p>
       </div>
     </div>
 

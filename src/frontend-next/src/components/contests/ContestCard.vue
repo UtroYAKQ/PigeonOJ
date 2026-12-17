@@ -1,4 +1,8 @@
-<script setup lang="ts">
+<script
+  setup
+  lang="ts"
+  generic="T extends Pick<ContestSummary, 'title' | 'status' | 'start_time' | 'end_time' | 'logo'> & Partial<Pick<ContestSummary, 'registered_count'>>"
+>
 import { useI18n } from 'vue-i18n'
 import { Users } from '@lucide/vue'
 
@@ -9,9 +13,9 @@ import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
 import { formatDateTimeRange } from '@/utils/format'
 import type { ContestSummary } from '@/types'
 
-defineProps<{ contest: ContestSummary }>()
+defineProps<{ contest: T }>()
 
-const emit = defineEmits<{ open: [contest: ContestSummary] }>()
+const emit = defineEmits<{ open: [contest: T] }>()
 
 const { t } = useI18n()
 </script>
@@ -30,32 +34,25 @@ const { t } = useI18n()
         class="shrink-0"
       />
       <div class="min-w-0 flex-1">
-        <div class="flex min-w-0 items-center gap-2">
-          <h3
-            :title="contest.title"
-            class="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5"
-          >
-            {{ contest.title }}
-          </h3>
-          <div class="shrink-0">
-            <ContestStatusBadge :status="contest.status" />
-          </div>
+        <h3 :title="contest.title" class="truncate text-[14px] font-semibold leading-5">
+          {{ contest.title }}
+        </h3>
+        <div class="mt-1 flex min-h-5 items-center">
+          <ContestStatusBadge :status="contest.status" />
         </div>
-        <p class="mt-1 line-clamp-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground">
-          {{ contest.description || t('contests.detail.noDescription') }}
-        </p>
       </div>
     </div>
 
-    <div class="mt-2.5 flex items-center gap-1.5 text-[12px] tabular-nums text-muted-foreground">
-      <Users class="size-3.5 shrink-0" aria-hidden="true" />
-      <span>{{ t('contests.list.registeredCount', { count: contest.registered_count }) }}</span>
+    <div class="mt-2.5 flex min-h-5 items-center gap-1.5 text-[12px] tabular-nums text-muted-foreground">
+      <template v-if="contest.registered_count != null">
+        <Users class="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{{ t('contests.list.registeredCount', { count: contest.registered_count }) }}</span>
+      </template>
     </div>
 
     <div
       class="mt-auto flex items-center justify-end gap-2 border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
-
       <span class="truncate">
         {{ formatDateTimeRange(contest.start_time, contest.end_time) }}
       </span>
