@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -154,9 +155,7 @@ function openBanner(banner: SiteBanner): void {
             </span>
             <span class="min-w-0 flex-1">
               <span class="block text-[17px] font-semibold">{{ t(card.titleKey) }}</span>
-              <span class="mt-1 block truncate text-[13px] text-muted-foreground">
-                {{ t(card.descKey) }}
-              </span>
+              <OverflowText class="mt-1 block truncate text-[13px] text-muted-foreground" :text="t(card.descKey)" />
             </span>
             <ChevronRight
               class="size-5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5"

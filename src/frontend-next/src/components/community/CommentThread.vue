@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { useRoute } from 'vue-router'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -509,15 +510,16 @@ onUnmounted(() => {
             {{ t('action.cancel') }}
           </button>
         </template>
-        <button
-          type="button"
-          class="ml-auto text-muted-foreground transition-colors hover:text-foreground"
-          :aria-label="t('community.comment.collapse')"
-          :title="t('community.comment.collapse')"
-          @click="closeComposer"
-        >
-          <X class="size-3.5" />
-        </button>
+        <TooltipHint :text="t('community.comment.collapse')">
+          <button
+            type="button"
+            class="ml-auto text-muted-foreground transition-colors hover:text-foreground"
+            :aria-label="t('community.comment.collapse')"
+            @click="closeComposer"
+          >
+            <X class="size-3.5" />
+          </button>
+        </TooltipHint>
       </div>
       <RichComposer
         ref="composer"

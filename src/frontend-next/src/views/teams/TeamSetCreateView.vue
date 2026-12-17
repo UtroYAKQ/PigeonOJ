@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -211,7 +212,7 @@ async function submitCreate(): Promise<void> {
             >
               <template #item="{ item, index }">
                 <div class="flex items-center gap-2 py-2">
-                  <span class="min-w-0 flex-1 truncate text-sm">{{ item.title }}</span>
+                  <OverflowText class="min-w-0 flex-1 truncate text-sm" :text="item.title" />
                   <Button
                     type="button"
                     variant="ghost"

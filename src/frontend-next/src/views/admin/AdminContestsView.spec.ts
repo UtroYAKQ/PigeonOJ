@@ -1,4 +1,5 @@
-import { createApp } from 'vue'
+import { createApp, h } from 'vue'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { VNodeChild } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -116,7 +117,9 @@ describe('AdminContestsView', () => {
   it('团队赛非赛前状态提供真实榜单入口', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
-    const app = createApp(AdminContestsView)
+    const app = createApp({
+      render: () => h(TooltipProvider, null, { default: () => h(AdminContestsView) }),
+    })
     app.mount(host)
     await vi.waitFor(() => expect(host.textContent).toContain('Team Contest'))
     expect(host.querySelector('.action[data-key="realBoard"]')).toBeTruthy()

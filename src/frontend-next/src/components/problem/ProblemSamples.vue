@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, TextCursorInput } from '@lucide/vue'
@@ -43,16 +44,16 @@ async function copyText(text: string, key: string): Promise<void> {
           <div class="flex items-center justify-between py-0.5 pl-3 pr-1">
             <span class="text-[12px] text-muted-foreground">{{ t('problems.detail.stdin') }}</span>
             <div class="flex items-center gap-0.5">
-              <Button
-                v-if="allowImport"
-                variant="ghost"
-                size="icon-xs"
-                :title="t('problems.detail.importToSelfTest')"
-                :aria-label="t('problems.detail.importToSelfTest')"
-                @click="emit('import-input', sample.input)"
-              >
-                <TextCursorInput class="size-3.5" />
-              </Button>
+              <TooltipHint v-if="allowImport" :text="t('problems.detail.importToSelfTest')">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  :aria-label="t('problems.detail.importToSelfTest')"
+                  @click="emit('import-input', sample.input)"
+                >
+                  <TextCursorInput class="size-3.5" />
+                </Button>
+              </TooltipHint>
               <Button
                 variant="ghost"
                 size="icon-xs"

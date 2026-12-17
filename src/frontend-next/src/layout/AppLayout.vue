@@ -238,9 +238,9 @@ watch(
         </button>
 
         <div class="ml-auto flex items-center gap-1.5">
-          <InboxLink v-if="userStore.user" :key="userStore.user.id" />
           <LocaleMenu />
           <ThemeToggle />
+          <InboxLink v-if="userStore.user" :key="userStore.user.id" />
         </div>
       </header>
 

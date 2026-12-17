@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -219,11 +220,7 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
             },
             () => [
               h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 30 }),
-              h(
-                'span',
-                { class: 'truncate text-[13px] font-medium', title: row.nickname },
-                row.nickname,
-              ),
+              h(OverflowText, { class: 'text-[13px] font-medium', text: row.nickname, focusable: false }),
             ],
           ),
           row.user_id === userStore.user?.id

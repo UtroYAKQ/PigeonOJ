@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 /**
  * 账户设置（/user/profile）：仿 shadcn 设置页的无框单列分区（标题 + 细分隔线）。
  * - 个人资料：昵称 / 签名 / 学校或机构，右上角保存；
@@ -210,7 +211,7 @@ async function onSave(): Promise<void> {
         <div class="flex flex-row items-center justify-between gap-2">
           <div class="min-w-0">
             <h2 class="text-base font-semibold">{{ t('profile.editorSettings') }}</h2>
-            <p class="mt-1 truncate text-sm text-muted-foreground">{{ themeLabel }} · {{ fontLabel }}</p>
+            <OverflowText class="mt-1 text-sm text-muted-foreground" :text="`${themeLabel} · ${fontLabel}`" />
           </div>
           <Button variant="outline" size="sm" class="shrink-0" @click="appearanceOpen = true">
             {{ t('action.edit') }}

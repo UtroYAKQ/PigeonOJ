@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, h, toDisplayString } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import EmptyState from '@/components/common/EmptyState.vue'
+import OverflowText from '@/components/common/OverflowText.vue'
 import Pager from '@/components/common/Pager.vue'
 import VNodeContent from '@/components/common/VNodeContent'
 import type { AppTableColumn } from '@/components/common/table-types'
@@ -116,10 +117,19 @@ function onToggleAll(value: boolean | 'indeterminate'): void {
 }
 
 function onRowKeydown(event: KeyboardEvent, row: any): void {
-  if (event.target instanceof HTMLInputElement) return
+  if (!props.rowClick || event.target !== event.currentTarget) return
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   props.rowClick?.(row)
+}
+
+function renderCell(column: AppTableColumn<any>, row: any, index: number) {
+  const value = column.cell ? column.cell(row, index) : row[column.key]
+  if (value == null) return null
+  if (!column.cell || typeof value === 'string' || typeof value === 'number') {
+    return h(OverflowText, { text: toDisplayString(value) })
+  }
+  return value
 }
 
 function alignClass(column: AppTableColumn<any>): string {
@@ -216,8 +226,7 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
                   alignClass(column),
                 ]"
               >
-                <VNodeContent v-if="column.cell" :node="column.cell(item, index)" />
-                <template v-else>{{ item[column.key] }}</template>
+                <VNodeContent :node="renderCell(column, item, index)" />
               </TableCell>
             </TableRow>
           </template>

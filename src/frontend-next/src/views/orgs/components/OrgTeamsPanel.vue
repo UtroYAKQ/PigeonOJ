@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -84,7 +85,7 @@ const columns = computed<AppTableColumn<TeamSummary>[]>(() => [
           round: false,
           radius: 8,
         }),
-        h('span', { class: 'truncate font-medium', title: row.name }, row.name),
+        h(OverflowText, { class: 'font-medium', text: row.name }),
         row.visibility === 'private'
           ? h(ToneBadge, { tone: 'danger', label: t('teams.settings.visibilityPrivate') })
           : null,

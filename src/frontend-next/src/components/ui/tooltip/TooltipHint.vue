@@ -25,7 +25,7 @@ withDefaults(
     <TooltipTrigger as-child>
       <slot />
     </TooltipTrigger>
-    <TooltipContent :side="side" :align="align" :side-offset="6">
+    <TooltipContent :side="side" :align="align" :side-offset="6" class="whitespace-pre-wrap [overflow-wrap:anywhere]">
       {{ text }}
     </TooltipContent>
   </Tooltip>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
+import { TooltipHint } from '@/components/ui/tooltip'
 import { useI18n } from 'vue-i18n'
 import { Copy, Link2, Settings2 } from '@lucide/vue'
 
@@ -47,9 +49,7 @@ async function copyTeamId(): Promise<void> {
 
       <div class="min-w-[200px] flex-1 space-y-2">
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="min-w-0 truncate text-[20px] font-semibold leading-tight tracking-tight">
-            {{ team.name }}
-          </h1>
+          <h1 class="min-w-0 text-[20px] font-semibold leading-tight tracking-tight"><OverflowText :text="team.name" /></h1>
           <TeamRoleBadge v-if="team.my_role" :role="team.my_role" />
           <ToneBadge
             tone="default"
@@ -80,15 +80,16 @@ async function copyTeamId(): Promise<void> {
             {{ t('teams.list.createdAt') }} {{ formatDateTime(team.created_at) }}
           </span>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 tabular-nums transition-colors hover:text-foreground"
-            :title="t('teams.detail.teamId')"
-            @click="copyTeamId"
-          >
-            <Copy class="size-3" aria-hidden="true" />
-            {{ t('teams.detail.teamId') }} {{ team.id.slice(0, 8) }}
-          </button>
+          <TooltipHint :text="`${t('teams.detail.teamId')}: ${team.id}`">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 tabular-nums transition-colors hover:text-foreground"
+              @click="copyTeamId"
+            >
+              <Copy class="size-3" aria-hidden="true" />
+              {{ t('teams.detail.teamId') }} {{ team.id.slice(0, 8) }}
+            </button>
+          </TooltipHint>
         </div>
       </div>
 

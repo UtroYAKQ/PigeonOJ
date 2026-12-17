@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, ref, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, Ellipsis } from '@lucide/vue'
@@ -189,7 +190,7 @@ async function toggle() {
         /></Button>
         <UserProfileLink :user-id="peer" :nickname="peerUser.nickname">
           <BaseAvatar :src="peerUser.avatar_url" :name="peerUser.nickname" :size="32" />
-          <strong class="truncate text-sm">{{ peerUser.nickname || '—' }}</strong>
+          <strong class="min-w-0 text-sm"><OverflowText :text="peerUser.nickname || '—'" /></strong>
         </UserProfileLink>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
+import { TooltipHint } from '@/components/ui/tooltip'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -32,8 +34,8 @@ const isActive = computed(() => props.detail.status === 'active')
 
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="truncate text-lg font-semibold leading-tight tracking-tight">
-          {{ detail.name }}
+        <h1 class="min-w-0 text-lg font-semibold leading-tight tracking-tight">
+          <OverflowText :text="detail.name" />
         </h1>
         <UserProfileLink :user-id="detail.creator_id" :nickname="detail.creator_nickname">
           <ToneBadge
@@ -50,11 +52,8 @@ const isActive = computed(() => props.detail.status === 'active')
         </div>
       </div>
 
-      <p
-        class="mt-1.5 line-clamp-2 text-[13px] leading-5 text-muted-foreground"
-        :class="{ 'opacity-70': !detail.description }"
-      >
-        {{ detail.description ?? t('admin.teams.descEmpty') }}
+      <p class="mt-1.5 text-[13px] leading-5 text-muted-foreground" :class="{ 'opacity-70': !detail.description }">
+        <OverflowText :text="detail.description ?? t('admin.teams.descEmpty')" :lines="2" />
       </p>
 
       <div
@@ -73,9 +72,11 @@ const isActive = computed(() => props.detail.status === 'active')
           </span>
         </template>
         <span aria-hidden="true">·</span>
-        <span class="font-mono" :title="detail.id">
-          {{ t('admin.teams.teamId') }} {{ detail.id.slice(0, 8) }}
-        </span>
+        <TooltipHint :text="detail.id">
+          <span tabindex="0" class="font-mono">
+            {{ t('admin.teams.teamId') }} {{ detail.id.slice(0, 8) }}
+          </span>
+        </TooltipHint>
       </div>
     </div>
 

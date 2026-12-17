@@ -4,6 +4,10 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminVirtualSessions, type AdminVirtualSummary } from '@/api/virtual'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
+import BaseAvatar from '@/components/common/BaseAvatar.vue'
+import OverflowText from '@/components/common/OverflowText.vue'
+import ToneBadge from '@/components/common/ToneBadge.vue'
+import { TooltipHint } from '@/components/ui/tooltip'
 import ErrorState from '@/components/common/ErrorState.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
@@ -71,20 +75,41 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
     key: 'title',
     title: t('contests.list.titleLabel'),
     cell: (row) =>
-      h('div', [
-        h('div', { class: 'truncate font-medium' }, row.title),
-        h(
-          'div',
-          { class: 'truncate text-xs text-muted-foreground' },
-          row.team_name || t('contests.list.typePublic'),
-        ),
+      h('div', { class: 'flex min-w-[220px] items-center gap-2.5' }, [
+        h(BaseAvatar, {
+          kind: 'contest',
+          src: row.logo,
+          name: row.title,
+          size: 28,
+          round: false,
+          radius: 6,
+          bordered: true,
+        }),
+        h(OverflowText, { class: 'text-[13.5px] font-medium', text: row.title }),
+      ]),
+  },
+  {
+    key: 'contest_type',
+    title: t('contests.list.type'),
+    width: '116px',
+    cell: (row) =>
+      h('div', { class: 'min-w-0' }, [
+        h(ToneBadge, {
+          tone: row.team_id ? 'warning' : 'info',
+          label: t(row.team_id ? 'contests.list.typeTeam' : 'contests.list.typePublic'),
+        }),
+        row.team_name
+          ? h(OverflowText, { class: 'text-xs text-muted-foreground', text: row.team_name })
+          : null,
       ]),
   },
   {
     key: 'id',
     title: t('admin.virtual.session'),
     width: '104px',
-    cell: (row) => row.id.slice(0, 8),
+    cell: (row) => h(TooltipHint, { text: row.id }, {
+      default: () => h('span', { class: 'rounded-sm font-mono focus-visible:ring-2 focus-visible:ring-ring', tabindex: 0 }, row.id.slice(0, 8)),
+    }),
     cellClass: 'font-mono text-muted-foreground',
   },
   { key: 'creator_nickname', title: t('admin.teams.creator'), width: '11%' },
@@ -177,7 +202,7 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
       :page-size="pageSize"
       :page-sizes="sizes"
       show-size-picker
-      min-width="1000px"
+      min-width="1220px"
       :empty-text="t('common.noData')"
       @update:page="onPage"
       @update:page-size="onSize"

@@ -1,5 +1,6 @@
 import { createApp, h, nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/api/files', () => ({ uploadImage: vi.fn() }))
@@ -25,11 +26,14 @@ function mountInForm(initial: BannerDraft[] = []) {
             submits += 1
           },
         },
-        h(BannerListEditor, {
-          modelValue: banners.value,
-          'onUpdate:modelValue': (value: BannerDraft[]) => {
-            banners.value = value
-          },
+        h(TooltipProvider, null, {
+          default: () =>
+            h(BannerListEditor, {
+              modelValue: banners.value,
+              'onUpdate:modelValue': (value: BannerDraft[]) => {
+                banners.value = value
+              },
+            }),
         }),
       ),
   })

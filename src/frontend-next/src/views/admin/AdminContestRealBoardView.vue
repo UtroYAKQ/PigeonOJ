@@ -3,6 +3,7 @@
  * 后台真实榜单页（公开赛 /admin/contests/:cid/board，团队赛 /teams/:teamId/contests/:cid/board）。
  * 管理角色专用：以 submissions 为事实源展示真实榜（含封榜期成绩），不跳前台比赛详情。
  */
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -50,9 +51,11 @@ onMounted(load)
         <span class="shrink-0 text-[15px] font-semibold">
           {{ t('contests.tools.realBoard') }}
         </span>
-        <span v-if="detail" class="truncate text-[13px] text-muted-foreground">
-          · {{ detail.title }}
-        </span>
+        <OverflowText
+          v-if="detail"
+          :text="`· ${detail.title}`"
+          class="min-w-0 text-[13px] text-muted-foreground"
+        />
       </div>
     </template>
     <template #actions>

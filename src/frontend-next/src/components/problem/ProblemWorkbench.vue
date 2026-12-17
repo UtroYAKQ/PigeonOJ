@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -449,37 +450,39 @@ function importSampleInput(input: string): void {
         >
           <LanguageSelect v-model="language" />
           <div class="ml-auto flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              :aria-label="t('problems.detail.settings')"
-              :title="t('problems.detail.settings')"
-              @click="settingsOpen = true"
-            >
-              <Settings class="size-4" />
-              <span class="toolbar-label">{{ t('problems.detail.settings') }}</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              :aria-label="t('problems.detail.mySubmissions')"
-              :title="t('problems.detail.mySubmissions')"
-              @click="emit('show-submissions')"
-            >
-              <History class="size-4" />
-              <span class="toolbar-label">{{ t('problems.detail.mySubmissions') }}</span>
-            </Button>
-            <Button
-              v-if="solutionsHref"
-              variant="outline"
-              size="sm"
-              :aria-label="t('problems.solutions.title')"
-              :title="t('problems.solutions.title')"
-              @click="router.push(solutionsHref)"
-            >
-              <BookOpen class="size-4" />
-              <span class="toolbar-label">{{ t('problems.solutions.title') }}</span>
-            </Button>
+            <TooltipHint :text="t('problems.detail.settings')">
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-label="t('problems.detail.settings')"
+                @click="settingsOpen = true"
+              >
+                <Settings class="size-4" />
+                <span class="toolbar-label">{{ t('problems.detail.settings') }}</span>
+              </Button>
+            </TooltipHint>
+            <TooltipHint :text="t('problems.detail.mySubmissions')">
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-label="t('problems.detail.mySubmissions')"
+                @click="emit('show-submissions')"
+              >
+                <History class="size-4" />
+                <span class="toolbar-label">{{ t('problems.detail.mySubmissions') }}</span>
+              </Button>
+            </TooltipHint>
+            <TooltipHint v-if="solutionsHref" :text="t('problems.solutions.title')">
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-label="t('problems.solutions.title')"
+                @click="router.push(solutionsHref)"
+              >
+                <BookOpen class="size-4" />
+                <span class="toolbar-label">{{ t('problems.solutions.title') }}</span>
+              </Button>
+            </TooltipHint>
           </div>
         </div>
 
@@ -497,26 +500,27 @@ function importSampleInput(input: string): void {
           @focusin="onConsoleFocusIn"
           @focusout="onConsoleFocusOut"
         >
-          <button
-            type="button"
-            data-slot="console-handle"
-            class="absolute -top-3.5 left-1/2 z-20 flex h-3.5 w-16 -translate-x-1/2 cursor-pointer touch-none items-center justify-center rounded-t-[6px] border border-b-0 border-border bg-card text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            :aria-label="
-              consoleCollapsed
-                ? t('problems.detail.selfTestExpand')
-                : t('problems.detail.selfTestCollapse')
-            "
-            :aria-expanded="!consoleCollapsed"
-            :title="t('problems.detail.selfTestResizeHint')"
-            @click="onHandleClick"
-            @pointerdown="onHandlePointerDown"
-            @keydown="onResizeKeydown"
-          >
-            <ChevronDown
-              class="size-3 transition-transform"
-              :class="{ 'rotate-180': consoleCollapsed }"
-            />
-          </button>
+          <TooltipHint :text="t('problems.detail.selfTestResizeHint')">
+            <button
+              type="button"
+              data-slot="console-handle"
+              class="absolute -top-3.5 left-1/2 z-20 flex h-3.5 w-16 -translate-x-1/2 cursor-pointer touch-none items-center justify-center rounded-t-[6px] border border-b-0 border-border bg-card text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              :aria-label="
+                consoleCollapsed
+                  ? t('problems.detail.selfTestExpand')
+                  : t('problems.detail.selfTestCollapse')
+              "
+              :aria-expanded="!consoleCollapsed"
+              @click="onHandleClick"
+              @pointerdown="onHandlePointerDown"
+              @keydown="onResizeKeydown"
+            >
+              <ChevronDown
+                class="size-3 transition-transform"
+                :class="{ 'rotate-180': consoleCollapsed }"
+              />
+            </button>
+          </TooltipHint>
           <div class="flex min-h-0 flex-1 flex-col">
             <div
               class="console-toolbar flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5"
@@ -547,32 +551,38 @@ function importSampleInput(input: string): void {
                 </Button>
               </div>
               <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-              <Button
-                variant="outline"
-                size="sm"
-                class="px-2"
-                :disabled="!code.trim() || selfTesting"
-                :aria-label="t('problems.detail.selfTestRun')"
-                :title="t('problems.detail.selfTestRun')"
-                @click="runSelfTest"
-              >
-                <Loader2 v-if="selfTesting" class="size-4 animate-spin" />
-                <Play v-else class="size-4" />
-                <span class="toolbar-label">{{ t('problems.detail.selfTestRun') }}</span>
-              </Button>
+              <TooltipHint :text="t('problems.detail.selfTestRun')">
+                <span class="inline-flex">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="px-2"
+                    :disabled="!code.trim() || selfTesting"
+                    :aria-label="t('problems.detail.selfTestRun')"
+                    @click="runSelfTest"
+                  >
+                    <Loader2 v-if="selfTesting" class="size-4 animate-spin" />
+                    <Play v-else class="size-4" />
+                    <span class="toolbar-label">{{ t('problems.detail.selfTestRun') }}</span>
+                  </Button>
+                </span>
+              </TooltipHint>
               <div class="flex-1" />
-              <Button
-                size="sm"
-                class="px-2"
-                :disabled="submitDisabled || submitting"
-                :aria-label="submitLabel || t('problems.detail.submit')"
-                :title="submitLabel || t('problems.detail.submit')"
-                @click="emit('submit')"
-              >
-                <Loader2 v-if="submitting" class="size-4 animate-spin" />
-                <Send v-else class="size-4" />
-                <span class="toolbar-label">{{ submitLabel || t('problems.detail.submit') }}</span>
-              </Button>
+              <TooltipHint :text="submitLabel || t('problems.detail.submit')">
+                <span class="inline-flex">
+                  <Button
+                    size="sm"
+                    class="px-2"
+                    :disabled="submitDisabled || submitting"
+                    :aria-label="submitLabel || t('problems.detail.submit')"
+                    @click="emit('submit')"
+                  >
+                    <Loader2 v-if="submitting" class="size-4 animate-spin" />
+                    <Send v-else class="size-4" />
+                    <span class="toolbar-label">{{ submitLabel || t('problems.detail.submit') }}</span>
+                  </Button>
+                </span>
+              </TooltipHint>
             </div>
 
             <div

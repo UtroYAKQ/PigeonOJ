@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -22,7 +23,7 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
     key: 'title',
     title: t('problemSets.list.titleLabel'),
-    cell: (row) => h('span', { class: 'min-w-0 truncate font-medium', title: row.title }, row.title),
+    cell: (row) => h(OverflowText, { text: row.title, class: 'min-w-0 font-medium' }),
   },
   {
     key: 'item_count',

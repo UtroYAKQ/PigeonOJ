@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { postPath, profileSolutionPath } from '@/router/contextNavigation'
 import { useRoute, useRouter } from 'vue-router'
@@ -127,12 +128,8 @@ async function open(item?: Notice | SystemNotice) {
             class="mt-1.5 block w-full rounded text-left hover:text-primary"
             @click="open(n)"
           >
-            <span class="line-clamp-2 break-words">{{
-              n.content || (!n.read_at ? t('inbox.mark') : '')
-            }}</span>
-            <span v-if="n.title" class="mt-1 block truncate text-xs text-muted-foreground">{{
-              n.title
-            }}</span>
+            <OverflowText class="line-clamp-2 break-words" :text="n.content || (!n.read_at ? t('inbox.mark') : '')" :lines="2" :focusable="false" />
+            <OverflowText v-if="n.title" class="mt-1 block truncate text-xs text-muted-foreground" :text="n.title" :focusable="false" />
           </button>
         </div>
         <span

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 /**
  * 个人中心壳（shadcn-vue 标准组件）：
  * 左右布局，左栏资料卡随高度撑满，右栏顶部 Tabs、下面 RouterView 内容。
@@ -248,12 +249,10 @@ function go(value: string | number): void {
 
             <div class="w-full space-y-1">
               <div class="flex items-center justify-center gap-2">
-                <span class="truncate text-base font-semibold">{{ user.nickname }}</span>
+                <OverflowText class="truncate text-base font-semibold" :text="user.nickname" />
                 <Badge v-if="role" variant="secondary">{{ t(`user.role.${role}`) }}</Badge>
               </div>
-              <p class="truncate text-sm text-muted-foreground">
-                {{ user.signature || t('userHome.noSignature') }}
-              </p>
+              <p class="text-sm text-muted-foreground"><OverflowText :text="user.signature || t('userHome.noSignature')" /></p>
             </div>
           </CardContent>
 
@@ -280,9 +279,9 @@ function go(value: string | number): void {
           <CardFooter
             class="mt-auto flex-col items-start gap-1 py-4 text-[11.5px] text-muted-foreground"
           >
-            <p class="flex w-full items-center gap-1.5 truncate" :title="user.email">
+            <p class="flex w-full min-w-0 items-center gap-1.5">
               <Mail class="size-3.5 shrink-0" :stroke-width="1.8" />
-              <span class="truncate">{{ user.email }}</span>
+              <OverflowText class="truncate" :text="user.email" />
             </p>
             <p v-if="user.affiliation" class="flex w-full items-start gap-1.5">
               <Building2 class="mt-px size-3.5 shrink-0" :stroke-width="1.8" aria-hidden="true" />

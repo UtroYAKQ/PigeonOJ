@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -188,7 +189,7 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   {
     key: 'name',
     title: t('admin.teams.team'),
-    cell: (row) => h('span', { class: 'font-medium' }, row.name),
+    cell: (row) => h(OverflowText, { text: row.name, class: 'font-medium' }),
   },
   {
     key: 'creator_nickname',

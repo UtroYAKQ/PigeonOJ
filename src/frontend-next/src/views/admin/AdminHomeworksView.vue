@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -76,7 +77,7 @@ const columns = computed<AppTableColumn<AdminHomeworkRow>[]>(() => [
   {
     key: 'title',
     title: t('teams.hw.name'),
-    cell: (row) => h('span', { class: 'font-medium' }, row.title),
+    cell: (row) => h(OverflowText, { text: row.title, class: 'font-medium' }),
   },
   {
     key: 'team',
@@ -84,12 +85,11 @@ const columns = computed<AppTableColumn<AdminHomeworkRow>[]>(() => [
     width: '17%',
     cell: (row) =>
       h('div', { class: 'min-w-0' }, [
-        h('div', { class: 'truncate' }, row.team_name),
-        h(
-          'div',
-          { class: 'truncate text-xs text-muted-foreground' },
-          row.team_status === 'disbanded' ? t('admin.teams.statusDisbanded') : (row.org_name ?? ''),
-        ),
+        h(OverflowText, { text: row.team_name }),
+        h(OverflowText, {
+          text: row.team_status === 'disbanded' ? t('admin.teams.statusDisbanded') : row.org_name,
+          class: 'text-xs text-muted-foreground',
+        }),
       ]),
   },
   { key: 'creator_nickname', title: t('admin.homeworks.creator'), width: '10%' },

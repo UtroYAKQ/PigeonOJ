@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 /**
  * 题单详情 / 刷题页（前台浏览）：标题区 + tabs（信息 / 题目列表；
  * 团队题单额外提供排行榜与提交记录，后者仅团队管理者可见）。
@@ -170,9 +171,7 @@ function openProblem(item: ProblemSetItem): void {
   <WorkbenchShell>
     <template #title>
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="truncate text-xl font-semibold leading-tight tracking-tight">
-          {{ detail?.title ?? t('problemSets.detail.title') }}
-        </h1>
+        <h1 class="text-xl font-semibold leading-tight tracking-tight"><OverflowText :text="detail?.title ?? t('problemSets.detail.title')" /></h1>
         <ProblemSetVisibilityBadge v-if="detail" :visibility="detail.visibility" />
         <ToneBadge
           v-if="detail?.source_org_name"

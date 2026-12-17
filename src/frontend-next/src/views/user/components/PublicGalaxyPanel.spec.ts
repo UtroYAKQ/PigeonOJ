@@ -15,7 +15,7 @@ const zero = {
   pass_rate: 0,
   active_days: 0,
 }
-const cell = 'span.aspect-square[title]:not([title=""])'
+const cell = 'span.aspect-square[aria-label]:not([title])'
 const activeCell = `${cell}:not(.bg-muted)`
 
 describe('public profile activity', () => {
@@ -57,7 +57,7 @@ describe('public profile activity', () => {
     app.mount(host)
     try {
       await vi.waitFor(() => expect(host.querySelectorAll(activeCell)).toHaveLength(1))
-      expect(host.querySelector(activeCell)?.getAttribute('title')).toContain('2026-12-17')
+      expect(host.querySelector(activeCell)?.getAttribute('aria-label')).toContain('2026-12-17')
     } finally {
       app.unmount()
     }

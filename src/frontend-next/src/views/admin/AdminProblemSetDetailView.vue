@@ -7,6 +7,7 @@
  * 后台查看组织题单时路由无 orgId，用 query.org 指定来源组织走组织端点。
  * 下线题单统一在外层题单列表操作，本页不再提供下线。
  */
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -383,8 +384,8 @@ onBeforeRouteLeave(async () => {
   <WorkbenchShell>
     <template #title>
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="truncate text-xl font-semibold leading-tight tracking-tight">
-          {{ detail?.title ?? t('problemSets.detail.arrangeTitle') }}
+        <h1 class="min-w-0 text-xl font-semibold leading-tight tracking-tight">
+          <OverflowText :text="detail?.title ?? t('problemSets.detail.arrangeTitle')" />
         </h1>
         <ProblemSetVisibilityBadge v-if="detail" :visibility="detail.visibility" />
         <ToneBadge

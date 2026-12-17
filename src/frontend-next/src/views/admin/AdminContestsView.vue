@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -110,7 +111,7 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
           bordered: true,
         }),
         h('div', { class: 'flex min-w-0 items-center gap-2' }, [
-          h('span', { class: 'truncate text-[13.5px] font-medium', title: row.title }, row.title),
+          h(OverflowText, { text: row.title, class: 'min-w-0 text-[13.5px] font-medium' }),
           row.board_frozen
             ? h(ToneBadge, { tone: 'warning', label: t('contests.boardFrozenTag') })
             : null,

@@ -201,10 +201,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
     title: t('problems.list.id'),
     width: '96px',
     cell: (row) =>
-      h(
-        'span',
-        { class: 'font-mono text-[11.5px] text-muted-foreground', title: row.id },
-        row.id.slice(0, 8),
+      h(TooltipHint, { text: row.id }, () =>
+        h('span', { class: 'font-mono text-[11.5px] text-muted-foreground', tabindex: 0 }, row.id.slice(0, 8)),
       ),
   },
   {
