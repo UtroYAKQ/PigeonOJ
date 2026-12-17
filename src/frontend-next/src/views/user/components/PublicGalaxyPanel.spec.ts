@@ -1,0 +1,77 @@
+import { createApp } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { getUserPublicActivity } from '@/api/users'
+import { i18n } from '@/i18n'
+import ProfileActivityLayout from './ProfileActivityLayout.vue'
+import PublicGalaxyPanel from './PublicGalaxyPanel.vue'
+
+vi.mock('@/api/users', () => ({ getUserPublicActivity: vi.fn() }))
+
+const zero = {
+  solved_problems: 0,
+  total_submissions: 0,
+  accepted_submissions: 0,
+  pass_rate: 0,
+  active_days: 0,
+}
+const cell = 'span.aspect-square[title]:not([title=""])'
+const activeCell = `${cell}:not(.bg-muted)`
+
+describe('public profile activity', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 17))
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  it('shows the uncolored heatmap instead of the no-submissions text', async () => {
+    vi.mocked(getUserPublicActivity).mockResolvedValue({ summary: zero, activity: [] })
+    const host = document.createElement('div')
+    const app = createApp(PublicGalaxyPanel, { userId: 'empty' }).use(i18n)
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.querySelectorAll(cell).length).toBeGreaterThan(360))
+      expect(host.querySelector(activeCell)).toBeNull()
+      expect(host.textContent).toContain('题海星图')
+      expect(host.textContent).not.toContain('还没有提交记录')
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('still colors activity when a public profile has records', async () => {
+    vi.mocked(getUserPublicActivity).mockResolvedValue({
+      summary: {
+        solved_problems: 1,
+        total_submissions: 3,
+        accepted_submissions: 1,
+        pass_rate: 33,
+        active_days: 1,
+      },
+      activity: [{ date: '2026-12-17', submissions: 3, accepted: 1 }],
+    })
+    const host = document.createElement('div')
+    const app = createApp(PublicGalaxyPanel, { userId: 'active' }).use(i18n)
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.querySelectorAll(activeCell)).toHaveLength(1))
+      expect(host.querySelector(activeCell)?.getAttribute('title')).toContain('2026-12-17')
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('leaves the owner layout default empty state unchanged', () => {
+    const host = document.createElement('div')
+    const app = createApp(ProfileActivityLayout, { summary: zero, activity: [] }).use(i18n)
+    app.mount(host)
+    try {
+      expect(host.textContent).toContain('还没有提交记录')
+      expect(host.querySelector(cell)).toBeNull()
+    } finally {
+      app.unmount()
+    }
+  })
+})

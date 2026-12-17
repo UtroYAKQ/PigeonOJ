@@ -56,7 +56,12 @@ const charts = computed(() => {
   <div v-if="loading" class="grid flex-1 place-items-center py-16">
     <Loader2 class="size-5 animate-spin text-muted-foreground" />
   </div>
-  <ProfileActivityLayout v-else-if="data" :summary="data.summary" :activity="data.activity">
+  <ProfileActivityLayout
+    v-else-if="data"
+    :summary="data.summary"
+    :activity="data.activity"
+    show-empty-heatmap
+  >
     <Card v-for="chart in charts" :key="chart.title" class="flex min-h-0 flex-col">
       <CardHeader class="p-5 pb-3">
         <CardTitle class="text-sm">{{ chart.title }}</CardTitle>
