@@ -20,6 +20,5 @@ class ReportTargetType(StrEnum):
     SOLUTION = "solution"
     PLAZA_POST = "plaza_post"
     POST = "post"
-    MESSAGE = "message"
     COMMENT = "comment"
     USER = "user"

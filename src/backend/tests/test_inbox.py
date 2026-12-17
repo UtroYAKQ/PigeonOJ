@@ -76,20 +76,13 @@ async def test_private_messages(client, admin_headers, user_headers):
     admin_mutual = (await client.get(incoming, headers=admin_headers)).json()["data"]
     assert admin_mutual["is_following"] is True and admin_mutual["is_followed_by"] is True
     report = {"target_type": "message", "target_id": m["id"], "reason": "spam"}
-    for headers in (third, user_headers):
-        assert (await client.post("/api/v1/reports", headers=headers, json=report)).status_code == 404
-    assert (await client.post("/api/v1/reports", headers=admin_headers, json=report)).json()["code"] == 0
-    reports = "/api/v1/admin/reports"
-    row = (await client.get(reports, headers=admin_headers)).json()["data"]["items"][0]
-    assert row["target_summary"] is None
-    detail = reports + "/" + row["id"]
-    assert (await client.get(detail, headers=admin_headers)).json()["data"]["target_summary"] == m["content"]
-    await client.post(detail + "/handle", headers=admin_headers, json={"action": "handled"})
-    notice = (await client.get(BASE + "/system", headers=admin_headers)).json()["data"]["items"][0]
-    assert notice["kind"] == "report_handled" and notice["report_type"] == "message"
-    assert notice["content"] is None
-    assert (await client.get(BASE + "/system", headers=user_headers)).json()["data"]["total"] == 0
-    assert (await client.get(url, headers=user_headers)).json()["data"]["items"][0]["content"] is None
+    for headers in (third, user_headers, admin_headers):
+        response = await client.post("/api/v1/reports", headers=headers, json=report)
+        assert response.status_code == 400
+        assert response.json()["code"] == 1001
+    assert (await client.get("/api/v1/admin/reports", headers=admin_headers)).json()["data"]["total"] == 0
+    assert (await client.get(BASE + "/system", headers=admin_headers)).json()["data"]["total"] == 0
+    assert (await client.get(url, headers=user_headers)).json()["data"]["items"][0]["content"] == m["content"]
 
 
 @pytest.mark.asyncio
@@ -225,14 +218,9 @@ async def test_private_images(client, admin_headers, user_headers, fake_storage,
     assert (await client.get(path, headers=admin_headers)).status_code == 404
     assert (await client.get("/api/v1/files/" + key)).status_code == 404
     assert (await client.get(path[:-1] + "1", headers=other)).status_code == 404
-    report = {"target_type": "message", "target_id": letter["id"], "reason": "test"}
-    await client.post("/api/v1/reports", headers=other, json=report)
-    rid = (await client.get("/api/v1/admin/reports", headers=admin_headers)).json()["data"]["items"][0]["id"]
-    evidence = BASE + "/reports/" + rid + "/images/0"
-    assert (await client.get(evidence, headers=admin_headers)).status_code == 200
-    assert (await client.get(evidence, headers=other)).status_code == 403
-    await client.post("/api/v1/admin/reports/" + rid + "/handle", headers=admin_headers, json={"action": "handled"})
-    assert (await client.get(path, headers=other)).status_code == 404
+    evidence = BASE + "/reports/" + letter["id"] + "/images/0"
+    assert (await client.get(evidence, headers=admin_headers)).status_code == 404
+    assert (await client.get(path, headers=other)).status_code == 200
     await get_redis().delete("inbox:send:" + letter["sender_id"])
     resp = await client.post(url, headers=user_headers, data={"content": "**hello**"})
     assert resp.json()["data"]["image_count"] == 0, resp.text

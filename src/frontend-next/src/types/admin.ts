@@ -143,7 +143,7 @@ export interface AdminUserQuery {
 // ---------------- 举报 ----------------
 
 export type ReportStatus = 'pending' | 'handled' | 'ignored'
-export type ReportType = 'problem' | 'solution' | 'plaza_post' | 'post' | 'comment' | 'user' | 'message'
+export type ReportType = 'problem' | 'solution' | 'plaza_post' | 'post' | 'comment' | 'user'
 
 export interface Report {
   id: string
@@ -151,7 +151,6 @@ export interface Report {
   target_id: string
   /** 目标内容摘要（内容表实现后回填；当前可能为 null） */
   target_summary: string | null
-  message_image_count?: number | null
   reporter_id: string
   reporter_nickname: string
   reason: string

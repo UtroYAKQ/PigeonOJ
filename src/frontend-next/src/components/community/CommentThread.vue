@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
-import { inbox } from '@/api/inbox'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Loader2, MessageSquare, MessageSquarePlus, X } from '@lucide/vue'
 import { adminSetCommentStatus, createComment, deleteComment, listComments } from '@/api/community'
@@ -35,6 +34,16 @@ const props = withDefaults(
 
 const { t } = useI18n()
 const userStore = useUserStore()
+const route = useRoute()
+const focusCommentId = computed(() => {
+  const id = route?.query?.comment
+  return !props.adminMode && typeof id === 'string' &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+    ? id.toLowerCase()
+    : undefined
+})
+const highlightedCommentId = ref<string>()
+let loadSequence = 0
 
 const comments = ref<CommentNode[]>([])
 /** 举报详情：把被举报的一级评论移到列表第一条，不额外做独立区域 */
@@ -75,6 +84,7 @@ const reportOpen = ref(false)
 const reportTargetId = ref('')
 
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   loading.value = true
   try {
     const result = await listComments({
@@ -83,14 +93,19 @@ async function load(): Promise<void> {
       page: page.value,
       page_size: pageSize,
       include_deleted: props.adminMode || undefined,
+      ...(focusCommentId.value ? { focus_comment_id: focusCommentId.value } : {}),
     })
+    if (sequence !== loadSequence) return
     comments.value = result.items
     total.value = result.total
     expanded.value = {}
+    replyLoading.value = {}
   } catch (error) {
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (sequence === loadSequence) {
+      message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    }
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -154,27 +169,34 @@ async function submit(payload: string): Promise<void> {
   }
 }
 
-async function toggleReplies(node: CommentNode, replyPage = 1): Promise<void> {
+async function toggleReplies(node: CommentNode): Promise<void> {
   if (expanded.value[node.id]) {
     delete expanded.value[node.id]
     expanded.value = { ...expanded.value }
     return
   }
+  const sequence = loadSequence
   replyLoading.value[node.id] = true
   try {
     const result = await listComments({
       target_type: props.targetType,
       target_id: props.targetId,
       parent_id: node.id,
-      page: replyPage,
+      page: 1,
       page_size: 100,
       include_deleted: props.adminMode || undefined,
     })
-    expanded.value[node.id] = result.items
+    if (sequence !== loadSequence) return
+    const focusedReply = node.replies.find((reply) => reply.id === focusCommentId.value)
+    expanded.value[node.id] = focusedReply
+      ? [focusedReply, ...result.items.filter((reply) => reply.id !== focusedReply.id)]
+      : result.items
   } catch (error) {
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (sequence === loadSequence) {
+      message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    }
   } finally {
-    replyLoading.value[node.id] = false
+    if (sequence === loadSequence) replyLoading.value[node.id] = false
   }
 }
 
@@ -211,25 +233,24 @@ function openReport(node: CommentNode): void {
   reportOpen.value = true
 }
 
-const route = useRoute()
 async function initialLoad() {
-  const id = route?.query?.comment
-  if (props.adminMode || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return load()
-  try {
-    const location = await inbox.locate(id)
-    page.value = location.page
-    await load()
-    const parent = comments.value.find((node) => node.id === location.parent_id)
-    if (parent) await toggleReplies(parent, location.reply_page)
-    await nextTick()
-    const target = document.getElementById('comment-' + id)
-    target?.scrollIntoView({ block: 'center' })
-    target?.animate?.([{ backgroundColor: 'var(--accent)' }, { backgroundColor: 'transparent' }], 2500)
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
-    await load()
-  }
+  page.value = 1
+  highlightedCommentId.value = undefined
+  const id = focusCommentId.value
+  const loadingPage = load()
+  const sequence = loadSequence
+  await loadingPage
+  if (!id || sequence !== loadSequence) return
+  await nextTick()
+  if (sequence !== loadSequence) return
+  const target = bodyHost.value?.querySelector<HTMLElement>('#comment-' + id)
+  if (!target) return
+  highlightedCommentId.value = id
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' })
 }
+
+watch([() => props.targetType, () => props.targetId, focusCommentId], initialLoad)
 
 onMounted(() => {
   window.addEventListener('resize', syncComposerPosition)
@@ -241,6 +262,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  loadSequence++
   window.removeEventListener('resize', syncComposerPosition)
   bodyObserver?.disconnect()
 })
@@ -284,7 +306,7 @@ onUnmounted(() => {
           <CommentThreadSkeleton :header="false" />
         </template>
         <template #item="{ item: node }">
-          <div :id="'comment-' + node.id" class="comment-item py-3.5">
+          <div :id="'comment-' + node.id" class="comment-item py-3.5" :class="{ 'comment-focused': highlightedCommentId === node.id }">
             <div class="flex items-start gap-2.5">
               <UserProfileLink :user-id="node.is_deleted ? null : node.author?.id" :nickname="authorName(node)" class="shrink-0">
                 <BaseAvatar :src="node.author?.avatar_url" :name="authorName(node)" :size="28" />
@@ -373,6 +395,7 @@ onUnmounted(() => {
                     :key="reply.id"
                     :id="'comment-' + reply.id"
                     class="text-[12.5px]"
+                    :class="{ 'comment-focused': highlightedCommentId === reply.id }"
                   >
                     <div class="flex items-start gap-2">
                       <UserProfileLink :user-id="reply.is_deleted ? null : reply.author?.id" :nickname="authorName(reply)" class="shrink-0">
@@ -517,6 +540,21 @@ onUnmounted(() => {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+.comment-focused {
+  background-color: var(--accent);
+  transition: background-color 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-item {
+    animation: none;
+  }
+
+  .comment-focused {
+    transition: none;
   }
 }
 

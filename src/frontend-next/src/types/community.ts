@@ -88,7 +88,7 @@ export interface CommentPayload {
   content: string
 }
 
-export type ReportTargetType = 'problem' | 'solution' | 'plaza_post' | 'post' | 'comment' | 'user' | 'message'
+export type ReportTargetType = 'solution' | 'plaza_post' | 'comment'
 
 export interface ReportPayload {
   target_type: ReportTargetType
