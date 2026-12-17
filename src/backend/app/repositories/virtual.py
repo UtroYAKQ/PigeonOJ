@@ -61,7 +61,7 @@ class VirtualRepository:
         teams = select(TeamMember.team_id).where(
             TeamMember.user_id == uid, TeamMember.status == "active"
         )
-        query = self._mine(uid).add_columns(Contest.title, Contest.team_id).join(
+        query = self._mine(uid).add_columns(Contest.title, Contest.team_id, Contest.logo).join(
             Contest, Contest.id == VirtualSession.contest_id
         ).where(Contest.team_id.is_(None) | Contest.team_id.in_(teams))
         if keyword:
