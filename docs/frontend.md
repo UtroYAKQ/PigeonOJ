@@ -170,6 +170,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 个人中心 `/user`（`hidden`，入口在侧栏底部账户菜单）：**布局、tab、主页内容与点击跳转全部以 §6.3 为准（契约级，违反即回归）**；旧「进入 /user 切换独立侧边栏 / 资料概览卡 / PageShell fill 参加的比赛」规则已作废，不得再按旧版实现
 - 首页标签采用「站点名 - 算法刷题与编程竞赛平台」，默认中文标题与 `index.html` 一致，其他页面沿用「页面标题 · 站点名」。首页摘要与 Open Graph、Twitter、WebSite 和 Web Manifest 描述同步更新。
 - 默认图标统一使用多尺寸 `/favicon.ico`，后台配置有效的 `site.logo` 时动态覆盖，清空后恢复。保留 `/favicon.png` 和 `/apple-touch-icon.png`。
+- 站内品牌标记优先显示后台配置的 Logo；未配置、地址格式无效或图片加载失败时，自动展示构建内嵌的默认鸽子图标，不依赖对默认 PNG 静态地址的单独请求。
 - `nginx.conf` 对这三个图标路径做精确匹配与短缓存，缺失文件直接 404，不能回退到 `index.html`；`.ico` → `image/x-icon`
 
 ### 6.1 页面实例缓存
