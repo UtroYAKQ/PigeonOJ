@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { postPath } from '@/router/contextNavigation'
@@ -67,10 +68,8 @@ watch(() => props.userId, () => {
         :to="postPath(route, (item as PlazaPostSummary).id)"
         class="flex min-h-[136px] flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40"
       >
-        <p class="truncate text-sm font-medium">{{ (item as PlazaPostSummary).title }}</p>
-        <p class="line-clamp-2 text-xs text-muted-foreground">
-          {{ (item as PlazaPostSummary).description_excerpt || '—' }}
-        </p>
+        <p class="text-sm font-medium"><OverflowText :text="(item as PlazaPostSummary).title" :focusable="false" /></p>
+        <p class="text-xs text-muted-foreground"><OverflowText :text="(item as PlazaPostSummary).description_excerpt || '—'" :lines="2" :focusable="false" /></p>
         <div class="mt-auto flex items-center justify-between pt-1 text-[11px] text-muted-foreground">
           <span>{{ formatDate((item as PlazaPostSummary).created_at) }}</span>
         </div>

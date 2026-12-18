@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { inbox, type Person, type Settings } from '@/api/inbox'
@@ -185,9 +186,7 @@ async function unblock(id: string) {
             <template #item="{ item: u }">
               <div class="flex items-center gap-2.5 py-3">
                 <BaseAvatar :src="u.avatar_url" :name="u.nickname" :size="32" />
-                <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
-                  u.nickname || '—'
-                }}</span>
+                <OverflowText class="min-w-0 flex-1 truncate text-sm font-medium" :text="u.nickname || '—'" />
                 <Button size="sm" variant="outline" @click="unblock(u.id)">{{
                   t('inbox.unblock')
                 }}</Button>

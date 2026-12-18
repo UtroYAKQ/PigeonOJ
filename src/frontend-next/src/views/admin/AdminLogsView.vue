@@ -3,6 +3,7 @@
  * 系统日志（admin）：请求 / 登录 / 异常（docs/contracts.md §12）。
  * 列表统一走 WorkbenchShell + SearchFilterBar + PaginatedTable，筛选 / 导出 / 清空统一在工具栏。
  */
+import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Download, Trash2 } from '@lucide/vue'
@@ -272,22 +273,24 @@ onMounted(load)
           </SelectContent>
         </Select>
 
-        <Input
-          v-model="query.start"
-          type="datetime-local"
-          class="h-9 w-[184px] text-[12px]"
-          :aria-label="t('admin.logs.start')"
-          :title="t('admin.logs.start')"
-          @change="onSearch"
-        />
-        <Input
-          v-model="query.end"
-          type="datetime-local"
-          class="h-9 w-[184px] text-[12px]"
-          :aria-label="t('admin.logs.end')"
-          :title="t('admin.logs.end')"
-          @change="onSearch"
-        />
+        <TooltipHint :text="t('admin.logs.start')">
+          <Input
+            v-model="query.start"
+            type="datetime-local"
+            class="h-9 w-[184px] text-[12px]"
+            :aria-label="t('admin.logs.start')"
+            @change="onSearch"
+          />
+        </TooltipHint>
+        <TooltipHint :text="t('admin.logs.end')">
+          <Input
+            v-model="query.end"
+            type="datetime-local"
+            class="h-9 w-[184px] text-[12px]"
+            :aria-label="t('admin.logs.end')"
+            @change="onSearch"
+          />
+        </TooltipHint>
         <Input
           v-model="query.nickname"
           class="h-9 w-[150px] text-[13px]"

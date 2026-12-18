@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, Ellipsis, ImagePlus, Loader2, Send, Smile } from '@lucide/vue'
 import type { Person } from '@/api/inbox'
@@ -40,7 +41,7 @@ const { t } = useI18n()
       </Button>
       <div v-if="preview" class="flex min-w-0 items-center gap-2">
         <BaseAvatar :src="preview.avatar_url" :name="preview.nickname" :size="32" />
-        <strong class="truncate text-sm">{{ preview.nickname || '—' }}</strong>
+        <strong class="min-w-0 text-sm"><OverflowText :text="preview.nickname || '—'" /></strong>
       </div>
       <div v-else class="flex items-center gap-2">
         <Skeleton class="size-8 shrink-0 rounded-full" />

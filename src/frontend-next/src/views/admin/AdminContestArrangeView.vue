@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -190,8 +191,8 @@ function goPrev(): void {
     <!-- 与基本信息页一致：无框分区 + 细分隔线 + 列表行分隔 -->
     <div v-else class="mt-5">
       <h2 class="text-lg font-medium">{{ t('contests.list.problems') }}</h2>
-      <p v-if="contestTitle" class="mt-1 truncate text-sm text-muted-foreground">
-        {{ contestTitle }}
+      <p v-if="contestTitle" class="mt-1 text-sm text-muted-foreground">
+        <OverflowText :text="contestTitle" />
       </p>
       <div class="my-5 h-px bg-border" role="separator" />
 
@@ -226,7 +227,7 @@ function goPrev(): void {
                   :aria-label="t('contests.list.problemScore')"
                   @update:model-value="(value) => setScore(item, value)"
                 />
-                <span class="min-w-0 flex-1 truncate text-sm">{{ item.title }}</span>
+                <OverflowText :text="item.title" class="min-w-0 flex-1 text-sm" />
                 <span
                   v-if="item.difficulty != null"
                   class="shrink-0 text-[12px] tabular-nums text-muted-foreground"
@@ -305,7 +306,7 @@ function goPrev(): void {
                 class="flex w-full items-center gap-2 px-1 py-2 text-left transition-colors hover:bg-muted/60"
                 @click="addFromPool(item)"
               >
-                <span class="min-w-0 flex-1 truncate text-sm">{{ item.title }}</span>
+                <OverflowText :text="item.title" class="min-w-0 flex-1 text-sm" />
                 <span
                   v-if="item.difficulty != null"
                   class="shrink-0 text-[12px] tabular-nums text-muted-foreground"

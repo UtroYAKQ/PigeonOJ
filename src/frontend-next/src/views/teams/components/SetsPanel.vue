@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -173,17 +174,19 @@ onMounted(load)
           <Plus class="size-4" />
           {{ t('teams.space.createSet') }}
         </Button>
-        <Button
-          v-if="isAdmin"
-          variant="outline"
-          size="toolbar"
-          :disabled="!orgId"
-          :title="orgId ? t('teams.space.importOrgSetHint', { name: orgName ?? '' }) : t('teams.space.importOrgSetNoOrg')"
-          @click="importOpen = true"
-        >
-          <Building2 class="size-4" />
-          {{ t('teams.space.importOrgSet') }}
-        </Button>
+        <TooltipHint v-if="isAdmin" :text="orgId ? t('teams.space.importOrgSetHint', { name: orgName ?? '' }) : t('teams.space.importOrgSetNoOrg')">
+          <span class="inline-flex">
+            <Button
+              variant="outline"
+              size="toolbar"
+              :disabled="!orgId"
+              @click="importOpen = true"
+            >
+              <Building2 class="size-4" />
+              {{ t('teams.space.importOrgSet') }}
+            </Button>
+          </span>
+        </TooltipHint>
         <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
       </template>
     </SearchFilterBar>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -55,7 +56,7 @@ const columns = computed<AppTableColumn<HomeworkAttempt>[]>(() => {
             { class: 'shrink-0 tabular-nums text-muted-foreground' },
             meta ? String(meta.order) : '—',
           ),
-          h('span', { class: 'truncate font-medium' }, meta?.title ?? '—'),
+          h(OverflowText, { class: 'font-medium', text: meta?.title ?? '—' }),
         ])
       },
     },

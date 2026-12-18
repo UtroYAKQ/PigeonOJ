@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -24,17 +25,19 @@ const crumbs = computed(() => buildCrumbs(route, (key) => t(key)))
   <Breadcrumb v-if="crumbs.length" class="min-w-0 overflow-hidden text-[13px]">
     <BreadcrumbList class="min-w-0 flex-nowrap overflow-hidden">
       <template v-for="(crumb, index) in crumbs" :key="`${index}-${crumb.label}`">
-        <BreadcrumbItem>
+        <BreadcrumbItem class="min-w-0">
           <BreadcrumbLink v-if="crumb.to" as-child>
             <button
               type="button"
               class="truncate text-muted-foreground"
               @click="router.push(crumb.to)"
             >
-              {{ crumb.label }}
+              <OverflowText :text="crumb.label" :focusable="false" />
             </button>
           </BreadcrumbLink>
-          <BreadcrumbPage v-else class="truncate font-medium">{{ crumb.label }}</BreadcrumbPage>
+          <BreadcrumbPage v-else class="min-w-0 font-medium">
+            <OverflowText :text="crumb.label" />
+          </BreadcrumbPage>
         </BreadcrumbItem>
         <BreadcrumbSeparator v-if="index < crumbs.length - 1" />
       </template>

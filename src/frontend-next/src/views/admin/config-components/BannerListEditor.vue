@@ -3,6 +3,7 @@
  * 首页轮播海报列表编辑器（site.banners）：
  * 图片上传（公共图片接口）+ 标题 + 跳转路径，支持增删与上下移动排序，最多 10 张。
  */
+import { TooltipHint } from '@/components/ui/tooltip'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, Trash2 } from '@lucide/vue'
@@ -148,41 +149,44 @@ async function onFileChange(event: Event): Promise<void> {
           </div>
 
           <div class="col-start-3 row-start-1 flex items-center gap-0.5 @xl/banner-editor:col-start-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="size-8"
-              :disabled="index === 0"
-              :aria-label="`${t('problemSets.detail.orderLabel')} ↑`"
-              :title="`${t('problemSets.detail.orderLabel')} ↑`"
-              @click="move(index, -1)"
-            >
-              <ArrowUp class="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="size-8"
-              :disabled="index === banner.length - 1"
-              :aria-label="`${t('problemSets.detail.orderLabel')} ↓`"
-              :title="`${t('problemSets.detail.orderLabel')} ↓`"
-              @click="move(index, 1)"
-            >
-              <ArrowDown class="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              :aria-label="t('config.removeBanner')"
-              :title="t('config.removeBanner')"
-              @click="remove(index)"
-            >
-              <Trash2 class="size-4" />
-            </Button>
+            <TooltipHint :text="`${t('problemSets.detail.orderLabel')} ↑`" :disabled="index === 0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="size-8"
+                :disabled="index === 0"
+                :aria-label="`${t('problemSets.detail.orderLabel')} ↑`"
+                @click="move(index, -1)"
+              >
+                <ArrowUp class="size-4" />
+              </Button>
+            </TooltipHint>
+            <TooltipHint :text="`${t('problemSets.detail.orderLabel')} ↓`" :disabled="index === banner.length - 1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="size-8"
+                :disabled="index === banner.length - 1"
+                :aria-label="`${t('problemSets.detail.orderLabel')} ↓`"
+                @click="move(index, 1)"
+              >
+                <ArrowDown class="size-4" />
+              </Button>
+            </TooltipHint>
+            <TooltipHint :text="t('config.removeBanner')">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                :aria-label="t('config.removeBanner')"
+                @click="remove(index)"
+              >
+                <Trash2 class="size-4" />
+              </Button>
+            </TooltipHint>
           </div>
         </div>
       </template>

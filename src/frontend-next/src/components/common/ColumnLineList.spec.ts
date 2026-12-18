@@ -30,6 +30,12 @@ describe('ColumnLineList', () => {
     row!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(onRowClick).toHaveBeenCalledWith({ name: 'Alpha' })
 
+    const value = row!.querySelector<HTMLElement>('[data-slot="tooltip-trigger"]')!
+    value.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(onRowClick).toHaveBeenCalledTimes(1)
+    row!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(onRowClick).toHaveBeenCalledTimes(2)
+
     app.unmount()
     host.remove()
   })

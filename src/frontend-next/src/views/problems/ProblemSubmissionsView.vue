@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -227,7 +228,7 @@ onMounted(() => {
   <WorkbenchShell>
     <template #title>
       <div class="flex min-w-0 items-baseline gap-2">
-        <h1 class="truncate text-xl font-semibold leading-tight tracking-tight">{{ pageTitle }}</h1>
+        <h1 class="text-xl font-semibold leading-tight tracking-tight"><OverflowText :text="pageTitle" /></h1>
         <span class="shrink-0 text-[12px] text-muted-foreground">
           {{ t('problems.submissionsManage.title') }}
         </span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 
@@ -112,18 +113,18 @@ onBeforeUnmount(() => document.body.classList.remove('is-splitting'))
       <div class="h-14 w-1 rounded-full bg-border transition-colors group-hover:bg-brand" />
     </div>
 
-    <div
-      v-else-if="isDesktop"
-      class="group absolute top-1/2 z-20 flex h-16 w-3 -translate-y-1/2 cursor-col-resize touch-none items-center justify-center"
-      :class="collapsedRight ? '-right-3' : '-left-3'"
-      role="separator"
-      aria-orientation="vertical"
-      :aria-label="snapHandleLabel || undefined"
-      :title="snapHandleLabel || undefined"
-      @pointerdown="startResize"
-    >
-      <div class="h-14 w-1 rounded-full bg-border transition-colors group-hover:bg-brand" />
-    </div>
+    <TooltipHint v-else-if="isDesktop" :text="snapHandleLabel">
+      <div
+        class="group absolute top-1/2 z-20 flex h-16 w-3 -translate-y-1/2 cursor-col-resize touch-none items-center justify-center"
+        :class="collapsedRight ? '-right-3' : '-left-3'"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="snapHandleLabel || undefined"
+        @pointerdown="startResize"
+      >
+        <div class="h-14 w-1 rounded-full bg-border transition-colors group-hover:bg-brand" />
+      </div>
+    </TooltipHint>
 
     <section
       v-show="!collapsedRight"

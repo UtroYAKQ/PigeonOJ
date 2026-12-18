@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Building2, CalendarDays, Mail, UserPlus, Users } from '@lucide/vue'
@@ -44,10 +45,8 @@ function onFollowChange(state: FollowState): void {
       <BaseAvatar :src="profile.avatar_url" :name="profile.nickname" :size="64" bordered />
 
       <div class="w-full space-y-1">
-        <span class="block truncate text-base font-semibold">{{ profile.nickname }}</span>
-        <p class="truncate text-sm text-muted-foreground">
-          {{ profile.signature || t('userHome.noSignature') }}
-        </p>
+        <OverflowText class="block truncate text-base font-semibold" :text="profile.nickname" />
+        <p class="text-sm text-muted-foreground"><OverflowText :text="profile.signature || t('userHome.noSignature')" /></p>
       </div>
 
       <div v-if="!profile.is_self" class="grid w-full grid-cols-2 gap-2">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -28,9 +29,7 @@ const { t } = useI18n()
       />
       <div class="min-w-0 flex-1">
         <div class="flex min-w-0 items-center gap-2">
-          <h3 :title="org.name" class="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5">
-            {{ org.name }}
-          </h3>
+          <h3 class="min-w-0 flex-1 text-[14px] font-semibold leading-5"><OverflowText :text="org.name" :focusable="false" /></h3>
           <ToneBadge
             v-if="org.my_role"
             :tone="org.my_role === 'admin' ? 'warning' : 'default'"
@@ -39,9 +38,7 @@ const { t } = useI18n()
             class="shrink-0"
           />
         </div>
-        <p class="mt-1 line-clamp-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground">
-          {{ org.description || t('orgs.detail.descEmpty') }}
-        </p>
+        <p class="mt-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground"><OverflowText :text="org.description || t('orgs.detail.descEmpty')" :focusable="false" /></p>
       </div>
     </div>
 
@@ -56,9 +53,7 @@ const { t } = useI18n()
     <div
       class="mt-auto flex items-center border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
-      <span class="truncate">
-        {{ t('common.createdAtValue', { time: formatDate(org.created_at) }) }}
-      </span>
+      <OverflowText class="truncate" :text="t('common.createdAtValue', { time: formatDate(org.created_at) })" :focusable="false" />
     </div>
   </EntityCard>
 </template>

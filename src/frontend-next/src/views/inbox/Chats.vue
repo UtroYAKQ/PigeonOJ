@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { ref, computed, watch, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -129,7 +130,7 @@ function refresh() {
             <BaseAvatar :src="row.peer.avatar_url" :name="row.peer.nickname" :size="38" />
             <span class="min-w-0 flex-1">
               <span class="flex items-center justify-between gap-2 text-sm"
-                ><strong class="truncate">{{ row.peer.nickname || '—' }}</strong>
+                ><strong class="min-w-0"><OverflowText :text="row.peer.nickname || '—'" :focusable="false" /></strong>
                 <span
                   v-if="row.unread"
                   class="rounded-full bg-primary px-1.5 text-xs text-primary-foreground"
@@ -139,11 +140,7 @@ function refresh() {
                   formatDateTime(row.latest.created_at)
                 }}</time></span
               >
-              <span class="mt-1 block truncate text-xs text-muted-foreground">{{
-                row.latest.image_count
-                  ? t('inbox.imagePreview')
-                  : (row.latest.content ?? t('inbox.removed'))
-              }}</span>
+              <OverflowText class="mt-1 block truncate text-xs text-muted-foreground" :text="row.latest.image_count ? t('inbox.imagePreview') : (row.latest.content ?? t('inbox.removed'))" :focusable="false" />
             </span>
           </button>
         </template>

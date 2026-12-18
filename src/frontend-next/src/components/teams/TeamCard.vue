@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { useI18n } from 'vue-i18n'
 import { Users } from '@lucide/vue'
 
@@ -33,9 +34,7 @@ const { t } = useI18n()
         class="shrink-0"
       />
       <div class="min-w-0 flex-1">
-        <h3 :title="team.name" class="truncate text-[14px] font-semibold leading-5">
-          {{ team.name }}
-        </h3>
+        <h3 class="text-[14px] font-semibold leading-5"><OverflowText :text="team.name" :focusable="false" /></h3>
         <div class="mt-1 flex min-h-5 flex-wrap items-center gap-1.5">
           <TeamRoleBadge v-if="team.my_role" :role="team.my_role" />
         </div>
@@ -50,9 +49,7 @@ const { t } = useI18n()
     <div
       class="mt-auto flex items-center justify-end border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
-      <span class="truncate">
-        {{ t('common.createdAtValue', { time: formatDate(team.created_at) }) }}
-      </span>
+      <OverflowText class="truncate" :text="t('common.createdAtValue', { time: formatDate(team.created_at) })" :focusable="false" />
     </div>
   </EntityCard>
 </template>

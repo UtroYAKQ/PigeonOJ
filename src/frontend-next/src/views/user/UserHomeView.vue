@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 /**
  * 个人主页（/user）：左热力图、右标签分布 + 语言饼图。
  * 最近提交已拆到独立 tab（/user/submissions）。
@@ -122,7 +123,7 @@ const languagePieStyle = computed(() => {
                 class="size-2 shrink-0 rounded-full"
                 :style="{ backgroundColor: segment.color }"
               />
-              <span class="truncate">{{ segment.tag }}</span>
+              <OverflowText class="truncate" :text="segment.tag" />
             </span>
             <span class="shrink-0 text-muted-foreground tabular-nums">
               {{ Math.round(segment.percent) }}%
@@ -167,7 +168,7 @@ const languagePieStyle = computed(() => {
                 class="size-2 shrink-0 rounded-full"
                 :style="{ backgroundColor: segment.color }"
               />
-              <span class="truncate">{{ segment.language }}</span>
+              <OverflowText class="truncate" :text="segment.language" />
             </span>
             <span class="shrink-0 text-muted-foreground tabular-nums">
               {{ segment.count }} · {{ Math.round(segment.percent) }}%

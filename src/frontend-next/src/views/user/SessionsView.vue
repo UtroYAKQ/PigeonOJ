@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 /**
  * 会话管理（/user/sessions）：活跃设备列表 + 在线态 + 精准下线。
  * 在线判定随服务端（5 分钟内有活动）；同设备重复登录由后端去重（登录替换旧会话）。
@@ -141,15 +142,12 @@ function deviceIcon(session: UserSession) {
 
             <div class="min-w-0 flex-1 basis-[220px]">
               <div class="flex flex-wrap items-center gap-2">
-                <strong class="truncate text-[13px] font-medium">
-                  {{ session.device_info ?? t('common.unknownDevice') }}
-                </strong>
+                <strong class="min-w-0 max-w-full text-[13px] font-medium"><OverflowText :text="session.device_info ?? t('common.unknownDevice')" /></strong>
                 <ToneBadge v-if="session.current" tone="success" :label="t('common.current')" />
                 <ToneBadge v-else-if="session.online" tone="info" :label="t('sessions.online')" />
               </div>
               <p class="mt-0.5 text-[11.5px] text-muted-foreground">
-                {{ session.ip_address ?? '--' }}
-                <template v-if="session.location"> · {{ session.location }}</template>
+                <OverflowText :text="[session.ip_address ?? '--', session.location].filter(Boolean).join(' · ')" />
               </p>
             </div>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -173,7 +174,7 @@ const columns = computed<AppTableColumn<OrgDetail>[]>(() => [
     cell: (row) =>
       h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
         h(BaseAvatar, { src: row.avatar_url, name: row.name, size: 34, kind: 'team', round: false, radius: 8 }),
-        h('span', { class: 'truncate font-medium', title: row.name }, row.name),
+        h(OverflowText, { text: row.name, class: 'min-w-0 font-medium' }),
       ]),
   },
   {

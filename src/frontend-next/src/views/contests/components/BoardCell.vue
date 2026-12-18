@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -54,22 +55,23 @@ const hint = computed(() => {
 </script>
 
 <template>
-  <button
-    v-if="canOpen"
-    type="button"
-    class="inline-flex min-w-[40px] cursor-pointer items-center justify-center rounded-full px-2 py-0.5 text-[12.5px] font-semibold tabular-nums transition-opacity hover:opacity-75"
-    :class="toneClass"
-    :title="hint"
-    @click="emit('open')"
-  >
-    {{ label }}
-  </button>
-  <span
-    v-else
-    class="inline-flex min-w-[40px] items-center justify-center rounded-full px-2 py-0.5 text-[12.5px] font-semibold tabular-nums"
-    :class="toneClass"
-    :title="hint"
-  >
-    {{ label }}
-  </span>
+  <TooltipHint :text="hint">
+    <button
+      v-if="canOpen"
+      type="button"
+      class="inline-flex min-w-[40px] cursor-pointer items-center justify-center rounded-full px-2 py-0.5 text-[12.5px] font-semibold tabular-nums transition-opacity hover:opacity-75"
+      :class="toneClass"
+      @click="emit('open')"
+    >
+      {{ label }}
+    </button>
+    <span
+      v-else
+      class="inline-flex min-w-[40px] items-center justify-center rounded-full px-2 py-0.5 text-[12.5px] font-semibold tabular-nums"
+      :class="toneClass"
+      :tabindex="hint ? 0 : undefined"
+    >
+      {{ label }}
+    </span>
+  </TooltipHint>
 </template>

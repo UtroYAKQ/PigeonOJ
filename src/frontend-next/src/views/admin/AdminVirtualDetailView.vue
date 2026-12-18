@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -133,10 +134,12 @@ const panelDetail = computed(
         class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground"
       >
         <ContestStatusBadge :status="session.status" />
-        <span
-          >{{ t('admin.virtual.session') }} ·
-          <span class="select-all font-mono">{{ session.id.slice(0, 8) }}</span></span
-        >
+        <span>
+          {{ t('admin.virtual.session') }} ·
+          <TooltipHint :text="session.id">
+            <span tabindex="0" class="select-all font-mono">{{ session.id.slice(0, 8) }}</span>
+          </TooltipHint>
+        </span>
         <span
           >{{ session.team_name || t('contests.list.typePublic') }} · {{ session.rule_type }}</span
         >

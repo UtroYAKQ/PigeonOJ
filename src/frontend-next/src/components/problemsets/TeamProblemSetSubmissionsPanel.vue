@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -74,7 +75,7 @@ const columns = computed<AppTableColumn<TeamSetSubmissionItem>[]>(() => [
           { class: 'shrink-0 tabular-nums text-muted-foreground' },
           row.problem_order ? String(row.problem_order) : '--',
         ),
-        h('span', { class: 'truncate' }, row.problem_title || '--'),
+        h(OverflowText, { text: row.problem_title || '--' }),
       ]),
   },
   {
@@ -92,7 +93,7 @@ const columns = computed<AppTableColumn<TeamSetSubmissionItem>[]>(() => [
         },
         () => [
           h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 24 }),
-          h('span', { class: 'truncate' }, row.nickname),
+          h(OverflowText, { text: row.nickname, focusable: false }),
         ],
       ),
   },

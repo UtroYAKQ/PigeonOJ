@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Loader2, Search } from '@lucide/vue'
@@ -167,7 +168,7 @@ async function confirm(): Promise<void> {
           "
           @click="selectedId = row.id"
         >
-          <span class="min-w-0 truncate text-sm font-medium">{{ row.title }}</span>
+          <OverflowText class="min-w-0 truncate text-sm font-medium" :text="row.title" />
           <span class="flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground">
             <span class="tabular-nums">
               {{ t('teams.space.itemCount', { count: row.item_count }) }}

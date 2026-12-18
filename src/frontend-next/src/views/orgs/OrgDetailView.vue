@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -187,9 +189,7 @@ onMounted(load)
         />
         <div class="min-w-0 flex-1 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="min-w-0 truncate text-[20px] font-semibold leading-tight tracking-tight">
-              {{ org.name }}
-            </h1>
+            <h1 class="min-w-0 text-[20px] font-semibold leading-tight tracking-tight"><OverflowText :text="org.name" /></h1>
             <ToneBadge :tone="statusTone" :label="statusLabel" />
             <ToneBadge
               v-if="!siteAdmin && org.my_role"
@@ -212,14 +212,16 @@ onMounted(load)
             <span aria-hidden="true">·</span>
             <span>{{ t('orgs.list.teamCount') }} {{ org.team_count }}</span>
             <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 tabular-nums transition-colors hover:text-foreground"
-              @click="copyId"
-            >
-              {{ t('orgs.detail.orgId') }} {{ org.id.slice(0, 8) }}
-              <Copy class="size-3" />
-            </button>
+            <TooltipHint :text="`${t('orgs.detail.orgId')}: ${org.id}`">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 tabular-nums transition-colors hover:text-foreground"
+                @click="copyId"
+              >
+                {{ t('orgs.detail.orgId') }} {{ org.id.slice(0, 8) }}
+                <Copy class="size-3" />
+              </button>
+            </TooltipHint>
           </div>
         </div>
 

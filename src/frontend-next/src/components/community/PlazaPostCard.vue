@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { useI18n } from 'vue-i18n'
 
@@ -29,9 +30,7 @@ const { t } = useI18n()
           :name="share.author.nickname"
           :size="30"
         />
-        <span class="min-w-0 flex-1 truncate text-[12.5px] font-medium">
-          {{ share.author.nickname }}
-        </span>
+        <OverflowText class="min-w-0 flex-1 truncate text-[12.5px] font-medium" :text="share.author.nickname" :focusable="false" />
       </UserProfileLink>
       <ToneBadge
         v-if="share.status === 'removed'"
@@ -43,22 +42,15 @@ const { t } = useI18n()
 
     <div class="mt-2.5 min-w-0">
       <h3
-        :title="share.title"
-        class="min-w-0 truncate text-[14px] font-semibold leading-5"
-      >
-        {{ share.title }}
-      </h3>
-      <p class="mt-1 line-clamp-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground">
-        {{ share.description_excerpt || t('plaza.noExcerpt') }}
-      </p>
+        class="min-w-0 text-[14px] font-semibold leading-5"
+      ><OverflowText :text="share.title" :focusable="false" /></h3>
+      <p class="mt-1 min-h-5 text-[12.5px] leading-5 text-muted-foreground"><OverflowText :text="share.description_excerpt || t('plaza.noExcerpt')" :focusable="false" /></p>
     </div>
 
     <div
       class="mt-auto flex items-center justify-end border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
-      <span class="truncate">
-        {{ t('common.updatedAtValue', { time: formatDate(share.updated_at) }) }}
-      </span>
+      <OverflowText class="truncate" :text="t('common.updatedAtValue', { time: formatDate(share.updated_at) })" :focusable="false" />
     </div>
   </EntityCard>
 </template>

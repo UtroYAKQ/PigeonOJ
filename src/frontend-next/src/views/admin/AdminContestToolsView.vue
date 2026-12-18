@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -296,9 +297,11 @@ onMounted(() => {
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
           {{ t('contests.tools.title') }}
         </h1>
-        <span v-if="contest" class="min-w-0 truncate text-[13px] text-muted-foreground">
-          {{ contest.title }}
-        </span>
+        <OverflowText
+          v-if="contest"
+          :text="contest.title"
+          class="min-w-0 text-[13px] text-muted-foreground"
+        />
         <ContestStatusBadge v-if="contest" :status="contest.status" />
         <ToneBadge
           v-if="contest?.board_frozen"

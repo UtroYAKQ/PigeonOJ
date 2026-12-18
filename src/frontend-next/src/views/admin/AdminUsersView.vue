@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -251,7 +252,7 @@ const columns = computed<AppTableColumn<User>[]>(() => [
   {
     key: 'email',
     title: t('admin.users.email'),
-    cell: (row) => h('span', { class: 'text-[12.5px] text-muted-foreground' }, row.email),
+    cell: (row) => h(OverflowText, { text: row.email, class: 'text-[12.5px] text-muted-foreground' }),
   },
   {
     key: 'roles',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMediaQuery } from '@vueuse/core'
@@ -145,9 +146,7 @@ onMounted(load)
         @reset="search"
       >
         <template #actions>
-          <span class="min-w-0 max-w-full truncate text-[12.5px] text-muted-foreground">{{
-            orgName
-          }}</span>
+          <OverflowText class="min-w-0 max-w-full truncate text-[12.5px] text-muted-foreground" :text="orgName" />
         </template>
       </SearchFilterBar>
       <ErrorState v-if="error" :message="error" @retry="load" />

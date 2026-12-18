@@ -11,6 +11,8 @@ import { Loader2, Search, X } from '@lucide/vue'
 import BaseAvatar from './BaseAvatar.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TooltipHint } from '@/components/ui/tooltip'
+import OverflowText from './OverflowText.vue'
 import { message } from '@/utils/feedback'
 import type { UserCandidate } from '@/types'
 
@@ -96,10 +98,8 @@ async function runSearch(): Promise<void> {
             target="_blank"
             rel="noopener"
           />
-          <p class="truncate text-[12px] text-muted-foreground">{{ item.email }}</p>
-          <p v-if="item.disabled && item.note" class="truncate text-[11px] text-muted-foreground">
-            {{ item.note }}
-          </p>
+          <OverflowText :text="item.email" class="text-[12px] text-muted-foreground" />
+          <OverflowText v-if="item.disabled && item.note" :text="item.note" class="text-[11px] text-muted-foreground" />
         </div>
         <Button
           type="button"
@@ -121,25 +121,25 @@ async function runSearch(): Promise<void> {
         {{ t('userEmailPicker.selected') }}
       </p>
       <div class="flex flex-wrap gap-2">
-        <span
-          v-for="item in selected"
-          :key="item.id"
-          class="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 py-1 pl-2.5 pr-1.5 text-[12px]"
-          :title="item.email"
-        >
-          <UserProfileLink :user-id="item.id" :nickname="item.nickname" target="_blank" rel="noopener">
-            <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="18" />
-            <span class="max-w-[180px] truncate">{{ item.nickname }}</span>
-          </UserProfileLink>
-          <button
-            type="button"
-            class="grid size-4 place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-            :aria-label="t('userEmailPicker.remove')"
-            @click="remove(item.id)"
+        <TooltipHint v-for="item in selected" :key="item.id" :text="item.email">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 py-1 pl-2.5 pr-1.5 text-[12px] focus-visible:ring-2 focus-visible:ring-ring"
+            tabindex="0"
           >
-            <X class="size-3" />
-          </button>
-        </span>
+            <UserProfileLink :user-id="item.id" :nickname="item.nickname" target="_blank" rel="noopener">
+              <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="18" />
+              <span class="max-w-[180px] truncate">{{ item.nickname }}</span>
+            </UserProfileLink>
+            <button
+              type="button"
+              class="grid size-4 place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              :aria-label="t('userEmailPicker.remove')"
+              @click="remove(item.id)"
+            >
+              <X class="size-3" />
+            </button>
+          </span>
+        </TooltipHint>
       </div>
     </div>
   </div>
