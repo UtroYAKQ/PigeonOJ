@@ -126,8 +126,17 @@ async function runSearch(): Promise<void> {
             class="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 py-1 pl-2.5 pr-1.5 text-[12px] focus-visible:ring-2 focus-visible:ring-ring"
             tabindex="0"
           >
-            <UserProfileLink :user-id="item.id" :nickname="item.nickname" target="_blank" rel="noopener">
+            <UserProfileLink
+              :user-id="item.id"
+              :nickname="item.nickname"
+              class="shrink-0"
+              target="_blank"
+              rel="noopener"
+              tabindex="-1"
+            >
               <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="18" />
+            </UserProfileLink>
+            <UserProfileLink :user-id="item.id" :nickname="item.nickname" target="_blank" rel="noopener">
               <span class="max-w-[180px] truncate">{{ item.nickname }}</span>
             </UserProfileLink>
             <button

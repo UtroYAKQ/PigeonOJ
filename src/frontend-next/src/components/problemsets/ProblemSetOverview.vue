@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import OverflowText from '@/components/common/OverflowText.vue'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { useI18n } from 'vue-i18n'
 import { FileText } from '@lucide/vue'
 
@@ -46,7 +46,14 @@ const { t } = useI18n()
           <dt class="shrink-0 text-muted-foreground">
             {{ t('problemSets.detail.ownerLabelPlain') }}
           </dt>
-          <dd class="text-right font-medium"><OverflowText :text="detail.owner_name || '--'" /></dd>
+          <dd class="min-w-0 text-right font-medium">
+            <UserProfileLink
+              v-if="detail.owner_name"
+              :user-id="detail.owner_id"
+              :nickname="detail.owner_name"
+            />
+            <span v-else>--</span>
+          </dd>
         </div>
         <div class="flex items-center justify-between gap-3 py-2.5">
           <dt class="shrink-0 text-muted-foreground">{{ t('problemSets.list.createdAt') }}</dt>

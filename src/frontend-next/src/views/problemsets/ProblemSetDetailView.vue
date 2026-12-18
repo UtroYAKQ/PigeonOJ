@@ -8,7 +8,7 @@ import OverflowText from '@/components/common/OverflowText.vue'
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
+import { Translation, useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
 import { getOrgProblemSet } from '@/api/orgProblemSets'
@@ -17,6 +17,7 @@ import { getTeamProblemSet } from '@/api/teams'
 import ErrorState from '@/components/common/ErrorState.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
 import ProblemSetOverview from '@/components/problemsets/ProblemSetOverview.vue'
@@ -185,7 +186,16 @@ function openProblem(item: ProblemSetItem): void {
         />
       </div>
       <p v-if="detail" class="mt-1 text-[12.5px] text-muted-foreground">
-        {{ t('problemSets.detail.ownerLabel', { name: detail.owner_name || '--' }) }}
+        <Translation keypath="problemSets.detail.ownerLabel" tag="span">
+          <template #name>
+            <UserProfileLink
+              v-if="detail.owner_name"
+              :user-id="detail.owner_id"
+              :nickname="detail.owner_name"
+            />
+            <span v-else>--</span>
+          </template>
+        </Translation>
         <span class="mx-1.5">·</span>
         {{ formatDateTime(detail.created_at) }}
       </p>

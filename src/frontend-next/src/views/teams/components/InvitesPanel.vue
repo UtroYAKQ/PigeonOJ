@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import OverflowText from '@/components/common/OverflowText.vue'
-import UserProfileLink from '@/components/common/UserProfileLink.vue'
+import UserAvatarNameLinks from '@/components/common/UserAvatarNameLinks.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UserPlus, Loader2 } from '@lucide/vue'
 
 import { listTeamApplications, reviewTeamApplication } from '@/api/teams'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
@@ -77,19 +75,13 @@ const columns = computed<AppTableColumn<TeamApplicationItem>[]>(() => [
     key: 'applicant',
     title: t('teams.applications.applicant'),
     cell: (row) =>
-      h(
-        UserProfileLink,
-        {
-          userId: row.user_id,
-          nickname: row.nickname,
-          class:
-            'flex min-w-0 items-center gap-2.5 py-0.5 transition-colors hover:text-primary',
-        },
-        () => [
-          h(BaseAvatar, { name: row.nickname, size: 30 }),
-          h(OverflowText, { class: 'text-[13px] font-medium', text: row.nickname, focusable: false }),
-        ],
-      ),
+      h(UserAvatarNameLinks, {
+        userId: row.user_id,
+        nickname: row.nickname,
+        avatarSize: 30,
+        nameClass: 'text-[13px] font-medium',
+        class: 'py-0.5',
+      }),
   },
   {
     key: 'source',

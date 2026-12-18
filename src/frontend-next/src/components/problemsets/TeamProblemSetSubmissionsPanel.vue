@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import OverflowText from '@/components/common/OverflowText.vue'
-import UserProfileLink from '@/components/common/UserProfileLink.vue'
+import UserAvatarNameLinks from '@/components/common/UserAvatarNameLinks.vue'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { listTeamProblemSetSubmissions } from '@/api/teams'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -83,19 +82,12 @@ const columns = computed<AppTableColumn<TeamSetSubmissionItem>[]>(() => [
     title: t('problemSets.submissions.user'),
     width: '170px',
     cell: (row) =>
-      h(
-        UserProfileLink,
-        {
-          userId: row.user_id,
-          nickname: row.nickname,
-          class:
-            'flex min-w-0 items-center gap-2 transition-colors hover:text-primary',
-        },
-        () => [
-          h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 24 }),
-          h(OverflowText, { text: row.nickname, focusable: false }),
-        ],
-      ),
+      h(UserAvatarNameLinks, {
+        userId: row.user_id,
+        nickname: row.nickname,
+        avatarUrl: row.avatar_url,
+        avatarSize: 24,
+      }),
   },
   {
     key: 'status',

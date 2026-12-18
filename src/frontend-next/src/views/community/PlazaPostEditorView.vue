@@ -87,7 +87,7 @@ onMounted(loadExisting)
 </script>
 
 <template>
-  <PageShell :fill="loading">
+  <PageShell fill>
     <template #title>
       <h1 class="text-xl font-semibold leading-tight tracking-tight">
         {{ isEdit ? t('plaza.editTitle') : t('plaza.createTitle') }}
@@ -104,12 +104,12 @@ onMounted(loadExisting)
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <div v-else class="flex min-h-0 flex-1 flex-col gap-4">
-      <InlineNotice v-if="removed" tone="warning">
+    <div v-else class="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
+      <InlineNotice v-if="removed" tone="warning" class="shrink-0">
         {{ t('plaza.removedLocked') }}
       </InlineNotice>
 
-      <div class="grid gap-1.5">
+      <div class="grid shrink-0 gap-1.5">
         <Label for="plaza-title" class="text-[13px]">
           {{ t('plaza.titleLabel') }}
           <span class="text-destructive" aria-hidden="true">*</span>
@@ -127,7 +127,8 @@ onMounted(loadExisting)
         <Label class="text-[13px]">{{ t('plaza.descriptionLabel') }}</Label>
         <MarkdownEditor
           v-model="form.description"
-          min-height="max(360px, calc(100dvh - 260px))"
+          fill
+          :aria-label="t('plaza.descriptionLabel')"
           :placeholder="t('plaza.descriptionPlaceholder')"
         />
       </div>

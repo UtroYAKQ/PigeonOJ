@@ -1,40 +1,24 @@
 <script setup lang="ts">
-import OverflowText from '@/components/common/OverflowText.vue'
-import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { BookOpen, MessageSquare, PenLine } from '@lucide/vue'
+import { BookOpen, PenLine } from '@lucide/vue'
 
 import { getEditorial, listSolutions } from '@/api/community'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FilterCheckbox from '@/components/common/FilterCheckbox.vue'
 import MarkdownView from '@/components/common/MarkdownView.vue'
-import Pager from '@/components/common/Pager.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
+import SolutionShareList from '@/components/community/SolutionShareList.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemSeparator,
-  ItemTitle,
-} from '@/components/ui/item'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
-import { formatDate } from '@/utils/format'
 import type { EditorialView, SolutionSummary } from '@/types'
 import { useSolutionContext } from './useSolutionContext'
 
@@ -203,99 +187,16 @@ onMounted(() => {
           </template>
         </SearchFilterBar>
 
-        <Card class="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-          <div v-if="loading" class="flex flex-col gap-4 p-4">
-            <div v-for="index in 5" :key="index" class="flex items-start gap-3">
-              <Skeleton class="size-10 shrink-0 rounded-full" />
-              <div class="min-w-0 flex-1 space-y-2">
-                <Skeleton class="h-4 w-1/2" />
-                <Skeleton class="h-3 w-full" />
-                <Skeleton class="h-3 w-2/5" />
-              </div>
-            </div>
-          </div>
-
-          <div v-else-if="!solutions.length" class="grid min-h-0 flex-1 place-items-center p-6">
-            <EmptyState
-              :text="t(mineOnly ? 'problems.solutions.mineEmpty' : 'problems.solutions.empty')"
-            />
-          </div>
-
-          <div v-else class="min-h-0 flex-1 overflow-y-auto">
-            <ItemGroup>
-              <template v-for="(solution, index) in solutions" :key="solution.id">
-                <Item
-                  class="cursor-pointer flex-nowrap gap-3 rounded-none px-4 py-3.5 hover:bg-muted/40"
-                  @click="openSolution(solution)"
-                >
-                  <ItemMedia>
-                    <UserProfileLink :user-id="solution.author.id" :nickname="solution.author.nickname" class="shrink-0">
-                      <BaseAvatar
-                        kind="user"
-                        :src="solution.author.avatar_url"
-                        :name="solution.author.nickname"
-                        :size="40"
-                      />
-                    </UserProfileLink>
-                  </ItemMedia>
-                  <ItemContent class="min-w-0 gap-1">
-                    <div class="flex min-w-0 items-center gap-2">
-                      <ItemTitle
-                        class="w-auto min-w-0 flex-1 truncate text-[14px] font-semibold"
-                      >
-                        <OverflowText class="flex-1" :text="solution.title" />
-                      </ItemTitle>
-                      <ToneBadge
-                        v-if="solution.status === 'removed'"
-                        tone="default"
-                        :label="t('problems.solutions.status.removed')"
-                        class="shrink-0"
-                      />
-                    </div>
-                    <ItemDescription class="text-[12.5px]">
-                      <OverflowText :text="solution.excerpt || t('problems.solutions.noExcerpt')" />
-                    </ItemDescription>
-                    <div
-                      class="flex items-center gap-1.5 text-[11.5px] text-muted-foreground"
-                    >
-                      <UserProfileLink
-                        :user-id="solution.author.id"
-                        :nickname="solution.author.nickname"
-                        class="min-w-0 truncate transition-colors hover:text-primary"
-                      />
-                      <span aria-hidden="true">·</span>
-                      <span class="shrink-0 tabular-nums">
-                        {{ formatDate(solution.updated_at) }}
-                      </span>
-                    </div>
-                  </ItemContent>
-                  <ItemActions class="shrink-0">
-                    <span
-                      class="flex items-center gap-1 text-[12px] tabular-nums text-muted-foreground"
-                    >
-                      <MessageSquare class="size-3.5" />
-                      {{ solution.comment_count }}
-                    </span>
-                  </ItemActions>
-                </Item>
-                <ItemSeparator v-if="index < solutions.length - 1" />
-              </template>
-            </ItemGroup>
-          </div>
-        </Card>
-
-        <div class="shrink-0 px-1">
-          <Pager
-            :page="page"
-            :page-size="pageSize"
-            :total="total"
-            @update:page="onPageChange"
-          >
-            <template #left>
-              <span class="tabular-nums">{{ t('app.totalItems', { count: total }) }}</span>
-            </template>
-          </Pager>
-        </div>
+        <SolutionShareList
+          :solutions="solutions"
+          :loading="loading"
+          :total="total"
+          :page="page"
+          :page-size="pageSize"
+          :empty-text="t(mineOnly ? 'problems.solutions.mineEmpty' : 'problems.solutions.empty')"
+          @open="openSolution"
+          @update:page="onPageChange"
+        />
       </TabsContent>
     </Tabs>
   </WorkbenchShell>

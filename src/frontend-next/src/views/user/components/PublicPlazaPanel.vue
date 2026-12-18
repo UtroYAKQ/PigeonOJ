@@ -1,13 +1,12 @@
-﻿<script setup lang="ts">
-import OverflowText from '@/components/common/OverflowText.vue'
+<script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { postPath } from '@/router/contextNavigation'
 import { useI18n } from 'vue-i18n'
 
 import { listUserPublicPlazaPosts } from '@/api/users'
 import PaginatedCardGrid from '@/components/common/PaginatedCardGrid.vue'
-import { formatDate } from '@/utils/format'
+import PlazaPostCard from '@/components/community/PlazaPostCard.vue'
 import type { PlazaPostSummary } from '@/types'
 
 const props = withDefaults(
@@ -20,6 +19,7 @@ const props = withDefaults(
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
 const pageSize = 20
 const items = ref<PlazaPostSummary[]>([])
@@ -45,6 +45,10 @@ function onPageChange(p: number): void {
   void load()
 }
 
+function openPost(item: PlazaPostSummary): void {
+  void router.push(postPath(route, item.id))
+}
+
 onMounted(load)
 watch(() => props.userId, () => {
   page.value = 1
@@ -64,16 +68,7 @@ watch(() => props.userId, () => {
     @update:page="onPageChange"
   >
     <template #default="{ item }">
-      <RouterLink
-        :to="postPath(route, (item as PlazaPostSummary).id)"
-        class="flex min-h-[136px] flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40"
-      >
-        <p class="text-sm font-medium"><OverflowText :text="(item as PlazaPostSummary).title" :focusable="false" /></p>
-        <p class="text-xs text-muted-foreground"><OverflowText :text="(item as PlazaPostSummary).description_excerpt || '—'" :lines="2" :focusable="false" /></p>
-        <div class="mt-auto flex items-center justify-between pt-1 text-[11px] text-muted-foreground">
-          <span>{{ formatDate((item as PlazaPostSummary).created_at) }}</span>
-        </div>
-      </RouterLink>
+      <PlazaPostCard :share="item" @open="openPost" />
     </template>
   </PaginatedCardGrid>
 </template>

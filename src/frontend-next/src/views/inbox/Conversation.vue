@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, ref, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, Ellipsis } from '@lucide/vue'
@@ -18,8 +17,7 @@ import {
 import RichComposer from '@/components/community/RichComposer.vue'
 import ChatSkeleton from './ChatSkeleton.vue'
 import PrivateContent from './PrivateContent.vue'
-import UserProfileLink from '@/components/common/UserProfileLink.vue'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
+import UserAvatarNameLinks from '@/components/common/UserAvatarNameLinks.vue'
 import { failure, poll } from './poll'
 const props = defineProps<{ peer: string; preview?: Person }>()
 const emit = defineEmits<{ back: []; refresh: [] }>()
@@ -188,10 +186,13 @@ async function toggle() {
           @click="emit('back')"
           ><ChevronLeft class="size-4"
         /></Button>
-        <UserProfileLink :user-id="peer" :nickname="peerUser.nickname">
-          <BaseAvatar :src="peerUser.avatar_url" :name="peerUser.nickname" :size="32" />
-          <strong class="min-w-0 text-sm"><OverflowText :text="peerUser.nickname || '—'" /></strong>
-        </UserProfileLink>
+        <UserAvatarNameLinks
+          :user-id="peer"
+          :nickname="peerUser.nickname"
+          :avatar-url="peerUser.avatar_url"
+          :avatar-size="32"
+          name-class="text-sm font-semibold"
+        />
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button

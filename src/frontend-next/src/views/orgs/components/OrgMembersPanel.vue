@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import OverflowText from '@/components/common/OverflowText.vue'
-import UserProfileLink from '@/components/common/UserProfileLink.vue'
+import UserAvatarNameLinks from '@/components/common/UserAvatarNameLinks.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Plus } from '@lucide/vue'
@@ -14,7 +13,6 @@ import {
   setOrgMemberAdmin,
   setOrgMemberNote,
 } from '@/api/orgs'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -210,19 +208,13 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
       title: t('teams.members.user'),
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
-          h(
-            UserProfileLink,
-            {
-              userId: row.user_id,
-              nickname: row.nickname,
-              class:
-                'flex min-w-0 items-center gap-2.5 transition-colors hover:text-primary',
-            },
-            () => [
-              h(BaseAvatar, { src: row.avatar_url, name: row.nickname, size: 30 }),
-              h(OverflowText, { class: 'text-[13px] font-medium', text: row.nickname, focusable: false }),
-            ],
-          ),
+          h(UserAvatarNameLinks, {
+            userId: row.user_id,
+            nickname: row.nickname,
+            avatarUrl: row.avatar_url,
+            avatarSize: 30,
+            nameClass: 'text-[13px] font-medium',
+          }),
           row.user_id === userStore.user?.id
             ? h(
                 'span',

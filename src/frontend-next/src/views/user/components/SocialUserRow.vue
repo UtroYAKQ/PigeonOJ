@@ -33,16 +33,16 @@ function onFollowChange(state: FollowState): void {
   <div
     class="flex min-w-0 items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4"
   >
-    <UserProfileLink
-      :user-id="item.id"
-      :nickname="item.nickname"
-      class="flex min-w-0 flex-1 items-center gap-3 rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
-      <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="40" bordered />
+    <div class="flex min-w-0 flex-1 items-center gap-3">
+      <UserProfileLink :user-id="item.id" :nickname="item.nickname" class="shrink-0" tabindex="-1">
+        <BaseAvatar :src="item.avatar_url" :name="item.nickname" :size="40" bordered />
+      </UserProfileLink>
 
       <div class="min-w-0 flex-1">
         <div class="flex min-w-0 items-center gap-1.5">
-          <OverflowText class="truncate text-[13px] font-medium" :text="item.nickname" :focusable="false" />
+          <UserProfileLink :user-id="item.id" :nickname="item.nickname">
+            <OverflowText class="text-[13px] font-medium" :text="item.nickname" :focusable="false" />
+          </UserProfileLink>
           <Badge
             v-if="item.is_following && item.is_followed_by"
             variant="secondary"
@@ -51,9 +51,9 @@ function onFollowChange(state: FollowState): void {
             {{ t('social.mutual') }}
           </Badge>
         </div>
-        <p class="mt-0.5 text-[12px] text-muted-foreground"><OverflowText :text="item.signature || t('userHome.noSignature')" :focusable="false" /></p>
+        <p class="mt-0.5 text-[12px] text-muted-foreground"><OverflowText :text="item.signature || t('userHome.noSignature')" /></p>
       </div>
-    </UserProfileLink>
+    </div>
 
     <span
       v-if="showFollowedAt && item.followed_at"

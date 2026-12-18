@@ -16,15 +16,15 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <UserProfileLink
-    :user-id="member.user_id"
-    :nickname="member.nickname"
-    class="flex min-w-0 items-center gap-2.5 py-0.5 transition-colors hover:text-primary"
-  >
-    <BaseAvatar :src="member.avatar_url" :name="member.nickname" :size="30" />
+  <div class="flex min-w-0 items-center gap-2.5 py-0.5">
+    <UserProfileLink :user-id="member.user_id" :nickname="member.nickname" class="shrink-0" tabindex="-1">
+      <BaseAvatar :src="member.avatar_url" :name="member.nickname" :size="30" />
+    </UserProfileLink>
     <div class="min-w-0">
       <div class="flex min-w-0 items-center gap-1.5">
-        <OverflowText class="truncate text-[13px] font-medium" :text="member.nickname" />
+        <UserProfileLink :user-id="member.user_id" :nickname="member.nickname">
+          <OverflowText class="text-[13px] font-medium" :text="member.nickname" :focusable="false" />
+        </UserProfileLink>
         <Badge
           v-if="isSelf"
           variant="secondary"
@@ -38,5 +38,5 @@ const { t } = useI18n()
         class="max-w-[260px] text-[11.5px] text-muted-foreground"
       ><OverflowText :text="member.note" /></p>
     </div>
-  </UserProfileLink>
+  </div>
 </template>
