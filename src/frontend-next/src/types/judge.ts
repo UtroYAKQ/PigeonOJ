@@ -86,6 +86,7 @@ export interface SelfTestPayload {
   code: string
   /** 自定义 stdin（可空） */
   input?: string
+  invite_token?: string
 }
 
 /** 用户自测结果：仅程序 stdout 与运行元信息（无比对、无期望输出） */

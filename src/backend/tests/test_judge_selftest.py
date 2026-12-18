@@ -120,6 +120,46 @@ async def test_run_code_code_size_limit(client, admin_headers):
     assert resp.status_code == 400 and resp.json()["code"] == PARAM_FORMAT_INVALID
 
 
+@pytest.mark.asyncio
+async def test_run_code_with_verification_invite_is_scoped_to_one_problem(client, admin_headers, user_headers):
+    from app.core.redis import VERIFY_INVITE_KEY_PREFIX, redis_delete
+
+    pid = await _seed_problem(status="draft")
+    other = await _seed_problem(status="draft")
+    init = await client.post(
+        f"/api/v1/problems/{pid}/verify", json={"invite_expires_hours": 1}, headers=admin_headers,
+    )
+    assert init.json()["code"] == 0, init.json()
+    token = init.json()["data"]["invite"]["token"]
+    payload = {"language": "python3.12", "code": "print(input())", "input": "demo\n"}
+    own_url = f"/api/v1/problems/{pid}/run-code"
+
+    no_login = await client.post(own_url, json={**payload, "invite_token": token})
+    assert no_login.status_code == 401
+    bad_token = await client.post(
+        own_url, json={**payload, "invite_token": "not-an-invite"}, headers=user_headers,
+    )
+    assert bad_token.status_code == 403
+    wrong_problem = await client.post(
+        f"/api/v1/problems/{other}/run-code", json={**payload, "invite_token": token}, headers=user_headers,
+    )
+    assert wrong_problem.status_code == 403
+
+    conn = _add_node("invite-selftest")
+    task = asyncio.create_task(client.post(own_url, json={**payload, "invite_token": token}, headers=user_headers))
+    msg = await asyncio.wait_for(conn.outbox.get(), timeout=5)
+    assert msg.WhichOneof("payload") == "run_code"
+    assert msg.run_code.input == b"demo\n"
+    await _handle_run_code_result(
+        judge_pb2.RunCodeResult(request_id=msg.run_code.request_id, status="ok", output=b"demo\n"), conn,
+    )
+    assert (await asyncio.wait_for(task, timeout=5)).json()["data"]["output"] == "demo\n"
+
+    await redis_delete(f"{VERIFY_INVITE_KEY_PREFIX}{token}")
+    revoked = await client.post(own_url, json={**payload, "invite_token": token}, headers=user_headers)
+    assert revoked.status_code == 403
+
+
 # ---- 派发与回传闭环 ----
 
 

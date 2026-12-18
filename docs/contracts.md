@@ -1010,7 +1010,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET | /submissions | auth | 本人提交历史 |
 | GET | /problems/{id}/submissions | 题目管理者 | 题目全员提交列表 |
 | GET | /problems/{id}/submissions/{sid} | 题目管理者 | 题目视角提交详情 |
-| POST | /problems/{id}/run-code | auth | 用户自测（不落库不计分） |
+| POST | /problems/{id}/run-code | auth | 用户自测（不落库不计分）；受邀验题可在请求中附当前题目的有效 `invite_token`，仍须登录并受同样的运行限制 |
 | GET | /sandbox/health | admin | 沙箱节点健康 |
 | GET | /admin/submissions | admin | 全站提交面板（提交类型 / 用户 / 题目 / 状态 / 语言 / `problem_scope` 来源筛选） |
 

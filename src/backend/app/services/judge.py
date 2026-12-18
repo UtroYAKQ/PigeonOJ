@@ -122,22 +122,25 @@ class SelfTestService(ActorScope):
         body: SelfTestRequest,
         *,
         gates: frozenset[str] = frozenset(),
+        invite_authorized: bool = False,
     ) -> SelfTestOrder:
         """校验并组装自测派发载荷：404 / 403（可见性）/ 1001（语言白名单）。
 
-        gates 供团队空间等引用上下文使用（各自门控通过后豁免题库裸路径校验）。
+        gates 供团队空间等引用上下文使用。仅验题邀请已校验的 API 可设 invite_authorized，
+        允许对受邀的草稿题自测，不改变题目详情、题解或提交权限。
         """
         problem = await get_problem(self.db, problem_id)
         # 可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文经各自门控后由 gates 放行。
-        await require(
-            PolicySet(ProblemPolicy()),
-            AccessRequest(
-                actor=await self._actor_for(user),
-                resource=problem,
-                action=Action.VIEW,
-                environment=Environment(gates=gates),
-            ),
-        )
+        if not invite_authorized:
+            await require(
+                PolicySet(ProblemPolicy()),
+                AccessRequest(
+                    actor=await self._actor_for(user),
+                    resource=problem,
+                    action=Action.VIEW,
+                    environment=Environment(gates=gates),
+                ),
+            )
         config = await self.sandbox_configs.get_by_language(body.language)
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)

@@ -225,9 +225,9 @@ onMounted(() => {
 
 <template>
   <div
-    class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-4 pt-4 sm:px-6 min-[900px]:h-full min-[900px]:min-h-0"
+    class="mx-auto min-h-full w-full max-w-[1200px] px-4 pb-8 pt-4 sm:px-6"
   >
-    <!-- 三步向导统一：不展示步骤条，导航 / 操作按钮收进标题栏，把高度让给工作台 -->
+    <!-- 三步向导统一：不展示步骤条，导航 / 操作按钮收进标题栏 -->
     <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
@@ -288,23 +288,23 @@ onMounted(() => {
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <!-- 双栏工作台：左题面 + 右编辑器；高度自适应填满标题下方剩余空间 -->
-    <div v-else-if="detail" class="min-[900px]:min-h-0 min-[900px]:flex-1">
-      <ProblemWorkbench
-        v-model:code="code"
-        v-model:language="language"
-        v-model:self-test-input="selfTestInput"
-        :problem="detail"
-        :submitting="submitting"
-        :submit-disabled="!code.trim()"
-        :self-testing="selfTesting"
-        :self-test-result="selfTestResult"
-        :show-solution="false"
-        @show-submissions="subsOpen = true"
-        @submit="onSubmit"
-        @self-test="runSelfTest"
-      />
-    </div>
+    <!-- 题面自然展开，编辑器沿页面排在下方。 -->
+    <ProblemWorkbench
+      v-else-if="detail"
+      stacked
+      v-model:code="code"
+      v-model:language="language"
+      v-model:self-test-input="selfTestInput"
+      :problem="detail"
+      :submitting="submitting"
+      :submit-disabled="!code.trim()"
+      :self-testing="selfTesting"
+      :self-test-result="selfTestResult"
+      :show-solution="false"
+      @show-submissions="subsOpen = true"
+      @submit="onSubmit"
+      @self-test="runSelfTest"
+    />
 
     <div v-else class="list-empty text-[13px] text-muted-foreground">
       {{ t('problems.detail.loadFailed') }}

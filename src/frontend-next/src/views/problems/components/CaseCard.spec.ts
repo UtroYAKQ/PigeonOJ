@@ -58,6 +58,37 @@ describe('CaseCard 长内容折叠', () => {
     unmount()
   })
 
+  it.each(['', ' \n\t ', '样例解释'])('按内容显示折叠的解释预览：%j', async (explanation) => {
+    const { host, unmount } = mountCard({
+      input: '1\n'.repeat(12),
+      explanation,
+      showExplanation: true,
+    })
+    const preview = () => host.querySelector('pre[aria-label="problems.detail.explanation"]')
+    const editor = () =>
+      host.querySelector('textarea[aria-label="problems.create.explanationPlaceholder"]')
+    const toggle = host.querySelector<HTMLButtonElement>('button[aria-expanded]')
+
+    if (explanation.trim()) {
+      expect(preview()?.textContent).toBe(explanation)
+    } else {
+      expect(preview()).toBeNull()
+      expect(host.textContent).not.toContain('problems.detail.explanation')
+    }
+    expect(editor()).toBeNull()
+
+    toggle?.click()
+    await nextTick()
+    expect(editor()).not.toBeNull()
+    expect(preview()).toBeNull()
+
+    toggle?.click()
+    await nextTick()
+    expect(editor()).toBeNull()
+    expect(Boolean(preview())).toBe(Boolean(explanation.trim()))
+    unmount()
+  })
+
   it('内容较短时直接渲染输入框', () => {
     const { host, unmount } = mountCard({ input: '1 2', output: '3' })
     expect(host.querySelectorAll('textarea')).toHaveLength(2)

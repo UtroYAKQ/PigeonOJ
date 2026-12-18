@@ -185,7 +185,7 @@ export function resolveVerifyInvite(token: string): Promise<{
   input_description?: string | null
   output_description?: string | null
   note?: string | null
-  tags: string[]
+  tags: ProblemTagItem[]
   time_limit_ms: number
   memory_limit_mb: number
   samples: Array<{ name: string; input: string; output: string; explanation?: string }>

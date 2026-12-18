@@ -32,11 +32,12 @@ import { isEditorThemeValue } from '@/editor/editorThemeOptions'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 
-import type { ProblemDetail, ProblemLanguage, SelfTestResult } from '@/types'
+import type { ProblemWorkbenchProblem, ProblemLanguage, SelfTestResult } from '@/types'
 
 const props = withDefaults(
   defineProps<{
-    problem: ProblemDetail
+    problem: ProblemWorkbenchProblem
+    stacked?: boolean
     submitting?: boolean
     submitLabel?: string
     submitDisabled?: boolean
@@ -70,7 +71,7 @@ const bookmarked = ref(false)
 const bookmarking = ref(false)
 
 async function loadBookmark(): Promise<void> {
-  if (!userStore.isLoggedIn || !props.problem?.id) {
+  if (!userStore.isLoggedIn || props.bookmarkDisabled || !props.problem?.id) {
     bookmarked.value = false
     return
   }
@@ -411,12 +412,13 @@ function importSampleInput(input: string): void {
 <template>
   <SplitPane
     storage-key="pigeonoj.problems.split"
+    :stacked="stacked"
     hide-left-scrollbar
     snap
     :snap-handle-label="t('problems.detail.splitRestoreHint')"
   >
     <template #left>
-      <Card class="min-h-full overflow-hidden">
+      <Card class="overflow-hidden" :class="stacked ? undefined : 'min-h-full'">
         <div class="border-b border-border px-4 py-3.5">
           <ProblemMetaBar
             :problem="problem"
@@ -426,13 +428,15 @@ function importSampleInput(input: string): void {
             :bookmarked="bookmarked"
             :bookmarking="bookmarking"
             @toggle-bookmark="toggleBookmark"
-          />
+          >
+            <template #details><slot name="problem-details" /></template>
+          </ProblemMetaBar>
         </div>
         <div class="px-4 py-4">
           <ProblemStatement
             :problem="problem"
             :show-solution="showSolution"
-            allow-import
+            :allow-import="!$slots['editor-unavailable']"
             @import-input="importSampleInput"
           />
         </div>
@@ -440,9 +444,12 @@ function importSampleInput(input: string): void {
     </template>
 
     <template #right>
+      <slot name="editor-unavailable" v-if="$slots['editor-unavailable']" />
       <section
+        v-else
         ref="rightRef"
-        class="code-surface flex h-[min(70lvh,640px)] min-h-[360px] flex-col min-[900px]:h-full min-[900px]:min-h-[420px]"
+        class="code-surface flex h-[min(70lvh,640px)] min-h-[360px] flex-col min-[900px]:min-h-[420px]"
+        :class="stacked ? undefined : 'min-[900px]:h-full'"
       >
         <div
           ref="toolbarRef"

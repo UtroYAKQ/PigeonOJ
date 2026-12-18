@@ -8,22 +8,10 @@ import { useI18n } from 'vue-i18n'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
 import { problemStatusLabelKey } from '@/constants/problemStatus'
-import type { ProblemDetail } from '@/types'
+import type { ProblemMetadata } from '@/types'
 
 const props = defineProps<{
-  problem: Pick<
-    ProblemDetail,
-    | 'title'
-    | 'time_limit_ms'
-    | 'memory_limit_mb'
-    | 'status'
-    | 'visibility'
-    | 'needs_reverification'
-    | 'tags'
-    | 'difficulty'
-    | 'submission_count'
-    | 'accepted_count'
-  >
+  problem: ProblemMetadata
   showTitle?: boolean
   hidePublishedStatus?: boolean
   showReverifyTag?: boolean
@@ -37,7 +25,7 @@ const emit = defineEmits<{ 'toggle-bookmark': [] }>()
 const { t } = useI18n()
 
 const statusVisible = computed(
-  () => !props.hidePublishedStatus || props.problem.status !== 'published',
+  () => Boolean(props.problem.status) && (!props.hidePublishedStatus || props.problem.status !== 'published'),
 )
 const statusTone = computed(() =>
   props.problem.status === 'published'
@@ -89,7 +77,7 @@ function toggleTags(): void {
       </span>
       <span v-if="passRate">{{ t('problems.list.passRate') }} {{ passRate }}</span>
       <ToneBadge
-        v-if="statusVisible"
+        v-if="statusVisible && problem.status"
         :tone="statusTone"
         :label="t(problemStatusLabelKey[problem.status] ?? problem.status)"
       />
@@ -103,6 +91,7 @@ function toggleTags(): void {
         tone="warning"
         :label="t('problems.preview.needsReverification')"
       />
+      <slot name="details" />
     </div>
 
     <div v-if="problem.tags?.length || bookmarkable" class="space-y-1.5">

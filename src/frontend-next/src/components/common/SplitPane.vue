@@ -6,6 +6,8 @@ import { useEventListener, useMediaQuery } from '@vueuse/core'
 const props = withDefaults(
   defineProps<{
     storageKey?: string
+    /** 题面及工作区纵向排列，随页面自然滚动。 */
+    stacked?: boolean
     min?: number
     max?: number
     /** 隐藏左栏纵向滚动条（仍可滚动），如写题页题面 */
@@ -29,6 +31,7 @@ const props = withDefaults(
 )
 
 const isDesktop = useMediaQuery('(min-width: 900px)')
+const canSplit = computed(() => isDesktop.value && !props.stacked)
 const root = ref<HTMLElement>()
 const ratio = ref(loadRatio())
 let resizing = false
@@ -39,7 +42,7 @@ function loadRatio(): number {
 }
 
 function startResize(event: PointerEvent): void {
-  if (!isDesktop.value) return
+  if (!canSplit.value) return
   event.preventDefault()
   resizing = true
   document.body.classList.add('is-splitting')
@@ -67,11 +70,11 @@ function endResize(): void {
   }
 }
 
-const collapsedLeft = computed(() => isDesktop.value && props.snap && ratio.value <= 0)
-const collapsedRight = computed(() => isDesktop.value && props.snap && ratio.value >= 1)
+const collapsedLeft = computed(() => canSplit.value && props.snap && ratio.value <= 0)
+const collapsedRight = computed(() => canSplit.value && props.snap && ratio.value >= 1)
 
 const gridStyle = computed(() => {
-  if (!isDesktop.value) return {}
+  if (!canSplit.value) return {}
   if (collapsedLeft.value) return { gridTemplateColumns: '0px 0px minmax(0, 1fr)' }
   if (collapsedRight.value) return { gridTemplateColumns: 'minmax(0, 1fr) 0px 0px' }
   const ratioPercent = ratio.value * 100
@@ -89,22 +92,24 @@ onBeforeUnmount(() => document.body.classList.remove('is-splitting'))
 <template>
   <div
     ref="root"
-    class="relative block min-[900px]:grid min-[900px]:h-full min-[900px]:items-stretch"
+    class="relative block"
+    :class="stacked ? '' : 'min-[900px]:grid min-[900px]:h-full min-[900px]:items-stretch'"
     :style="gridStyle"
   >
     <section
       v-show="!collapsedLeft"
-      class="min-h-0 min-w-0 min-[900px]:col-start-1 min-[900px]:overflow-y-auto"
+      class="min-h-0 min-w-0"
       :class="[
-        hideLeftScrollbar ? 'scrollbar-none' : '',
-        collapsedRight ? 'min-[900px]:pr-0' : 'min-[900px]:pr-1',
+        !stacked && 'min-[900px]:col-start-1 min-[900px]:overflow-y-auto',
+        !stacked && hideLeftScrollbar && 'scrollbar-none',
+        !stacked && !collapsedRight && 'min-[900px]:pr-1',
       ]"
     >
       <slot name="left" />
     </section>
 
     <div
-      v-if="isDesktop && !collapsedLeft && !collapsedRight"
+      v-if="canSplit && !collapsedLeft && !collapsedRight"
       class="group flex cursor-col-resize touch-none items-center justify-center"
       role="separator"
       aria-orientation="vertical"
@@ -113,7 +118,7 @@ onBeforeUnmount(() => document.body.classList.remove('is-splitting'))
       <div class="h-14 w-1 rounded-full bg-border transition-colors group-hover:bg-brand" />
     </div>
 
-    <TooltipHint v-else-if="isDesktop" :text="snapHandleLabel">
+    <TooltipHint v-else-if="canSplit" :text="snapHandleLabel">
       <div
         class="group absolute top-1/2 z-20 flex h-16 w-3 -translate-y-1/2 cursor-col-resize touch-none items-center justify-center"
         :class="collapsedRight ? '-right-3' : '-left-3'"
@@ -128,8 +133,11 @@ onBeforeUnmount(() => document.body.classList.remove('is-splitting'))
 
     <section
       v-show="!collapsedRight"
-      class="mt-4 min-h-0 min-w-0 min-[900px]:col-start-3 min-[900px]:mt-0 min-[900px]:overflow-hidden"
-      :class="collapsedLeft ? 'min-[900px]:pl-0' : 'min-[900px]:pl-2'"
+      class="mt-4 min-h-0 min-w-0"
+      :class="[
+        !stacked && 'min-[900px]:col-start-3 min-[900px]:mt-0 min-[900px]:overflow-hidden',
+        !stacked && !collapsedLeft && 'min-[900px]:pl-2',
+      ]"
     >
       <slot name="right" />
     </section>

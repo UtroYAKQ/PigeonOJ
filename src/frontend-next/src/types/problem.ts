@@ -80,6 +80,13 @@ export interface ProblemDetail extends ProblemSummary {
   has_spj?: boolean
 }
 
+// 题面与工作台也用于邀请链接；邀请响应不包含发布状态或统计数据。
+export type ProblemMetadata = Pick<ProblemDetail, 'title' | 'time_limit_ms' | 'memory_limit_mb'> &
+  Partial<Pick<ProblemDetail, 'status' | 'visibility' | 'needs_reverification' | 'tags' | 'difficulty' | 'submission_count' | 'accepted_count'>>
+
+export type ProblemWorkbenchProblem = ProblemMetadata &
+  Pick<ProblemDetail, 'id' | 'background' | 'description' | 'input_description' | 'output_description' | 'samples' | 'note' | 'solution'>
+
 /** 特判程序目标状态（GET /problems/:id/spj；暂存优先，code=null 表示目标状态无特判程序） */
 export interface ProblemSpj {
   code: string | null

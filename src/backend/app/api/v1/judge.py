@@ -171,10 +171,15 @@ async def run_problem_code(
     problem_id: uuid.UUID,
     body: SelfTestRequest,
     service: SelfTestServiceDep,
+    problems: ProblemServiceDep,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[SelfTestResultOut]:
     """用户自测：代码 + 自定义输入经判题节点一次性运行，仅回传 stdout（docs/contracts.md §10）。"""
-    order = await service.create_order(user, problem_id, body)
+    if body.invite_token is not None:
+        await problems.authorize_verify_submission(user, problem_id, body.invite_token)
+    order = await service.create_order(
+        user, problem_id, body, invite_authorized=body.invite_token is not None,
+    )
     return ok(await service.run_once(order, user.id))
 
 

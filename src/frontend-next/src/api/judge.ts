@@ -32,5 +32,6 @@ export function runProblemCode(body: SelfTestPayload): Promise<SelfTestResult> {
     language: body.language,
     code: body.code,
     input: body.input ?? '',
+    ...(body.invite_token ? { invite_token: body.invite_token } : {}),
   })
 }

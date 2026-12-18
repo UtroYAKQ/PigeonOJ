@@ -154,7 +154,7 @@ const folded = computed(() => foldable.value && !expanded.value)
     </div>
 
     <template v-if="props.showExplanation">
-      <div v-if="folded" class="mt-3 min-w-0">
+      <div v-if="folded && explanation.trim()" class="mt-3 min-w-0">
         <p class="mb-1 text-[11px] text-muted-foreground">{{ t('problems.detail.explanation') }}</p>
         <pre
           class="max-h-[120px] overflow-hidden whitespace-pre-wrap break-all rounded-md border border-border bg-card px-2.5 py-2 text-[12.5px] leading-5 text-muted-foreground"
@@ -163,7 +163,7 @@ const folded = computed(() => foldable.value && !expanded.value)
         >
       </div>
       <Textarea
-        v-else
+        v-else-if="!folded"
         v-model="explanation"
         :rows="2"
         class="mt-3 min-h-[56px] resize-y text-[12.5px] leading-5"

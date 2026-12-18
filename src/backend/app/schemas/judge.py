@@ -251,6 +251,8 @@ class SelfTestRequest(BaseModel):
     code: str = Field(min_length=1, max_length=65536)
     input: str | None = Field(default=None, max_length=65536)
 
+    invite_token: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
     @field_validator("code")
     @classmethod
     def code_bytes_limit(cls, value: str) -> str:
