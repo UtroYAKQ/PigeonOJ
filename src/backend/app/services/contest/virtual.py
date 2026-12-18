@@ -162,7 +162,7 @@ class VirtualCases:
     async def virtual_preview(self, user, cid):
         _, problems = await self._virtual_context(user, cid)
         repo = self.virtual
-        active = await repo.active(user.id, cid, utcnow())
+        active = await repo.resumable(user.id, cid, utcnow())
         return VirtualPreview(
             active=active.id if active else None,
             solved=await repo.solved(user.id, [p.id for _, p in problems]),
@@ -177,6 +177,9 @@ class VirtualCases:
         # Serialize creation and joining across all rooms for this participant.
         await self.virtual.lock_user(user.id)
         now = utcnow()
+        existing = await self.virtual.resumable(user.id, cid, now)
+        if existing is not None:
+            return _summary(existing, contest.title, contest.team_id, now, logo=contest.logo)
         try:
             start = start_time.astimezone(UTC) if start_time else now
             end = start + (contest.end_time - contest.start_time)

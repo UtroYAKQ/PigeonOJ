@@ -38,7 +38,7 @@ function toSegments(ms: number): CountdownSegment[] {
   ]
 }
 
-/** 未开始 → 距开始；进行中 → 距结束；已结束 → null（恒定文案） */
+/** 未开始 → 距开始；进行中 → 距结束；已结束 → 不显示倒计时 */
 const countdown = computed<{ label: string; segments: CountdownSegment[] } | null>(() => {
   const start = new Date(props.startTime).getTime()
   const end = new Date(props.endTime).getTime()
@@ -51,7 +51,7 @@ const countdown = computed<{ label: string; segments: CountdownSegment[] } | nul
 })
 
 const ariaLabel = computed(() => {
-  if (!countdown.value) return t('contests.detail.contestOver')
+  if (!countdown.value) return ''
   const values = countdown.value.segments.map((segment) => segment.value).join(':')
   return `${countdown.value.label} ${values}`
 })
@@ -102,7 +102,4 @@ const ariaLabel = computed(() => {
       </dl>
     </PopoverContent>
   </Popover>
-  <span v-else class="text-[12px] text-muted-foreground">{{
-    t('contests.detail.contestOver')
-  }}</span>
 </template>

@@ -874,14 +874,14 @@ CHECK (register_end_time <= end_time)
 
 - `contest_virtual_sessions` 保存 id（UUID 主键）、contest_id、user_id（创建者，均为外键）、start_time、end_time、created_at、finished_at（均为 TIMESTAMPTZ，finished_at 仅兼容旧版提前结束记录）及 penalty_factor（INT，创建时罚时分钟数）。保留索引 (user_id, start_time)。
 - `contest_virtual_participants` 保存 session_id、user_id（外键，联合主键）和 joined_at（TIMESTAMPTZ）。索引 (user_id, session_id)。创建者自动加入，无额外管理权限。其他人通过链接主动加入，可在开赛前或赛中加入，截止前重复加入幂等。未加入者只看到比赛概况和人数，赛前对所有人隐藏题目、榜单及提交。
-- 创建和加入时按用户锁定并校验时间冲突。可以预约多场，实际参加的区间不能重叠，首尾相接允许。统一按 UTC 服务端时钟划分 scheduled / running / finished。服务端按原赛时长计算 [start_time, end_time)，不可暂停或提前结束，中途加入者与其他选手同时结束。无需创建定时任务。截止前受理的提交即使迟到判完也有效。过期提交拒绝，赛后补题走原赛入口。
+- 创建和加入时按用户锁定并校验时间冲突。同一原赛已有本人加入的未结束场次（待开始或进行中）时，重复创建直接返回原场次，不重新排期；结束后可再次创建。加入已有场次和预约不同原赛的规则不变，实际参加的区间不能重叠，首尾相接允许。统一按 UTC 服务端时钟划分 scheduled / running / finished。服务端按原赛时长计算 [start_time, end_time)，不可暂停或提前结束，中途加入者与其他选手同时结束。无需创建定时任务。截止前受理的提交即使迟到判完也有效。过期提交拒绝，赛后补题走原赛入口。
 
-以下接口均需登录，前缀为 `/contests/{cid}/virtual-sessions`。时间格式错误、开始时间已过等参数错误返回 1001，团队权限不足 2003，场次归属不符、未加入时访问题目或他人提交等返回 3001，场次时间重叠、原赛不可用或不在操作时间窗返回 3002。
+以下接口均需登录，前缀为 `/contests/{cid}/virtual-sessions`。时间格式错误、需要创建新场次时开始时间已过等参数错误返回 1001，团队权限不足 2003，场次归属不符、未加入时访问题目或他人提交等返回 3001，场次时间重叠、原赛不可用或不在操作时间窗返回 3002。
 
 | 方法 | 相对路径 | 用途 |
 | --- | --- | --- |
-| GET | 根路径 | active（本人正在参加的该原赛虚拟场次 ID）、solved（已通过题数） |
-| POST | 根路径 | 可选 `start_time` 为带时区的未来时间，缺省或 null 即时开赛。返回场次摘要 |
+| GET | 根路径 | active（本人已加入的该原赛未结束虚拟场次 ID；多场时优先返回开始最早者）、solved（已通过题数） |
+| POST | 根路径 | 可选 `start_time` 为带时区的未来时间，缺省或 null 即时开赛。已有未结束场次时忽略新的开始时间并返回原场次摘要 |
 | POST | /{sid}/join | 加入同一场次，返回场次摘要 |
 | GET | /{sid} | 可选 board=auto / room / history；include_records 和 include_board 默认 true，置 false 则分别不读取 records 或 rows/me（空数组/null）。题目统计与本人 pending（待判或评测中）不受投影控制。返回 session、detail（本场比赛详情）、joined、now、frozen、board_mode、me、rows 和 records（本人在本场的提交摘要）。赛前及未加入时 me 为 null，榜单、题目和提交为空 |
 | GET | /{sid}/problems/{pid} | 比赛期间读取题面，隐藏题解、标签和难度 |

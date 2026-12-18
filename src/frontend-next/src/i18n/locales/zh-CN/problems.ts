@@ -248,7 +248,6 @@ export default {
       selfTestFailed: '自测失败',
       selfTestExpand: '展开自测面板',
       selfTestCollapse: '收起自测面板',
-      selfTestResizeHint: '上下拖拽调整面板高度；双击复位',
     },
     preview: {
       title: '题目预览',

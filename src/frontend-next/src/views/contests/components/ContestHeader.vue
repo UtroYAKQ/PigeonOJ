@@ -69,7 +69,7 @@ function formatRange(start: string, end: string): string {
 
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <ToneBadge v-if="virtual" tone="primary" :label="t('contests.virtual.badge')" />
-          <ContestStatusBadge :status="detail.status" />
+          <ContestStatusBadge :status="detail.status" plain />
           <ToneBadge tone="default" :label="detail.rule_type" />
           <ToneBadge
             v-if="detail.my_registration === 'registered'"
@@ -105,7 +105,7 @@ function formatRange(start: string, end: string): string {
         </div>
       </div>
 
-      <div class="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-3">
+      <div class="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 empty:hidden sm:w-auto sm:justify-start sm:gap-3">
         <slot />
         <ContestCountdown
           :start-time="detail.start_time"

@@ -37,7 +37,7 @@ const { t } = useI18n()
       <div class="min-w-0 flex-1">
         <h3 class="text-[14px] font-semibold leading-5"><OverflowText :text="contest.title" :focusable="false" /></h3>
         <div class="mt-1 flex min-h-5 items-center">
-          <ContestStatusBadge :status="contest.status" />
+          <ContestStatusBadge :status="contest.status" plain />
         </div>
       </div>
     </div>

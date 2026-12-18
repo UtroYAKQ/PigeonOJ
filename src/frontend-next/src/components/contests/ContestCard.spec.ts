@@ -25,6 +25,7 @@ describe('ContestCard', () => {
       const title = host.querySelector('h3')
       expect(title?.textContent?.trim()).toBe(contest.title)
       expect(title?.nextElementSibling?.textContent).toContain('已结束')
+      expect(title?.nextElementSibling?.querySelector('[aria-hidden="true"]')).toBeNull()
       expect(host.textContent).not.toContain(contest.description)
       expect(host.textContent).toContain('0 人报名')
     } finally {
@@ -51,7 +52,9 @@ describe('ContestCard', () => {
     )
     app.mount(host)
     try {
-      expect(host.querySelector('h3')?.nextElementSibling?.textContent).toContain('进行中')
+      const status = host.querySelector('h3')?.nextElementSibling
+      expect(status?.textContent).toContain('进行中')
+      expect(status?.querySelector('[aria-hidden="true"]')).toBeNull()
       expect(host.textContent).not.toContain('人报名')
       host
         .querySelector('[role="button"]')

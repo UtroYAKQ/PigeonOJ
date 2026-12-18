@@ -1750,7 +1750,8 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     invite = (await client.get(path, headers=admin_headers)).json()["data"]
     assert not invite["joined"] and invite["detail"]["can_register"]
     assert not invite["detail"]["problems"] and not invite["rows"] and invite["me"] is None
-    assert (await client.post(url, headers=user_headers)).json()["code"] == 3002
+    repeated = (await client.post(url, headers=user_headers)).json()
+    assert repeated["code"] == 0 and repeated["data"]["id"] == sid
     problem = f"{path}/problems/{pid}"
     detail = (await client.get(problem, headers=user_headers)).json()["data"]
     assert not detail["tags"] and not detail["can_view_editorial"]
@@ -1829,6 +1830,7 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
             await db.commit()
         updated = (await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)).json()["data"]
         assert updated["items"][0]["logo"] == "https://example.test/updated-contest-logo.png"
+    assert (await client.get(url, headers=user_headers)).json()["data"]["active"] is None
     again = (await client.post(url, headers=user_headers)).json()["data"]["id"]
     assert again != sid
     assert (await client.get(f"{admin_root}/{again}/submissions", headers=admin_headers)).json()["data"]["total"] == 0
@@ -1864,8 +1866,17 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
     root = f"/api/v1/contests/{cid}/virtual-sessions"
     assert (await client.post(root, headers=admin_headers)).json()["code"] == 2003
     starts = await asyncio.gather(*(client.post(root, headers=user_headers) for _ in range(2)))
-    assert sorted(response.json()["code"] for response in starts) == [0, 3002]
+    results = [response.json() for response in starts]
+    assert all(result["code"] == 0 for result in results), results
     sid = (await client.get(root, headers=user_headers)).json()["data"]["active"]
+    assert {result["data"]["id"] for result in results} == {sid}
+    from app.models.contest import VirtualSession
+
+    async with SessionLocal() as db:
+        sessions = list(await db.scalars(
+            select(VirtualSession).where(VirtualSession.contest_id == uuid_mod.UUID(cid))
+        ))
+        assert len(sessions) == 1
     listing = await client.get("/api/v1/contests/me/virtual-sessions", headers=user_headers)
     assert listing.json()["data"]["items"][0]["team_id"] == tid
     assert listing.json()["data"]["items"][0]["logo"] == logo
@@ -1895,9 +1906,19 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     session = (await create(start))["data"]
     assert session["status"] == "scheduled" and not session["running"]
     assert datetime.fromisoformat(session["end_time"]) == start + timedelta(hours=2)
-    assert (await create(start + timedelta(minutes=30)))["code"] == 3002
-    assert (await create(start + timedelta(hours=2)))["code"] == 0
     sid = session["id"]
+    assert (await client.get(root, headers=user_headers)).json()["data"]["active"] == sid
+    for other_start in (start + timedelta(minutes=30), start + timedelta(hours=2), now):
+        repeated = await create(other_start)
+        assert repeated["code"] == 0 and repeated["data"] == session
+    # Different originals still use interval overlap, not the same-original creation guard.
+    other = await client.post("/api/v1/contests", headers=admin_headers, json=payload)
+    other_root = f'/api/v1/contests/{other.json()["data"]["id"]}/virtual-sessions'
+    for gap, code in [(30, 3002), (120, 0)]:
+        other_start = start + timedelta(minutes=gap)
+        result = await client.post(other_root, headers=user_headers,
+                                   json={"start_time": other_start.isoformat()})
+        assert result.json()["code"] == code, result.text
     path = f"{root}/{sid}"
     problem = f"{path}/problems/{pid}"
     body = {"language": "cpp17", "code": "int main(){}"}
@@ -1918,7 +1939,7 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     assert not waiting["detail"]["problems"] and not waiting["rows"]
     before_start = await state(user_headers, **light)
     assert before_start["detail"]["submissions_scope"] == "denied" and not before_start["pending"]
-    assert (await create(start, admin_headers))["code"] == 3002
+    assert (await create(start, admin_headers))["data"]["id"] == sid
     assert (await client.get(problem, headers=admin_headers)).json()["code"] == 3002
     assert (await client.post(problem + "/submissions", headers=user_headers, json=body)).json()["code"] == 3002
     async with SessionLocal() as db:

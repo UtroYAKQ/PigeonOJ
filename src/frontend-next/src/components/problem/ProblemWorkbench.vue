@@ -156,7 +156,7 @@ onBeforeUnmount(clearEditorPreview)
 
 /**
  * 自测控制台常驻底部：常态只露控制条（自测 / 提交按钮都在这一行），
- * 拖动上方分隔条可自由调整高度，双击复位。高度按 px 持久化，
+ * 拖动上方分隔条可自由调整高度。高度按 px 持久化，
  * 下限保证可读；拖拽 / 展开共用同一上限，保证下次展开沿用同一高度。
  */
 // 默认展开高度按样例输入可读性调高；下限保留 140px 便于手动压缩
@@ -500,27 +500,25 @@ function importSampleInput(input: string): void {
           @focusin="onConsoleFocusIn"
           @focusout="onConsoleFocusOut"
         >
-          <TooltipHint :text="t('problems.detail.selfTestResizeHint')">
-            <button
-              type="button"
-              data-slot="console-handle"
-              class="absolute -top-3.5 left-1/2 z-20 flex h-3.5 w-16 -translate-x-1/2 cursor-pointer touch-none items-center justify-center rounded-t-[6px] border border-b-0 border-border bg-card text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              :aria-label="
-                consoleCollapsed
-                  ? t('problems.detail.selfTestExpand')
-                  : t('problems.detail.selfTestCollapse')
-              "
-              :aria-expanded="!consoleCollapsed"
-              @click="onHandleClick"
-              @pointerdown="onHandlePointerDown"
-              @keydown="onResizeKeydown"
-            >
-              <ChevronDown
-                class="size-3 transition-transform"
-                :class="{ 'rotate-180': consoleCollapsed }"
-              />
-            </button>
-          </TooltipHint>
+          <button
+            type="button"
+            data-slot="console-handle"
+            class="absolute -top-3.5 left-1/2 z-20 flex h-3.5 w-16 -translate-x-1/2 cursor-pointer touch-none items-center justify-center rounded-t-[6px] border border-b-0 border-border bg-card text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            :aria-label="
+              consoleCollapsed
+                ? t('problems.detail.selfTestExpand')
+                : t('problems.detail.selfTestCollapse')
+            "
+            :aria-expanded="!consoleCollapsed"
+            @click="onHandleClick"
+            @pointerdown="onHandlePointerDown"
+            @keydown="onResizeKeydown"
+          >
+            <ChevronDown
+              class="size-3 transition-transform"
+              :class="{ 'rotate-180': consoleCollapsed }"
+            />
+          </button>
           <div class="flex min-h-0 flex-1 flex-col">
             <div
               class="console-toolbar flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5"

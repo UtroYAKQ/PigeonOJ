@@ -6,7 +6,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { Tone } from '@/components/common/tone'
 import type { ContestStatusType } from '@/types'
 
-const props = defineProps<{ status: ContestStatusType }>()
+const props = defineProps<{ status: ContestStatusType; plain?: boolean }>()
 const { t } = useI18n()
 
 const meta = computed<{ label: string; tone: Tone; pulse: boolean }>(() => {
@@ -21,5 +21,5 @@ const meta = computed<{ label: string; tone: Tone; pulse: boolean }>(() => {
 </script>
 
 <template>
-  <ToneBadge :tone="meta.tone" :label="meta.label" dot :pulse="meta.pulse" />
+  <ToneBadge :tone="meta.tone" :label="meta.label" :dot="!plain" :pulse="meta.pulse" />
 </template>

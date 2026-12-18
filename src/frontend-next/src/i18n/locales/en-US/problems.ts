@@ -257,7 +257,6 @@ list: {
       selfTestFailed: 'Self-test failed',
       selfTestExpand: 'Expand self-test panel',
       selfTestCollapse: 'Collapse self-test panel',
-      selfTestResizeHint: 'Drag to resize panel height; double-click to reset',
     },
     submission: {
       title: 'Judging result',

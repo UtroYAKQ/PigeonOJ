@@ -56,6 +56,7 @@ function selectTime(value: number | null) {
 }
 
 function showDialog() {
+  if (!preview.value || preview.value.active) return
   choose(0)
   open.value = true
 }
@@ -65,7 +66,7 @@ function enter(virtual: string) {
 }
 
 async function create() {
-  if (busy.value) return
+  if (busy.value || !preview.value || preview.value.active) return
   if (choice.value !== 0 && (!start.value || start.value <= Date.now())) {
     invalid.value = true
     return
@@ -73,6 +74,7 @@ async function create() {
   busy.value = true
   try {
     const session = await api.start(start.value ?? undefined)
+    preview.value = { ...preview.value, active: session.id }
     open.value = false
     await enter(session.id)
   } catch (error) {
@@ -85,10 +87,10 @@ async function create() {
 
 <template>
   <template v-if="preview">
-    <Button v-if="preview.active" size="sm" @click="enter(preview.active)">{{
-      t('contests.virtual.resume')
-    }}</Button>
-    <Button size="sm" :variant="preview.active ? 'outline' : 'default'" @click="showDialog">
+    <Button v-if="preview.active" size="sm" @click="enter(preview.active)">
+      <Timer class="size-4" aria-hidden="true" />{{ t('contests.virtual.resume') }}
+    </Button>
+    <Button v-else size="sm" @click="showDialog">
       <Timer class="size-4" />{{ t('contests.virtual.title') }}
     </Button>
   </template>

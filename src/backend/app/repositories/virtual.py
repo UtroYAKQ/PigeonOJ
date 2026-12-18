@@ -24,11 +24,15 @@ class VirtualRepository:
             VirtualParticipant, VirtualParticipant.session_id == VirtualSession.id
         ).where(VirtualParticipant.user_id == uid)
 
-    async def active(self, uid, cid, now):
-        return await self.db.scalar(self._mine(uid).where(
-            VirtualSession.contest_id == cid, VirtualSession.finished_at.is_(None),
-            VirtualSession.start_time <= now, VirtualSession.end_time > now,
-        ))
+    async def resumable(self, uid, cid, now):
+        # Legacy memberships can contain multiple non-overlapping future sessions.
+        # The earliest start prefers a running session, then the next scheduled one.
+        return await self.db.scalar(
+            self._mine(uid).where(
+                VirtualSession.contest_id == cid, VirtualSession.finished_at.is_(None),
+                VirtualSession.end_time > now,
+            ).order_by(VirtualSession.start_time, VirtualSession.id).limit(1)
+        )
 
     async def overlaps(self, uid, start, end):
         return await self.db.scalar(self._mine(uid).where(
