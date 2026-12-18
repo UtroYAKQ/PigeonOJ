@@ -154,6 +154,17 @@ class ContestSummary(BaseModel):
     updated_at: datetime
 
 
+class AdminContestRegistration(BaseModel):
+    """正式比赛管理端名单：只展示公开用户资料与原始报名时间。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    user_id: uuid.UUID
+    nickname: str
+    avatar_url: str | None = None
+    registered_at: datetime
+
+
 class ContestDetail(ContestSummary):
     """比赛详情：报名状态与时间窗口能力位；题目仅在看题窗口内携带。"""
 

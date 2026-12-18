@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from '@lucide/vue'
+import { Info, Loader2 } from '@lucide/vue'
+import { useId } from 'vue'
 
 import { Button } from '@/components/ui/button'
-import { formatDateTime } from '@/utils/format'
-import type { ContestDetail } from '@/types'
+import { TooltipHint } from '@/components/ui/tooltip'
 import DateTimeField from '@/components/common/DateTimeField.vue'
 import ContestToolCard from './ContestToolCard.vue'
 
-const props = defineProps<{
-  contest: ContestDetail
+defineProps<{
   freeze: number | null
   /** 正在延迟开赛的分钟数（null = 空闲），用于按钮 loading */
   delayingMinutes: number | null
@@ -29,6 +28,7 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const freezeInputId = useId()
 
 const delayOptions = [
   { minutes: 15, label: 'contests.tools.delayBy15' },
@@ -42,80 +42,61 @@ const extendOptions = [
   { minutes: 60, label: 'contests.tools.extendBy60' },
 ] as const
 
-function freezeDisabledHint(): string {
-  return props.contest.board_frozen
-    ? t('contests.tools.freezeDisabledFrozen')
-    : t('contests.tools.freezeDisabledFinished')
-}
 </script>
 
 <template>
-  <ContestToolCard :title="t('contests.tools.schedule')" :hint="t('contests.tools.extendHint')">
-    <div class="space-y-1.5">
-      <p class="text-[12px] text-muted-foreground">
-        {{ t('contests.tools.currentStart') }} {{ formatDateTime(contest.start_time) }}
-      </p>
+  <ContestToolCard :title="t('contests.tools.schedule')">
+    <div v-if="canDelay || canExtend" class="space-y-1.5">
+      <p class="text-[12px] font-medium">{{ t(canDelay ? 'contests.tools.delayStart' : 'contests.tools.extend') }}</p>
       <div class="flex flex-wrap gap-1.5">
         <Button
-          v-for="option in delayOptions"
+          v-for="option in (canDelay ? delayOptions : extendOptions)"
           :key="option.minutes"
           variant="outline"
           size="sm"
-          :disabled="!canDelay || delayingMinutes !== null"
-          @click="$emit('delayStart', option.minutes)"
+          :disabled="delayingMinutes !== null || extendingMinutes !== null"
+          @click="canDelay ? $emit('delayStart', option.minutes) : $emit('extend', option.minutes)"
         >
-          <Loader2 v-if="delayingMinutes === option.minutes" class="size-3.5 animate-spin" />
+          <Loader2
+            v-if="delayingMinutes === option.minutes || extendingMinutes === option.minutes"
+            class="size-3.5 animate-spin"
+          />
           {{ t(option.label) }}
         </Button>
       </div>
-      <p class="text-[12px] leading-5 text-muted-foreground">
-        {{ canDelay ? t('contests.tools.delaySyncedHint') : t('contests.tools.delayDisabled') }}
-      </p>
     </div>
 
-    <div class="space-y-1.5 border-t border-border pt-3">
-      <p class="text-[12px] text-muted-foreground">
-        {{ t('contests.tools.currentEnd') }} {{ formatDateTime(contest.end_time) }}
-      </p>
-      <div class="flex flex-wrap gap-1.5">
+    <div v-if="canAdjustFreeze" class="space-y-1.5" :class="{ 'border-t border-border pt-2': canDelay || canExtend }">
+      <div class="flex items-center gap-1">
+        <label :for="freezeInputId" class="text-[12px] font-medium">{{ t('contests.tools.freezeAt') }}</label>
+        <TooltipHint :text="t('contests.tools.freezeHint')">
+          <button
+            type="button"
+            class="rounded-sm p-0.5 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            :aria-label="t('contests.tools.freezeHint')"
+          >
+            <Info class="size-3.5" />
+          </button>
+        </TooltipHint>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <DateTimeField
+          :id="freezeInputId"
+          :model-value="freeze"
+          class="min-w-0 flex-1"
+          @update:model-value="$emit('update:freeze', $event)"
+        />
         <Button
-          v-for="option in extendOptions"
-          :key="option.minutes"
           variant="outline"
           size="sm"
-          :disabled="!canExtend || extendingMinutes !== null"
-          @click="$emit('extend', option.minutes)"
+          :aria-label="t('contests.tools.freezeSave')"
+          :disabled="freezeSaving"
+          @click="$emit('saveFreeze')"
         >
-          <Loader2 v-if="extendingMinutes === option.minutes" class="size-3.5 animate-spin" />
-          {{ t(option.label) }}
+          <Loader2 v-if="freezeSaving" class="size-3.5 animate-spin" />
+          {{ t('action.save') }}
         </Button>
       </div>
-      <p v-if="!canExtend" class="text-[12px] text-muted-foreground">
-        {{ t('contests.tools.extendDisabled') }}
-      </p>
-    </div>
-
-    <div class="space-y-1.5 border-t border-border pt-3">
-      <p class="text-[12px] leading-5 text-muted-foreground">
-        {{ t('contests.tools.freezeHint') }}
-      </p>
-      <DateTimeField
-        :model-value="freeze"
-        :disabled="!canAdjustFreeze"
-        @update:model-value="$emit('update:freeze', $event)"
-      />
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="!canAdjustFreeze || freezeSaving"
-        @click="$emit('saveFreeze')"
-      >
-        <Loader2 v-if="freezeSaving" class="size-3.5 animate-spin" />
-        {{ t('contests.tools.freezeSave') }}
-      </Button>
-      <p v-if="!canAdjustFreeze" class="text-[12px] text-muted-foreground">
-        {{ freezeDisabledHint() }}
-      </p>
     </div>
   </ContestToolCard>
 </template>

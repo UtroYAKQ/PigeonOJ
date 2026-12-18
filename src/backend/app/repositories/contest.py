@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from types import SimpleNamespace
-from sqlalchemy import case, delete, distinct, func, or_, select
+from sqlalchemy import Row, case, delete, distinct, func, or_, select
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -23,6 +23,7 @@ from app.models.contest import (
 from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.team import TeamProblemRef
+from app.models.user import User
 
 
 class ContestRepository:
@@ -181,6 +182,42 @@ class ContestRepository:
     async def register(self, registration: ContestRegistration) -> None:
         self.db.add(registration)
         await self.db.flush()
+
+    async def list_contest_registrations(
+        self,
+        contest_id: uuid.UUID,
+        *,
+        page: int,
+        page_size: int,
+        keyword: str | None = None,
+    ) -> tuple[list[Row[tuple[uuid.UUID, str, str | None, datetime]]], int]:
+        """实际报名名单与 registered_count 同口径，不加载用户敏感字段。"""
+        conditions = [
+            ContestRegistration.contest_id == contest_id,
+            ContestRegistration.status == RegistrationStatus.REGISTERED,
+        ]
+        if keyword and (needle := keyword.strip()):
+            conditions.append(User.nickname.icontains(needle, autoescape=True))
+        rows_query = (
+            select(
+                ContestRegistration.user_id,
+                User.nickname,
+                User.avatar_url,
+                ContestRegistration.created_at.label("registered_at"),
+            )
+            .select_from(ContestRegistration)
+            .join(User, User.id == ContestRegistration.user_id)
+            .where(*conditions)
+        )
+        total = await self.db.scalar(
+            rows_query.with_only_columns(func.count(), maintain_column_froms=True)
+        )
+        rows = await self.db.execute(
+            rows_query.order_by(ContestRegistration.created_at.desc(), ContestRegistration.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(rows.all()), int(total or 0)
 
     async def list_user_registrations(
         self, user_id: uuid.UUID, *, page: int, page_size: int, status: str | None,

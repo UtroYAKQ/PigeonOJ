@@ -1,0 +1,195 @@
+import { createApp, h, reactive } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ContestDetail } from '@/types'
+import { TooltipProvider } from '@/components/ui/tooltip'
+
+const route = reactive({
+  params: { cid: 'contest-a' } as { cid: string; teamId?: string },
+  query: {} as Record<string, string | undefined>,
+})
+const roles = reactive({ isAdmin: true, isLoggedIn: true })
+const replace = vi.fn(async (location: { query: typeof route.query }) => {
+  route.query = location.query
+})
+const push = vi.fn()
+
+vi.mock('vue-router', () => ({
+  useRoute: () => route,
+  useRouter: () => ({ replace, push }),
+}))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/stores/user', () => ({ useUserStore: () => roles }))
+vi.mock('@/api/admin', () => ({ adminListContestRegistrations: vi.fn() }))
+vi.mock('@/api/contests', () => ({
+  getContest: vi.fn(),
+  delayContestStart: vi.fn(),
+  extendContest: vi.fn(),
+  unfreezeContestBoard: vi.fn(),
+  updateContestAnnouncement: vi.fn(),
+  updateContestFreezeTime: vi.fn(),
+}))
+vi.mock('@/api/teams', () => ({
+  getTeamContest: vi.fn(),
+  delayTeamContestStart: vi.fn(),
+  extendTeamContest: vi.fn(),
+  unfreezeTeamContestBoard: vi.fn(),
+  updateTeamContestAnnouncement: vi.fn(),
+  updateTeamContestFreezeTime: vi.fn(),
+}))
+vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
+vi.mock('@/utils/feedback', () => ({ confirmDialog: vi.fn(), message: { error: vi.fn() } }))
+vi.mock('./contest-components/ContestAnnouncementCard.vue', () => ({
+  default: { template: '<div>Manage announcement</div>' },
+}))
+vi.mock('./contest-components/ContestScheduleCard.vue', () => ({
+  default: { template: '<div>Manage schedule</div>' },
+}))
+vi.mock('@/components/common/UserProfileLink.vue', () => ({
+  default: { props: ['nickname'], template: '<a>{{nickname}}</a>' },
+}))
+vi.mock('@/components/common/BaseAvatar.vue', () => ({
+  default: { props: ['src'], template: '<span :data-avatar="src" />' },
+}))
+vi.mock('@/components/common/PaginatedTable.vue', async () => {
+  const { h } = await import('vue')
+  return {
+    default: {
+      props: ['columns', 'data'],
+      emits: ['update:page'],
+      setup(
+        props: { columns: Array<{ cell?: (row: unknown, index: number) => import('vue').VNodeChild }>; data: unknown[] },
+        { emit }: { emit: (event: 'update:page', page: number) => void },
+      ) {
+        return () => h('div', [
+          h('button', { type: 'button', class: 'next-page', onClick: () => emit('update:page', 2) }, 'Next page'),
+          ...props.data.map((row, i) =>
+            h('div', props.columns.map((c) => h('div', c.cell?.(row, i) ?? ''))),
+          ),
+        ])
+      },
+    },
+  }
+})
+vi.mock('@/views/contests/components/StandingsPanel.vue', () => ({
+  default: {
+    props: { contextBase: String, forceReveal: Boolean },
+    template: '<div :data-board-path="contextBase" :data-reveal="forceReveal"><slot name="board-mode" /></div>',
+  },
+}))
+vi.mock('@/views/contests/components/SubmissionsPanel.vue', () => ({
+  default: { props: ['contextBase'], template: '<div :data-submissions-path="contextBase" />' },
+}))
+
+import { adminListContestRegistrations } from '@/api/admin'
+import { getContest } from '@/api/contests'
+import { getTeamContest } from '@/api/teams'
+import AdminContestToolsView from './AdminContestToolsView.vue'
+
+const contest: ContestDetail = {
+  id: 'contest-a',
+  title: 'Formal Contest',
+  contest_type: 'public',
+  rule_type: 'ACM',
+  start_time: '2026-03-01T00:00:00Z',
+  end_time: '2026-03-01T02:00:00Z',
+  register_start_time: '2026-02-28T12:00:00Z',
+  register_end_time: '2026-03-01T01:00:00Z',
+  freeze_time: null,
+  board_frozen: false,
+  status: 'running',
+  registered_count: 21,
+  problem_count: 1,
+  created_at: '2026-02-27T00:00:00Z',
+  updated_at: '2026-02-27T00:00:00Z',
+  can_manage: true,
+  can_register: false,
+  can_view_problems: true,
+  can_submit: false,
+  submissions_scope: 'all',
+  problems: [],
+}
+
+async function mount(run: (host: HTMLDivElement) => Promise<void>): Promise<void> {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({ render: () => h(TooltipProvider, null, { default: () => h(AdminContestToolsView) }) })
+  app.mount(host)
+  try {
+    await vi.waitFor(() => expect(host.textContent).toContain('Formal Contest'))
+    await run(host)
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  route.params = { cid: 'contest-a' }
+  route.query = {}
+  roles.isAdmin = true
+  vi.mocked(getContest).mockResolvedValue(contest)
+  vi.mocked(getTeamContest).mockResolvedValue({ ...contest, contest_type: 'team' })
+  vi.mocked(adminListContestRegistrations).mockImplementation(async (_id, query) => ({
+    items: [{
+      user_id: 'user-a', nickname: 'Actual registrant', avatar_url: '/actual-avatar.webp',
+      registered_at: '2026-02-28T12:30:00Z',
+    }],
+    page: query?.page ?? 1,
+    page_size: query?.page_size ?? 20,
+    total: 21,
+  }))
+})
+
+describe('AdminContestToolsView', () => {
+  it('loads the actual roster only in the registrations tab and paginates server-side', async () => {
+    await mount(async (host) => {
+      expect(host.textContent).toContain('Manage announcement')
+      expect(host.textContent).toContain('Manage schedule')
+      expect(adminListContestRegistrations).not.toHaveBeenCalled()
+      route.query = { tab: 'registrations' }
+      await vi.waitFor(() => expect(host.textContent).toContain('Actual registrant'))
+      expect(host.querySelector('[data-avatar="/actual-avatar.webp"]')).toBeTruthy()
+      expect(adminListContestRegistrations).toHaveBeenCalledWith('contest-a', { page: 1, page_size: 20 })
+      host.querySelector<HTMLButtonElement>('.next-page')?.click()
+      await vi.waitFor(() =>
+        expect(adminListContestRegistrations).toHaveBeenLastCalledWith('contest-a', { page: 2, page_size: 20 }),
+      )
+    })
+  })
+
+  it('keeps the real board and submissions in the admin tab context', async () => {
+    await mount(async (host) => {
+      route.query = { tab: 'submissions' }
+      await vi.waitFor(() => expect(host.querySelector('[data-submissions-path="/admin/contests/contest-a"]')).toBeTruthy())
+      route.query = { tab: 'board' }
+      await vi.waitFor(() => expect(host.querySelector('[data-board-path="/admin/contests/contest-a"][data-reveal="true"]')).toBeTruthy())
+      expect(host.textContent).not.toContain('contests.tools.scrollboardOpen')
+    })
+  })
+
+  it('shows end-of-contest actions in the board tab, not as disabled overview buttons', async () => {
+    vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'finished', board_frozen: true })
+    await mount(async (host) => {
+      expect(host.textContent).not.toContain('Manage schedule')
+      expect(host.textContent).not.toContain('contests.tools.scrollboardOpen')
+      route.query = { tab: 'board' }
+      await vi.waitFor(() => expect(host.textContent).toContain('contests.tools.scrollboardOpen'))
+      expect(host.textContent).toContain('contests.detail.unfreeze')
+    })
+  })
+
+  it('does not request the site roster for a team manager following a registrations deep link', async () => {
+    route.params = { cid: 'contest-a', teamId: 'team-a' }
+    route.query = { tab: 'registrations' }
+    roles.isAdmin = false
+    await mount(async (host) => {
+      expect(getTeamContest).toHaveBeenCalledWith('team-a', 'contest-a')
+      expect(host.textContent).toContain('Manage announcement')
+      expect(host.textContent).not.toContain('contests.tools.registrations')
+      expect(adminListContestRegistrations).not.toHaveBeenCalled()
+      route.query = { tab: 'board' }
+      await vi.waitFor(() => expect(host.querySelector('[data-board-path="/teams/team-a/contests/contest-a"]')).toBeTruthy())
+    })
+  })
+})

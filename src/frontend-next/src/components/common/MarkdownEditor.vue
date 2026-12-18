@@ -29,6 +29,8 @@ const props = withDefaults(
     placeholder?: string
     minHeight?: string
     compact?: boolean
+    fill?: boolean
+    ariaLabel?: string
     /** 题面等受管内容开启；社区用户内容保持 false */
     enableHtml?: boolean
   }>(),
@@ -136,8 +138,8 @@ function withSelectionLink(): void {
 </script>
 
 <template>
-  <Card class="overflow-hidden">
-    <div class="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/40 p-1">
+  <Card class="overflow-hidden" :class="fill ? 'flex min-h-0 flex-1 flex-col' : ''">
+    <div class="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border bg-muted/40 p-1">
       <Button
         type="button"
         variant="ghost"
@@ -259,12 +261,19 @@ function withSelectionLink(): void {
       ref="textarea"
       :value="value"
       :placeholder="placeholder"
-      :style="{ minHeight }"
-      class="block w-full resize-y border-0 bg-transparent p-3 font-mono text-[13px] leading-6 outline-none placeholder:text-muted-foreground"
+      :aria-label="ariaLabel"
+      :style="fill ? undefined : { minHeight }"
+      class="block w-full border-0 bg-transparent p-3 font-mono text-[13px] leading-6 outline-none placeholder:text-muted-foreground"
+      :class="fill ? 'min-h-0 flex-1 resize-none overflow-y-auto [scrollbar-width:none]' : 'resize-y'"
       @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
       @paste="onPaste"
     />
-    <div v-show="tab === 'preview'" :style="{ minHeight }" class="overflow-auto p-4">
+    <div
+      v-show="tab === 'preview'"
+      :style="fill ? undefined : { minHeight }"
+      class="overflow-auto p-4"
+      :class="fill ? 'min-h-0 flex-1 [scrollbar-width:none]' : ''"
+    >
       <MarkdownView v-if="value" :source="value" :enable-html="enableHtml" />
       <p v-else class="text-sm text-muted-foreground">{{ placeholder || t('editor.empty') }}</p>
     </div>

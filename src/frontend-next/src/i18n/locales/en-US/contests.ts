@@ -149,10 +149,15 @@
       collapseAnnouncement: 'Show less',
     },
     tools: {
+      overview: 'Overview',
+      registrations: 'Registrations',
+      registeredAt: 'Registered at',
+      noRegistrations: 'No matching registrations',
       title: 'Contest tools',
       titleOf: 'Contest tools · {title}',
       preview: 'Preview',
       announcement: 'Announcement',
+      editAnnouncement: 'Edit announcement',
       announcementPlaceholder:
         'Write the announcement (Markdown supported); save empty to clear it',
       announcementHint:
@@ -172,6 +177,7 @@
       scrollboardAcmOnly: 'Scoreboard reveal only supports ACM contests; IOI contests have no reveal phase',
       shortcuts: 'Shortcuts',
       boardOps: 'Board actions',
+      publicBoard: 'Public scoreboard',
       realBoard: 'Real scoreboard',
       realBoardHint: 'View the real scoreboard including frozen-period results (admins only)',
       realBoardDisabled: 'Available after the contest starts',

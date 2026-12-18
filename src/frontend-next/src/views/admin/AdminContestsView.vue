@@ -85,12 +85,6 @@ function openRealBoard(row: ContestSummary): void {
   void router.push(`/admin/contests/${row.id}/board`)
 }
 
-/** 赛前点进编辑向导；开赛后进赛时工具 */
-function openContest(row: ContestSummary): void {
-  if (row.status === 'scheduled') openManage(row)
-  else openTools(row)
-}
-
 onMounted(() => {
   void load()
 })
@@ -248,7 +242,7 @@ const typeTabs = computed(() => [
       :page-sizes="[20, 50, 100]"
       show-size-picker
       :empty-text="t('contests.list.empty')"
-      :row-click="openContest"
+      :row-click="openTools"
       @update:page="
         (value: number) => {
           changePage(value)

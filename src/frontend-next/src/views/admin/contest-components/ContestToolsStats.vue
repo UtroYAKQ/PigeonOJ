@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Copy } from '@lucide/vue'
-
-import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/utils/format'
 import type { ContestDetail } from '@/types'
 
 const props = defineProps<{ contest: ContestDetail }>()
-
-defineEmits<{ copy: [] }>()
 
 const { t } = useI18n()
 
@@ -59,35 +54,29 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="grid shrink-0 gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2 xl:grid-cols-5"
+    class="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-border bg-muted/30 px-3 py-2 max-[360px]:grid-cols-4 max-[360px]:gap-x-1.5 sm:grid-cols-4"
   >
     <div class="min-w-0 space-y-0.5">
       <p class="text-[11.5px] text-muted-foreground">{{ countdown.label }}</p>
-      <p class="text-[18px] font-semibold leading-6 tabular-nums tracking-wide">
+      <p class="text-[16px] font-semibold leading-5 tabular-nums tracking-wide max-[360px]:text-[13px] max-[360px]:tracking-normal">
         {{ countdown.value }}
       </p>
     </div>
     <div class="min-w-0 space-y-0.5">
       <p class="text-[11.5px] text-muted-foreground">{{ t('contests.detail.registeredCount') }}</p>
-      <p class="text-[18px] font-semibold leading-6 tabular-nums">{{ contest.registered_count }}</p>
+      <p class="text-[16px] font-semibold leading-5 tabular-nums">{{ contest.registered_count }}</p>
     </div>
     <div class="min-w-0 space-y-0.5">
       <p class="text-[11.5px] text-muted-foreground">{{ t('contests.detail.problems') }}</p>
-      <p class="text-[18px] font-semibold leading-6 tabular-nums">{{ contest.problem_count }}</p>
+      <p class="text-[16px] font-semibold leading-5 tabular-nums">{{ contest.problem_count }}</p>
     </div>
     <div class="min-w-0 space-y-0.5">
       <p class="text-[11.5px] text-muted-foreground">{{ t('contests.tools.freezeAt') }}</p>
-      <p class="text-[13px] font-semibold leading-6 tabular-nums">
+      <p class="text-[13px] font-semibold leading-5 tabular-nums max-[360px]:text-[11px] max-[360px]:leading-4">
         {{
           contest.freeze_time ? formatDateTime(contest.freeze_time) : t('contests.tools.noFreeze')
         }}
       </p>
-    </div>
-    <div class="flex items-end xl:items-center">
-      <Button variant="outline" size="sm" @click="$emit('copy')">
-        <Copy class="size-3.5" />
-        {{ t('contests.tools.copyLink') }}
-      </Button>
     </div>
   </section>
 </template>

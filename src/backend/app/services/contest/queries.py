@@ -24,6 +24,7 @@ from app.models.problem import Problem
 from app.models.user import User
 from app.repositories.contest import ContestRepository
 from app.schemas.contest import (
+    AdminContestRegistration,
     ContestDetail,
     ContestProblemItemOut,
     ContestSubmissionItem,
@@ -49,6 +50,21 @@ class ContestQueryCases:
             page=page, page_size=page_size, status=status, keyword=keyword
         )
         return await self._to_summaries(self.repo, rows), total
+
+    async def list_admin_registrations(
+        self,
+        contest_id: uuid.UUID,
+        *,
+        page: int,
+        page_size: int,
+        keyword: str | None = None,
+    ) -> tuple[list[AdminContestRegistration], int]:
+        """站点管理端正式比赛名单（包括团队比赛）。"""
+        await self._get_contest(contest_id)
+        rows, total = await self.repo.list_contest_registrations(
+            contest_id, page=page, page_size=page_size, keyword=keyword,
+        )
+        return [AdminContestRegistration.model_validate(row) for row in rows], total
 
     async def get_detail(self, contest_id: uuid.UUID, viewer: User | None) -> ContestDetail:
         contest = await self._get_contest(contest_id)

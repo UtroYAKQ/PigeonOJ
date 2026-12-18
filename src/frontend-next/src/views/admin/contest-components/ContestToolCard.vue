@@ -5,7 +5,7 @@ defineProps<{ title: string; hint?: string }>()
 </script>
 
 <template>
-  <Card class="flex flex-col gap-3 p-4">
+  <Card class="flex flex-col gap-2 p-3">
     <div class="space-y-1">
       <h2 class="text-[13.5px] font-semibold leading-5">{{ title }}</h2>
       <p v-if="hint" class="text-[12px] leading-5 text-muted-foreground">{{ hint }}</p>
