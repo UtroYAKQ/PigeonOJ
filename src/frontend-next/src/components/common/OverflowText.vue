@@ -1,0 +1,101 @@
+<script lang="ts">
+// A single observer for tables and lists rather than one observer per cell.
+const measurements = new WeakMap<Element, () => void>()
+let observer: ResizeObserver | undefined
+
+function observeText(el: HTMLElement, measure: () => void): void {
+  measurements.set(el, measure)
+  if (typeof ResizeObserver !== 'undefined') {
+    observer ??= new ResizeObserver((entries) => {
+      for (const entry of entries) measurements.get(entry.target)?.()
+    })
+    observer.observe(el)
+  }
+}
+
+function unobserveText(el: HTMLElement): void {
+  measurements.delete(el)
+  observer?.unobserve(el)
+}
+</script>
+
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
+defineOptions({ inheritAttrs: false })
+
+const props = withDefaults(defineProps<{
+  text?: string | null
+  lines?: number
+  /** Controls already reachable with Tab don't need a second tab stop. */
+  focusable?: boolean
+}>(), { text: '', lines: 1, focusable: true })
+
+const target = ref<HTMLSpanElement>()
+const clipped = ref(false)
+const open = ref(false)
+let focusControl: HTMLElement | null | undefined
+const lineClamp = computed(() => props.lines > 1 ? { WebkitLineClamp: String(props.lines) } : undefined)
+
+function measure(): void {
+  const el = target.value
+  clipped.value = Boolean(el && el.clientWidth > 0 && (
+    el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight
+  ))
+  if (!clipped.value) open.value = false
+}
+
+function updateOpen(value: boolean): void {
+  if (value) measure()
+  open.value = value && clipped.value
+}
+
+function showOnControlFocus(): void {
+  if (focusControl?.matches(':focus-visible')) updateOpen(true)
+}
+
+function hideOnControlBlur(): void {
+  updateOpen(false)
+}
+
+onMounted(() => {
+  if (target.value) observeText(target.value, measure)
+  if (!props.focusable) {
+    focusControl = target.value?.parentElement?.closest<HTMLElement>(
+      'a[href],button,summary,[role="button"],[role="link"]',
+    )
+    focusControl?.addEventListener('focus', showOnControlFocus)
+    focusControl?.addEventListener('blur', hideOnControlBlur)
+  }
+  measure()
+})
+onBeforeUnmount(() => {
+  if (target.value) unobserveText(target.value)
+  focusControl?.removeEventListener('focus', showOnControlFocus)
+  focusControl?.removeEventListener('blur', hideOnControlBlur)
+})
+watch(() => [props.text, props.lines], measure, { flush: 'post' })
+</script>
+
+<template>
+  <Tooltip :open="open" @update:open="updateOpen">
+    <TooltipTrigger as-child>
+      <span
+        ref="target"
+        v-bind="$attrs"
+        class="min-w-0 max-w-full rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+        :class="lines > 1 ? 'overflow-hidden whitespace-normal [-webkit-box-orient:vertical] [display:-webkit-box]' : 'block truncate'"
+        :style="lineClamp"
+        :tabindex="focusable && clipped ? 0 : undefined"
+        @pointerenter="measure"
+        @focus="measure"
+      >{{ text }}</span>
+    </TooltipTrigger>
+    <TooltipContent
+      v-if="clipped && text"
+      :side-offset="6"
+      class="whitespace-pre-wrap [overflow-wrap:anywhere]"
+    >{{ text }}</TooltipContent>
+  </Tooltip>
+</template>

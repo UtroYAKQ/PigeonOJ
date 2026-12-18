@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 /** 关注 / 已关注 / 回关按钮：统一承载社交列表与搜索弹窗的关注动作。 */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -8,6 +9,8 @@ import { followUser, unfollowUser } from '@/api/users'
 import { Button } from '@/components/ui/button'
 import { message } from '@/utils/feedback'
 import type { FollowState } from '@/types'
+
+defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
   defineProps<{
@@ -66,19 +69,21 @@ async function toggle(): Promise<void> {
 </script>
 
 <template>
-  <Button
-    type="button"
-    :size="size"
-    :variant="following ? 'secondary' : 'default'"
-    :disabled="pending"
-    :aria-pressed="following"
-    :title="following ? t('social.unfollow') : label"
-    class="min-w-[62px]"
-    @click.stop="toggle"
-  >
-    <Loader2 v-if="pending" class="size-3.5 animate-spin" />
-    <UserCheck v-else-if="following" class="size-3.5" />
-    <UserPlus v-else class="size-3.5" />
-    {{ label }}
-  </Button>
+  <TooltipHint :text="following ? t('social.unfollow') : label">
+    <Button
+      v-bind="$attrs"
+      type="button"
+      :size="size"
+      :variant="following ? 'secondary' : 'default'"
+      :disabled="pending"
+      :aria-pressed="following"
+      class="min-w-[62px]"
+      @click.stop="toggle"
+    >
+      <Loader2 v-if="pending" class="size-3.5 animate-spin" />
+      <UserCheck v-else-if="following" class="size-3.5" />
+      <UserPlus v-else class="size-3.5" />
+      {{ label }}
+    </Button>
+  </TooltipHint>
 </template>

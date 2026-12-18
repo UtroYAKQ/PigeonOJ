@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -87,12 +88,8 @@ async function logout(): Promise<void> {
       >
         <BrandMark size="sm" />
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[13.5px] font-semibold leading-4">
-            {{ appStore.siteName }}
-          </span>
-          <span class="block truncate text-[11.5px] leading-4 text-muted-foreground">
-            {{ subtitle }}
-          </span>
+          <OverflowText class="block truncate text-[13.5px] font-semibold leading-4" :text="appStore.siteName" :focusable="false" />
+          <OverflowText class="block truncate text-[11.5px] leading-4 text-muted-foreground" :text="subtitle" :focusable="false" />
         </span>
       </router-link>
       <button
@@ -132,7 +129,7 @@ async function logout(): Promise<void> {
               class="size-[17px] shrink-0"
               :stroke-width="1.8"
             />
-            <span class="min-w-0 flex-1 truncate text-left">{{ item.label }}</span>
+            <OverflowText class="min-w-0 flex-1 truncate text-left" :text="item.label" :focusable="false" />
             <span v-if="item.badge" class="text-[11px] tabular-nums text-muted-foreground">
               {{ item.badge }}
             </span>
@@ -166,12 +163,8 @@ async function logout(): Promise<void> {
               :size="30"
             />
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-[13px] font-medium leading-4">
-                {{ userStore.user.nickname }}
-              </span>
-              <span class="block truncate text-[11.5px] leading-4 text-muted-foreground">
-                {{ userStore.user.email }}
-              </span>
+              <OverflowText class="block truncate text-[13px] font-medium leading-4" :text="userStore.user.nickname" :focusable="false" />
+              <OverflowText class="block truncate text-[11.5px] leading-4 text-muted-foreground" :text="userStore.user.email" :focusable="false" />
             </span>
             <ChevronUp class="size-3.5 shrink-0 text-muted-foreground" />
           </button>

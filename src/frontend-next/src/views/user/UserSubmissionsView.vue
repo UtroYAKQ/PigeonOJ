@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 /** 最近提交（/user/submissions）：分页表格，数据来自 GET /users/me/submissions。 */
 import { computed, h, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -90,13 +91,12 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
         {
           type: 'button',
           class: 'max-w-full truncate text-left font-medium hover:underline',
-          title: row.problem_title,
           onClick: (event: MouseEvent) => {
             event.stopPropagation()
             openProblem(row)
           },
         },
-        row.problem_title,
+        [h(OverflowText, { text: row.problem_title, focusable: false })],
       ),
   },
   {

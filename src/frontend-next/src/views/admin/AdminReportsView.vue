@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -144,12 +145,8 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
     title: t('admin.reports.target'),
     cell: (row) =>
       h('div', { class: 'min-w-0 space-y-0.5' }, [
-        h(
-          'div',
-          { class: 'truncate text-[13px]', title: targetText(row) },
-          targetText(row),
-        ),
-        h('div', { class: 'truncate font-mono text-[11px] text-muted-foreground' }, row.target_id),
+        h(OverflowText, { text: targetText(row), class: 'text-[13px]' }),
+        h(OverflowText, { text: row.target_id, class: 'font-mono text-[11px] text-muted-foreground' }),
       ]),
   },
   {
@@ -162,7 +159,7 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
     key: 'reason',
     title: t('admin.reports.reason'),
     cell: (row) =>
-      h('span', { class: 'line-clamp-2 text-[12.5px]', title: row.reason }, row.reason),
+      h(OverflowText, { text: row.reason, lines: 2, class: 'text-[12.5px]' }),
   },
   {
     key: 'status',

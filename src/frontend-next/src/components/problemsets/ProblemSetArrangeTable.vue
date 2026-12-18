@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronUp, GripVertical, Trash2 } from '@lucide/vue'
@@ -157,9 +158,9 @@ function difficulty(item: ProblemSetItem): string {
             class="min-w-0 truncate text-left text-[13px] font-medium text-foreground transition-colors hover:text-primary hover:underline"
             @click.stop="emit('preview', item)"
           >
-            {{ item.title }}
+            <OverflowText :text="item.title" :focusable="false" />
           </button>
-          <span v-else class="min-w-0 truncate text-[13px] font-medium">{{ item.title }}</span>
+          <OverflowText v-else class="min-w-0 truncate text-[13px] font-medium" :text="item.title" />
           <span class="text-[12.5px] tabular-nums text-muted-foreground">{{ difficulty(item) }}</span>
           <span class="text-[12.5px] tabular-nums text-muted-foreground">{{ limits(item) }}</span>
           <span class="flex items-center justify-end gap-0.5">

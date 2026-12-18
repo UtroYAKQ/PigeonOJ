@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
+import { TooltipHint } from '@/components/ui/tooltip'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -255,19 +257,23 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     key: 'id',
     title: t('admin.submissions.submissionId'),
     width: '112px',
-    cell: (row) => h('code', { title: row.id, class: 'text-[12px]' }, `#${row.id.slice(0, 8)}`),
+    cell: (row) => h(TooltipHint, { text: row.id }, {
+      default: () => h('code', { tabindex: 0, class: 'text-[12px]' }, `#${row.id.slice(0, 8)}`),
+    }),
   },
   {
     key: 'problem_id',
     title: t('admin.submissions.problemId'),
     width: '110px',
     cell: (row) =>
-      h('code', { class: 'text-[12px] text-muted-foreground' }, `#${row.problem_id.slice(0, 8)}`),
+      h(TooltipHint, { text: row.problem_id }, {
+        default: () => h('code', { tabindex: 0, class: 'text-[12px] text-muted-foreground' }, `#${row.problem_id.slice(0, 8)}`),
+      }),
   },
   {
     key: 'problem_title',
     title: t('admin.submissions.problem'),
-    cell: (row) => h('span', { class: 'font-medium' }, row.problem_title ?? '—'),
+    cell: (row) => h(OverflowText, { text: row.problem_title ?? '—', class: 'font-medium' }),
   },
   {
     key: 'problem_scope',
@@ -279,7 +285,7 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
       const name = [row.org_name, row.team_name].filter(Boolean).join(' / ')
       return h('div', [
         h(ToneBadge, { tone: meta.tone, label: t(meta.labelKey) }),
-        name && h('div', { class: 'max-w-24 truncate text-xs', title: name }, name),
+        name && h(OverflowText, { text: name, class: 'max-w-24 text-xs' }),
       ])
     },
   },
@@ -293,8 +299,8 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
       const info = [row.rule_type, row.contest_phase && t(`teams.hw.${row.contest_phase}`),
         row.is_late && t('teams.hw.late')]
       return h('div', [
-        h('div', { class: 'max-w-36 truncate', title }, title),
-        h('div', { class: 'text-xs text-muted-foreground' }, info.filter(Boolean).join(' · ')),
+        h(OverflowText, { text: title, class: 'max-w-36' }),
+        h(OverflowText, { text: info.filter(Boolean).join(' · '), class: 'text-xs text-muted-foreground' }),
       ])
     },
   },

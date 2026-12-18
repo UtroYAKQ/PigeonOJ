@@ -2,6 +2,7 @@
  * 系统日志列定义：请求 / 登录 / 异常三类表格列，与 CSV 导出口径一致。
  * 从 AdminLogsView 拆出，避免单文件超长；异常列的「堆栈」动作由宿主注入。
  */
+import OverflowText from '@/components/common/OverflowText.vue'
 import { h } from 'vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 
@@ -30,7 +31,7 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'request_id',
       title: t('admin.logs.requestId'),
       width: '128px',
-      cell: (row) => h('span', { class: mono, title: row.request_id }, row.request_id),
+      cell: (row) => h(OverflowText, { text: row.request_id, class: mono }),
     },
     {
       key: 'nickname',
@@ -48,11 +49,7 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'path',
       title: t('admin.logs.path'),
       cell: (row) =>
-        h(
-          'span',
-          { class: 'block max-w-[320px] truncate font-mono text-[12px]', title: row.path },
-          row.path,
-        ),
+        h(OverflowText, { text: row.path, class: 'max-w-[320px] font-mono text-[12px]' }),
     },
     {
       key: 'status_code',
@@ -65,7 +62,7 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'ip_address',
       title: 'IP',
       width: '112px',
-      cell: (row) => h('span', { class: mono }, row.ip_address ?? '--'),
+      cell: (row) => h(OverflowText, { text: row.ip_address ?? '--', class: mono }),
     },
     { key: 'location', title: t('admin.logs.location'), cell: (row) => row.location ?? '--' },
     {
@@ -112,7 +109,7 @@ export function loginLogColumns(t: Translate): AppTableColumn<LoginLogRow>[] {
       key: 'ip_address',
       title: 'IP',
       width: '112px',
-      cell: (row) => h('span', { class: mono }, row.ip_address ?? '--'),
+      cell: (row) => h(OverflowText, { text: row.ip_address ?? '--', class: mono }),
     },
     { key: 'location', title: t('admin.logs.location'), cell: (row) => row.location ?? '--' },
     {
@@ -167,17 +164,13 @@ export function exceptionLogColumns(
       key: 'message',
       title: t('admin.logs.message'),
       cell: (row) =>
-        h(
-          'span',
-          { class: 'block max-w-[460px] truncate text-[12.5px]', title: row.message },
-          row.message,
-        ),
+        h(OverflowText, { text: row.message, class: 'max-w-[460px] text-[12.5px]' }),
     },
     {
       key: 'request_id',
       title: t('admin.logs.requestId'),
       width: '128px',
-      cell: (row) => h('span', { class: mono }, row.request_id ?? '--'),
+      cell: (row) => h(OverflowText, { text: row.request_id ?? '--', class: mono }),
     },
     {
       key: 'actions',

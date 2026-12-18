@@ -4,6 +4,7 @@
   generic="T extends Pick<ContestSummary, 'title' | 'status' | 'start_time' | 'end_time' | 'logo'> & Partial<Pick<ContestSummary, 'registered_count'>>"
 >
 import { useI18n } from 'vue-i18n'
+import OverflowText from '@/components/common/OverflowText.vue'
 import { Users } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
@@ -34,9 +35,7 @@ const { t } = useI18n()
         class="shrink-0"
       />
       <div class="min-w-0 flex-1">
-        <h3 :title="contest.title" class="truncate text-[14px] font-semibold leading-5">
-          {{ contest.title }}
-        </h3>
+        <h3 class="text-[14px] font-semibold leading-5"><OverflowText :text="contest.title" :focusable="false" /></h3>
         <div class="mt-1 flex min-h-5 items-center">
           <ContestStatusBadge :status="contest.status" />
         </div>
@@ -53,9 +52,7 @@ const { t } = useI18n()
     <div
       class="mt-auto flex items-center justify-end gap-2 border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
-      <span class="truncate">
-        {{ formatDateTimeRange(contest.start_time, contest.end_time) }}
-      </span>
+      <OverflowText class="truncate" :text="formatDateTimeRange(contest.start_time, contest.end_time)" :focusable="false" />
     </div>
   </EntityCard>
 </template>

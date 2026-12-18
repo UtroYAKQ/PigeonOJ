@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -241,9 +242,8 @@ onMounted(() => {
                     <div class="flex min-w-0 items-center gap-2">
                       <ItemTitle
                         class="w-auto min-w-0 flex-1 truncate text-[14px] font-semibold"
-                        :title="solution.title"
                       >
-                        {{ solution.title }}
+                        <OverflowText class="flex-1" :text="solution.title" />
                       </ItemTitle>
                       <ToneBadge
                         v-if="solution.status === 'removed'"
@@ -252,8 +252,8 @@ onMounted(() => {
                         class="shrink-0"
                       />
                     </div>
-                    <ItemDescription class="line-clamp-1 text-[12.5px]">
-                      {{ solution.excerpt || t('problems.solutions.noExcerpt') }}
+                    <ItemDescription class="text-[12.5px]">
+                      <OverflowText :text="solution.excerpt || t('problems.solutions.noExcerpt')" />
                     </ItemDescription>
                     <div
                       class="flex items-center gap-1.5 text-[11.5px] text-muted-foreground"

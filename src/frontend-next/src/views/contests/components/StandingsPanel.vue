@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -221,7 +222,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
               nickname: row.nickname,
               class: 'truncate font-medium transition-colors hover:text-primary',
             },
-            () => row.nickname,
+            () => h(OverflowText, { text: row.nickname, focusable: false }),
           ),
           row === meRow.value
             ? h(

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { useI18n } from 'vue-i18n'
 import { FileText } from '@lucide/vue'
 
@@ -45,7 +46,7 @@ const { t } = useI18n()
           <dt class="shrink-0 text-muted-foreground">
             {{ t('problemSets.detail.ownerLabelPlain') }}
           </dt>
-          <dd class="truncate text-right font-medium">{{ detail.owner_name || '--' }}</dd>
+          <dd class="text-right font-medium"><OverflowText :text="detail.owner_name || '--'" /></dd>
         </div>
         <div class="flex items-center justify-between gap-3 py-2.5">
           <dt class="shrink-0 text-muted-foreground">{{ t('problemSets.list.createdAt') }}</dt>

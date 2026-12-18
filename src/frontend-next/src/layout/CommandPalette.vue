@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -55,7 +56,7 @@ function choose(item: CommandItem): void {
           @select="choose(item)"
         >
           <component :is="item.icon" v-if="item.icon" :stroke-width="1.8" />
-          <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+          <OverflowText class="min-w-0 flex-1 truncate" :text="item.label" :focusable="false" />
         </CommandItemRow>
       </CommandGroup>
     </CommandList>

@@ -1,4 +1,5 @@
-import { createApp } from 'vue'
+import { createApp, h } from 'vue'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-router', () => ({
@@ -159,7 +160,9 @@ function makeDetail(): ProblemSetDetail {
 async function mountView(): Promise<{ host: HTMLDivElement; app: ReturnType<typeof createApp> }> {
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(AdminProblemSetDetailView)
+  const app = createApp({
+      render: () => h(TooltipProvider, null, { default: () => h(AdminProblemSetDetailView) }),
+    })
   app.mount(host)
   await vi.waitFor(() => expect(host.querySelector('.arrange-table')).not.toBeNull())
   return { host, app }

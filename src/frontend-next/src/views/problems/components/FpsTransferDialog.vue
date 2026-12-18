@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FileArchive, Loader2, Upload } from '@lucide/vue'
@@ -220,9 +221,7 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
             class="flex min-w-0 items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-[12.5px]"
           >
             <FileArchive class="size-4 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1 truncate" :title="importFile.name">
-              {{ importFile.name }}
-            </span>
+            <OverflowText class="min-w-0 flex-1 truncate" :text="importFile.name" />
             <span class="shrink-0 tabular-nums text-[11.5px] text-muted-foreground">
               {{ formatFileSize(importFile.size) }}
             </span>
@@ -257,14 +256,10 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
                   :tone="STATUS_TONES[item.status] ?? 'info'"
                   :label="t(`problems.importFps.status_${item.status}`)"
                 />
-                <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
-                <span
+                <OverflowText class="min-w-0 flex-1 truncate" :text="item.title" />
+                <OverflowText
                   v-if="item.message"
-                  class="max-w-[45%] truncate text-[12px] text-muted-foreground"
-                  :title="item.message"
-                >
-                  {{ item.message }}
-                </span>
+                  class="max-w-[45%] truncate text-[12px] text-muted-foreground" :text="item.message" />
               </div>
             </div>
           </template>

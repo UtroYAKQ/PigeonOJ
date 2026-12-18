@@ -20,6 +20,7 @@ import {
   updateTeamContestAnnouncement,
   updateTeamContestFreezeTime,
 } from '@/api/teams'
+import OverflowText from '@/components/common/OverflowText.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useUserStore } from '@/stores/user'
@@ -317,7 +318,14 @@ watch([contestId, teamId], () => {
 </script>
 
 <template>
-  <WorkbenchShell :title="contest?.title || t('contests.tools.title')">
+  <WorkbenchShell>
+    <template #title>
+      <h1 class="min-w-0 text-xl font-semibold leading-tight tracking-tight">
+        <OverflowText v-if="contest" :text="contest.title" class="min-w-0" />
+        <template v-else>{{ t('contests.tools.title') }}</template>
+      </h1>
+    </template>
+
     <template #actions>
       <RefreshButton
         v-if="tab === 'registrations'"

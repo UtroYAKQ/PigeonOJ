@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -132,7 +133,7 @@ const columns = computed<AppTableColumn<AdminPlazaPost>[]>(() => [
   {
     key: 'title',
     title: t('admin.plaza.title'),
-    cell: (row) => h('span', { class: 'font-medium' }, row.title),
+    cell: (row) => h(OverflowText, { text: row.title, class: 'font-medium' }),
   },
   {
 

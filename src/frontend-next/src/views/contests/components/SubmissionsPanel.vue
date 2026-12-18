@@ -108,12 +108,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
       key: 'problem_title',
       title: t('contests.submissions.problem'),
       width: props.loadVirtualRecords ? undefined : '220px',
-      cell: (row) =>
-        h(
-          'span',
-          { class: 'block truncate', title: row.problem_title ?? '' },
-          row.problem_title ?? '--',
-        ),
+      cell: (row) => row.problem_title ?? '--',
       cellClass: 'font-medium',
     },
     {

@@ -5,6 +5,7 @@
  */
 import { Activity, Cpu, MemoryStick, Server } from '@lucide/vue'
 
+import OverflowText from '@/components/common/OverflowText.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { TONE_SOLID_CLASSES } from '@/components/common/tone'
 import { Card } from '@/components/ui/card'
@@ -26,7 +27,9 @@ function loadBarClass(load: number): string {
     <header class="flex items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2">
         <Server class="size-4 shrink-0 text-muted-foreground" :stroke-width="1.8" />
-        <code class="truncate text-[12.5px] font-medium" :title="node.name">{{ node.name }}</code>
+        <code class="min-w-0 text-[12.5px] font-medium">
+          <OverflowText :text="node.name" />
+        </code>
       </div>
       <ToneBadge
         :tone="SANDBOX_STATUS[node.status]?.tag ?? 'info'"
@@ -75,9 +78,7 @@ function loadBarClass(load: number): string {
     <footer
       class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground"
     >
-      <span class="truncate" :title="node.version">
-        {{ $t('admin.sandbox.version') }}: {{ node.version }}
-      </span>
+      <OverflowText :text="`${$t('admin.sandbox.version')}: ${node.version}`" />
       <span class="tabular-nums">{{ formatDateTime(node.last_heartbeat_at) }}</span>
     </footer>
   </Card>

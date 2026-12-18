@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TooltipHint } from '@/components/ui/tooltip'
 /**
  * 写题热力图：近一年 53 周 × 7 天，按每日提交数分 5 档着色。
  * 拆成上下两段（各约半年）渲染，宽度不变时单格尺寸约翻倍，整体更易看清。
@@ -138,13 +139,13 @@ function tooltip(cell: DayCell): string {
           :key="week.key"
           class="flex min-w-0 flex-1 flex-col gap-[3px]"
         >
-          <span
-            v-for="cell in week.days"
-            :key="cell.key"
-            class="aspect-square w-full rounded-[2px]"
-            :class="cell.future ? 'bg-transparent' : LEVEL_CLASS[level(cell.count)]"
-            :title="cell.future ? '' : tooltip(cell)"
-          />
+          <TooltipHint v-for="cell in week.days" :key="cell.key" :text="cell.future ? '' : tooltip(cell)">
+            <span
+              class="aspect-square w-full rounded-[2px]"
+              :class="cell.future ? 'bg-transparent' : LEVEL_CLASS[level(cell.count)]"
+              :aria-label="cell.future ? undefined : tooltip(cell)"
+            />
+          </TooltipHint>
         </div>
       </div>
     </div>

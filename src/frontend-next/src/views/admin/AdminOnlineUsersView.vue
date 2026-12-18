@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -172,7 +173,7 @@ const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
     title: t('admin.online.ip'),
     cell: (row) => {
       const ip = row.ip_address ?? '--'
-      return row.location ? `${ip} · ${row.location}` : ip
+      return h(OverflowText, { text: row.location ? `${ip} · ${row.location}` : ip })
     },
     cellClass: 'text-[12.5px] text-muted-foreground tabular-nums',
   },
