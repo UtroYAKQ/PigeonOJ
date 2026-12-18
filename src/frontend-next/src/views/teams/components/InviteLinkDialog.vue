@@ -8,6 +8,7 @@ import { createTeamInvite } from '@/api/teams'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { TooltipHint } from '@/components/ui/tooltip'
 import { copyToClipboard } from '@/utils/clipboard'
 import { message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -111,10 +112,11 @@ async function copyInviteLink(): Promise<void> {
             class="h-9 font-mono text-[12px]"
             @focus="($event.target as HTMLInputElement).select()"
           />
-          <Button variant="outline" size="toolbar" class="shrink-0" @click="copyInviteLink">
-            <Copy class="size-3.5" />
-            {{ t('action.copyLink') }}
-          </Button>
+          <TooltipHint :text="t('action.copyLink')">
+            <Button variant="outline" size="icon" :aria-label="t('action.copyLink')" @click="copyInviteLink">
+              <Copy class="size-4" aria-hidden="true" />
+            </Button>
+          </TooltipHint>
         </div>
         <div
           class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] tabular-nums text-muted-foreground"

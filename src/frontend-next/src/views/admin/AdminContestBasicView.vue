@@ -16,6 +16,9 @@ import { Button } from '@/components/ui/button'
 import { message } from '@/utils/feedback'
 import type { ContestCreatePayload } from '@/types'
 
+const props = defineProps<{ embedded?: boolean }>()
+const emit = defineEmits<{ saved: [] }>()
+
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -104,6 +107,10 @@ async function goNext(): Promise<void> {
     }
 
     message.success(t('common.success'))
+    if (props.embedded) {
+      emit('saved')
+      return
+    }
     const target = arrangePath(targetId)
     // 新建用 replace：防止后退回到创建页重复建赛
     if (editingId.value) await router.push(target)
@@ -121,8 +128,9 @@ function cancelWizard(): void {
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-center gap-2">
+  <div class="mx-auto flex w-full max-w-[1200px] flex-col"
+    :class="embedded ? 'pb-6' : 'min-h-full px-4 pb-12 pt-4 sm:px-6'">
+    <header v-if="!embedded" class="flex flex-wrap items-center gap-2">
       <h1 class="text-xl font-semibold leading-tight tracking-tight">
         {{ editingId ? t('contests.list.editTitle') : t('contests.list.createTitle') }}
       </h1>
@@ -146,9 +154,9 @@ function cancelWizard(): void {
       <div class="flex flex-wrap justify-start gap-2 pt-2">
         <Button type="submit" :disabled="saving || loading">
           <Loader2 v-if="saving" class="size-4 animate-spin" />
-          {{ t('contests.wizard.next') }}
+          {{ t(embedded ? 'action.save' : 'contests.wizard.next') }}
         </Button>
-        <Button type="button" variant="outline" @click="cancelWizard">
+        <Button v-if="!embedded" type="button" variant="outline" @click="cancelWizard">
           {{ t('action.cancel') }}
         </Button>
       </div>

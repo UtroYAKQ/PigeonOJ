@@ -38,6 +38,12 @@ vi.mock('@/api/teams', () => ({
 }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
 vi.mock('@/utils/feedback', () => ({ confirmDialog: vi.fn(), message: { error: vi.fn() } }))
+vi.mock('./AdminContestBasicView.vue', () => ({
+  default: { props: { embedded: Boolean }, template: '<div>Embedded basic {{embedded}}</div>' },
+}))
+vi.mock('./AdminContestArrangeView.vue', () => ({
+  default: { props: { embedded: Boolean }, template: '<div>Embedded problems {{embedded}}</div>' },
+}))
 vi.mock('./contest-components/ContestAnnouncementCard.vue', () => ({
   default: { template: '<div>Manage announcement</div>' },
 }))
@@ -151,10 +157,41 @@ describe('AdminContestToolsView', () => {
       await vi.waitFor(() => expect(host.textContent).toContain('Actual registrant'))
       expect(host.querySelector('[data-avatar="/actual-avatar.webp"]')).toBeTruthy()
       expect(adminListContestRegistrations).toHaveBeenCalledWith('contest-a', { page: 1, page_size: 20 })
+      expect(host.querySelector('header button')).toBeNull()
+      const input = host.querySelector('input[placeholder="teams.members.search"]')
+      const refresh = input?.parentElement?.parentElement?.querySelector<HTMLButtonElement>('[aria-label="action.refresh"]')
+      expect(refresh).toBeTruthy()
+      vi.mocked(adminListContestRegistrations).mockClear()
+      refresh?.click()
+      await vi.waitFor(() => expect(adminListContestRegistrations).toHaveBeenCalledTimes(1))
+      expect(getContest).toHaveBeenCalledTimes(1)
       host.querySelector<HTMLButtonElement>('.next-page')?.click()
       await vi.waitFor(() =>
         expect(adminListContestRegistrations).toHaveBeenLastCalledWith('contest-a', { page: 2, page_size: 20 }),
       )
+    })
+  })
+
+  it('offers settings inside the detail for a scheduled contest', async () => {
+    vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'scheduled' })
+    route.query = { tab: 'settings' }
+    await mount(async (host) => {
+      expect(host.textContent).toContain('Embedded basic true')
+      const arrange = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((button) => button.textContent?.trim() === 'contests.wizard.arrange')
+      expect(arrange).toBeTruthy()
+      arrange?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      await vi.waitFor(() => expect(host.textContent).toContain('Embedded problems true'))
+      expect(push).not.toHaveBeenCalled()
+    })
+  })
+
+  it('does not display settings for a running contest or activate a stale settings link', async () => {
+    route.query = { tab: 'settings' }
+    await mount(async (host) => {
+      expect(host.textContent).toContain('Manage announcement')
+      expect(host.textContent).not.toContain('contests.tools.editContest')
+      expect(host.textContent).not.toContain('Embedded basic')
     })
   })
 

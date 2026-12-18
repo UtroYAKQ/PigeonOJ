@@ -20,6 +20,9 @@ interface PoolCandidate {
   difficulty: number | null
 }
 
+const props = defineProps<{ embedded?: boolean }>()
+const emit = defineEmits<{ saved: [] }>()
+
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -162,7 +165,8 @@ async function save(): Promise<void> {
       ? updateTeamContest(teamId.value, contestId.value, payload)
       : updateContest(contestId.value, payload))
     message.success(t('common.success'))
-    void router.push(listPath.value)
+    if (props.embedded) emit('saved')
+    else void router.push(listPath.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.saveFailed'))
   } finally {
@@ -176,8 +180,9 @@ function goPrev(): void {
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-center gap-2">
+  <div class="mx-auto flex w-full max-w-[1200px] flex-col"
+    :class="embedded ? 'pb-6' : 'min-h-full px-4 pb-12 pt-4 sm:px-6'">
+    <header v-if="!embedded" class="flex flex-wrap items-center gap-2">
       <h1 class="text-xl font-semibold leading-tight tracking-tight">
         {{ t('contests.wizard.arrange') }}
       </h1>
@@ -325,7 +330,7 @@ function goPrev(): void {
           <Loader2 v-if="saving" class="size-4 animate-spin" />
           {{ t('action.save') }}
         </Button>
-        <Button type="button" variant="outline" @click="goPrev">
+        <Button v-if="!embedded" type="button" variant="outline" @click="goPrev">
           {{ t('contests.wizard.prev') }}
         </Button>
       </div>

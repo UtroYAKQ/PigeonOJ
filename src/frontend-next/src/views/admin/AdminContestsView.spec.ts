@@ -3,8 +3,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { VNodeChild } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
+
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
   useRoute: () => ({ path: '/admin/contests', query: {} }),
 }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -38,10 +40,11 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
   const { h } = await import('vue')
   return {
     default: {
-      props: ['columns', 'data'],
+      props: ['columns', 'data', 'rowClick'],
       setup(props: {
         columns: Array<{ cell?: (row: unknown, index: number) => VNodeChild }>
         data: unknown[]
+        rowClick?: (row: unknown) => void
       }) {
         return () =>
           h(
@@ -50,7 +53,7 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
             props.data.map((row) =>
               h(
                 'div',
-                { class: 'row' },
+                { class: 'row', onClick: () => props.rowClick?.(row) },
                 props.columns.map((column) => h('div', { class: 'cell' }, column.cell?.(row, 0) ?? '')),
               ),
             ),
@@ -59,25 +62,6 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
     },
   }
 })
-vi.mock('@/components/teams/RowActions.vue', async () => {
-  const { h } = await import('vue')
-  return {
-    default: {
-      props: ['actions'],
-      setup(props: { actions: Array<{ key: string; label: string }> }) {
-        return () =>
-          h(
-            'div',
-            { class: 'actions' },
-            props.actions.map((action) =>
-              h('button', { class: 'action', 'data-key': action.key }, action.label),
-            ),
-          )
-      },
-    },
-  }
-})
-
 import { adminListContests } from '@/api/admin'
 import AdminContestsView from './AdminContestsView.vue'
 import type { ContestSummary } from '@/types'
@@ -114,7 +98,7 @@ describe('AdminContestsView', () => {
     vi.clearAllMocks()
   })
 
-  it('团队赛非赛前状态提供真实榜单入口', async () => {
+  it('点击比赛行进入详情，列表不显示更多操作', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const app = createApp({
@@ -122,7 +106,10 @@ describe('AdminContestsView', () => {
     })
     app.mount(host)
     await vi.waitFor(() => expect(host.textContent).toContain('Team Contest'))
-    expect(host.querySelector('.action[data-key="realBoard"]')).toBeTruthy()
+    expect(host.querySelector('.row')?.textContent).not.toContain('contests.tools.realBoard')
+    expect(host.querySelector('.row button')).toBeNull()
+    host.querySelector<HTMLElement>('.row')?.click()
+    expect(push).toHaveBeenCalledWith('/admin/contests/c1/tools')
     app.unmount()
     host.remove()
   })

@@ -13,6 +13,8 @@ withDefaults(
     showSearch?: boolean
     /** 宽屏搜索框从 searchWidth 起占满本行剩余空间，默认固定宽度 */
     fill?: boolean
+    /** Keep the search input and small actions on one row, including on mobile. */
+    inline?: boolean
   }>(),
   { searchWidth: '260px', showSearch: true, fill: false },
 )
@@ -37,12 +39,14 @@ function clear(): void {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="flex items-center gap-2" :class="{ 'flex-wrap': !inline }">
     <div
       v-if="showSearch"
       class="relative w-full"
       :class="
-        fill
+        inline
+          ? 'min-w-0 flex-1'
+          : fill
           ? 'shrink-0 sm:grow sm:basis-[min(100%,var(--sf-search-w))]'
           : 'shrink-0 sm:w-[var(--sf-search-w)]'
       "
@@ -72,7 +76,7 @@ function clear(): void {
     <Button v-if="showSearch" size="toolbar" @click="$emit('search')">
       {{ t('action.search') }}
     </Button>
-    <div class="flex-1" />
+    <div v-if="!inline" class="flex-1" />
     <slot name="actions" />
   </div>
 </template>

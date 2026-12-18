@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Copy, ExternalLink, LayoutList, Loader2, MonitorPlay, RotateCw, Settings2, Snowflake } from '@lucide/vue'
+import { Copy, ExternalLink, LayoutList, Loader2, MonitorPlay, RotateCw, Snowflake } from '@lucide/vue'
 
 import {
   delayContestStart,
@@ -27,7 +27,6 @@ import { useUserStore } from '@/stores/user'
 import StandingsPanel from '@/views/contests/components/StandingsPanel.vue'
 import SubmissionsPanel from '@/views/contests/components/SubmissionsPanel.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
-import RefreshButton from '@/components/common/RefreshButton.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -41,6 +40,8 @@ import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
 import ContestToolsStats from './contest-components/ContestToolsStats.vue'
 import ContestToolCard from './contest-components/ContestToolCard.vue'
 import ContestRegistrationsPanel from './contest-components/ContestRegistrationsPanel.vue'
+import AdminContestBasicView from './AdminContestBasicView.vue'
+import AdminContestArrangeView from './AdminContestArrangeView.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -60,12 +61,6 @@ const adminContextBase = computed(() =>
     ? `/teams/${teamId.value}/contests/${contestId.value}`
     : `/admin/contests/${contestId.value}`,
 )
-const editPath = computed(() =>
-  teamId.value
-    ? `/teams/${teamId.value}/contests/${contestId.value}/edit/basic`
-    : `/admin/contests/${contestId.value}/edit/basic`,
-)
-
 const loading = ref(false)
 const contest = ref<ContestDetail | null>(null)
 const refreshToken = ref(0)
@@ -88,7 +83,9 @@ const canViewRealBoard = computed(
 )
 /** 滚榜仅支持 ACM：赛制不符时入口禁用（后端 scoreboard-show 亦返回 3002） */
 const canScrollboard = computed(() => isAfterContest.value && contest.value?.rule_type === 'ACM')
-const canPreEdit = computed(() => contest.value?.status === 'scheduled')
+const canPreEdit = computed(
+  () => contest.value?.status === 'scheduled' && Boolean(contest.value.can_manage || userStore.isAdmin),
+)
 const canDelay = computed(() => contest.value?.status === 'scheduled')
 /** 延时只在比赛进行中可用：结束即终态，后端 finished 返回 3002 */
 const canExtend = computed(() => contest.value?.status === 'running')
@@ -113,6 +110,7 @@ const canOpenSubmissions = computed(
 const tab = computed(() => {
   const requested = route.query.tab
   if (requested === 'registrations' && canOpenRegistrations.value) return requested
+  if (requested === 'settings' && canPreEdit.value) return requested
   if (requested === 'board' && canOpenBoard.value) return requested
   if (requested === 'submissions' && canOpenSubmissions.value) return requested
   return 'overview'
@@ -120,6 +118,7 @@ const tab = computed(() => {
 
 function changeTab(value: string | number): void {
   if (value === 'registrations' && !canOpenRegistrations.value) return
+  if (value === 'settings' && !canPreEdit.value) return
   if (value === 'board' && !canOpenBoard.value) return
   if (value === 'submissions' && !canOpenSubmissions.value) return
   void router.replace({
@@ -299,11 +298,6 @@ function openPublicBoard(): void {
   void router.push({ path: contextBase.value, query: { tab: 'board' } })
 }
 
-function openEdit(): void {
-  if (!canPreEdit.value) return
-  void router.push(editPath.value)
-}
-
 function openScrollboard(): void {
   if (!canScrollboard.value) return
   const query = new URLSearchParams({ contest_id: contestId.value })
@@ -326,18 +320,9 @@ watch([contestId, teamId], () => {
       </h1>
     </template>
 
-    <template #actions>
-      <RefreshButton
-        v-if="tab === 'registrations'"
-        :loading="loading"
-        :label="t('action.refresh')"
-        @click="load"
-      />
+    <template v-if="tab !== 'registrations'" #actions>
       <div v-if="contest" :class="{ 'lg:hidden': tab === 'overview' }">
         <IconActionButton :icon="Copy" :label="t('contests.tools.copyLink')" @click="copyContestLink" />
-      </div>
-      <div v-if="tab === 'overview' && canPreEdit" class="lg:hidden">
-        <IconActionButton :icon="Settings2" :label="t('contests.tools.editContest')" @click="openEdit" />
       </div>
       <div class="sm:hidden">
         <IconActionButton :icon="ExternalLink" :label="t('contests.tools.openContest')" @click="openContest" />
@@ -378,7 +363,7 @@ watch([contestId, teamId], () => {
         :class="tab === 'overview' ? 'shrink-0 lg:min-h-0 lg:flex-1' : 'min-h-0 flex-1'"
         @update:model-value="changeTab"
       >
-        <TabsList class="max-w-full shrink-0 self-start overflow-x-auto">
+        <TabsList class="max-w-full shrink-0 self-start justify-start overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="overview">{{ t('contests.tools.overview') }}</TabsTrigger>
           <TabsTrigger v-if="canOpenRegistrations" value="registrations">
             {{ t('contests.tools.registrations') }}
@@ -387,6 +372,7 @@ watch([contestId, teamId], () => {
           <TabsTrigger v-if="canOpenSubmissions" value="submissions">
             {{ t('contests.detail.tabSubmissions') }}
           </TabsTrigger>
+          <TabsTrigger v-if="canPreEdit" value="settings">{{ t('contests.tools.editContest') }}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" class="mt-2.5 flex flex-col gap-3 lg:min-h-0">
           <ContestToolsStats :contest="contest" />
@@ -432,10 +418,6 @@ watch([contestId, teamId], () => {
                     <LayoutList class="size-3.5" />
                     {{ t('contests.tools.publicBoard') }}
                   </Button>
-                  <Button v-if="canPreEdit" variant="outline" size="sm" class="justify-start" @click="openEdit">
-                    <Settings2 class="size-3.5" />
-                    {{ t('contests.tools.editContest') }}
-                  </Button>
                   <Button variant="outline" size="sm" class="justify-start" :disabled="loading" @click="load">
                     <RotateCw class="size-3.5" :class="{ 'animate-spin': loading }" />
                     {{ t('action.refresh') }}
@@ -446,7 +428,7 @@ watch([contestId, teamId], () => {
           </div>
         </TabsContent>
         <TabsContent v-if="canOpenRegistrations" value="registrations" class="mt-2.5 flex min-h-0 flex-1 flex-col">
-          <ContestRegistrationsPanel :contest-id="contestId" :refresh-token="refreshToken" />
+          <ContestRegistrationsPanel :contest-id="contestId" />
         </TabsContent>
         <TabsContent v-if="canOpenBoard" value="board" class="mt-2.5 flex min-h-0 flex-1 flex-col">
           <StandingsPanel
@@ -480,6 +462,20 @@ watch([contestId, teamId], () => {
             :active="tab === 'submissions'"
             :refresh-scope="reloadContest"
           />
+        </TabsContent>
+        <TabsContent v-if="canPreEdit" value="settings" class="mt-2.5 min-h-0 flex-1 lg:overflow-y-auto">
+          <Tabs default-value="basic" class="min-w-0">
+            <TabsList>
+              <TabsTrigger value="basic">{{ t('contests.wizard.basic') }}</TabsTrigger>
+              <TabsTrigger value="problems">{{ t('contests.wizard.arrange') }}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="basic">
+              <AdminContestBasicView :key="contestId" embedded @saved="load" />
+            </TabsContent>
+            <TabsContent value="problems">
+              <AdminContestArrangeView :key="contestId" embedded @saved="load" />
+            </TabsContent>
+          </Tabs>
         </TabsContent>
       </Tabs>
     </template>

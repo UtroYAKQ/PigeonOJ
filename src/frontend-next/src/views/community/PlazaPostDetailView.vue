@@ -1,27 +1,21 @@
 <script setup lang="ts">
-import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
+import { FileQuestion, Loader2 } from '@lucide/vue'
 
 import { deletePlazaPost, getPlazaPost } from '@/api/community'
-import BaseAvatar from '@/components/common/BaseAvatar.vue'
 
 import EmptyState from '@/components/common/EmptyState.vue'
-import InlineNotice from '@/components/common/InlineNotice.vue'
-import MarkdownView from '@/components/common/MarkdownView.vue'
 import PageShell from '@/components/common/PageShell.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
-import CommentThread from '@/components/community/CommentThreadAsync'
+import PlazaPostDetailContent from '@/components/community/PlazaPostDetailContent.vue'
+import PostDetailActions from '@/components/community/PostDetailActions.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
-import { Button } from '@/components/ui/button'
 
 import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
 import { postPath, postFallback } from '@/router/contextNavigation'
 import { goBackOrFallback } from '@/utils/navigation'
-import { formatDateTime } from '@/utils/format'
 import type { PlazaPostDetail } from '@/types'
 
 const route = useRoute()
@@ -82,72 +76,19 @@ onMounted(() => {
     </div>
 
     <template v-else-if="share">
-      <div class="space-y-8">
-        <header class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex min-w-0 items-start gap-3">
-            <UserProfileLink :user-id="share.author.id" :nickname="share.author.nickname" class="shrink-0">
-              <BaseAvatar
-                kind="user"
-                :src="share.author.avatar_url"
-                :name="share.author.nickname"
-                :size="40"
-                class="mt-0.5"
-              />
-            </UserProfileLink>
-            <div class="min-w-0">
-              <h1 class="text-[20px] font-semibold leading-tight tracking-tight">
-                {{ share.title }}
-              </h1>
-              <p class="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-                <UserProfileLink
-                  :user-id="share.author.id"
-                  :nickname="share.author.nickname"
-                  class="transition-colors hover:text-primary"
-                />
-                <span aria-hidden="true">·</span>
-                <span>{{ formatDateTime(share.updated_at) }}</span>
-
-                <ToneBadge v-if="removed" tone="default" :label="t('plaza.statusRemoved')" />
-              </p>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <Button
-              v-if="isOwner && !removed"
-              variant="outline"
-              size="sm"
-              @click="router.push(`${postPath(route, share.id)}/edit`)"
-            >
-              <PenLine class="size-4" />
-              {{ t('plaza.edit') }}
-            </Button>
-            <Button
-              v-if="userStore.isLoggedIn && !isOwner && !removed"
-              variant="outline"
-              size="sm"
-              @click="reportOpen = true"
-            >
-              {{ t('community.report.short') }}
-            </Button>
-            <Button v-if="canManage" variant="destructive" size="sm" @click="remove">
-              <Trash2 class="size-4" />
-              {{ t('plaza.deleteTitle') }}
-            </Button>
-          </div>
-        </header>
-
-        <InlineNotice v-if="removed" tone="warning">
-          {{ t('plaza.deleteConfirm') }}
-        </InlineNotice>
-
-        <section v-if="share.description">
-
-          <MarkdownView :source="share.description" />
-        </section>
-
-
-        <CommentThread target-type="plaza_post" :target-id="share.id" :disabled="removed" flat />
-      </div>
+      <PlazaPostDetailContent :post="share">
+        <template #meta-actions>
+          <PostDetailActions
+            :can-report="userStore.isLoggedIn && !isOwner && !removed"
+            :can-remove="canManage"
+            :remove-label="t('plaza.deleteTitle')"
+            :edit-label="isOwner && !removed ? t('plaza.edit') : undefined"
+            @report="reportOpen = true"
+            @remove="remove"
+            @edit="router.push(`${postPath(route, share.id)}/edit`)"
+          />
+        </template>
+      </PlazaPostDetailContent>
 
       <ReportDialog v-model:open="reportOpen" target-type="plaza_post" :target-id="share.id" />
     </template>

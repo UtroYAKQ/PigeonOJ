@@ -7,6 +7,7 @@ import { getVerifyInvite, initVerification } from '@/api/problems'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { TooltipHint } from '@/components/ui/tooltip'
 import { copyToClipboard } from '@/utils/clipboard'
 import { message } from '@/utils/feedback'
 
@@ -100,10 +101,11 @@ async function copyLink(): Promise<void> {
         </p>
         <div class="flex items-center gap-2">
           <Input :model-value="inviteLink" readonly class="h-9 font-mono text-[12px]" />
-          <Button variant="outline" size="toolbar" class="shrink-0" @click="copyLink">
-            <Copy class="size-3.5" />
-            {{ t('action.copyLink') }}
-          </Button>
+          <TooltipHint :text="t('action.copyLink')">
+            <Button variant="outline" size="icon" :aria-label="t('action.copyLink')" @click="copyLink">
+              <Copy class="size-4" aria-hidden="true" />
+            </Button>
+          </TooltipHint>
         </div>
         <div class="flex justify-end">
           <Button variant="outline" size="sm" :disabled="generating" @click="mode = 'generate'">

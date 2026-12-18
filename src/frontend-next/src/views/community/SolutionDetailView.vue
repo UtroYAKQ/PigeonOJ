@@ -3,10 +3,11 @@ import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { FileQuestion, Loader2, PenLine, Trash2 } from '@lucide/vue'
+import { FileQuestion, Loader2 } from '@lucide/vue'
 
 import { deleteSolution, getSolution } from '@/api/community'
 import CommentThread from '@/components/community/CommentThreadAsync'
+import PostDetailActions from '@/components/community/PostDetailActions.vue'
 import ReportDialog from '@/components/community/ReportDialog.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -14,7 +15,6 @@ import InlineNotice from '@/components/common/InlineNotice.vue'
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import { Button } from '@/components/ui/button'
 import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -101,37 +101,35 @@ onMounted(() => {
                 />
               </UserProfileLink>
               <div class="min-w-0">
-                <h1 class="text-[20px] font-semibold leading-tight tracking-tight">
+                <h1 class="break-words text-[20px] font-semibold leading-tight tracking-tight">
                   {{ solution.title }}
                 </h1>
-                <p class="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+                <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
                   <UserProfileLink
                     :user-id="solution.author.id"
                     :nickname="solution.author.nickname"
                     class="transition-colors hover:text-primary"
                   />
                   <span aria-hidden="true">·</span>
-                  <span>{{ t('problems.solutions.editedAt', { time: formatDateTime(solution.updated_at) }) }}</span>
+                  <time :datetime="solution.updated_at" class="whitespace-nowrap">
+                    {{ t('problems.solutions.editedAt', { time: formatDateTime(solution.updated_at) }) }}
+                  </time>
+                  <PostDetailActions
+                    :can-report="userStore.isLoggedIn && !isOwner && !removed && !teamReadonly"
+                    :can-remove="canManage && !teamReadonly"
+                    :remove-label="t('problems.solutions.deleteTitle')"
+                    :edit-label="canManage && !removed && !teamReadonly ? t('action.edit') : undefined"
+                    @report="reportOpen = true"
+                    @remove="remove"
+                    @edit="edit"
+                  />
                   <ToneBadge
                     v-if="removed"
                     tone="default"
                     :label="t('problems.solutions.status.removed')"
                   />
-                </p>
+                </div>
               </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button v-if="userStore.isLoggedIn && !isOwner && !removed && !teamReadonly" variant="outline" size="sm" @click="reportOpen = true">
-                {{ t('community.report.short') }}
-              </Button>
-              <Button v-if="canManage && !removed && !teamReadonly" variant="outline" size="sm" @click="edit">
-                <PenLine class="size-4" />
-                {{ t('action.edit') }}
-              </Button>
-              <Button v-if="canManage && !teamReadonly" variant="destructive" size="sm" @click="remove">
-                <Trash2 class="size-4" />
-                {{ t('problems.solutions.deleteTitle') }}
-              </Button>
             </div>
           </div>
         </header>

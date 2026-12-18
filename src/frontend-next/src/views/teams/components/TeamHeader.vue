@@ -7,6 +7,7 @@ import { Copy, Link2, Settings2 } from '@lucide/vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import TeamRoleBadge from '@/components/teams/TeamRoleBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -101,10 +102,7 @@ async function copyTeamId(): Promise<void> {
           <Link2 class="size-4" />
           {{ t('teams.detail.inviteMembers') }}
         </Button>
-        <Button v-if="isAdmin" variant="outline" size="sm" @click="emit('edit')">
-          <Settings2 class="size-4" />
-          {{ t('teams.detail.editInfo') }}
-        </Button>
+        <IconActionButton v-if="isAdmin" :icon="Settings2" :label="t('teams.detail.editInfo')" @click="emit('edit')" />
       </div>
     </div>
   </Card>

@@ -13,6 +13,7 @@ import ErrorState from '@/components/common/ErrorState.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useUserStore } from '@/stores/user'
@@ -226,12 +227,9 @@ onMounted(load)
         </div>
 
         <div v-if="canWrite" class="flex shrink-0 flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" @click="onTabChange('settings')">
-            <Settings2 class="size-4" />
-            {{ t('orgs.detail.editInfo') }}
-          </Button>
+          <IconActionButton :icon="Settings2" :label="t('orgs.detail.editInfo')" @click="onTabChange('settings')" />
         </div>
-        <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
+        <RefreshButton v-if="adminMode" :loading="loading" :label="t('action.refresh')" @click="load" />
       </Card>
 
       <!-- 下半区：左侧功能按钮 + 右侧内容，窄屏按钮横排置顶 -->

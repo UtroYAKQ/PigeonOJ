@@ -172,7 +172,7 @@ const columns = computed<AppTableColumn<TeamMemberItem>[]>(() => [
     key: 'role',
     title: t('teams.members.role'),
     width: '120px',
-    cell: (row) => h(TeamRoleBadge, { role: memberRoleOf(row) }),
+    cell: (row) => h(TeamRoleBadge, { role: memberRoleOf(row), dot: false }),
   },
   {
     key: 'joined_at',

@@ -6,13 +6,14 @@ import { adminListContestRegistrations, type AdminContestRegistration } from '@/
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
+import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { usePagination } from '@/composables/usePagination'
 import { formatDateTime } from '@/utils/format'
 
-const props = defineProps<{ contestId: string; refreshToken: number }>()
+const props = defineProps<{ contestId: string }>()
 const { t } = useI18n()
 const draft = ref('')
 const keyword = ref('')
@@ -76,7 +77,6 @@ watch(() => props.contestId, () => {
   total.value = 0
   search()
 }, { immediate: true })
-watch(() => props.refreshToken, () => void load())
 
 const columns = computed<AppTableColumn<AdminContestRegistration>[]>(() => [
   {
@@ -110,9 +110,14 @@ const columns = computed<AppTableColumn<AdminContestRegistration>[]>(() => [
     <SearchFilterBar
       v-model:keyword="draft"
       :placeholder="t('teams.members.search')"
+      inline
       @search="search"
       @reset="search"
-    />
+    >
+      <template #actions>
+        <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
+      </template>
+    </SearchFilterBar>
     <ErrorState v-if="failure" :message="failure" class="py-8" @retry="load" />
     <PaginatedTable
       v-else

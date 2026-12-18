@@ -8,9 +8,10 @@ import OverflowText from '@/components/common/OverflowText.vue'
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, Moon, Sun } from '@lucide/vue'
+import { Loader2, Moon, PenLine, Sun } from '@lucide/vue'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import { Button } from '@/components/ui/button'
 import {
 
@@ -213,9 +214,7 @@ async function onSave(): Promise<void> {
             <h2 class="text-base font-semibold">{{ t('profile.editorSettings') }}</h2>
             <OverflowText class="mt-1 text-sm text-muted-foreground" :text="`${themeLabel} · ${fontLabel}`" />
           </div>
-          <Button variant="outline" size="sm" class="shrink-0" @click="appearanceOpen = true">
-            {{ t('action.edit') }}
-          </Button>
+          <IconActionButton :icon="PenLine" :label="t('action.edit')" @click="appearanceOpen = true" />
         </div>
       </section>
 

@@ -13,7 +13,6 @@ import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
-import RowActions from '@/components/teams/RowActions.vue'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -71,18 +70,8 @@ function changeType(value: string): void {
   onSearch()
 }
 
-function openManage(row: ContestSummary): void {
-  if (row.status !== 'scheduled') return
-  void router.push(`/admin/contests/${row.id}/edit/basic`)
-}
-
 function openTools(row: ContestSummary): void {
   void router.push(`/admin/contests/${row.id}/tools`)
-}
-
-/** 真实榜单：后台独立页（含封榜期成绩），不跳前台比赛详情 */
-function openRealBoard(row: ContestSummary): void {
-  void router.push(`/admin/contests/${row.id}/board`)
 }
 
 onMounted(() => {
@@ -158,34 +147,6 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
     cell: (row) => t('contests.list.problemCount', { count: row.problem_count }),
     cellClass: 'tabular-nums text-muted-foreground',
   },
-  {
-    key: 'ops',
-    width: '56px',
-    align: 'right',
-    cellClass: 'overflow-visible text-clip px-1',
-    cell: (row) => {
-      const actions = [
-        {
-          key: 'manage',
-          label: t('contests.detail.manage'),
-          disabled: row.status !== 'scheduled',
-        },
-        { key: 'tools', label: t('contests.tools.title') },
-      ]
-      if (row.status !== 'scheduled') {
-        actions.push({ key: 'realBoard', label: t('contests.tools.realBoard') })
-      }
-      return h(RowActions, {
-        actions,
-        label: t('action.more'),
-        onSelect: (key: string) => {
-          if (key === 'manage') openManage(row)
-          else if (key === 'realBoard') openRealBoard(row)
-          else openTools(row)
-        },
-      })
-    },
-  },
 ])
 
 const typeTabs = computed(() => [
@@ -214,7 +175,7 @@ const typeTabs = computed(() => [
             </Button>
             <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
           </template>
-        <Select
+          <Select
             :model-value="typeFilter"
             @update:model-value="(value) => changeType(String(value))"
           >

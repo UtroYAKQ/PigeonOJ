@@ -6,10 +6,10 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { Tone } from '@/components/common/tone'
 import type { TeamRoleType } from '@/types'
 
-const props = defineProps<{ role: TeamRoleType }>()
+const props = withDefaults(defineProps<{ role: TeamRoleType; dot?: boolean }>(), { dot: true })
 const { t } = useI18n()
 
-/** 角色 = 色点 + 文本（不单一靠颜色传递语义），对齐旧团队列表 / 成员行的三级角色 */
+/** 角色始终保留文本与色调；是否显示色点由使用场景决定。 */
 const tone = computed<Tone>(() => {
   if (props.role === 'creator') return 'warning'
   if (props.role === 'admin') return 'info'
@@ -18,5 +18,5 @@ const tone = computed<Tone>(() => {
 </script>
 
 <template>
-  <ToneBadge :tone="tone" :label="t(`teams.role.${role}`)" dot />
+  <ToneBadge :tone="tone" :label="t(`teams.role.${role}`)" :dot="dot" />
 </template>

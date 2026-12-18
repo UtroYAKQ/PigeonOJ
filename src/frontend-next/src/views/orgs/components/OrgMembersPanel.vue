@@ -242,7 +242,7 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
       cell: (row) =>
         h(ToneBadge, {
           tone: row.is_admin ? 'warning' : 'default',
-          dot: true,
+          dot: props.adminMode,
           label: row.is_admin ? t('orgs.role.admin') : t('orgs.role.member'),
         }),
     },
@@ -305,7 +305,7 @@ onMounted(load)
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
-      show-size-picker
+      :show-size-picker="adminMode"
       :empty-text="t('orgs.members.empty')"
       @update:page="onPageChange"
     />

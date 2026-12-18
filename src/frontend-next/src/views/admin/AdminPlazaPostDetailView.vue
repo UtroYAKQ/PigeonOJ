@@ -6,7 +6,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { FileQuestion, Loader2 } from '@lucide/vue'
+import { FileQuestion, Loader2, RotateCcw, Trash2 } from '@lucide/vue'
 
 import { adminGetPlazaPost, adminSetPlazaPostStatus } from '@/api/community'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -14,7 +14,7 @@ import PageShell from '@/components/common/PageShell.vue'
 import { Button } from '@/components/ui/button'
 import { confirmDialog, message } from '@/utils/feedback'
 import type { AdminPlazaPostDetail } from '@/types'
-import AdminPlazaPostContent from './community-components/AdminPlazaPostContent.vue'
+import PlazaPostDetailContent from '@/components/community/PlazaPostDetailContent.vue'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -66,25 +66,26 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :title="share?.title ?? t('admin.plaza.detailTitle')" :fill="loading || !share">
-    <template #actions>
-      <Button
-        v-if="share"
-        :variant="share.status === 'published' ? 'destructive' : 'outline'"
-        size="sm"
-        :disabled="saving"
-        @click="toggleStatus"
-      >
-        <Loader2 v-if="saving" class="size-4 animate-spin" />
-        {{ share.status === 'published' ? t('admin.solutions.remove') : t('admin.solutions.restore') }}
-      </Button>
-    </template>
-
+  <PageShell :title="share ? undefined : t('admin.plaza.detailTitle')" :fill="loading || !share">
     <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <AdminPlazaPostContent v-else-if="share" :share="share" />
+    <PlazaPostDetailContent v-else-if="share" :post="share" admin-mode>
+      <template #actions>
+        <Button
+          :variant="share.status === 'published' ? 'destructive' : 'outline'"
+          size="sm"
+          :disabled="saving"
+          @click="toggleStatus"
+        >
+          <Loader2 v-if="saving" class="size-4 animate-spin" />
+          <Trash2 v-else-if="share.status === 'published'" class="size-4" />
+          <RotateCcw v-else class="size-4" />
+          {{ share.status === 'published' ? t('admin.solutions.remove') : t('admin.solutions.restore') }}
+        </Button>
+      </template>
+    </PlazaPostDetailContent>
 
     <div v-else class="list-empty">
       <EmptyState :icon="FileQuestion" :text="t('admin.plaza.previewNotFound')" />
