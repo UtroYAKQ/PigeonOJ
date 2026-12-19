@@ -128,7 +128,7 @@ function cancelWizard(): void {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-[1200px] flex-col"
+  <div class="mx-auto flex w-full max-w-[1200px] 2xl:max-w-[1680px] flex-col"
     :class="embedded ? 'pb-6' : 'min-h-full px-4 pb-12 pt-4 sm:px-6'">
     <header v-if="!embedded" class="flex flex-wrap items-center gap-2">
       <h1 class="text-xl font-semibold leading-tight tracking-tight">

@@ -225,7 +225,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="mx-auto min-h-full w-full max-w-[1200px] px-4 pb-8 pt-4 sm:px-6"
+    class="mx-auto min-h-full w-full max-w-[1200px] 2xl:max-w-[1680px] px-4 pb-8 pt-4 sm:px-6"
   >
     <!-- 三步向导统一：不展示步骤条，导航 / 操作按钮收进标题栏 -->
     <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">

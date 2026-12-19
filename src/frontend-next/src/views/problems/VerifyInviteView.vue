@@ -102,7 +102,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto min-h-dvh w-full max-w-[1200px] bg-background px-4 pb-8 pt-4 text-foreground sm:px-6">
+  <div class="mx-auto min-h-dvh w-full max-w-[1200px] 2xl:max-w-[1680px] bg-background px-4 pb-8 pt-4 text-foreground sm:px-6">
     <header class="mb-4">
       <router-link to="/" class="flex w-fit items-center gap-2.5 text-[14px] font-semibold">
         <BrandMark size="sm" />

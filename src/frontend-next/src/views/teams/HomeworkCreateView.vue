@@ -162,7 +162,7 @@ async function publish(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1360px] px-4 pb-12 pt-4 sm:px-6">
+  <div class="mx-auto w-full max-w-[1360px] 2xl:max-w-[1680px] px-4 pb-12 pt-4 sm:px-6">
     <header class="border-b pb-5">
       <h1 class="text-xl font-semibold tracking-tight">{{ t('teams.hw.create') }}</h1>
       <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('teams.hw.createHint') }}</p>
