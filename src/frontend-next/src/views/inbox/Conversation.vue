@@ -247,7 +247,7 @@ async function toggle() {
         >
           <time class="text-[11px] text-muted-foreground">{{ formatDateTime(m.created_at) }}</time>
           <div
-            class="max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
+            class="max-w-[85%] 2xl:max-w-[min(85%,48rem)] rounded-2xl px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
             :class="
               m.sender_id === peer
                 ? 'rounded-tl-sm border bg-background'

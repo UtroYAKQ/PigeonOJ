@@ -15,7 +15,7 @@ withDefaults(
   <div
     class="mx-auto w-full"
     :class="[
-      width === 'narrow' ? 'max-w-[1160px]' : 'max-w-[1360px]',
+      width === 'narrow' ? 'max-w-[1160px]' : 'max-w-[1360px] 2xl:max-w-[1680px]',
       fill ? 'flex h-full min-h-0 flex-col' : '',
     ]"
   >
