@@ -57,6 +57,7 @@ async function submit(): Promise<void> {
       title: form.title.trim(),
       description: form.description.trim() || undefined,
       rule_type: form.rule_type,
+      visibility: form.visibility,
       start_time: new Date(form.start!).toISOString(),
       end_time: new Date(form.end!).toISOString(),
       register_start_time: new Date(form.regStart!).toISOString(),
@@ -116,6 +117,10 @@ async function submit(): Promise<void> {
         :rule-hint="t('teams.space.contestRuleHint')"
         :time-hint="t('teams.space.contestTimeHint')"
       />
+
+      <p v-if="form.visibility === 'unlisted'" class="text-sm text-muted-foreground">
+        {{ t('contests.invite.saveFirst') }}
+      </p>
 
       <div class="flex flex-wrap justify-start gap-2 pt-2">
         <Button type="submit" :disabled="submitting || gateLoading">

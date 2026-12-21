@@ -47,6 +47,7 @@ class ContestManagementCases:
                 description=body.description,
                 logo=body.logo,
                 contest_type=ContestType.TEAM if team_id is not None else ContestType.PUBLIC,
+                visibility=body.visibility,
                 team_id=team_id,
                 owner_id=user.id,
                 rule_type=body.rule_type,
@@ -68,7 +69,7 @@ class ContestManagementCases:
     async def update(
         self, contest_id: uuid.UUID, user: User, body: ContestUpdate
     ) -> ContestSummary:
-        contest = await self.require_manage(user, contest_id)
+        contest = await self.require_manage(user, contest_id, for_update=True)
         # 赛时守卫：比赛开始后结构性信息冻结（docs/contracts.md §9 状态守卫节）——
         # 影响比赛公平 / 结构的字段一律拒绝；赛中调整走受控端点（公告 / 延时 / 封榜时间）。
         # 守卫字段从 ContestUpdate 模型定义推导（杜绝与 schema 脱节的「魔法字段清单」）：
@@ -94,6 +95,9 @@ class ContestManagementCases:
             contest.logo = body.logo
         if body.rule_type is not None:
             contest.rule_type = body.rule_type
+        if body.visibility is not None and body.visibility != contest.visibility:
+            contest.visibility = body.visibility
+            contest.invite_token_hash = None
         # 时间五元组为整体约束：合并补丁与现值后整体校验，再统一回写。
         # freeze_time 经 model_fields_set 区分「未传（不动）」与「显式 null（取消封榜）」
         start = _aware(body.start_time) if body.start_time else _aware(contest.start_time)

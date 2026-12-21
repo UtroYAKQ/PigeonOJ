@@ -13,7 +13,7 @@ from app.enums.community import (
     CommentTargetType,
     SolutionStatus,
 )
-from app.enums.contest import ContestStatus, ContestType, RegistrationStatus, RuleType
+from app.enums.contest import ContestStatus, ContestType, ContestVisibility, RegistrationStatus, RuleType
 from app.enums.judge import SubmissionContextType, SubmissionStatus, SubmitType
 from app.enums.org import OrgMemberStatus, OrgStatus
 from app.enums.problem import (
@@ -69,6 +69,7 @@ __all__ = [
     "SubmissionStatus",
     # 比赛域
     "ContestType",
+    "ContestVisibility",
     "RuleType",
     "ContestStatus",
     "RegistrationStatus",

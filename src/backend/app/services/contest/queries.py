@@ -33,7 +33,7 @@ from app.schemas.contest import (
 )
 from app.schemas.problem import ProblemDetail
 from app.services.problem import to_problem_detail
-from app.utils.datetime import ensure_utc as _aware, utcnow as _now
+from app.utils.datetime import utcnow as _now
 from app.services.contest.scoring import (
     _freeze_moment,
 )
@@ -68,9 +68,6 @@ class ContestQueryCases:
 
     async def get_detail(self, contest_id: uuid.UUID, viewer: User | None) -> ContestDetail:
         contest = await self._get_contest(contest_id)
-        # 团队比赛：非团队成员不可见，全局 admin 只读兜底（docs/contracts.md §6）
-        await self._ensure_team_view(contest, viewer)
-        summary = await self._to_summary(self.repo, contest)
         now = _now()
         registration = (
             await self.repo.get_registration(contest.id, viewer.id) if viewer else None
@@ -79,6 +76,9 @@ class ContestQueryCases:
         registered = my_status == RegistrationStatus.REGISTERED
         actor = await self._actor_for(viewer)
         environment = await self._contest_environment(contest, viewer, now=now, registered=registered)
+        # 不在入场授权前装配任何比赛摘要；同一请求内使用同一时间与资格快照。
+        await self._contest_decision(viewer, contest, Action.VIEW, environment=environment)
+        summary = await self._to_summary(self.repo, contest)
         scope = Scope.contest(contest.id)
         manage_decision = await self._contest_access.decide(
             AccessRequest(
@@ -136,13 +136,15 @@ class ContestQueryCases:
                         submission_count=submission_count,
                     )
                 )
-        in_register_window = (
-            _aware(contest.register_start_time) <= now <= _aware(contest.register_end_time)
+        registration_decision = await self._contest_access.decide(
+            AccessRequest(actor=actor, resource=contest, action=Action.REGISTER,
+                          scope=scope, environment=environment)
         )
         return ContestDetail(
             **summary.model_dump(),
             my_registration=my_status,
-            can_register=in_register_window and not registered,
+            can_register=registration_decision.allowed,
+            invite_link_active=bool(contest.invite_token_hash) if can_manage else None,
             can_view_problems=can_view_problems,
             # 交题窗口与 submit_problem 端点一致：赛中限报名者，赛后对所有登录用户开放补题
             can_test=submit_decision.can(Capability.PRE_TEST),
@@ -285,6 +287,7 @@ class ContestQueryCases:
             description=contest.description,
             logo=contest.logo,
             contest_type=contest.contest_type,
+            visibility=contest.visibility,
             rule_type=contest.rule_type,
             start_time=contest.start_time,
             end_time=contest.end_time,
@@ -355,10 +358,12 @@ class ContestQueryCases:
         page_size: int,
         status: str | None,
         keyword: str | None = None,
+        include_unlisted: bool = False,
     ) -> tuple[list[ContestSummary], int]:
         """团队比赛列表（团队空间端点用；成员校验由各域团队用例前置完成）。"""
         rows, total = await self.repo.list_team(
-            team_id, page=page, page_size=page_size, status=status, keyword=keyword
+            team_id, page=page, page_size=page_size, status=status, keyword=keyword,
+            include_unlisted=include_unlisted,
         )
         return await self._to_summaries(self.repo, rows), total
 

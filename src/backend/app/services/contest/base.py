@@ -25,7 +25,7 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
-from app.enums import RegistrationStatus
+from app.enums import ContestVisibility, RegistrationStatus
 from app.models.contest import Contest
 from app.models.user import User
 from app.repositories.virtual import VirtualRepository
@@ -108,15 +108,22 @@ class ContestBase(ActorScope):
     ) -> Environment:
         if registered is None:
             registered = await self._is_registered(contest, user) if user is not None else False
+        invite_granted = (
+            user is not None
+            and not registered
+            and contest.visibility == ContestVisibility.UNLISTED
+            and await self.repo.has_invite_grant(contest.id, user.id)
+        )
         return Environment.for_contest(
             contest.status,
             now=now if now is not None else _now(),
             registered=registered,
             frozen=bool(contest.board_frozen),
+            invite_granted=invite_granted,
         )
 
     async def _contest_decision(
-        self, user: User | None, contest: Contest, action: Action
+        self, user: User | None, contest: Contest, action: Action, *, environment: Environment | None = None,
     ) -> AccessDecision:
         """比赛权限唯一执行入口：拒绝统一映射为既有错误码，作用域收紧自动应用。"""
         return await require(
@@ -126,7 +133,7 @@ class ContestBase(ActorScope):
                 resource=contest,
                 action=action,
                 scope=Scope.contest(contest.id),
-                environment=await self._contest_environment(contest, user),
+                environment=environment or await self._contest_environment(contest, user),
             ),
         )
 
@@ -135,12 +142,10 @@ class ContestBase(ActorScope):
     ) -> None:
         """比赛上下文题解门：先过看题窗口，未结束比赛收起题解入口。"""
         contest = await self._get_contest(contest_id)
+        decision = await self._contest_decision(user, contest, Action.VIEW_PROBLEMS)
         contest_problem = await self.repo.get_contest_problem(contest.id, problem_id)
         if contest_problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
-        decision = await self._contest_decision(
-            user, contest, Action.VIEW_PROBLEMS
-        )
         if not decision.entry_visible(Action.VIEW_EDITORIAL):
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中，赛后开放题解", 409)
 
@@ -158,8 +163,8 @@ class ContestBase(ActorScope):
             await self._actor_for(user), contest
         )
 
-    async def require_manage(self, user: User, contest_id: uuid.UUID) -> Contest:
-        contest = await self.repo.get_by_id(contest_id)
+    async def require_manage(self, user: User, contest_id: uuid.UUID, *, for_update: bool = False) -> Contest:
+        contest = (await self.repo.lock(contest_id) if for_update else await self.repo.get_by_id(contest_id))
         if contest is None:
             raise APIError(RESOURCE_NOT_FOUND, "比赛不存在", 404)
         await require(

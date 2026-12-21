@@ -11,6 +11,13 @@ class ContestType(StrEnum):
     TEAM = "team"
 
 
+class ContestVisibility(StrEnum):
+    """是否出现在比赛列表，与比赛归属无关。"""
+
+    LISTED = "listed"
+    UNLISTED = "unlisted"
+
+
 class RuleType(StrEnum):
     """赛制计分规则。"""
 

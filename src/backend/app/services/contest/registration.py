@@ -1,39 +1,22 @@
 """比赛域报名。"""
 from __future__ import annotations
-import logging
 import uuid
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, RESOURCE_DUPLICATE, RESOURCE_STATE_CONFLICT
-from app.access import require_team_role
-from app.enums import (
-    ContestType,
-    RegistrationStatus,
-)
-from app.models.contest import ContestRegistration
+from app.access import Action
+from app.core.exceptions import APIError, RESOURCE_DUPLICATE, RESOURCE_NOT_FOUND
+from app.enums import RegistrationStatus
 from app.models.user import User
-from app.utils.datetime import ensure_utc as _aware, utcnow as _now
-
-logger = logging.getLogger(__name__)
 
 class ContestRegistrationCases:
     async def register(self, user: User, contest_id: uuid.UUID) -> None:
-        contest = await self._get_contest(contest_id)
-        if contest.contest_type == ContestType.TEAM:
-            # 团队比赛：仅团队成员可报名（docs/contracts.md §3.1）
-            if contest.team_id is None:
-                raise APIError(AUTH_FORBIDDEN, "仅团队成员可报名团队比赛", 403)
-            await require_team_role(await self._actor_for(user), contest.team_id)
-        now = _now()
-        if now < _aware(contest.register_start_time):
-            raise APIError(RESOURCE_STATE_CONFLICT, "报名尚未开始", 409)
-        if now > _aware(contest.register_end_time):
-            raise APIError(RESOURCE_STATE_CONFLICT, "报名已截止", 409)
+        # 共享场次锁允许不同用户同时报名，但会与可见性切换、撤销和重签互斥。
+        await self._actor_for(user)
+        contest = await self.repo.lock(contest_id, shared=True)
+        if contest is None:
+            raise APIError(RESOURCE_NOT_FOUND, "比赛不存在", 404)
         existing = await self.repo.get_registration(contest.id, user.id)
-        if existing is not None:
-            if existing.status == RegistrationStatus.REGISTERED:
-                raise APIError(RESOURCE_DUPLICATE, "已报名该比赛", 409)
-            existing.status = RegistrationStatus.REGISTERED  # 取消后重新报名（复用唯一行）
-            await self.db.flush()
-            return
-        await self.repo.register(
-            ContestRegistration(contest_id=contest.id, user_id=user.id)
-        )
+        registered = existing is not None and existing.status == RegistrationStatus.REGISTERED
+        environment = await self._contest_environment(contest, user, registered=registered)
+        await self._contest_decision(user, contest, Action.REGISTER, environment=environment)
+        if not await self.repo.register(contest.id, user.id):
+            # 并发报名的请求可能同时经过策略，最终仍由唯一键保证同一用户只成功一次。
+            raise APIError(RESOURCE_DUPLICATE, "已报名该比赛", 409)

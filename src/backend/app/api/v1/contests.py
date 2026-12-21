@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.deps import (
     ContestServiceDep,
@@ -29,6 +29,9 @@ from app.schemas.contest import (
     ContestDelayStart,
     ContestDetail,
     ContestExtend,
+    ContestInviteDestination,
+    ContestInviteLink,
+    ContestInviteRedeem,
     ContestProblemItemOut,
     ContestSubmissionItem,
     ContestSummary,
@@ -237,6 +240,39 @@ async def update_contest(
 ) -> ApiResponse[ContestSummary]:
     """编辑比赛（admin）。"""
     return ok(await service.update(contest_id, user, body))
+
+
+@router.put("/{contest_id}/invite-link", response_model=ApiResponse[ContestInviteLink])
+async def renew_contest_invite(
+    contest_id: uuid.UUID,
+    response: Response,
+    service: ContestServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ContestInviteLink]:
+    response.headers["Cache-Control"] = "no-store"
+    return ok(await service.renew_invite_link(contest_id, user))
+
+
+@router.delete("/{contest_id}/invite-link", response_model=ApiResponse[None])
+async def revoke_contest_invite(
+    contest_id: uuid.UUID,
+    service: ContestServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    await service.revoke_invite_link(contest_id, user)
+    return ok(None)
+
+
+@router.post("/{contest_id}/invite-link/redeem", response_model=ApiResponse[ContestInviteDestination])
+async def redeem_contest_invite(
+    contest_id: uuid.UUID,
+    body: ContestInviteRedeem,
+    response: Response,
+    service: ContestServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[ContestInviteDestination]:
+    response.headers["Cache-Control"] = "no-store"
+    return ok(await service.redeem_invite_link(contest_id, user, body.token))
 
 
 @router.post("/{contest_id}/register", response_model=ApiResponse[None])

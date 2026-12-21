@@ -144,6 +144,7 @@ class VirtualCases:
 
     async def _virtual_context(self, user, cid):
         contest = await self._get_contest(cid)
+        await self._contest_decision(user, contest, Action.VIEW)
         if contest.team_id:
             await require_team_role(await self._actor_for(user), contest.team_id)
         await self._contest_decision(user, contest, Action.SUBMIT)
@@ -277,7 +278,8 @@ class VirtualCases:
         visible = joined and summary.status != ContestStatus.SCHEDULED
         detail = ContestDetail(
             id=cid, title=contest.title, description=contest.description, logo=contest.logo,
-            contest_type=contest.contest_type, rule_type=contest.rule_type, status=summary.status,
+            contest_type=contest.contest_type, visibility=contest.visibility,
+            rule_type=contest.rule_type, status=summary.status,
             start_time=session.start_time, end_time=session.finished_at or session.end_time,
             register_start_time=session.created_at, register_end_time=session.finished_at or session.end_time,
             freeze_time=freeze_time, board_frozen=frozen, registered_count=len(members),

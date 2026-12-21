@@ -39,6 +39,22 @@ export function updateContest(id: string, body: ContestEditPayload): Promise<Con
   return apiRequest('PUT', `/contests/${id}`, body)
 }
 
+/** 创建或轮换比赛邀请链接；令牌只在本次操作返回。 */
+export function createContestInviteLink(id: string): Promise<{ token: string }> {
+  return apiRequest('PUT', `/contests/${id}/invite-link`)
+}
+
+export function revokeContestInviteLink(id: string): Promise<null> {
+  return apiRequest('DELETE', `/contests/${id}/invite-link`)
+}
+
+export function redeemContestInviteLink(
+  id: string,
+  token: string,
+): Promise<{ contest_type: 'public' | 'team'; team_id: string | null }> {
+  return apiRequest('POST', `/contests/${id}/invite-link/redeem`, { token })
+}
+
 /** 报名（重复 3003，截止 3002） */
 export function registerContest(id: string): Promise<null> {
   return apiRequest('POST', `/contests/${id}/register`)

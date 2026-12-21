@@ -5,6 +5,7 @@
 import type { SubmissionStatus } from './judge'
 
 export type ContestRuleType = 'ACM' | 'IOI'
+export type ContestVisibility = 'listed' | 'unlisted'
 export type ContestStatusType = 'scheduled' | 'running' | 'finished'
 export type RegistrationStatusType = 'registered' | 'cancelled'
 
@@ -20,6 +21,7 @@ export interface ContestCreatePayload {
   /** 比赛头像 URL（/files/upload/image 上传后的公开地址） */
   logo?: string | null
   rule_type: ContestRuleType
+  visibility?: ContestVisibility
   start_time: string
   end_time: string
   register_start_time: string
@@ -35,6 +37,7 @@ export interface ContestEditPayload {
   description?: string | null
   logo?: string | null
   rule_type?: ContestRuleType
+  visibility?: ContestVisibility
   start_time?: string
   end_time?: string
   register_start_time?: string
@@ -64,6 +67,7 @@ export interface ContestSummary {
   description?: string | null
   logo?: string | null
   contest_type: 'public' | 'team'
+  visibility?: ContestVisibility
   rule_type: ContestRuleType
   start_time: string
   end_time: string
@@ -87,6 +91,7 @@ export interface ContestDetail extends ContestSummary {
   can_test?: boolean
   can_submit: boolean
   can_manage: boolean
+  invite_link_active?: boolean
   /** Current submission permission as evaluated by the server. */
   submissions_scope?: 'own' | 'all' | 'denied'
   /** Server time when this permission snapshot was evaluated. */

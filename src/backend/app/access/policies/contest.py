@@ -1,7 +1,10 @@
 """比赛资源策略 + 作用域收紧策略。"""
 from __future__ import annotations
 
-from app.enums import ContestStatus, ContestType, RoleLevel
+from app.core.exceptions import (
+    AUTH_NOT_LOGGED_IN, RESOURCE_DUPLICATE, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT,
+)
+from app.enums import ContestStatus, ContestType, ContestVisibility, RoleLevel
 from app.access.context import (
     AccessField,
     AccessRequest,
@@ -24,6 +27,7 @@ class ContestPolicy:
             Action.VIEW_PROBLEMS,
             Action.LIST,
             Action.VIEW_SUBMISSIONS,
+            Action.REGISTER,
             Action.SUBMIT,
         }
     )
@@ -49,23 +53,61 @@ class ContestPolicy:
             return None
         return AccessDecision.deny(message="非团队成员，无权查看该比赛")
 
+    async def _unlisted_gate(self, actor: Actor, contest: object, environment) -> AccessDecision | None:
+        # 链接不改团队范围，也不给参与者管理权限；旧的正式报名是独立资格。
+        if await self.can_manage(actor, contest):
+            return None
+        attributes = environment.contest
+        if (
+            actor.user is not None
+            and attributes is not None
+            and (attributes.registered or attributes.invite_granted)
+            and await self._team_gate(actor, contest) is None
+        ):
+            return None
+        return AccessDecision.deny(RESOURCE_NOT_FOUND, "比赛不存在", 404)
+
     async def authorize(self, request: AccessRequest) -> AccessDecision:
         actor = request.actor
         contest = request.resource
         environment = request.environment
         action = request.action
 
+        unlisted = getattr(contest, "visibility", ContestVisibility.LISTED) == ContestVisibility.UNLISTED
+        registered = bool(environment.contest and environment.contest.registered)
+
         if action is Action.MANAGE:
             if await self.can_manage(actor, contest):
                 return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+            if unlisted and (denied := await self._unlisted_gate(actor, contest, environment)):
+                return denied
             return AccessDecision.deny(message="无权限管理该比赛")
+
+        if unlisted and (denied := await self._unlisted_gate(actor, contest, environment)):
+            return denied
+
+        if action is Action.REGISTER:
+            if actor.user is None:
+                return AccessDecision.deny(AUTH_NOT_LOGGED_IN, "请登录后报名", 401)
+            if contest.contest_type == ContestType.TEAM and (
+                contest.team_id is None
+                or not await actor.has_team_roles(contest.team_id, level=RoleLevel.MEMBER)
+            ):
+                return AccessDecision.deny(message="仅团队成员可报名团队比赛")
+            now = environment.now
+            if now is None or now < _aware(contest.register_start_time):
+                return AccessDecision.deny(RESOURCE_STATE_CONFLICT, "报名尚未开始", 409)
+            if now > _aware(contest.register_end_time):
+                return AccessDecision.deny(RESOURCE_STATE_CONFLICT, "报名已截止", 409)
+            if registered:
+                return AccessDecision.deny(RESOURCE_DUPLICATE, "已报名该比赛", 409)
+            return AccessDecision()
 
         if action is Action.VIEW:
             denied = await self._team_gate(actor, contest)
             return denied or AccessDecision()
 
         now = environment.now
-        registered = bool(environment.contest and environment.contest.registered)
         start = _aware(contest.start_time)
         end = _aware(contest.end_time)
 

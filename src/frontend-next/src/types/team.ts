@@ -155,6 +155,7 @@ export interface TeamSetCreatePayload {
 
 /** 团队比赛列表查询 */
 export interface TeamContestListQuery {
+  manage?: boolean
   page?: number
   page_size?: number
   keyword?: string

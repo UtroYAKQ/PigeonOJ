@@ -37,7 +37,8 @@ class TeamContestCases(TeamScopedCases):
         page: int, page_size: int,
     ) -> tuple[list[ContestSummary], int]:
         return await self.contests.list_team_contests(
-            team_id, page=page, page_size=page_size, status=status, keyword=keyword
+            team_id, page=page, page_size=page_size, status=status, keyword=keyword,
+            include_unlisted=True,
         )
 
     # ---------------- 团队比赛 ----------------
@@ -51,11 +52,16 @@ class TeamContestCases(TeamScopedCases):
         status: str | None,
         page: int,
         page_size: int,
+        manage: bool = False,
     ) -> tuple[list[ContestSummary], int]:
-        """团队比赛列表：本团队全部状态比赛（成员可见；报名 / 看题窗口随比赛端点校验）。"""
-        await self.require_member(user, team_id)
+        """团队普通列表不展示隐藏比赛；管理视角须显式检查团队管理角色。"""
+        if manage:
+            await self.require_manager(user, team_id)
+        else:
+            await self.require_member(user, team_id)
         return await self.contests.list_team_contests(
-            team_id, page=page, page_size=page_size, status=status, keyword=keyword
+            team_id, page=page, page_size=page_size, status=status, keyword=keyword,
+            include_unlisted=manage,
         )
 
     async def create_contest(

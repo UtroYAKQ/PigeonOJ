@@ -165,6 +165,24 @@ function setTime(key: ContestTimeKey, value: number | null): void {
           </p>
         </div>
 
+        <div class="grid gap-2 sm:max-w-[360px]">
+          <Label :for="`${idPrefix}-visibility`" class="text-sm font-medium">
+            {{ t('contests.invite.visibility') }}
+          </Label>
+          <Select v-model="form.visibility">
+            <SelectTrigger :id="`${idPrefix}-visibility`" class="h-10 w-full text-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="listed">{{ t('contests.invite.listed') }}</SelectItem>
+              <SelectItem value="unlisted">{{ t('contests.invite.unlisted') }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <p class="text-[13px] leading-5 text-muted-foreground">
+            {{ t('contests.invite.visibilityHint') }}
+          </p>
+        </div>
+
         <div class="grid gap-6" :class="infoGridClass">
           <div v-if="showLogo" class="grid gap-2">
             <Label class="text-sm font-medium">{{ t('contests.list.logo') }}</Label>

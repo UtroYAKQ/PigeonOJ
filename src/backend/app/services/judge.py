@@ -628,10 +628,10 @@ class SubmissionService(ActorScope):
                 action=Action.MANAGE,
             ),
         )
-        submission = await self.submissions.get_by_id(submission_id)
-        if (submission is None or submission.problem_id != problem_id
-                or ((submission.contest_phase in ("pre", "virtual") or submission.homework_id is not None)
-                    and not (await self._actor_for(user)).is_admin)):
+        submission = await self.submissions.get_problem_management_submission(
+            problem_id, submission_id, site_admin=(await self._actor_for(user)).is_admin,
+        )
+        if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return await self.build_detail(submission)
 
