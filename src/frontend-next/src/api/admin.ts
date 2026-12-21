@@ -278,6 +278,18 @@ export function adminUnfreezeUser(userId: string) {
 
 // ---------------- 系统配置 ----------------
 
+export interface LanguageRatio {
+  language: string
+  time_ratio: number
+  memory_ratio: number
+}
+
+export function languageRatios(items?: LanguageRatio[]) {
+  return items
+    ? apiRequest<LanguageRatio[]>('PUT', '/admin/configs/language-ratios', { items })
+    : apiRequest<LanguageRatio[]>('GET', '/admin/configs/language-ratios')
+}
+
 /** GET /admin/configs — 按域读取系统配置 */
 export function adminListConfigs(category?: ConfigCategory | '') {
   const qs = category ? `?category=${encodeURIComponent(category)}` : ''

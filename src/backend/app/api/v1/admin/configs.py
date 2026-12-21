@@ -10,8 +10,24 @@ from app.models.user import User
 from app.schemas.admin import (
     ConfigItemOut,
     ConfigUpdateRequest,
+    LanguageRatio,
+    LanguageRatiosUpdate,
 )
 from app.utils.response import ApiResponse, ok
+
+
+@router.get("/configs/language-ratios")
+async def list_language_ratios(
+    service: AdminConfigServiceDep, admin: User = _admin,
+) -> ApiResponse[list[LanguageRatio]]:
+    return ok(await service.language_ratios())
+
+
+@router.put("/configs/language-ratios")
+async def update_language_ratios(
+    body: LanguageRatiosUpdate, service: AdminConfigServiceDep, admin: User = _admin,
+) -> ApiResponse[list[LanguageRatio]]:
+    return ok(await service.language_ratios(body.items))
 
 
 @router.get("/configs", response_model=ApiResponse[list[ConfigItemOut]])

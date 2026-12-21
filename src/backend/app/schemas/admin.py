@@ -11,6 +11,16 @@ from app.enums import LogLevel, LoginAction, ReportAction, ReportStatus, ReportT
 from app.utils.request_meta import UAInfo
 
 
+class LanguageRatio(BaseModel):
+    language: str = Field(min_length=1, max_length=32)
+    time_ratio: float = Field(gt=0, le=100, allow_inf_nan=False, strict=True)
+    memory_ratio: float = Field(gt=0, le=100, allow_inf_nan=False, strict=True)
+
+
+class LanguageRatiosUpdate(BaseModel):
+    items: list[LanguageRatio] = Field(min_length=1, max_length=100)
+
+
 class ConfigUpdateItem(BaseModel):
     id: uuid.UUID
     config_value: Any

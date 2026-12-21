@@ -25,7 +25,7 @@ async def problem(client, admin_headers, fake_storage):
     return path
 
 
-async def test_language_scope(problem, client, admin_headers):
+async def test_language_scope_and_ratios(problem, client, admin_headers, user_headers):
     assert (await client.get(problem, headers=admin_headers)).json()["data"]["allowed_languages"] == "sql"
     resp = await client.post(problem + "/run-code", headers=admin_headers, json={"language": "cpp17", "code": "1"})
     assert resp.json()["code"] == 1001
@@ -33,6 +33,13 @@ async def test_language_scope(problem, client, admin_headers):
     scope = ["cpp17", "java21"]
     await client.put(problem, headers=admin_headers, json={"allowed_languages": scope})
     assert (await client.get(problem, headers=admin_headers)).json()["data"]["allowed_languages"] == scope
+    url = "/api/v1/admin/configs/language-ratios"
+    assert (await client.get(url, headers=user_headers)).json()["code"]
+    item = {"language": "sqlite", "time_ratio": 1.75, "memory_ratio": 2}
+    assert item in (await client.put(url, headers=admin_headers, json={"items": [item]})).json()["data"]
+    assert item in (await client.get(url, headers=admin_headers)).json()["data"]
+    item["time_ratio"] = 0
+    assert (await client.put(url, headers=admin_headers, json={"items": [item]})).json()["code"]
 
 
 async def test_optional_outputs_and_public_samples(problem, client, admin_headers, user_headers):

@@ -3,14 +3,18 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.repositories.user import UserRepository
+from app.repositories.sandbox_config import SandboxConfigRepository
+from app.utils.datetime import utcnow
 from app.repositories.system_config import ConfigRepository
 from app.services.system_config import invalidate_config_cache
 from app.schemas.admin import (
     ConfigItemOut,
     ConfigUpdateItem,
+    LanguageRatio,
 )
 from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
+    PARAM_FORMAT_INVALID,
     APIError,
 )
 
@@ -25,7 +29,22 @@ class AdminConfigService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.repo = ConfigRepository(db)
+        self.sandboxes = SandboxConfigRepository(db)
         self.users = UserRepository(db)
+
+    async def language_ratios(self, changes: list[LanguageRatio] | None = None) -> list[LanguageRatio]:
+        rows = await self.sandboxes.list_languages()
+        if changes:
+            by_name = {row.language: row for row in rows}
+            for item in changes:
+                row = by_name.pop(item.language, None)
+                if row is None:
+                    raise APIError(PARAM_FORMAT_INVALID, "语言不存在或重复", 400)
+                row.time_ratio = item.time_ratio
+                row.memory_ratio = item.memory_ratio
+                row.updated_at = utcnow()
+            await self.db.flush()
+        return [LanguageRatio.model_validate(row, from_attributes=True) for row in rows]
 
     async def list_configs(self, category: str | None) -> list[ConfigItemOut]:
         rows = await self.repo.list_by_category(category)

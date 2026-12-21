@@ -563,8 +563,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为三种常规语言，"sql" 仅 SQLite，或自选非空语言数组 |
 | sqlite_standards / pending_sqlite_standards | JSONB | 可空 | 私有生效、暂存映射，每个点存对象键及 SHA-256 |
 | pending_verified | BOOLEAN | NOT NULL DEFAULT false | 暂存集已验待生效（任何新暂存写入即清除） |
-| time_limit_ms | INT | NOT NULL DEFAULT 1000 | **C++ 基准**，按语言比例换算 |
-| memory_limit_mb | INT | NOT NULL DEFAULT 256 | **C++ 基准**，按语言比例换算 |
+| time_limit_ms | INT | NOT NULL DEFAULT 1000 | **系统基准**，按语言比例换算 |
+| memory_limit_mb | INT | NOT NULL DEFAULT 256 | **系统基准**，按语言比例换算 |
 | difficulty | INT | NULL, CHECK (NULL OR >= 0) | 难度分（手动填写，NULL=未评分） |
 | org_id | UUID | NULL, FK → organizations.id | NULL=全站题；非空=组织题（题目二元化，无团队题） |
 | owner_id | UUID | NOT NULL, FK → users.id | 创建者（组织题仅署名） |
@@ -968,7 +968,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | --- | --- | --- |
 | language | VARCHAR(32) | UNIQUE |
 | cpu_limit | INT | CPU 时间上限（ms） |
-| time_ratio / memory_ratio | REAL | 有效限制 = 题目限制 × 比例（cpp17 = 1.0 基准） |
+| time_ratio / memory_ratio | REAL | 有效限制 = 题目限制 × 比例（系统基准固定为 1.0，各语言可配置） |
 | memory_min_mb | INT | 有效内存下限 |
 | process_limit | INT | 进程数 |
 | filesystem_readonly | BOOLEAN | 默认 true |
@@ -984,7 +984,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 有效时间 = `problems.time_limit_ms × time_ratio`（向下取整）
 - 有效内存 = `max(memory_limit_mb × memory_ratio, memory_min_mb)`
-- `cpp17` 固定 1.0；`java21` / `python3.12` 用平台默认比例，可在 `sandbox_configs` 调整。SQLite 初始时间和内存倍率均为 1.0。
+- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 批量调整 sandbox_configs，倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
 - 全局语言级配置，**不做 per-problem 覆盖**
 
 ### 10.5 赛制计分
@@ -1298,7 +1298,7 @@ ORDER BY r.created_at DESC, r.id DESC
 - 不引入 Celery / 外部消息队列（判题用进程内 asyncio gRPC 网关）
 - 不引入子任务 / 分组加权计分（总分 = 通过测试点分值之和）
 - 不建权限表（`permissions` / `role_permissions`）——功能权限应用层按角色 code 分支
-- 题目可限定语言范围，但不做 per-problem 语言级限制覆盖（C++ 基准 + 全局语言比例）
+- 题目可限定语言范围，时间与内存统一按系统基准及全局语言比例换算
 - 不建独立沙箱日志表 / 独立验题判题表（归 `request_logs.extra` / 复用 `submissions`）
 - 不用 Kubernetes / Docker Swarm；业务实体统一 PostgreSQL，Redis 只放短生命周期数据
 

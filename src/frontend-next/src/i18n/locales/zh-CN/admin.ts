@@ -1,5 +1,12 @@
 ﻿export default {
   config: {
+    ratios: '语言基准比例',
+    baseline: '系统基准（固定）',
+    timeRatio: '时间倍率',
+    memoryRatio: '内存倍率',
+    ratioLanguage: '语言',
+    ratiosSaved: '已保存语言倍率',
+    invalidRatio: '倍率须大于 0 且不超过 100',
     key: '配置键',
     value: '配置值',
     description: '内容',

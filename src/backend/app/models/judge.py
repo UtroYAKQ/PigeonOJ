@@ -30,7 +30,7 @@ from app.enums import SubmissionContextType, SubmissionStatus, SubmitType
 class SandboxConfig(Base):
     """沙箱语言级配置（docs/contracts.md §10 sandbox_configs）。
 
-    题目限制为 C++ 基准；其他语言按本表比例换算有效限制（2026-08-15-language-limit-ratio）。
+    题目限制为系统基准，所有语言按本表比例换算有效限制（2026-08-15-language-limit-ratio）。
     """
 
     __tablename__ = "sandbox_configs"

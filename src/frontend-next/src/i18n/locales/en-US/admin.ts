@@ -1,5 +1,12 @@
 ﻿export default {
   config: {
+    ratios: 'Language multipliers',
+    baseline: 'System baseline (fixed)',
+    timeRatio: 'Time factor',
+    memoryRatio: 'Memory factor',
+    ratioLanguage: 'Language',
+    ratiosSaved: 'Language multipliers saved',
+    invalidRatio: 'Enter a multiplier above 0 and up to 100',
     key: 'Key',
     value: 'Value',
     description: 'Description',

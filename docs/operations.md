@@ -120,6 +120,8 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 升级 SQLite 支持时在仓库根目录执行 `docker build -t pigeonoj/judge-node src/judge` 并重建节点容器。先升级节点，再用仓库虚拟环境在 `src/backend` 执行 `python -m alembic upgrade head` 至 0078，更新 API、网关、调度器和前端。0077 创建 SQLite 语言配置及标准库引用，0078 将存量常规题设为 default。网关仅向声明支持 SQLite 的节点投递该语言。节点无需安装 SQLite CLI。运行时使用相同镜像版本，避免 SQLite 版本差异影响输出。
 
+系统配置 → 沙箱 → 语言基准比例可单独调整每种语言下一次派发的时间和内存倍率。系统基准固定为 1×，已运行的任务沿用原限制。
+
 判题节点容器安装开发依赖后，在 /opt/judge-node 执行 `ISOLATE_INTEGRATION=1 python3 -m pytest -q test_sqlite.py` 测试隔离、结构、数据、输出顺序与错误分类。正式 SQL 与初始化 SQL 均只在 isolate 内执行。
 
 - **后端进程不执行任何用户代码**；执行只发生在 `pigeonoj/judge-node` 容器内，后端仅提供 gRPC 网关（`:50051`）
