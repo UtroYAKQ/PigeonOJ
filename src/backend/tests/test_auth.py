@@ -7,11 +7,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
 from app.core.redis import redis_set_json
+from app.enums import UserStatus
 from app.models.user import User
+from app.repositories.user import UserRepository
 
 from .conftest import api_login, register_user
 
@@ -125,6 +128,56 @@ async def test_login_failures_trigger_temporary_freeze(client: httpx.AsyncClient
         row = (await db.execute(select(User).where(User.email == email))).scalar_one()
         assert row.status == "active"
         assert row.frozen_until is None
+
+
+@pytest.mark.parametrize("status", [UserStatus.BANNED, UserStatus.DELETED])
+async def test_login_freeze_transitions_respect_terminal_status(client: httpx.AsyncClient, status: UserStatus) -> None:
+    email = f"terminal-{status}@pigeonoj.dev"
+    await register_user(client, email)
+    now = datetime.now(timezone.utc)
+    async with SessionLocal() as pending, SessionLocal() as moderation:
+        stale = await UserRepository(pending).get_by_email(email)
+        assert stale is not None and stale.status == UserStatus.ACTIVE
+        moderated = await moderation.get(User, stale.id)
+        moderated.status = status
+        await moderation.commit()
+
+        repo = UserRepository(pending)
+        assert not await repo.freeze_after_login_failures(stale.id, now + timedelta(minutes=15))
+        assert not await repo.thaw_expired_login_freeze(stale.id, now)
+        await pending.commit()
+
+    async with SessionLocal() as db:
+        row = await UserRepository(db).get_by_email(email)
+        assert row is not None and row.status == status
+        assert row.frozen_until is None
+
+
+@pytest.mark.parametrize("freeze_minutes", [None, 15])
+async def test_expired_freeze_transition_respects_replacement(
+    client: httpx.AsyncClient, freeze_minutes: int | None,
+) -> None:
+    email = f"replaced-freeze-{freeze_minutes or 'manual'}@pigeonoj.dev"
+    await register_user(client, email)
+    now = datetime.now(timezone.utc)
+    async with SessionLocal() as db:
+        row = await UserRepository(db).get_by_email(email)
+        row.status = UserStatus.FROZEN
+        row.frozen_until = now - timedelta(minutes=1)
+        await db.commit()
+
+    async with SessionLocal() as pending, SessionLocal() as moderation:
+        stale = await UserRepository(pending).get_by_email(email)
+        assert stale is not None and stale.frozen_until < now
+        replacement = now + timedelta(minutes=freeze_minutes) if freeze_minutes is not None else None
+        moderated = await moderation.get(User, stale.id)
+        moderated.frozen_until = replacement
+        await moderation.commit()
+
+        assert not await UserRepository(pending).thaw_expired_login_freeze(stale.id, now)
+        await pending.refresh(stale)
+        assert stale.status == UserStatus.FROZEN
+        assert stale.frozen_until == replacement
 
 
 async def test_logout_revokes_session(client: httpx.AsyncClient) -> None:

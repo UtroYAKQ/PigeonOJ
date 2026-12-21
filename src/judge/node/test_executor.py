@@ -1,7 +1,10 @@
 """执行器 argv、isolate meta 判定、Java -Xmx、测试点懒加载。"""
 from __future__ import annotations
 
+import os
+import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,6 +14,7 @@ from executor import (
     JudgeCase,
     JudgeWorkerError,
     ResourceLimits,
+    _Box,
     _classify,
     _commands,
     _java_xmx_mb,
@@ -71,6 +75,69 @@ def test_build_args_runs_isolate_without_shell(tmp_path):
     dash = args.index("--")
     assert args[dash + 1:] == ["/usr/bin/python3.12", "/box/prog/Main.py"]
     assert "/bin/sh" not in args
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="isolate executes on Linux")
+@pytest.mark.parametrize("size, status", [(5, "ok"), (6, "output_limit_exceeded")])
+def test_collects_bounded_stdio_and_spj_capture(tmp_path, monkeypatch, size, status):
+    box = _Box(3, tmp_path / "isolated")
+    box.root.mkdir(parents=True)
+    checker_input = tmp_path / "checker" / "user.out"
+
+    def runner(args, **kwargs):
+        meta_file = box.host_dir / "meta"
+        out_file, err_file = box.root / "stdout", box.root / "stderr"
+        assert out_file.is_file() and err_file.is_file()
+        out_file.write_bytes(b"x" * size)
+        err_file.write_bytes(b"note\n")
+        meta_file.write_text("time:0.001\nexitcode:0\n", encoding="ascii")
+        return SimpleNamespace(stderr=b"")
+
+    monkeypatch.setattr("executor.subprocess.run", runner)
+    monkeypatch.setattr("executor._apply_cpu_quota", lambda *_: None)
+    result = _StubExecutor()._run_in_box(
+        box, ["/usr/bin/program"], cwd=None, stdin=b"", limits=ResourceLimits(),
+        output_limit=5, as_limit_mb=None, stdin_path=None, extra_mounts=(),
+        artifacts_out=None, capture_stdout=checker_input, mode="run",
+    )
+    assert result.status == status
+    assert result.stdout == b"x" * 5
+    assert result.stderr == b"note\n"
+    if status == "ok":
+        assert checker_input.read_bytes() == result.stdout
+    else:
+        assert not checker_input.exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="isolate executes on Linux")
+@pytest.mark.parametrize("capacity, status", [(12, "ok"), (11, "output_limit_exceeded")])
+def test_collects_nested_compile_artifacts_with_total_limit(tmp_path, monkeypatch, capacity, status):
+    box = _Box(3, tmp_path / "isolated")
+    box.root.mkdir(parents=True)
+    artifacts = tmp_path / "artifacts"
+
+    def runner(args, **kwargs):
+        output_folder = box.root / "out" / "subpackage"
+        output_folder.mkdir()
+        (output_folder / "Main.class").write_bytes(b"bytecode")
+        (output_folder / "Other.class").write_bytes(b"test")
+        (box.host_dir / "meta").write_text("time:0.001\nexitcode:0\n", encoding="ascii")
+        return SimpleNamespace(stderr=b"")
+
+    monkeypatch.setattr("executor.subprocess.run", runner)
+    monkeypatch.setattr("executor._apply_cpu_quota", lambda *_: None)
+    monkeypatch.setattr("executor._MAX_ARTIFACT_BYTES", capacity)
+    result = _StubExecutor()._run_in_box(
+        box, ["/usr/bin/compiler"], cwd=None, stdin=b"", limits=ResourceLimits(),
+        output_limit=32, as_limit_mb=None, stdin_path=None, extra_mounts=(),
+        artifacts_out=artifacts, capture_stdout=None, mode="compile",
+    )
+    assert result.status == status
+    if status == "ok":
+        out = artifacts / "subpackage"
+        assert (out / "Main.class").read_bytes() == b"bytecode"
+        assert (out / "Other.class").read_bytes() == b"test"
+        assert os.access(out / "Main.class", os.X_OK)
 
 
 def test_build_args_rejects_nul():
