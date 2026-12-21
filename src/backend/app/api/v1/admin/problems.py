@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import File, Query, Response, UploadFile
 
@@ -11,6 +12,7 @@ from app.api.deps import (
 from app.api.v1.admin import router
 from app.api.v1.admin.common import _admin
 from app.core.exceptions import PARAM_FORMAT_INVALID, APIError
+from app.enums import ProblemVisibility
 from app.models.user import User
 from app.schemas.problem import (
     ProblemImportItemOut,
@@ -24,12 +26,14 @@ async def import_problem_packages(
     admin: User = _admin,
     file: UploadFile = File(...),
     package_format: str = Query("auto", alias="format"),
+    visibility: Literal["public", "private"] = Query("public"),
 ) -> ApiResponse[ProblemImportResult]:
     """题目包一键导入（admin；docs/contracts.md §7.8）。
 
     支持 FPS XML / ZIP、Polygon standard package ZIP、Kattis/ICPC package ZIP。
     `format=auto`（默认）按 problem.xml / problem.yaml / fps 根元素自动识别。
-    有测试点直接发布；带 checker 写暂存并保持草稿；导入人即题目 owner。
+    有测试点直接发布，无测试点保持草稿；导入人即题目 owner。
+    visibility 控制整批新题的可见范围，不改变发布规则。
     """
     # 只多读 1 字节即可判定超限，避免整包先入内存（i18n 复用「压缩包超过 NMB 上限」）
     max_bytes = service.max_archive_bytes
@@ -42,6 +46,7 @@ async def import_problem_packages(
         )
     summary = await service.import_archive(
         data, file.filename or "", owner=admin, package_format=package_format,
+        visibility=ProblemVisibility(visibility),
     )
     return ok(ProblemImportResult(
         total_parsed=summary.total_parsed,

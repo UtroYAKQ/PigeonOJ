@@ -547,8 +547,14 @@ async def ensure_tags(db: AsyncSession, problem_id: uuid_mod.UUID, names: list[s
     await repo.add_relations(problem_id, [tag.id for tag in ordered])
 
 
-async def import_one(db: AsyncSession, storage, owner_id,
-                     parsed: FpsItem | ParsedProblem) -> tuple[ImportStatus, uuid_mod.UUID]:
+async def import_one(
+    db: AsyncSession,
+    storage,
+    owner_id,
+    parsed: FpsItem | ParsedProblem,
+    *,
+    visibility: ProblemVisibility = ProblemVisibility.PUBLIC,
+) -> tuple[ImportStatus, uuid_mod.UUID]:
     """单题入库；返回 (结果状态, 题目 id)。失败时回滚并清理已上传对象。"""
     tests = parsed.tests
     has_checker = bool(parsed.spj_code.strip())
@@ -580,8 +586,7 @@ async def import_one(db: AsyncSession, storage, owner_id,
         time_limit_ms=parsed.time_limit_ms,
         memory_limit_mb=parsed.memory_limit_mb,
         owner_id=owner_id,
-        visibility=ProblemVisibility.PUBLIC,
-
+        visibility=visibility,
         status=status,
         difficulty=parsed.difficulty,
     )
@@ -680,6 +685,7 @@ async def import_parsed_problems(
     items: list[FpsItem | ParsedProblem],
     *,
     spj_mode: str = "skip",
+    visibility: ProblemVisibility = ProblemVisibility.PUBLIC,
     limit: int | None = None,
     known_titles: set[str] | None = None,
     known_signatures: dict[str, set[str]] | None = None,
@@ -733,7 +739,7 @@ async def import_parsed_problems(
                 ))
                 continue
         try:
-            status, pid = await import_one(db, storage, owner.id, parsed)
+            status, pid = await import_one(db, storage, owner.id, parsed, visibility=visibility)
             signatures.setdefault(title, set()).add(signature)
             outcomes.append(ImportOutcome(
                 title=title, status=status, problem_id=str(pid), warnings=warnings,
@@ -768,10 +774,11 @@ class ProblemImportService:
         *,
         owner: User,
         package_format: str = "auto",
+        visibility: ProblemVisibility = ProblemVisibility.PUBLIC,
     ) -> ImportSummary:
         """ZIP / XML upload -> parse -> import. Formats: auto/fps/loj/polygon/icpc."""
         try:
-            return await self._import(data, filename, owner, package_format)
+            return await self._import(data, filename, owner, package_format, visibility)
         except (FpsError, PackageError) as exc:
             raise APIError(PARAM_FORMAT_INVALID, str(exc), 400) from exc
 
@@ -785,16 +792,16 @@ class ProblemImportService:
         return detected or PackageFormat.FPS
 
     async def _import(
-        self, data: bytes, filename: str, owner: User, package_format: str
+        self, data: bytes, filename: str, owner: User, package_format: str, visibility: ProblemVisibility
     ) -> ImportSummary:
         fmt = self._resolve_format(data, filename, package_format)
         if fmt == PackageFormat.FPS:
             return await self._import_fps(
-                data, filename, owner, auto_loj=(package_format == "auto"),
+                data, filename, owner, visibility=visibility, auto_loj=(package_format == "auto"),
             )
         if fmt == PackageFormat.LOJ:
-            return await self._import_fps(data, filename, owner, force_loj=True)
-        return await self._import_package(data, filename, owner, fmt)
+            return await self._import_fps(data, filename, owner, visibility=visibility, force_loj=True)
+        return await self._import_package(data, filename, owner, fmt, visibility)
 
     async def _import_fps(
         self,
@@ -802,6 +809,7 @@ class ProblemImportService:
         filename: str,
         owner: User,
         *,
+        visibility: ProblemVisibility,
         force_loj: bool = False,
         auto_loj: bool = False,
     ) -> ImportSummary:
@@ -830,7 +838,8 @@ class ProblemImportService:
         await _ensure_storage_for(imported)
         signatures = await self.problem_repo.get_existing_title_signatures()
         outcomes, truncated = await import_parsed_problems(
-            self.db, owner, imported, spj_mode="import", known_signatures=signatures,
+            self.db, owner, imported, spj_mode="import", visibility=visibility,
+            known_signatures=signatures,
         )
         return ImportSummary(
             total_parsed=len(imported), results=results + outcomes,
@@ -839,7 +848,7 @@ class ProblemImportService:
         )
 
     async def _import_package(
-        self, data: bytes, filename: str, owner: User, fmt: PackageFormat
+        self, data: bytes, filename: str, owner: User, fmt: PackageFormat, visibility: ProblemVisibility
     ) -> ImportSummary:
         archive = await asyncio.to_thread(SafeArchive, data, filename)
         if fmt == PackageFormat.POLYGON:
@@ -873,7 +882,8 @@ class ProblemImportService:
         await _ensure_storage_for(parsed)
         signatures = await self.problem_repo.get_existing_title_signatures()
         outcomes, truncated = await import_parsed_problems(
-            self.db, owner, parsed, spj_mode="import", known_signatures=signatures,
+            self.db, owner, parsed, spj_mode="import", visibility=visibility,
+            known_signatures=signatures,
         )
         return ImportSummary(
             total_parsed=len(parsed), results=results + outcomes,
