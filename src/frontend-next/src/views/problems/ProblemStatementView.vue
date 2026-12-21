@@ -241,7 +241,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-full w-full max-w-[1200px] flex-col px-4 pb-12 pt-4 sm:px-6">
+  <div class="mx-auto flex min-h-full w-full max-w-[1200px] 2xl:max-w-[1680px] flex-col px-4 pb-12 pt-4 sm:px-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight">
