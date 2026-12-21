@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import socket
 import tomllib
@@ -115,7 +116,8 @@ def load_config(path: str | Path) -> JudgeNodeConfig:
 
 
 def _toml_str(value: str) -> str:
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    # TOML basic strings support JSON escapes for quotes and control characters.
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def save_config(path: str | Path, cfg: JudgeNodeConfig) -> None:
