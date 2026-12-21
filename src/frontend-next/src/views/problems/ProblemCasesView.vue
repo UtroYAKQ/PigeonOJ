@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
+import { choices } from '@/constants/languages'
 import { getOrgProblem } from '@/api/orgs'
 import {
   deleteProblemSpj,
@@ -25,7 +26,7 @@ import TestCasesSection from '@/views/problems/components/TestCasesSection.vue'
 
 interface SampleDraft {
   input: string
-  output: string
+  output: string | null
   explanation: string
 }
 
@@ -42,6 +43,8 @@ const isTeam = teamId !== null
 const orgId = route.params.orgId ? String(route.params.orgId) : null
 const isOrg = orgId !== null
 
+const optionalOutput = ref(false)
+const sqliteOutput = ref(false)
 const cases = ref<TestCaseDraft[]>([])
 /** 展示样例（problems.samples；仅展示与自测，不参与判题；explanation 为选填样例解释） */
 const samples = ref<SampleDraft[]>([])
@@ -70,7 +73,7 @@ function toDraft(item: ProblemTestCase): TestCaseDraft {
     id: item.id,
     name: item.name ?? '',
     input: item.input ?? '',
-    expected_output: item.expected_output ?? '',
+    expected_output: item.expected_output ?? (optionalOutput.value ? null : ''),
     sort_order: item.sort_order,
     staged: item.staged ?? false,
   }
@@ -86,12 +89,15 @@ async function loadExisting(): Promise<void> {
         ? getTeamProblem(teamId!, problemId)
         : getProblem(problemId))
     if (!loaded.can_manage) throw new Error(t('problems.create.noPermission'))
+    const languages = choices(loaded.pending_languages ?? loaded.allowed_languages)
+    optionalOutput.value = languages.length === 1 && languages[0] === 'sqlite'
+    sqliteOutput.value = languages.includes('sqlite')
     // 测试点走独立管理端点（详情不再携带）
     const caseList = await getProblemTestCases(problemId)
     if (caseList.cases.length) cases.value = caseList.cases.map(toDraft)
     samples.value = (loaded.samples ?? []).map((item) => ({
       input: item.input,
-      output: item.output,
+      output: item.output ?? (optionalOutput.value ? null : ''),
       explanation: item.explanation ?? '',
     }))
     // SPJ 目标状态回读（暂存优先；code=null 表示目标状态无特判程序）
@@ -112,7 +118,7 @@ async function loadExisting(): Promise<void> {
 
 function sampleSignature(list?: SampleDraft[]): string {
   return JSON.stringify(
-    (list ?? []).map((item) => [item.input ?? '', item.output ?? '', item.explanation ?? '']),
+    (list ?? []).map((item) => [item.input ?? '', item.output, item.explanation ?? '']),
   )
 }
 
@@ -131,7 +137,7 @@ function diffCases(validCases: TestCaseDraft[]): {
       return (
         (row.name || '') !== (base.name ?? '') ||
         row.input !== (base.input ?? '') ||
-        row.expected_output !== (base.expected_output ?? '') ||
+        row.expected_output !== base.expected_output ||
         baselineIndex.get(row.id) !== index
       )
     })
@@ -140,6 +146,7 @@ function diffCases(validCases: TestCaseDraft[]): {
       name: row.name,
       input: row.input,
       expected_output: row.expected_output,
+      has_output: optionalOutput.value ? row.expected_output !== null : undefined,
       sort_order: index + 1,
     }))
   const keepIds = new Set(validCases.map((row) => row.id).filter(Boolean) as string[])
@@ -191,10 +198,9 @@ async function save(): Promise<boolean> {
   normalize()
   saving.value = true
   try {
-    // 空白草稿行不提交（后端拒绝全空测试点）；按行对比只提交有变化的测试点
-    const validCases = cases.value
-      .filter((item) => item.input.trim() || item.expected_output.trim())
-      .map((item, index) => ({ ...item, sort_order: index + 1 }))
+    // Empty files are significant. Only the explicit remove action deletes a case.
+    const validCases = optionalOutput.value ? cases.value
+      : cases.value.filter((item) => item.input.trim() || item.expected_output?.trim())
     const { upserts, delete_ids } = diffCases(validCases)
     if (upserts.length || delete_ids.length) {
       const resp = await patchTestCases(problemId, { upserts, delete_ids })
@@ -203,7 +209,8 @@ async function save(): Promise<boolean> {
       normalize()
       serverCases = resp.cases.map((item) => ({ ...item }))
     }
-    const validSamples = samples.value.filter((item) => item.input.trim() || item.output.trim())
+    const validSamples = optionalOutput.value ? samples.value
+      : samples.value.filter((item) => item.input.trim() || item.output?.trim())
     if (sampleSignature(validSamples) !== sampleSignature(serverSamples)) {
       await replaceSamples(problemId, validSamples)
       serverSamples = validSamples.map((item) => ({ ...item }))
@@ -221,9 +228,7 @@ async function save(): Promise<boolean> {
 }
 
 function goNext(): void {
-  // 进入验题页前至少要有一个非空正式测试点（发布门禁依赖判题）
-  const hasCase = cases.value.some((item) => item.input.trim() || item.expected_output.trim())
-  if (!hasCase) {
+  if (!cases.value.some((item) => optionalOutput.value || item.input.trim() || item.expected_output?.trim())) {
     message.error(t('problems.wizard.stepNeedCases'))
     return
   }
@@ -289,10 +294,10 @@ onMounted(loadExisting)
 
     <div v-else class="space-y-8">
       <!-- 展示样例：存 problems.samples，仅展示与自测，不参与判题 -->
-      <SamplesSection v-model="samples" />
+      <SamplesSection v-model="samples" :optional-output="optionalOutput" />
 
       <div class="h-px bg-border" role="separator" />
-      <TestCasesSection v-model="cases" />
+      <TestCasesSection v-model="cases" :optional-output="optionalOutput" :sqlite-output="sqliteOutput" />
 
       <!-- SPJ 特判程序：C++17 单文件 checker，写暂存集（验题通过后晋升生效） -->
       <section>

@@ -15,6 +15,7 @@ const props = withDefaults(
     index: number
     /** 样例卡片用强调序号，正式测试点用中性序号，一眼区分两类卡片 */
     accent?: boolean
+    optionalOutput?: boolean
     nameEditable?: boolean
     staged?: boolean
     showExplanation?: boolean
@@ -26,7 +27,11 @@ const emit = defineEmits<{ remove: [] }>()
 
 const name = defineModel<string>('name', { default: '' })
 const input = defineModel<string>('input', { required: true })
-const output = defineModel<string>('output', { required: true })
+const output = defineModel<string | null>('output', { required: true })
+const hasOutput = computed({
+  get: () => output.value !== null,
+  set: (enabled: boolean) => { output.value = enabled ? '' : null },
+})
 const explanation = defineModel<string>('explanation', { default: '' })
 
 const { t } = useI18n()
@@ -50,7 +55,7 @@ function makePreview(value: string): ContentPreview {
 
 const previews = computed(() => ({
   input: makePreview(input.value),
-  output: makePreview(output.value),
+  output: makePreview(output.value ?? ''),
   explanation: makePreview(explanation.value),
 }))
 
@@ -85,6 +90,13 @@ const folded = computed(() => foldable.value && !expanded.value)
         :placeholder="t('problems.create.caseName')"
       />
       <ToneBadge v-if="props.staged" tone="warning" :label="t('problems.create.stagedBadge')" />
+      <label v-if="optionalOutput" class="flex cursor-pointer items-center gap-1.5 text-[13px]">
+        <input v-model="hasOutput" type="checkbox" class="accent-primary" />
+        {{ t('problems.sqlite.withOut') }}
+      </label>
+      <span v-if="optionalOutput && !output" class="text-xs text-muted-foreground">
+        {{ t(hasOutput ? 'problems.sqlite.emptyOut' : 'problems.sqlite.noOut') }}
+      </span>
       <div class="flex-1" />
       <Button
         v-if="foldable"
@@ -113,7 +125,7 @@ const folded = computed(() => foldable.value && !expanded.value)
       </TooltipHint>
     </div>
 
-    <div v-if="folded" class="mt-3 grid gap-3 md:grid-cols-2">
+    <div v-if="folded" class="mt-3 grid gap-3" :class="{ 'md:grid-cols-2': hasOutput }">
       <div class="min-w-0">
         <p class="mb-1 text-[11px] text-muted-foreground">
           {{ t('problems.create.inputContent') }}
@@ -124,7 +136,7 @@ const folded = computed(() => foldable.value && !expanded.value)
           >{{ previews.input.text }}<span v-if="previews.input.truncated">…</span></pre
         >
       </div>
-      <div class="min-w-0">
+      <div v-if="hasOutput" class="min-w-0">
         <p class="mb-1 text-[11px] text-muted-foreground">
           {{ t('problems.create.outputContent') }}
         </p>
@@ -136,7 +148,7 @@ const folded = computed(() => foldable.value && !expanded.value)
       </div>
     </div>
 
-    <div v-else class="mt-3 grid gap-3 md:grid-cols-2">
+    <div v-else class="mt-3 grid gap-3" :class="{ 'md:grid-cols-2': hasOutput }">
       <Textarea
         v-model="input"
         :rows="3"
@@ -145,6 +157,7 @@ const folded = computed(() => foldable.value && !expanded.value)
         :aria-label="t('problems.create.inputContent')"
       />
       <Textarea
+        v-if="output !== null"
         v-model="output"
         :rows="3"
         class="min-h-[84px] resize-y font-mono text-[12.5px] leading-5"

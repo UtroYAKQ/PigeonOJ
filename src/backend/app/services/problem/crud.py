@@ -15,7 +15,7 @@ from app.core.exceptions import (
 )
 from app.access import require_org_role
 from app.models.problem import (
-    Problem,
+    Problem, language_choices,
 )
 from app.models.org import Organization
 from app.schemas.problem import (
@@ -24,6 +24,7 @@ from app.schemas.problem import (
     ProblemUpdate,
 )
 from app.utils.datetime import utcnow
+from app.services.problem.case_state import derive_case_status
 
 
 class ProblemCrudCases:
@@ -56,6 +57,7 @@ class ProblemCrudCases:
             note=body.note,
             solution=body.solution,
             visibility=visibility,
+            allowed_languages=body.allowed_languages,
             time_limit_ms=body.time_limit_ms,
             memory_limit_mb=body.memory_limit_mb,
             difficulty=body.difficulty,
@@ -68,7 +70,7 @@ class ProblemCrudCases:
         return problem
 
     async def update(self, user: object, problem_id: uuid.UUID, body: ProblemUpdate) -> Problem:
-        problem = await self._require_editable(user, problem_id, action="编辑")
+        problem = await self._require_editable(user, problem_id, action="编辑", lock=body.allowed_languages is not None)
         if body.title is not None:
             problem.title = body.title
         if body.background is not None:
@@ -93,6 +95,23 @@ class ProblemCrudCases:
             if body.visibility not in allowed:
                 raise APIError(PARAM_FORMAT_INVALID, "题目可见性不可跨分支修改", 400)
             problem.visibility = body.visibility
+        scope = body.allowed_languages
+        if scope is not None and scope != (problem.pending_languages or problem.allowed_languages):
+            old = language_choices(problem.allowed_languages)
+            new = language_choices(scope)
+            if problem.active_case_ids and (
+                problem.pending_languages or ("sqlite" in old) != ("sqlite" in new)
+                or (old == ("sqlite",)) != (new == ("sqlite",))
+            ):
+                problem.pending_languages = scope
+                if problem.pending_case_ids is None:
+                    problem.pending_case_ids = list(problem.active_case_ids)
+            else:
+                problem.allowed_languages = scope
+            problem.pending_sqlite_standards = None
+            problem.pending_verified = False
+            problem.cases_revision += 1
+            problem.case_status = derive_case_status(problem)
         if body.time_limit_ms is not None:
             problem.time_limit_ms = body.time_limit_ms
         if body.memory_limit_mb is not None:

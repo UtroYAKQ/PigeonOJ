@@ -40,6 +40,7 @@ const aliases: Record<string, string> = {
   cpp17: 'cpp',
   cxx: 'cpp',
   java21: 'java',
+  sqlite: 'sql',
   js: 'javascript',
   md: 'markdown',
   py: 'python',

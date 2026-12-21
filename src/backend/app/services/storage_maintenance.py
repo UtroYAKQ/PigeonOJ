@@ -88,6 +88,13 @@ async def scan_referenced_keys(db: AsyncSession) -> set[str]:
         _add_reference(refs, row[0])
         _add_reference(refs, row[1])
 
+    for row in (await db.execute(text(
+        "SELECT sqlite_standards, pending_sqlite_standards FROM problems WHERE sqlite_standards IS NOT NULL OR pending_sqlite_standards IS NOT NULL"
+    ))).all():
+        for standards in row:
+            for item in (standards or {}).values():
+                _add_reference(refs, item["key"])
+
     # Do not treat user-provided Markdown as a private attachment reference.
     for key in await db.scalars(
         text("SELECT DISTINCT jsonb_array_elements_text(image_keys) FROM messages WHERE image_keys <> '[]'::jsonb")

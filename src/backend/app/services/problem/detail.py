@@ -45,6 +45,9 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
     return ProblemDetail(
         id=problem.id,
         title=content.title,
+        allowed_languages=content.allowed_languages,
+        pending_languages=content.pending_languages if detail.can_manage else None,
+        has_sqlite_standard=content.sqlite_standards is not None,
         background=content.background,
         description=content.description,
         input_description=content.input_description,

@@ -31,7 +31,7 @@ class ProblemViewCases:
             SampleOut(
                 name=f"sample{index}",
                 input=item.get("input") or "",
-                output=item.get("output") or "",
+                output=item.get("output", ""),
                 explanation=item.get("explanation") or "",
             )
             for index, item in enumerate(problem.samples or [], start=1)

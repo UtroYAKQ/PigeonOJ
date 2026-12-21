@@ -559,7 +559,9 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | spj_oss_id | VARCHAR(512) | NULL | 生效特判程序源码 key（NULL = 非 SPJ 题） |
 | pending_spj_oss_id | VARCHAR(512) | NULL | 暂存特判；NULL = 无改动，key = 覆盖，`''` = 暂存移除 |
 | case_status | VARCHAR(16) | NOT NULL | `empty` / `to_verify` / `to_reverify` / `verified` / `ok` |
-| cases_revision | INT | NOT NULL DEFAULT 0 | 集合写操作自增（预留 CAS） |
+| cases_revision | INT | NOT NULL DEFAULT 0 | 测试点、特判和语言范围变更时递增，防止迟到的 SQLite 验题覆盖新配置 |
+| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为三种常规语言，"sql" 仅 SQLite，或自选非空语言数组 |
+| sqlite_standards / pending_sqlite_standards | JSONB | 可空 | 私有生效、暂存映射，每个点存对象键及 SHA-256 |
 | pending_verified | BOOLEAN | NOT NULL DEFAULT false | 暂存集已验待生效（任何新暂存写入即清除） |
 | time_limit_ms | INT | NOT NULL DEFAULT 1000 | **C++ 基准**，按语言比例换算 |
 | memory_limit_mb | INT | NOT NULL DEFAULT 256 | **C++ 基准**，按语言比例换算 |
@@ -618,7 +620,7 @@ CHECK (status <> 'published' OR verified_at IS NOT NULL)
 | problem_id | UUID | NOT NULL, FK |
 | name | VARCHAR(64) | NULL |
 | input_oss_id | VARCHAR(512) | 对象 key `problems/{pid}/cases/{cid}/input` |
-| expected_output_oss_id | VARCHAR(512) | 对象 key `.../output` |
+| expected_output_oss_id | VARCHAR(512) | 对象 key `.../output`，NULL 表示无 .out |
 | origin_id | UUID | NULL, FK → test_cases.id（改版时指向被取代原行） |
 | sort_order | INT | NOT NULL DEFAULT 0 |
 | created_at / updated_at | TIMESTAMPTZ | |
@@ -627,6 +629,8 @@ CHECK (status <> 'published' OR verified_at IS NOT NULL)
 - 保存 = 写 pending：未改动点沿用原 id（零拷贝），改动点为新行 id，删除点不出现
 - 验题通过 + 显式 apply 才 `active := pending`；被取代旧行退役留档，不清理
 - **展示样例不落本表**（存 `problems.samples`），正式判题只用 active 集
+
+创建和编辑题目可传 allowed_languages。详情返回生效范围、has_sqlite_standard 布尔值，管理者另见 pending_languages。切换 SQLite 判定方式时已有生效点随新范围一起暂存，验题和邀请读目标范围，普通提交读生效范围。仅 SQLite 时新增点有输入且省略 expected_output 表示无输出文件，空字符串表示空文件。PATCH 旧点保留 null 或缺省不变的语义，has_output=false 移除文件，true 允许显式清空。样例 output 为 null 时省略输出区。SQLite 标准库不随 API 详情返回。
 
 ### 7.5 SPJ 特判程序
 
@@ -910,13 +914,14 @@ CHECK (register_end_time <= end_time)
 | user_id | UUID | NOT NULL, FK |
 | problem_id | UUID | NOT NULL, FK |
 | contest_id | UUID | NULL, FK（`submit_type='contest'`） |
+| sqlite_revision | INT | SQLite 验题记录派发前的测试集版本，其余为 NULL |
 | verification_id | UUID | NULL, FK（`submit_type='verify'`） |
 | submit_type | VARCHAR(16) | `practice` / `contest` / `verify` / `homework`（提交业务类型） |
 | context_type | VARCHAR(16) | 提交来源上下文（与 `submit_type` 正交）：`global` / `org` / `team` |
 | context_org_id | UUID | NULL, FK → organizations.id（组织来源 / 团队所属组织） |
 | context_team_id | UUID | NULL, FK → teams.id（团队来源） |
 | rule_type | VARCHAR(8) | `ACM` / `IOI` 赛制快照（练习 / 验题为 NULL） |
-| language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` |
+| language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` / `sqlite` |
 | code | TEXT | 应用层按 UTF-8 字节校验 ≤64KB |
 | status | VARCHAR(24) | `pending` / `judging` / `accepted` / `wrong_answer` / `time_limit_exceeded` / `memory_limit_exceeded` / `output_limit_exceeded` / `runtime_error` / `compile_error` / `system_error` |
 | dispatch_token | VARCHAR(64) | 当前派发令牌（uuid4 hex）；重新派发覆盖，结果落库按 `judging + 令牌` 原子消费，旧执行者迟到结果被拒 |
@@ -951,7 +956,7 @@ CHECK (
 
 ### 10.2 `submission_test_case_results`
 
-`submission_id` / `test_case_id`（ON DELETE SET NULL，历史结果保留）/ `status` / `time_used_ms` / `memory_used_kb` / `score` / `output`（兼容列，新结果写空串；历史数据为 MinIO key，不再读取）/ `message`（SPJ stdout ≤2KB，非 SPJ 为 NULL）/ `created_at`。
+`submission_id` / `test_case_id`（ON DELETE SET NULL，历史结果保留）/ `status` / `time_used_ms` / `memory_used_kb` / `score` / `output`（兼容列，新结果写空串；历史数据为 MinIO key，不再读取）/ `message`（SPJ stdout ≤2KB 或 SQLite 固定类别，其他为 NULL）/ `created_at`。
 
 UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(`test_case_id`)。
 
@@ -979,7 +984,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 有效时间 = `problems.time_limit_ms × time_ratio`（向下取整）
 - 有效内存 = `max(memory_limit_mb × memory_ratio, memory_min_mb)`
-- `cpp17` 固定 1.0；`java21` / `python3.12` 用平台默认比例，可在 `sandbox_configs` 调整
+- `cpp17` 固定 1.0；`java21` / `python3.12` 用平台默认比例，可在 `sandbox_configs` 调整。SQLite 初始时间和内存倍率均为 1.0。
 - 全局语言级配置，**不做 per-problem 覆盖**
 
 ### 10.5 赛制计分
@@ -1022,7 +1027,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 输入：代码 + 语言 + 可选 stdin（各 ≤64KB）；输出：仅 stdout 与运行元信息（状态 / 耗时 / 内存 / 错误摘要）
 - 每次独立，无比对、无期望输出；不落库、不写对象存储
-- 限制以该题限制为基准按语言比例换算；语言白名单取 `sandbox_configs`
+- 限制以该题限制为基准按语言比例换算；语言范围与 sandbox_configs 启用语言取交集
 - 频控：`judge:selftest:` 冷却 + 全局并发上限；作业仅存在于网关内存，节点断线即置错，整链路 120s 兜底
 
 ### 10.9 判题流程（gRPC 网关）
@@ -1082,6 +1087,14 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | 状态映射 | `status=XX` → system_error；TO / 超限 → TLE；`cg-oom-killed` 或 RSS 超限或 stderr 含 MemoryError/bad_alloc/OutOfMemoryError → MLE；SIGXFSZ 或输出超限 → OLE；RE/SG 或退出码非 0 → runtime_error；否则 ok |
 
 > isolate 失败（box 未初始化 / meta 缺失）时回收重建 box，节点按 `system_error` 回传通用信息，不回传宿主细节。执行器只接绝对路径 argv 数组（直接 execve，不经 `/bin/sh`）。
+
+### 10.11.1 SQLite
+
+- 每个测试点 .in 为独立 UTF-8 初始化 SQL，可为空。外键开启，每个脚本须结束事务。自测省略 input 使用第一份公开样例，显式空串从空库开始。自测和正式判题执行同一入口。语言范围与系统白名单共同约束提交、自测和验题。范围含 SQLite 时用 SQLite 验题，禁用 SPJ。自选混合范围要求所有点有 .out，普通语言按原规则判输出，只有 SQLite 提交检查最终库。要强制检查所有提交的数据库，选择 SQL。
+- Register.supports_sqlite 选择节点。SubmitJob.sqlite_reference 标记验题。TestCaseFile.has_output 区分缺省和空文件。验题逐点执行参考 SQL，仅当全部通过时由 CaseResult.sqlite_standard 回传私有逻辑快照，绑定初始化与预期输出摘要。暂存写入使旧验题失效，显式 apply 原子晋升测试点及标准库。正式任务按独立版本缓存 .dbref，校验 sqlite_standard_sha256，不重跑参考 SQL。
+- 先检查执行状态，再核对结构、全表数据，最后按需比输出。主库按表名比对，列按顺序比名称、声明类型、主键位置、非空和默认值，同时核对 STRICT、WITHOUT ROWID、唯一约束的列序和方向、外键列和动作。默认值仅归一化部分 SQL 常量，不判断任意表达式等价。首版拒绝显式索引、CHECK、视图、触发器、虚拟表、生成列、自定义排序规则、AUTOINCREMENT、显式冲突策略、MATCH 和延迟约束。逐表按列顺序对 NULL、64 位整数、双精度浮点、文本、BLOB 加类型及长度编码并按出现次数比较，忽略物理顺序和隐式 rowid。
+- 有 .out 时要求最后一条有效语句产生结果集，忽略末尾空语句和注释。自测与判题采用 Linux sqlite3 3.45 非交互 `-header -list` 模式的原始纯文本：有结果行时首行是 SQLite 返回的列名（含 AS 别名），列间为竖线，行末为 LF，NULL 留空，保留字段原有空格、反斜线、制表符和换行，不加转义。SQLite 按原生方式把数值转为文本，字段在首个 NUL 处结束。零行不输出列名，结果是零字节；单列的空值行占一个 LF。与 .out 逐字节比较，不补末尾换行、不转换 CRLF、不排序。出题人负责约定列名，并保证顺序稳定，包括并列行。无 .out 仍只检查最终库。自测和 ZIP 导入要求输出为有效 UTF-8 文本，不替换非法字节。
+- 单库 16 MiB，快照 8 MiB，每次验题累计产物 64 MiB，快照和查询各至多 20 万行，输出另受语言配置限制。初始化或标准产物无效归系统错误。验题报告不支持的结构。隐藏点仅反馈失败类别，详情页面沿用原判题状态。
 
 ### 10.12 错误码
 
@@ -1285,7 +1298,7 @@ ORDER BY r.created_at DESC, r.id DESC
 - 不引入 Celery / 外部消息队列（判题用进程内 asyncio gRPC 网关）
 - 不引入子任务 / 分组加权计分（总分 = 通过测试点分值之和）
 - 不建权限表（`permissions` / `role_permissions`）——功能权限应用层按角色 code 分支
-- 不做 per-problem 语言级限制覆盖（C++ 基准 + 全局语言比例）
+- 题目可限定语言范围，但不做 per-problem 语言级限制覆盖（C++ 基准 + 全局语言比例）
 - 不建独立沙箱日志表 / 独立验题判题表（归 `request_logs.extra` / 复用 `submissions`）
 - 不用 Kubernetes / Docker Swarm；业务实体统一 PostgreSQL，Redis 只放短生命周期数据
 

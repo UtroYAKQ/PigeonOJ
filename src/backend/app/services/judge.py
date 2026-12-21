@@ -27,7 +27,7 @@ from app.core.exceptions import (
 )
 from app.core.redis import JUDGE_COOLDOWN_KEY_PREFIX, JUDGE_SELFTEST_KEY_PREFIX, get_redis
 from app.models.judge import SandboxConfig, Submission
-from app.models.problem import Problem
+from app.models.problem import Problem, language_choices
 
 from app.repositories.sandbox_config import SandboxConfigRepository
 from app.repositories.submission import SubmissionRepository
@@ -62,6 +62,8 @@ from app.services.problem import (
     get_pending_verification,
     get_problem,
     judged_case_ids,
+    judged_spj_key,
+    list_judged_cases,
 )
 from app.access import (
     AccessRequest,
@@ -81,6 +83,20 @@ from app.services.ports import (
 )
 from app.services.system_config import ConfigService
 
+
+def _check_language(scope: str | list, language: str) -> None:
+    if language not in language_choices(scope):
+        raise APIError(PARAM_FORMAT_INVALID, "本题不允许使用该语言", 400)
+
+
+def _check_standard(problem: Problem, language: str) -> None:
+    _check_language(problem.allowed_languages, language)
+    # Self-tests and verification are language-agnostic. Scored runs require a
+    # matching standard so printing text cannot bypass the final database check.
+    if language == "sqlite" and problem.sqlite_standards is None:
+        raise APIError(PARAM_FORMAT_INVALID, "本题尚未用 SQLite 验题并生效", 400)
+
+
 # 自测冷却 Redis Key（docs/operations.md Redis 约定；存在即冷却中）
 
 
@@ -88,7 +104,7 @@ from app.services.system_config import ConfigService
 class SelfTestOrder:
     """已校验的自测派发载荷：api 层据此调用 dispatch_run_code。
 
-    limit 基准取题目 time_limit_ms / memory_limit_mb（C++ 基准），
+    limit 基准取题目 time_limit_ms / memory_limit_mb（系统基准），
     换算由网关侧 resolve_limits 完成；max_concurrent 来自 sandbox 域系统配置。
     """
 
@@ -141,15 +157,27 @@ class SelfTestService(ActorScope):
                     environment=Environment(gates=gates),
                 ),
             )
+        if invite_authorized:
+            _check_language(problem.pending_languages or problem.allowed_languages, body.language)
+        elif (problem.pending_languages and body.language not in language_choices(problem.allowed_languages)
+                and body.language in language_choices(problem.pending_languages)):
+            await require(PolicySet(ProblemPolicy()), AccessRequest(
+                actor=await self._actor_for(user), resource=problem, action=Action.MANAGE,
+            ))
+        else:
+            _check_language(problem.allowed_languages, body.language)
         config = await self.sandbox_configs.get_by_language(body.language)
         if config is None or not config.is_enabled:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
         content = problem
+        stdin = body.input
+        if stdin is None and body.language == "sqlite" and problem.samples:
+            stdin = problem.samples[0].get("input")
         return SelfTestOrder(
             problem_id=problem.id,
             language=body.language,
             code=body.code.encode("utf-8"),
-            stdin_data=(body.input or "").encode("utf-8"),
+            stdin_data=(stdin or "").encode("utf-8"),
             problem=content,
             sandbox_config=config,
             cooldown_seconds=int(
@@ -392,6 +420,7 @@ class SubmissionService(ActorScope):
                 environment=Environment(gates=gates),
             ),
         )
+        _check_standard(problem, body.language)
         # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）：调用方未显式给出时
         # 按题目归属推导（全站 / 组织）；团队空间 / 团队赛由调用方显式传 team context。
         if context_type is None:
@@ -471,6 +500,7 @@ class SubmissionService(ActorScope):
         problem = await get_problem(self.db, problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
+        _check_standard(problem, language)
         slot = await self._acquire_slot(user, problem_id)
         try:
             submission = Submission(
@@ -638,7 +668,11 @@ class SubmissionService(ActorScope):
         position_by_case = await self._judged_case_position(submission)
         results.sort(key=lambda r: position_by_case.get(r.test_case_id, len(position_by_case)))
         case_ids = [r.test_case_id for r in results if r.test_case_id]
-        name_by_id: dict[uuid.UUID, str | None] = await self.test_cases.get_names(case_ids)
+        # Hidden SQL case names may describe the data. Expose only their ordinal.
+        if submission.language == "sqlite" and submission.submit_type != SubmitType.VERIFY:
+            name_by_id = {cid: str(i) for i, cid in enumerate(case_ids, start=1)}
+        else:
+            name_by_id = await self.test_cases.get_names(case_ids)
         # 运行输出不保存、不在详情回传（docs/contracts.md §10.2）：历史上已写 MinIO
         # 的对象也不再读取，避免详情请求被单点 5MB × N 的巨型 JSON 打爆内存。
         cases = [
@@ -694,10 +728,23 @@ class SubmissionService(ActorScope):
         await self._require_verification().authorize_verify_submission(
             user, problem_id, getattr(body, "invite_token", None)
         )
+        problem = await get_problem(self.db, problem_id)
+        scope = problem.pending_languages or problem.allowed_languages
+        _check_language(scope, body.language)
+        languages = language_choices(scope)
+        if len(languages) > 1 or "sqlite" not in languages:
+            if any(c.expected_output_oss_id is None for c in await list_judged_cases(self.db, problem, verify=True)):
+                raise APIError(PARAM_FORMAT_INVALID, "缺少 .out 时可选语言须仅包含 SQLite", 400)
+        if body.language == "sqlite":
+            if judged_spj_key(problem, verify=True):
+                raise APIError(PARAM_FORMAT_INVALID, "SQLite 题不支持特判程序", 400)
+        elif "sqlite" in languages:
+            raise APIError(PARAM_FORMAT_INVALID, "本题须使用 SQLite 提交以比较最终库", 400)
         return await attach_verification_code(
             self.db,
             verification.id,
             user.id,
             body.code,
             body.language,
+            sqlite_revision=problem.cases_revision if body.language == "sqlite" else None,
         )

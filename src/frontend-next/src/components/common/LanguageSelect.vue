@@ -8,12 +8,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { languageOptions } from '@/constants/languages'
-import type { ProblemLanguage } from '@/types'
+import { choices, languageOptions } from '@/constants/languages'
+import type { LanguageScope, ProblemLanguage } from '@/types'
 
-const props = defineProps<{ modelValue: ProblemLanguage; class?: string }>()
+const props = defineProps<{ modelValue: ProblemLanguage; scope?: LanguageScope; class?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ProblemLanguage] }>()
 
+const options = computed(() => languageOptions.filter(({ value }) => choices(props.scope).includes(value)))
 const value = computed({
   get: () => props.modelValue,
   set: (next: ProblemLanguage) => emit('update:modelValue', next),
@@ -26,7 +27,7 @@ const value = computed({
       <SelectValue />
     </SelectTrigger>
     <SelectContent>
-      <SelectItem v-for="item in languageOptions" :key="item.value" :value="item.value">
+      <SelectItem v-for="item in options" :key="item.value" :value="item.value">
         {{ item.label }}
       </SelectItem>
     </SelectContent>

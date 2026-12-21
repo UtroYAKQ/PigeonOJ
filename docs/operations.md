@@ -118,6 +118,10 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 ## 3. 判题节点
 
+升级 SQLite 支持时在仓库根目录执行 `docker build -t pigeonoj/judge-node src/judge` 并重建节点容器。先升级节点，再用仓库虚拟环境在 `src/backend` 执行 `python -m alembic upgrade head` 至 0078，更新 API、网关、调度器和前端。0077 创建 SQLite 语言配置及标准库引用，0078 将存量常规题设为 default。网关仅向声明支持 SQLite 的节点投递该语言。节点无需安装 SQLite CLI。运行时使用相同镜像版本，避免 SQLite 版本差异影响输出。
+
+判题节点容器安装开发依赖后，在 /opt/judge-node 执行 `ISOLATE_INTEGRATION=1 python3 -m pytest -q test_sqlite.py` 测试隔离、结构、数据、输出顺序与错误分类。正式 SQL 与初始化 SQL 均只在 isolate 内执行。
+
 - **后端进程不执行任何用户代码**；执行只发生在 `pigeonoj/judge-node` 容器内，后端仅提供 gRPC 网关（`:50051`）
 - 容器内存上限 `JUDGE_NODE_MEM_LIMIT`（默认 4g）须 ≥ `CAPACITY × CASE_PARALLEL × 单题内存` 并留编译余量，否则 cgroup v2 嵌套下并发 box 会触发容器级 OOM（可能连 daemon 一起杀）
 - 组网三选一：同一 Docker 网络（`SERVER_HOST=gateway` + `SERVER_GRPC_PORT=50051`）、单域名路径复用 443（边缘 nginx 按 `/pigeonoj.judge.v1.JudgeGateway/` `grpc_pass`）、直连（改绑 `"50051:50051"`）；节点侧 `SERVER_GRPC_PORT` 须与后端 `JUDGE_GRPC_PORT` 一致（也可整体用 `SERVER_ADDRESS` 覆盖）
@@ -231,6 +235,8 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | 存储维护 | 每 6h 修剪超过保留期的历史测试点行并回收无 DB 引用的 blob；首轮启动 60s 后执行，单轮失败不影响后续 |
 
 ## 7. MinIO 存储规范
+
+SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_id} 逻辑键。GC 同时保留生效和暂存引用。标准库缺失或不匹配须重新验题并显式生效。
 
 | 对象 key | 说明 |
 | --- | --- |

@@ -29,6 +29,14 @@ from app.core.database import Base
 from app.enums import CaseStatus, ProblemStatus, ProblemVisibility, TagStatus, VerificationStatus
 
 
+def language_choices(scope: str | list) -> tuple[str, ...]:
+    if scope == "sql":
+        return ("sqlite",)
+    if isinstance(scope, list):
+        return tuple(scope)
+    return ("cpp17", "python3.12", "java21")
+
+
 class Problem(Base):
     """题目（docs/contracts.md §7）：全站 / 组织题目；团队题库经 team_problem_refs 引用真实题。"""
 
@@ -49,6 +57,11 @@ class Problem(Base):
     samples_updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    allowed_languages: Mapped[str | list] = mapped_column(JSONB, nullable=False, server_default=text("'\"default\"'::jsonb"))
+    pending_languages: Mapped[str | list | None] = mapped_column(JSONB(none_as_null=True))
+    # case UUID → {key, sha256}；私有快照本体存 MinIO，绝不进入题面。
+    sqlite_standards: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    pending_sqlite_standards: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # 测试点集合：生效集（判题唯一来源）/ 暂存集（NULL=无暂存改动）
     active_case_ids: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     pending_case_ids: Mapped[list | None] = mapped_column(JSONB)
@@ -182,7 +195,7 @@ class TestCase(Base):
     problem_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("problems.id"), nullable=False)
     name: Mapped[str | None] = mapped_column(String(64))
     input_oss_id: Mapped[str] = mapped_column(String(512), nullable=False)
-    expected_output_oss_id: Mapped[str] = mapped_column(String(512), nullable=False)
+    expected_output_oss_id: Mapped[str | None] = mapped_column(String(512))
     origin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("test_cases.id"))
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

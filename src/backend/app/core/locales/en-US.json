@@ -1,5 +1,13 @@
 {
   "messages": {
+    "本题不允许使用该语言": "This language is unavailable for this problem.",
+    "缺少 .out 时可选语言须仅包含 SQLite": "Cases without .out require SQLite as the only language.",
+    "SQLite 题暂不支持题目包导出": "Package export is unavailable for SQLite problems.",
+    "本题尚未用 SQLite 验题并生效": "There is no active SQLite standard for this problem.",
+    "本题须使用 SQLite 提交以比较最终库": "Submit SQLite to check the final database for this problem.",
+    "SQLite 题不支持特判程序": "SQLite problems cannot use a special judge.",
+    "SQLite 测试点必须提供初始化 SQL，可为空串": "Supply initialization SQL for each SQLite case. An empty string is valid.",
+    "SQLite 标准库不完整，请重新验题": "Missing SQLite standards. Verify this problem again.",
     "虚拟参赛已结束": "This virtual attempt has ended.",
     "比赛结束且解冻后可虚拟参赛": "Virtual participation opens after the contest ends and standings are unfrozen.",
     "当前比赛无法完整参赛": "The complete problem set is unavailable.",

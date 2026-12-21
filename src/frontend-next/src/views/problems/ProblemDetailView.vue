@@ -214,6 +214,7 @@ async function load(): Promise<void> {
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
   } finally {
+    restoreDraft(problem.value?.allowed_languages)
     problemLoading.value = false
   }
 }
@@ -315,7 +316,6 @@ onMounted(() => {
   // 编辑器 chunk 与题目请求并行下载：CodeEditor 挂载时会命中同一模块缓存，
   // 不再等 API 返回、Workbench 挂载后才开始拉 CodeMirror。
   void import('@/components/common/CodeEditorImpl.vue')
-  restoreDraft()
   if (!virtual) void loadContestWindow()
   void load()
   if (!virtual && isContestContext.value) startContestNotice()

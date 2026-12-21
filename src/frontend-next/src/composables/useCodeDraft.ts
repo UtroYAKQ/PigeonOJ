@@ -3,7 +3,8 @@ import { useDebounceFn } from '@vueuse/core'
 
 import { readPreferredLanguage, savePreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useUserStore } from '@/stores/user'
-import type { ProblemLanguage } from '@/types'
+import { choices } from '@/constants/languages'
+import type { LanguageScope, ProblemLanguage } from '@/types'
 
 /**
  * 题目代码本地草稿：按「用户 + 题目 + 语言」持久化到 localStorage。
@@ -85,8 +86,9 @@ export function useCodeDraft(opts: {
   const debouncedSave = useDebounceFn(() => saveDraft(opts.language.value), 400)
 
   /** 进入页面时恢复：优先本题 meta 记住的语言，其次浏览器语言偏好，再载入该语言草稿 */
-  function restore() {
+  function restore(scope?: LanguageScope) {
     restoring = true
+    const allowed = choices(scope)
     let lang: ProblemLanguage = readPreferredLanguage()
     const metaRaw = safeGet(metaKey())
     if (metaRaw) {
@@ -97,6 +99,7 @@ export function useCodeDraft(opts: {
         // 忽略损坏的 meta
       }
     }
+    if (!allowed.includes(lang)) lang = allowed[0] ?? 'cpp17'
     opts.language.value = lang
     opts.code.value = safeGet(codeKey(lang)) ?? ''
     nextTick(() => {

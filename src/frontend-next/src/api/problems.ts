@@ -157,7 +157,7 @@ export function exportProblemPackage(
 /** 全量替换展示样例（存 problems.samples，不参与判题；≤10 组、单项各 ≤64KB，explanation 选填） */
 export function replaceSamples(
   id: string,
-  samples: Array<{ input: string; output: string; explanation?: string }>,
+  samples: Array<{ input: string; output: string | null; explanation?: string }>,
 ): Promise<null> {
   return apiRequest('PUT', `/problems/${id}/samples`, { samples })
 }
@@ -179,6 +179,8 @@ export function initVerification(
 export function resolveVerifyInvite(token: string): Promise<{
   problem_id: string
   problem_title: string
+  allowed_languages?: import('@/types').LanguageScope
+  has_sqlite_standard?: boolean
   expires_at: string | null
   background: string
   description: string
@@ -188,7 +190,7 @@ export function resolveVerifyInvite(token: string): Promise<{
   tags: ProblemTagItem[]
   time_limit_ms: number
   memory_limit_mb: number
-  samples: Array<{ name: string; input: string; output: string; explanation?: string }>
+  samples: Array<{ name: string; input: string; output: string | null; explanation?: string }>
 }> {
   return apiRequest('GET', `/verify-invites/${token}`)
 }

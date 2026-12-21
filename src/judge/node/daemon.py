@@ -38,6 +38,7 @@ from executor import (  # noqa: E402
     SPJ_SOURCE_NAME,
 )
 from gen import judge_pb2, judge_pb2_grpc  # noqa: E402
+from sqlite_judge import SQLiteCase, SnapshotBudget  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("judge-node")
@@ -341,7 +342,7 @@ class NodeDaemon:
                 name=cfg.node.name or self.node_id,
                 capacity=cfg.node.capacity,
                 version=NODE_VERSION,
-                supports_spj=True,
+                supports_spj=True, supports_sqlite=True,
             ))
             while True:
                 item = await self.outbox.get()
@@ -581,15 +582,16 @@ class NodeDaemon:
             case_results.append({
                 "test_case_id": tc.test_case_id, "status": res.status,
                 "time_used_ms": res.time_used_ms, "memory_used_kb": res.memory_used_kb or 0,
-                "output": res.stdout, "message": res.message,
+                "output": res.stdout, "message": res.message, "sqlite_standard": res.sqlite_standard,
             })
         status = aggregate_status([r.status for r in results])
         error_message = ""
         if results and results[0].compile:
             error_message = results[0].stderr.decode("utf-8", errors="replace")[:8000]
         elif any(r.status == "system_error" for r in results):
-            # 逐点 system_error 仅由特判程序故障产生：统一口径、不回传 stderr 细节
-            error_message = "special judge program failed"
+            # 不回传沙箱 stderr 或隐藏数据。
+            error_message = ("SQLite configuration error" if job.language == "sqlite"
+                             else "special judge program failed")
         return {"submission_id": job.submission_id, "status": status,
                 "time_used_ms": max_time, "memory_used_kb": None,
                 "error_message": error_message, "cases": case_results}
@@ -597,13 +599,26 @@ class NodeDaemon:
     def _load_cases_sync(self, job: judge_pb2.SubmitJob, data_dir: Path, limits: ResourceLimits) -> list[JudgeCase]:
         """只登记测试点路径，真正读文件推迟到执行该点（ACM 短路不读后续）。"""
         cases = []
+        budget = SnapshotBudget() if job.sqlite_reference else None
         for tc in job.cases:
             # test_case_id 来自上游，必须规范化为 UUID 后才能拼文件名（防路径穿越）
             case_id = _normalize_case_id(tc.test_case_id)
+            sqlite = None
+            expected = data_dir / "cases" / f"{case_id}.out"
+            if job.language == "sqlite":
+                if job.spj:
+                    raise JudgeWorkerError("incompatible checker")
+                if not tc.has_output:
+                    expected = None
+                sqlite = SQLiteCase(
+                    reference=budget,
+                    standard_path=None if budget else data_dir / "cases" / f"{case_id}.dbref",
+                    standard_sha256=tc.sqlite_standard_sha256,
+                )
             cases.append(JudgeCase(
                 job.language, job.code, limits=limits,
                 stdin_path=data_dir / "cases" / f"{case_id}.in",
-                expected_path=data_dir / "cases" / f"{case_id}.out",
+                expected_path=expected, sqlite=sqlite,
             ))
         return cases
 
@@ -683,6 +698,7 @@ def _to_result_message(result: dict) -> judge_pb2.NodeMessage:
                 # 逐点 stdout 不回传：单条 JudgeResult 从 100MB 级降到 KB 级；
                 # SPJ message 与 error_message 保持原样（判定依据）
                 output=b"", message=c.get("message") or b"",
+                sqlite_standard=c.get("sqlite_standard", b"") if result["status"] == "accepted" else b"",
             )
             for c in result.get("cases", [])
         ],

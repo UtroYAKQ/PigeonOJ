@@ -193,6 +193,8 @@ async function loadExisting(): Promise<void> {
         ? getTeamProblem(teamId!, problemId)
         : getProblem(problemId))
     if (!loaded.can_manage) throw new Error(t('problems.create.noPermission'))
+    loaded.allowed_languages = loaded.pending_languages ?? loaded.allowed_languages
+    if (!detail.value) restoreDraft(loaded.allowed_languages)
     detail.value = loaded
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
@@ -218,7 +220,6 @@ function cancelEdit(): void {
 }
 
 onMounted(() => {
-  restoreDraft()
   void loadExisting()
 })
 </script>

@@ -165,13 +165,15 @@ class GatewayTimeoutError(RuntimeError):
 
 
 class NodeConnection:
-    def __init__(self, node_id: str, name: str, capacity: int, version: str, supports_spj: bool = False) -> None:
+    def __init__(self, node_id: str, name: str, capacity: int, version: str, supports_spj: bool = False,
+                 supports_sqlite: bool = False) -> None:
         self.node_id = node_id
         self.name = name or node_id
         self.capacity = max(1, capacity)
         self.version = version
         # 节点能力位：true = 支持编译并运行 SPJ 特判程序（Register.supports_spj）
         self.supports_spj = supports_spj
+        self.supports_sqlite = supports_sqlite
         self.outbox: asyncio.Queue[judge_pb2.ServerMessage | None] = asyncio.Queue()
         # 正式判题 in-flight（submission_id 字符串）；自测任务另有 pending_runs，不与提交混用命名空间
         self.inflight: set[str] = set()
@@ -395,6 +397,7 @@ def _to_outcome(
             ),
             output=b"",  # 运行输出不落库/不回传（节点侧亦不再随 JudgeResult 携带）
             message=case.message or None,
+            sqlite_standard=case.sqlite_standard,
         ))
     if result.cases and not cases:
         invalid = True
@@ -410,6 +413,7 @@ def _to_outcome(
         error_message=result.error_message or None,
         cases=tuple(cases),
         dispatch_token=result.dispatch_token,
+        expected_case_count=len(allowed_case_ids) if allowed_case_ids is not None else None,
     )
 
 
@@ -557,6 +561,7 @@ class JudgeGatewayService(judge_pb2_grpc.JudgeGatewayServicer):
             capacity=first.register.capacity or 1,
             version=first.register.version or "",
             supports_spj=first.register.supports_spj,
+            supports_sqlite=first.register.supports_sqlite,
         )
         REGISTRY.register(conn)
         await REGISTRY.redis_heartbeat(conn)
@@ -678,8 +683,10 @@ def _job_message(bundle: jobs.JobBundle) -> judge_pb2.ServerMessage:
         data_version=bundle.data_version,
         stop_on_failure=bundle.stop_on_failure,
         spj=bundle.spj,
+        sqlite_reference=bundle.sqlite_reference,
         cases=[
-            judge_pb2.TestCaseFile(test_case_id=c.test_case_id, name=c.name)
+            judge_pb2.TestCaseFile(test_case_id=c.test_case_id, name=c.name, has_output=c.has_output,
+                                   sqlite_standard_sha256=c.sqlite_standard_sha256)
             for c in bundle.cases
         ],
         dispatch_token=bundle.dispatch_token,
@@ -710,6 +717,8 @@ async def send_job(node_id: str, job: jobs.JobBundle | uuid.UUID) -> bool:
             bundle = await jobs.build_job_bundle(db, job)
             if bundle is None:
                 return False
+    if bundle.language == "sqlite" and not conn.supports_sqlite:
+        return False
     # 先登记再投递：节点收到作业后可能立即 FetchProblemData，白名单必须已可见
     conn.inflight.add(sid_str)
     conn.inflight_meta[sid_str] = (bundle.problem_id, bundle.data_version)
@@ -935,6 +944,12 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
         context = await jobs.load_dispatch_context(db, submission_id)
         if context is None:
             return None
+        if context.submission.language == "sqlite":
+            nodes = [n for n in nodes if n.supports_sqlite]
+            if not nodes:
+                if not any(n.supports_sqlite for n in _live_nodes()):
+                    await jobs.fail_unsupported(submission_id, "no judge node supports SQLite")
+                return None
         if context.spj:
             nodes = _available_nodes([n for n in nodes if n.supports_spj])
             if not nodes:
@@ -1024,6 +1039,8 @@ async def dispatch_run_code(
 async def run_with_limits(language: str, code: bytes, stdin_data: bytes,
                           max_concurrent: int, limits: jobs.ResourceLimits) -> jobs.RunCodeOutcome:
     live = _live_nodes()
+    if language == "sqlite":
+        live = [node for node in live if node.supports_sqlite]
     if not live:
         raise GatewayUnavailableError("no judge node online")
     if await active_judge_count() >= max(1, max_concurrent):

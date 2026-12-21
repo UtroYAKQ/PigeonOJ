@@ -2,7 +2,8 @@
  * 题库模块类型（docs/contracts.md §7）。
  */
 
-export type ProblemLanguage = 'python3.12' | 'cpp17' | 'java21'
+export type LanguageScope = 'default' | 'sql' | ProblemLanguage[]
+export type ProblemLanguage = 'python3.12' | 'cpp17' | 'java21' | 'sqlite'
 
 /** 标签（GET /problems/tags 公开激活列表；/admin/tags 管理全量） */
 export interface ProblemTagItem {
@@ -38,7 +39,7 @@ export interface ProblemSummary {
 export interface ProblemSample {
   name: string
   input: string
-  output: string
+  output: string | null
   /** 样例解释（Markdown；空字符串 = 无解释，不渲染解释区块） */
   explanation?: string
 }
@@ -54,6 +55,9 @@ export interface ProblemTestCase {
 
 /** 题目详情（不含测试点——测试点走独立管理端点 GET /problems/:id/test-cases） */
 export interface ProblemDetail extends ProblemSummary {
+  allowed_languages?: LanguageScope
+  pending_languages?: LanguageScope | null
+  has_sqlite_standard?: boolean
   /** 题目背景（必填；存量数据为「无」） */
   background: string
   description: string
@@ -85,7 +89,7 @@ export type ProblemMetadata = Pick<ProblemDetail, 'title' | 'time_limit_ms' | 'm
   Partial<Pick<ProblemDetail, 'status' | 'visibility' | 'needs_reverification' | 'tags' | 'difficulty' | 'submission_count' | 'accepted_count'>>
 
 export type ProblemWorkbenchProblem = ProblemMetadata &
-  Pick<ProblemDetail, 'id' | 'background' | 'description' | 'input_description' | 'output_description' | 'samples' | 'note' | 'solution'>
+  Pick<ProblemDetail, 'id' | 'background' | 'description' | 'input_description' | 'output_description' | 'samples' | 'note' | 'solution' | 'allowed_languages'>
 
 /** 特判程序目标状态（GET /problems/:id/spj；暂存优先，code=null 表示目标状态无特判程序） */
 export interface ProblemSpj {
@@ -132,7 +136,7 @@ export interface TestCaseDraft {
   id?: string
   name: string
   input: string
-  expected_output: string
+  expected_output: string | null
   sort_order: number
   /** 暂存目标状态标记（服务器返回；保存后按响应重置） */
   staged?: boolean
@@ -144,10 +148,11 @@ export interface TestCaseDraft {
  * 前端编辑器始终提交完整内容，清空的文本框以 "" 提交
  */
 export interface TestCaseUpsertPayload {
+  has_output?: boolean
   id?: string | null
   name: string
   input: string
-  expected_output: string
+  expected_output: string | null
   sort_order: number
 }
 
@@ -169,6 +174,7 @@ export interface ProblemListQuery {
 }
 
 export interface ProblemEditPayload {
+  allowed_languages?: LanguageScope
   title?: string
   background?: string | null
   description?: string

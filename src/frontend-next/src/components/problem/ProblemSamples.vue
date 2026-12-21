@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { TooltipHint } from '@/components/ui/tooltip'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, TextCursorInput } from '@lucide/vue'
 
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import { TONE_TEXT_CLASSES } from '@/components/common/tone'
 import { Button } from '@/components/ui/button'
+import { CodeBlockToken } from '@/components/ui/code-block'
+import { highlightCode } from '@/components/ui/code-block/highlighter'
 import { copyToClipboard } from '@/utils/clipboard'
 import { message } from '@/utils/feedback'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
-    samples: Array<{ name: string; input: string; output: string; explanation?: string }>
+    sqlite?: boolean
+    samples: Array<{ name: string; input: string; output: string | null; explanation?: string }>
     /** 是否提供「导入到自测输入」按钮（仅写题工作台开启） */
     allowImport?: boolean
   }>(),
@@ -22,6 +25,12 @@ withDefaults(
 const emit = defineEmits<{ 'import-input': [input: string] }>()
 
 const { t } = useI18n()
+// All languages share the same sample header, actions and whitespace handling.
+const sqlInputs = computed(() => props.sqlite
+  ? props.samples.map(({ input }) => highlightCode(input, 'sqlite')?.flatMap(
+      (tokens, line) => line ? [{ content: '\n' }, ...tokens] : tokens,
+    ))
+  : [])
 const copiedKeys = ref<Set<string>>(new Set())
 
 async function copyText(text: string, key: string): Promise<void> {
@@ -67,10 +76,14 @@ async function copyText(text: string, key: string): Promise<void> {
           </div>
           <pre
             class="max-h-[240px] min-h-[42px] overflow-auto whitespace-pre-wrap break-all px-3 pb-2.5 font-mono text-[12px] leading-6"
-            >{{ sample.input || t('problems.detail.noOutput') }}</pre>
+            ><code v-if="sample.input && sqlInputs[index]" class="language-sql"><CodeBlockToken
+              v-for="(token, n) in sqlInputs[index]"
+              :key="n"
+              :token="token"
+            /></code><template v-else>{{ sample.input || t('problems.detail.noOutput') }}</template></pre>
         </div>
 
-        <div class="overflow-hidden rounded-lg border border-border">
+        <div v-if="sample.output !== null" class="overflow-hidden rounded-lg border border-border">
           <div class="flex items-center justify-between py-0.5 pl-3 pr-1">
             <span class="text-[12px] text-muted-foreground">{{
               t('problems.detail.expected')

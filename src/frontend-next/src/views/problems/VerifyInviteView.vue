@@ -64,7 +64,7 @@ async function resolve(): Promise<void> {
   failed.value = ''
   try {
     invite.value = await resolveVerifyInvite(token.value)
-    restoreDraft()
+    restoreDraft(invite.value.allowed_languages)
   } catch (error) {
     failed.value = error instanceof Error ? error.message : t('problems.verify.invalid')
   } finally {

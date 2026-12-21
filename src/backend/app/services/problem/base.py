@@ -44,9 +44,12 @@ class ProblemBase(ActorScope):
         )
 
 
-    async def _require_editable(self, user: object, problem_id: uuid.UUID, *, action: str) -> Problem:
+    async def _require_editable(self, user: object, problem_id: uuid.UUID, *, action: str, lock: bool = False) -> Problem:
         """管理权 + 归档守卫：「归档题目不可{action}」为编辑类操作统一前置。"""
         problem = await self.require_manage(user, problem_id)
+        if lock:
+            # Serialize changes with in-flight reference result publication.
+            await self.db.refresh(problem, with_for_update=True)
         if problem.status == ProblemStatus.ARCHIVED:
             raise APIError(RESOURCE_STATE_CONFLICT, f"归档题目不可{action}", 409)
         return problem

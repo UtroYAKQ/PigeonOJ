@@ -9,13 +9,14 @@ from app.core.exceptions import (
 )
 from app.core.storage import get_storage
 from app.models.problem import (
-    Problem,
+    Problem, language_choices,
     TestCase,
 )
 from app.schemas.problem import (
     SamplesUpdate,
     SpjOut,
     SpjUpdate,
+    TestCaseItem,
     TestCaseListOut,
     TestCaseOut,
     TestCasesOut,
@@ -25,6 +26,30 @@ from app.schemas.problem import (
 from app.utils.datetime import utcnow
 from app.services.problem.case_state import derive_case_status, staged_target
 from app.services.problem.support import _discard_uploaded, schedule_object_cleanup
+
+
+def _optional_output(problem: Problem) -> bool:
+    return language_choices(problem.pending_languages or problem.allowed_languages) == ("sqlite",)
+
+
+def _include_output(item: TestCaseItem, optional: bool) -> bool:
+    if optional:
+        if item.input is None:
+            raise APIError(PARAM_FORMAT_INVALID, "SQLite 测试点必须提供初始化 SQL，可为空串", 400)
+        return item.includes_output
+    if item.has_output is False:
+        raise APIError(PARAM_FORMAT_INVALID, "缺少 .out 时可选语言须仅包含 SQLite", 400)
+    if not item.input and not item.expected_output:
+        raise APIError(PARAM_FORMAT_INVALID, "测试点输入和输出不能为空", 400)
+    return True
+
+
+def _stage_cases(problem: Problem, ids: list[str]) -> None:
+    problem.pending_case_ids = ids
+    problem.pending_sqlite_standards = None
+    problem.pending_verified = False
+    problem.case_status = derive_case_status(problem)
+    problem.cases_revision += 1
 
 
 class ProblemTestCases:
@@ -56,7 +81,9 @@ class ProblemTestCases:
 
     async def replace_spj(self, user: object, problem_id: uuid.UUID, body: SpjUpdate) -> None:
         """设置 / 覆盖**暂存**特判程序（生效集不动，验题通过后随 apply 晋升）。"""
-        problem = await self._require_editable(user, problem_id, action="编辑特判程序")
+        problem = await self._require_editable(user, problem_id, action="编辑特判程序", lock=True)
+        if "sqlite" in language_choices(problem.pending_languages or problem.allowed_languages):
+            raise APIError(PARAM_FORMAT_INVALID, "SQLite 题不支持特判程序", 400)
         try:
             storage = get_storage()
         except OSError as exc:
@@ -69,6 +96,7 @@ class ProblemTestCases:
         key = stored.object_key
         stale = [k for k in (problem.pending_spj_oss_id,) if k and k != key]
         problem.pending_spj_oss_id = key
+        problem.cases_revision += 1
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
         problem.case_status = derive_case_status(problem)
         problem.updated_at = utcnow()
@@ -77,13 +105,14 @@ class ProblemTestCases:
 
     async def remove_spj(self, user: object, problem_id: uuid.UUID) -> None:
         """暂存移除特判程序（写 pending_spj_oss_id=''，apply 晋升后生效集置 NULL）。"""
-        problem = await self._require_editable(user, problem_id, action="编辑特判程序")
+        problem = await self._require_editable(user, problem_id, action="编辑特判程序", lock=True)
         if problem.spj_oss_id is None and problem.pending_spj_oss_id is None:
             raise APIError(RESOURCE_STATE_CONFLICT, "题目未配置特判程序", 409)
         if problem.pending_spj_oss_id == "":
             return  # 已处于暂存移除状态（幂等）
         stale = [k for k in (problem.pending_spj_oss_id,) if k]
         problem.pending_spj_oss_id = ""
+        problem.cases_revision += 1
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
         problem.case_status = derive_case_status(problem)
         problem.updated_at = utcnow()
@@ -92,7 +121,7 @@ class ProblemTestCases:
 
     async def replace_cases(self, user: object, problem_id: uuid.UUID, body: TestCasesUpdate) -> None:
         """全量替换**暂存集**（PUT 语义；生效集不动，验题通过后晋升）。"""
-        problem = await self._require_editable(user, problem_id, action="编辑测试点")
+        problem = await self._require_editable(user, problem_id, action="编辑测试点", lock=True)
         try:
             storage = get_storage()
         except OSError as exc:
@@ -101,16 +130,20 @@ class ProblemTestCases:
         uploaded_keys: list[str] = []
         try:
             for idx, item in enumerate(body.cases):
-                if not item.input and not item.expected_output:
-                    raise APIError(PARAM_FORMAT_INVALID, "测试点输入和输出不能为空", 400)
+                include_output = _include_output(item, _optional_output(problem))
                 input_key = f"problems/{problem_id}/cases/{uuid.uuid4()}/input"
                 output_key = f"problems/{problem_id}/cases/{uuid.uuid4()}/output"
                 stored_input = await storage.put_bytes(input_key, (item.input or "").encode("utf-8"), "text/plain; charset=utf-8")
                 input_key = stored_input.object_key
                 uploaded_keys.append(input_key)
-                stored_output = await storage.put_bytes(output_key, (item.expected_output or "").encode("utf-8"), "text/plain; charset=utf-8")
-                output_key = stored_output.object_key
-                uploaded_keys.append(output_key)
+                if not include_output:
+                    output_key = None
+                else:
+                    stored_output = await storage.put_bytes(
+                        output_key, (item.expected_output or "").encode("utf-8"), "text/plain; charset=utf-8"
+                    )
+                    output_key = stored_output.object_key
+                    uploaded_keys.append(output_key)
                 created.append(TestCase(
                     problem_id=problem_id,
                     name=item.name or str(idx + 1),
@@ -125,10 +158,7 @@ class ProblemTestCases:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "测试点上传失败", 502) from exc
         # 行不可变：旧行退役留档（历史判题结果外键恒有效），目标状态整体写入暂存集
         await self.test_cases.add_test_cases(created)
-        problem.pending_case_ids = [str(row.id) for row in created]
-        problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
-        problem.case_status = derive_case_status(problem)
-        problem.cases_revision += 1
+        _stage_cases(problem, [str(row.id) for row in created])
         await self.db.flush()
 
     async def list_cases_view(self, problem: Problem) -> list[TestCaseOut]:
@@ -145,12 +175,11 @@ class ProblemTestCases:
         生效集在晋升前不受影响。
 
         - upserts 带 id：改名 / 调序 / 换内容。input / expected_output 缺省或 null = 保持
-          不变；传字符串则整体替换该侧内容，空字符串 = 显式清空（写入空对象），
-          
-        - upserts 不带 id：新增（输入输出不能全空；两侧同时显式置空同样拒绝）
+          不变。传字符串则整体替换该侧内容，空字符串写入空对象，has_output=False 移除 .out。
+        - upserts 不带 id：新增，允许空输入和可选输出。
         - 至少保留一个测试点：目标状态不允许为空（生效集非空后永不为空的不变式）
         """
-        problem = await self._require_editable(user, problem_id, action="编辑测试点")
+        problem = await self._require_editable(user, problem_id, action="编辑测试点", lock=True)
         if not body.upserts and not body.delete_ids:
             return  # 空 PATCH：不触碰任何集合状态
 
@@ -179,12 +208,14 @@ class ProblemTestCases:
             uploaded_keys.append(stored.object_key)
             return stored.object_key
 
-        async def _resolve_side(row: TestCase, field: str, content: str | None) -> str:
+        async def _resolve_side(row: TestCase, field: str, content: str | None) -> str | None:
             """None=沿用原引用；与存储内容一致则复用（避免无谓新版本）；否则上传新对象。"""
             oss_field = "input_oss_id" if field == "input" else "expected_output_oss_id"
             current_key = getattr(row, oss_field)
             if content is None:
                 return current_key
+            if not current_key:
+                return await _upload(field, content)
             raw, _ = await storage.get_bytes(current_key)
             if raw.decode("utf-8", errors="replace") == content:
                 return current_key
@@ -205,13 +236,16 @@ class ProblemTestCases:
                 if item.id is None:
                     new_input = item.input or ""
                     new_output = item.expected_output or ""
-                    if not new_input.strip() and not new_output.strip():
+                    include_output = _include_output(item, _optional_output(problem))
+                    if not _optional_output(problem) and not new_input.strip() and not new_output.strip():
                         raise APIError(PARAM_FORMAT_INVALID, "测试点输入和输出不能为空", 400)
                     row = TestCase(
                         problem_id=problem_id,
                         name=item.name or str(index + 1),
                         input_oss_id=await _upload("input", new_input),
-                        expected_output_oss_id=await _upload("output", new_output),
+                        expected_output_oss_id=(
+                            await _upload("output", new_output) if include_output else None
+                        ),
                         origin_id=None,
                         sort_order=item.sort_order or index + 1,
                     )
@@ -224,10 +258,18 @@ class ProblemTestCases:
                     for field in ("input", "expected_output")
                     if getattr(item, field) is not None
                 }
-                if len(provided) == 2 and all(not value.strip() for value in provided.values()):
+                if not _optional_output(problem) and len(provided) == 2 and all(not value.strip() for value in provided.values()):
                     raise APIError(PARAM_FORMAT_INVALID, "测试点输入和输出不能同时为空", 400)
                 new_input_key = await _resolve_side(row, "input", item.input)
-                new_output_key = await _resolve_side(row, "expected_output", item.expected_output)
+                if item.has_output is False:
+                    if not _optional_output(problem):
+                        raise APIError(PARAM_FORMAT_INVALID, "缺少 .out 时可选语言须仅包含 SQLite", 400)
+                    new_output_key = None
+                else:
+                    output = item.expected_output
+                    if item.has_output and output is None and row.expected_output_oss_id is None:
+                        output = ""
+                    new_output_key = await _resolve_side(row, "expected_output", output)
                 new_name = item.name if item.name is not None else row.name
                 changed = (
                     new_input_key != row.input_oss_id
@@ -259,10 +301,7 @@ class ProblemTestCases:
             if not target:
                 # 目标状态为空 = 删除全部测试点：违反「生效集非空后永不为空」不变式
                 raise APIError(PARAM_FORMAT_INVALID, "至少保留一个测试点", 400)
-            problem.pending_case_ids = [str(cid) for cid in target]
-            problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
-            problem.case_status = derive_case_status(problem)
-            problem.cases_revision += 1
+            _stage_cases(problem, [str(cid) for cid in target])
             await self.db.flush()
         except Exception as exc:
             await _discard_uploaded(storage, uploaded_keys)
@@ -276,11 +315,21 @@ class ProblemTestCases:
         测试点与特判程序一并晋升（docs/contracts.md §7.5）。
         前置：存在暂存改动且已打「已验待生效」标记；任何新的暂存写入都会清除标记。
         """
-        problem = await self._require_editable(user, problem_id, action="应用测试点")
+        problem = await self._require_editable(user, problem_id, action="应用测试点", lock=True)
         if problem.pending_case_ids is None and problem.pending_spj_oss_id is None:
             raise APIError(RESOURCE_STATE_CONFLICT, "没有待生效的改动", 409)
         if not problem.pending_verified:
             raise APIError(RESOURCE_STATE_CONFLICT, "暂存改动尚未通过验题，不能生效", 409)
+        if problem.pending_languages is not None:
+            problem.allowed_languages = problem.pending_languages
+            problem.pending_languages = None
+        if "sqlite" not in language_choices(problem.allowed_languages):
+            problem.sqlite_standards = None
+        else:
+            if not problem.pending_case_ids or set(problem.pending_sqlite_standards or {}) != set(problem.pending_case_ids):
+                raise APIError(RESOURCE_STATE_CONFLICT, "SQLite 标准库不完整，请重新验题", 409)
+            problem.sqlite_standards = problem.pending_sqlite_standards
+            problem.pending_sqlite_standards = None
         if problem.pending_case_ids is not None:
             problem.active_case_ids = problem.pending_case_ids
             problem.pending_case_ids = None
@@ -303,7 +352,7 @@ class ProblemTestCases:
         problem.samples = [
             {
                 "input": s.input,
-                "output": s.output,
+                "output": s.output if _optional_output(problem) else (s.output or ""),
                 **({"explanation": s.explanation} if s.explanation else {}),
             }
             for s in body.samples

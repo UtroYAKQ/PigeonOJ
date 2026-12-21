@@ -61,6 +61,13 @@ const emit = defineEmits<{
 const code = defineModel<string>('code', { required: true })
 const language = defineModel<ProblemLanguage>('language', { required: true })
 const selfTestInput = defineModel<string>('self-test-input', { default: '' })
+const seededInput = ref(false)
+watch(language, (value) => {
+  if (value === 'sqlite' && !seededInput.value) {
+    if (!selfTestInput.value) selfTestInput.value = props.problem.samples[0]?.input ?? ''
+    seededInput.value = true
+  }
+}, { immediate: true })
 
 const { t } = useI18n()
 const router = useRouter()
@@ -436,6 +443,7 @@ function importSampleInput(input: string): void {
           <ProblemStatement
             :problem="problem"
             :show-solution="showSolution"
+            :sqlite="language === 'sqlite'"
             :allow-import="!$slots['editor-unavailable']"
             @import-input="importSampleInput"
           />
@@ -455,7 +463,7 @@ function importSampleInput(input: string): void {
           ref="toolbarRef"
           class="workbench-toolbar flex shrink-0 flex-wrap items-center gap-2 pb-2"
         >
-          <LanguageSelect v-model="language" />
+          <LanguageSelect v-model="language" :scope="problem.allowed_languages" />
           <div class="ml-auto flex items-center gap-2">
             <TooltipHint :text="t('problems.detail.settings')">
               <Button

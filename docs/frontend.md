@@ -110,7 +110,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ### 3.4 代码展示与编辑器
 
-- 只读代码统一 `common/CodeBlockView.vue`（封装 `ui/code-block`：语言标签 + highlight.js 同步高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后同步上色。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`，新增语言须在 `ui/code-block/highlighter.ts` 注册。行号采用每行显式两列网格（`--line-number-width` 按末行行号位数计算，`CodeBlockView` 传 `line-count`），不依赖 CSS subgrid，避免不支持的移动浏览器行号错位
+- 只读代码统一 `common/CodeBlockView.vue`（封装 `ui/code-block`：语言标签 + highlight.js 同步高亮 + 行号 + 复制）；Markdown 里的 fenced code 由 `MarkdownView` 渲染后同步上色。语言映射 `cpp17 → cpp`、`python3.12 → python`、`java21 → java`、`sqlite → sql`，新增语言须在 `ui/code-block/highlighter.ts` 注册。行号采用每行显式两列网格（`--line-number-width` 按末行行号位数计算，`CodeBlockView` 传 `line-count`），不依赖 CSS subgrid，避免不支持的移动浏览器行号错位
 - 编辑器字号 / 字体偏好来自用户资料（`editor_font_size` / `editor_font_family`），`CodeEditor` 统一消费，保存后即时生效；6 种等宽字体全部随应用打包（`@fontsource`），不依赖用户系统是否安装，连字经 `--cm-ligatures` 按字体选项配置（不要硬编码为关闭）
 - 语言选择偏好写浏览器 `localStorage`（`pigeonoj.preferredLanguage`）：题目草稿 meta 优先，其次全局偏好；用户切换语言即更新，新开题目不再固定回 C++17
 - `CodeEditor` 自身不设最小高度（`min-h-0`），由父容器给定；需要时在父级 `min-h-*` 声明，避免嵌套最小高度叠加导致相邻面板溢出
@@ -119,6 +119,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - **首屏性能**：CodeMirror 只能经 `CodeEditor.vue` 异步壳加载，页面一律不要静态引入 `@/editor/*` 或 `CodeEditorImpl.vue`。策略：进入页面即异步加载（加载期间显示占位），不再区分桌面 / 窄屏，也无需点击触发。展示侧高亮用 highlight.js 同步渲染（纯 JS、无 WASM，避免异步后补导致的「先白后彩」闪烁）；`MarkdownView` / `CodeBlockView` 直接静态依赖 `ui/code-block/highlighter.ts`，提交详情 / 代码路由中的 `preloadCodeHighlighting` 为兼容旧调用保留的空实现，可继续并行调用但无加载开销
 
 ### 3.5 「题面 + 编辑器」双栏工作台
+
+- 题面编辑器设置可选语言，默认三种常规语言，SQL 仅 SQLite，自选范围至少勾选一种。详情、验题、邀请页共用语言选择器，在范围内恢复本题草稿和偏好。仅 SQLite 时样例及测试点卡片显示「提供 .out」，手工新增默认不勾选；显式勾选后允许保留空文件。题面沿用标准输入与期望输出，初始化 SQL 在原输入区高亮，可复制和导入，无输出文件时隐藏输出区。自测首次选择 SQLite 填入首个公开样例，可手工清空。提交详情沿用统一状态标签。
 
 - `SplitPane`：桌面左右独立滚动、分隔条可拖拽且比例持久化；<900px 自动上下堆叠。写题页开启 `snap`：拖入左右各 20% 边缘区吸附为单栏全屏，全屏后内容铺满，原细条把手浮在内容外侧留白正中（与内容、页面边界各留 4px），可直接拖回；不设恢复按钮、不响应双击
 - `ProblemWorkbench`：左题面（`ProblemMetaBar` + `ProblemStatement`），右编辑器 + 自测控制台

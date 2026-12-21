@@ -23,7 +23,9 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Iterator, Literal, Sequence
 
-Language = Literal["python3.12", "cpp17", "java21"]
+from sqlite_judge import SQLiteCase, run_sqlite
+
+Language = Literal["python3.12", "cpp17", "java21", "sqlite"]
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,7 @@ class ExecutionResult:
     compile: bool = False
     # SPJ 判定信息（特判程序 stdout，≤2KB；非 SPJ 运行为空，docs/contracts.md §10.6）
     message: bytes = b""
+    sqlite_standard: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,8 @@ class JudgeCase:
     limits: ResourceLimits = ResourceLimits()
     stdin_path: Path | None = None
     expected_path: Path | None = None
+
+    sqlite: SQLiteCase | None = None
 
     def load_stdin(self) -> bytes:
         if self.stdin_path is not None:
@@ -941,6 +946,8 @@ class PreparedSubmission:
             language, _PROG, memory_limit_mb=compile_limits.memory_limit_mb
         )
         (self.workdir / source_name).write_bytes(source)
+        if language == "sqlite":
+            shutil.copyfile(Path(__file__).with_name("sqlite_runner.py"), self.workdir / "sqlite_runner.py")
         self.compile_result: ExecutionResult | None = None
         self._closed = False
         # 特判源码/二进制放在用户作业目录之外：workdir 会挂成 /box/prog 给用户程序，
@@ -1038,6 +1045,7 @@ class PreparedSubmission:
         stdin_path: Path | None = None,
         expected_path: Path | None = None,
         file_tag: str = "",
+        sqlite: SQLiteCase | None = None,
     ) -> ExecutionResult:
         if self._closed:
             raise JudgeWorkerError("submission workspace is closed")
@@ -1055,6 +1063,8 @@ class PreparedSubmission:
                 self.compile_result.exit_code,
                 compile=True,
             )
+        if self.language == "sqlite":
+            return run_sqlite(self, stdin, expected_stdout, limits, stdin_path, expected_path, sqlite)
         _, run_command, _ = _commands(self.language, _PROG, memory_limit_mb=limits.memory_limit_mb)
         # 用户输出需要跨运行保留（SPJ 要读它）：先落作业目录，再随本次执行挂回沙箱
         user_out = self.workdir / f"user_out.{file_tag or 0}"
@@ -1279,7 +1289,7 @@ def _run_one_case(
         spj=spj, spj_limits=spj_limits,
         stdin_path=case.stdin_path,
         expected_path=case.expected_path,
-        file_tag=str(index),
+        file_tag=str(index), sqlite=case.sqlite,
     )
 
 
@@ -1384,6 +1394,8 @@ def _commands(
     Java `-Xmx` 按有效内存换算（契约：运行时参数，判据仍为 RSS），
     JVM 临时目录指向 box 内 rw tmpfs。
     """
+    if language == "sqlite":
+        return "Main.sql", ["/usr/bin/python3.12", "-I", "-S", f"{prog_dir}/sqlite_runner.py"], None
     if language == "python3.12":
         return "Main.py", ["/usr/bin/python3.12", f"{prog_dir}/Main.py"], None
     if language == "cpp17":

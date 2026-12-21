@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { message } from '@/utils/feedback'
 import type { TestCaseDraft } from '@/types'
 
+const props = defineProps<{ optionalOutput?: boolean; sqliteOutput?: boolean }>()
 const emit = defineEmits<{ imported: [cases: TestCaseDraft[]] }>()
 const { t } = useI18n()
 
@@ -43,19 +44,34 @@ async function choose(event: Event): Promise<void> {
       }
       const number = Number(match[1])
       const item = entries.get(number) ?? {}
-      item[match[2] === 'in' ? 'input' : 'output'] = new TextDecoder().decode(bytes)
+      const side = match[2] === 'in' ? 'input' : 'output'
+      if (item[side] !== undefined) {
+        throw new Error(t('problems.sqlite.duplicate', { name }))
+      }
+      if (side === 'output' && props.sqliteOutput) {
+        try {
+          item.output = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+        } catch {
+          throw new Error(t('problems.sqlite.invalidOutEncoding', { name }))
+        }
+      } else {
+        item[side] = new TextDecoder().decode(bytes)
+      }
       entries.set(number, item)
     }
     const cases: TestCaseDraft[] = [...entries.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(([number, item], index) => {
-        if (item.input === undefined || item.output === undefined) {
+        if (!props.optionalOutput && (item.input === undefined || item.output === undefined)) {
           throw new Error(t('problems.create.zipMissingPair', { name: number }))
+        }
+        if (item.input === undefined) {
+          throw new Error(t('problems.sqlite.missingIn', { name: number }))
         }
         return {
           name: String(number),
           input: item.input,
-          expected_output: item.output,
+          expected_output: item.output ?? null,
           sort_order: index + 1,
         }
       })

@@ -7,6 +7,9 @@ import { Loader2 } from '@lucide/vue'
 import { createOrgProblem, getOrgProblem } from '@/api/orgs'
 import { createProblem, getProblem, listActiveTags, updateProblem } from '@/api/problems'
 
+import { languageOptions, choices } from '@/constants/languages'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { ProblemLanguage } from '@/types'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -39,6 +42,8 @@ const noteDefaultOpen = ref(false)
 const solutionDefaultOpen = ref(false)
 let baseline: ProblemEditPayload | null = null
 
+const languageMode = ref<'default' | 'sql' | 'custom'>('default')
+const customLanguages = ref<ProblemLanguage[]>(choices())
 const form = reactive({
   title: '',
   background: '',
@@ -83,6 +88,9 @@ async function loadExisting(): Promise<void> {
       ? await getOrgProblem(orgId.value!, String(route.params.problemId))
       : await getProblem(String(route.params.id))
     if (!loaded.can_manage) throw new Error(t('problems.create.noPermission'))
+    const scope = loaded.pending_languages ?? loaded.allowed_languages ?? 'default'
+    languageMode.value = Array.isArray(scope) ? 'custom' : scope
+    customLanguages.value = [...choices(scope)]
     Object.assign(form, {
       title: loaded.title,
       background: loaded.background,
@@ -113,6 +121,10 @@ async function loadExisting(): Promise<void> {
 }
 
 function validate(): boolean {
+  if (languageMode.value === 'custom' && !customLanguages.value.length) {
+    message.error(t('problems.create.needLanguage'))
+    return false
+  }
   if (!form.title.trim() || !form.background.trim() || !form.description.trim()) {
     message.error(t('problems.wizard.needStatement'))
     return false
@@ -135,6 +147,7 @@ function buildPayload(): ProblemEditPayload {
   const difficultyText = String(form.difficulty ?? '').trim()
   const difficulty = Number(difficultyText)
   return {
+    allowed_languages: languageMode.value === 'custom' ? [...customLanguages.value] : languageMode.value,
     title: form.title,
     background: form.background,
     description: form.description,
@@ -166,6 +179,8 @@ function sameTags(left: string[] = [], right: string[] = []): boolean {
 function buildEditPatch(current: ProblemEditPayload): ProblemEditPayload {
   if (!baseline) return current
   const patch: ProblemEditPayload = {}
+  if (JSON.stringify(current.allowed_languages) !== JSON.stringify(baseline.allowed_languages))
+    patch.allowed_languages = current.allowed_languages
   if (current.title !== baseline.title) patch.title = current.title
   if (current.background !== baseline.background) patch.background = current.background
   if (current.description !== baseline.description) patch.description = current.description
@@ -289,6 +304,24 @@ onMounted(() => {
             <p class="text-[13px] leading-5 text-muted-foreground">
               {{ t('problems.create.titleHint') }}
             </p>
+          </div>
+
+          <div class="grid gap-2">
+            <Label for="problem-languages">{{ t('problems.create.languages') }}</Label>
+            <Select v-model="languageMode">
+              <SelectTrigger id="problem-languages" class="h-10 w-full max-w-[360px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">{{ t('problems.create.regular') }}</SelectItem>
+                <SelectItem value="sql">SQL · SQLite</SelectItem>
+                <SelectItem value="custom">{{ t('problems.create.customLanguages') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <div v-if="languageMode === 'custom'" class="flex flex-wrap gap-4 py-1">
+              <label v-for="item in languageOptions" :key="item.value" class="flex items-center gap-2 text-sm">
+                <input v-model="customLanguages" type="checkbox" class="accent-primary" :value="item.value" />
+                {{ item.label }}
+              </label>
+            </div>
           </div>
 
           <StatementMetaGrid

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.enums import ProblemScope, ProblemStatus, ProblemVisibility, TagStatus
 
@@ -18,6 +18,12 @@ def _clean_tag_names(names: list[str]) -> list[str]:
         if name and name not in cleaned:
             cleaned.append(name)
     return cleaned
+
+
+LanguageScope = Literal["default", "sql"] | Annotated[
+    list[Literal["cpp17", "python3.12", "java21", "sqlite"]], Field(min_length=1, max_length=4),
+    AfterValidator(lambda values: list(dict.fromkeys(values))),
+]
 
 
 class ProblemCreate(BaseModel):
@@ -39,6 +45,7 @@ class ProblemCreate(BaseModel):
     solution: str | None = None
     tags: list[str] = Field(default_factory=list, max_length=8)
     visibility: ProblemVisibility = ProblemVisibility.PUBLIC
+    allowed_languages: LanguageScope = 'default'
     time_limit_ms: int = Field(default=1000, ge=1, le=60000)
     memory_limit_mb: int = Field(default=256, ge=16, le=4096)
     # 难度分（手动填写；NULL=未评分；仅约束非负，不设上限）
@@ -64,6 +71,7 @@ class ProblemUpdate(BaseModel):
     # None = 不改动标签关联；空数组 = 清空
     tags: list[str] | None = Field(default=None, max_length=8)
     visibility: ProblemVisibility | None = None
+    allowed_languages: LanguageScope | None = None
     time_limit_ms: int | None = Field(default=None, ge=1, le=60000)
     memory_limit_mb: int | None = Field(default=None, ge=16, le=4096)
     # None = 不改动（沿用本 Schema 既有约定，暂不支持清空为未评分）
@@ -113,8 +121,14 @@ class TestCaseItem(BaseModel):
     name: str | None = Field(default=None, max_length=64)
     # PATCH 增量语义：None（字段缺省或显式 null）= 内容不变；字符串（含 ""）= 设置为该内容
     input: str | None = Field(default=None, max_length=8 * 1024 * 1024)
+    has_output: bool | None = None  # 明确声明 .out 存在性，兼容旧 PATCH 的 null=沿用
     expected_output: str | None = Field(default=None, max_length=8 * 1024 * 1024)
     sort_order: int = Field(default=0, ge=0)
+
+    @property
+    def includes_output(self) -> bool:
+        """新建测试点的 .out 存在性。修改旧点时未提供内容仍保留原文件。"""
+        return self.expected_output is not None if self.has_output is None else self.has_output
 
     @field_validator("input", "expected_output")
     @classmethod
@@ -133,8 +147,8 @@ class TestCasesPatch(BaseModel):
 
     - upserts：带 id 为修改既有测试点（input / expected_output 缺省或 null = 内容不变，
       可仅改名或调序；传字符串则整体替换该侧内容，空字符串 = 显式清空——写入空对象；
-      有效变更生成新版本行，origin_id 指回原行；两侧同时置空返回 1001）；
-      不带 id 为新增（输入输出不能全空）
+      有效变更生成新版本行，origin_id 指回原行。has_output=False 表示移除输出文件，
+      两侧同时清空时须显式传 has_output）。不带 id 为新增，允许空输入和可选输出。
     - delete_ids：目标状态中不含该点（旧行退役留档）；目标状态不允许为空
     - delete_ids 与 upserts 的 id 均须存在于当前目标视图（未知 id 返回 3001）
     """
@@ -150,13 +164,13 @@ class SampleItem(BaseModel):
     """
 
     input: str = Field(default="")
-    output: str = Field(default="")
+    output: str | None = None
     explanation: str | None = None
 
     @field_validator("input", "output")
     @classmethod
-    def content_bytes_limit(cls, value: str) -> str:
-        if len(value.encode("utf-8")) > 64 * 1024:
+    def content_bytes_limit(cls, value: str | None) -> str | None:
+        if value is not None and len(value.encode("utf-8")) > 64 * 1024:
             raise ValueError("样例内容不能超过 64KB")
         return value
 
@@ -228,7 +242,7 @@ class SampleOut(BaseModel):
 
     name: str
     input: str
-    output: str
+    output: str | None
     explanation: str = ""
 
 
@@ -386,6 +400,9 @@ class ProblemDetail(BaseModel):
     samples_updated_at: datetime | None = None
     # SPJ 特判题标记（生效集特判程序非空；详情页展示「Special Judge」徽标，judge.md「SPJ 特判」）
     has_spj: bool = False
+    allowed_languages: LanguageScope = 'default'
+    pending_languages: LanguageScope | None = None
+    has_sqlite_standard: bool = False
 
 
 # ---- 验题相关 Response Schemas ----
@@ -403,6 +420,8 @@ class VerificationInviteOut(BaseModel):
 
     problem_id: str
     problem_title: str
+    allowed_languages: LanguageScope = 'default'
+    has_sqlite_standard: bool = False
     expires_at: datetime | None
     background: str
     description: str

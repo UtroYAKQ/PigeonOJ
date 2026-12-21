@@ -1001,6 +1001,8 @@ async def load_export_items(
         if problem is None:
             missing.append(pid)
             continue
+        if problem.sqlite_standards is not None:
+            raise APIError(PARAM_FORMAT_INVALID, "SQLite 题暂不支持题目包导出", 400)
         rows = case_rows.get(pid, {})
         # 生效测试点先解析（跳过非法 id / 缺失行），再并发拉取输入与期望输出
         fetch_rows: list[TestCase] = []

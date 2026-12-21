@@ -8,7 +8,7 @@ import type { TestCaseDraft } from '@/types'
 import CaseCard from './CaseCard.vue'
 
 /** 正式测试点编辑区：新增 / 删除 / ZIP 导入（保存时由宿主按行 diff 增量提交） */
-const props = defineProps<{ modelValue: TestCaseDraft[] }>()
+const props = defineProps<{ optionalOutput?: boolean; sqliteOutput?: boolean; modelValue: TestCaseDraft[] }>()
 const emit = defineEmits<{ 'update:modelValue': [value: TestCaseDraft[]] }>()
 
 const { t } = useI18n()
@@ -26,7 +26,7 @@ function addCase(): void {
     {
       name: String(props.modelValue.length + 1),
       input: '',
-      expected_output: '',
+      expected_output: props.optionalOutput ? null : '',
       sort_order: props.modelValue.length + 1,
     },
   ])
@@ -61,7 +61,11 @@ function importCases(items: TestCaseDraft[]): void {
         </p>
       </div>
       <div class="flex items-center gap-2">
-        <TestCaseImporter @imported="importCases" />
+        <TestCaseImporter
+          :optional-output="optionalOutput"
+          :sqlite-output="sqliteOutput"
+          @imported="importCases"
+        />
         <Button size="sm" @click="addCase">
           <Plus class="size-4" />
           {{ t('problems.create.addCase') }}
@@ -70,6 +74,7 @@ function importCases(items: TestCaseDraft[]): void {
     </div>
     <div v-if="props.modelValue.length" class="mt-2.5 grid gap-3">
       <CaseCard
+        :optional-output="optionalOutput"
         v-for="(item, index) in props.modelValue"
         :key="item.id ?? `new-${index}`"
         :index="index"

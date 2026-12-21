@@ -29,6 +29,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
   cpp17: 'C++17',
   'python3.12': 'Python 3.12',
   java21: 'Java 21',
+  sqlite: 'SQLite',
 }
 
 const label = computed(

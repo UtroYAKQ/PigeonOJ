@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select, update
@@ -26,7 +26,7 @@ from sqlalchemy.orm import defer
 from app.core.database import SessionLocal
 from app.enums import RuleType, SubmissionContextType, SubmissionStatus, SubmitType
 from app.models.judge import SandboxConfig, Submission
-from app.models.problem import Problem, TestCase
+from app.models.problem import Problem, TestCase, language_choices
 from app.models.team import TeamUserProblemStat
 from app.repositories.submission import SubmissionRepository
 from app.schemas.judge import CaseResultRow
@@ -79,6 +79,8 @@ class TestCaseFile:
     按 data_version 拉取并本地缓存，见 stream_problem_data / docs/contracts.md §10）。"""
     test_case_id: str
     name: str
+    has_output: bool = True
+    sqlite_standard_sha256: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,7 @@ class JobBundle:
     spj: bool = False
     # 本次派发的唯一令牌；节点须在 JudgeResult 原样回传（旧节点为空 → 结果被拒）
     dispatch_token: str = ""
+    sqlite_reference: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,6 +113,7 @@ class CaseOutcome:
     output: bytes
     # SPJ 判定信息（特判程序 stdout，UTF-8 bytes；非 SPJ 提交为 None）
     message: bytes | None = None
+    sqlite_standard: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,7 @@ class JudgeOutcome:
     cases: tuple[CaseOutcome, ...]
     # 派发令牌原样回传；空令牌（旧节点）由 apply_job_result 拒绝
     dispatch_token: str = ""
+    expected_case_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +141,10 @@ class DispatchProblem:
     pending_case_ids: list | None
     spj_oss_id: str | None
     pending_spj_oss_id: str | None
+    cases_revision: int
+    sqlite_standards: dict | None
+    allowed_languages: str | list
+    pending_languages: str | list | None
 
 
 @dataclass(frozen=True)
@@ -216,6 +225,16 @@ def resolve_limits(problem, config: SandboxConfig | None) -> tuple[ResourceLimit
     return limits, compile_limits
 
 
+def _version(problem, rows, spj_key, *, reference: bool = False, plain: bool = False) -> str:
+    if plain or (not reference and problem.sqlite_standards is None):
+        return data_fingerprint(rows, spj_key=spj_key)
+    # The same immutable cases can be verified against a different reference.
+    identity = ("sqlite-v2", reference,
+                [(str(c.id), c.input_oss_id, c.expected_output_oss_id) for c in rows],
+                None if reference else problem.sqlite_standards)
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:32]
+
+
 async def compute_data_version(db, problem, *, verify: bool = False) -> tuple[str, list[problems.TestCase]]:
     """数据指纹 + 判定集排序行。
 
@@ -224,7 +243,7 @@ async def compute_data_version(db, problem, *, verify: bool = False) -> tuple[st
     """
     rows = await problems.list_judged_cases(db, problem, verify=verify)
     spj_key = problems.judged_spj_key(problem, verify=verify)
-    return data_fingerprint(rows, spj_key=spj_key), rows
+    return _version(problem, rows, spj_key, plain=verify), rows
 
 
 async def _load_dispatch_cases(
@@ -281,6 +300,7 @@ async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext
         Problem.pending_case_ids,
         Problem.spj_oss_id,
         Problem.pending_spj_oss_id,
+        Problem.cases_revision, Problem.sqlite_standards, Problem.allowed_languages, Problem.pending_languages,
     )
     row = (
         await db.execute(
@@ -307,7 +327,8 @@ async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext
         config=config,
         cases=cases,
         spj_key=spj_key,
-        data_version=data_fingerprint(cases, spj_key=spj_key),
+        data_version=_version(problem, cases, spj_key, reference=is_verify and submission.language == "sqlite",
+                              plain=submission.language != "sqlite"),
         limits=limits,
         compile_limits=compile_limits,
     )
@@ -341,7 +362,29 @@ async def build_job_bundle(
     if not context.cases:
         await _finish_with_error(db, repository, submission, "no test cases")
         return None
-    missing = [c for c in context.cases if not c.input_oss_id or not c.expected_output_oss_id]
+    problem = context.problem
+    sqlite = submission.language == "sqlite"
+    verifying = sqlite and context.is_verify
+    standards = problem.sqlite_standards or {}
+    scope = (problem.pending_languages or problem.allowed_languages) if context.is_verify else problem.allowed_languages
+    if submission.language not in language_choices(scope) or (sqlite and (context.spj or not context.config)):
+        await _finish_with_error(db, repository, submission, "invalid judge configuration")
+        return None
+    if sqlite:
+        ids = problems.judged_case_ids(problem, verify=verifying)
+        if [c.id for c in context.cases] != ids or (verifying and submission.sqlite_revision != problem.cases_revision):
+            await _finish_with_error(db, repository, submission, "SQLite test cases changed")
+            return None
+        if not verifying:
+            try:
+                for cid in ids:
+                    item = standards[str(cid)]
+                    if not item["key"] or len(bytes.fromhex(item["sha256"])) != 32:
+                        raise ValueError
+            except (KeyError, TypeError, ValueError):
+                await _finish_with_error(db, repository, submission, "invalid SQLite standard")
+                return None
+    missing = [c for c in context.cases if not c.input_oss_id or (not sqlite and not c.expected_output_oss_id)]
     if missing:
         await _finish_with_error(db, repository, submission, "test case storage reference is missing")
         return None
@@ -355,7 +398,12 @@ async def build_job_bundle(
     )
     # 仅携带元数据；测试点数据本体由节点经 FetchProblemData 拉取（本地缓存按 data_version）
     case_files = tuple(
-        TestCaseFile(test_case_id=str(case.id), name=case.name or str(case.sort_order))
+        TestCaseFile(
+            test_case_id=str(case.id), name=case.name or str(case.sort_order),
+            has_output=case.expected_output_oss_id is not None,
+            sqlite_standard_sha256=(bytes.fromhex(standards[str(case.id)]["sha256"])
+                                    if sqlite and not verifying else b""),
+        )
         for case in context.cases
     )
 
@@ -371,6 +419,7 @@ async def build_job_bundle(
         cases=case_files,
         stop_on_failure=stop_on_failure,
         spj=context.spj,
+        sqlite_reference=verifying,
         dispatch_token=dispatch_token,
     )
 
@@ -554,6 +603,66 @@ async def _persist_result(
             contest_service.schedule_frozen_rebuild(submission.contest_id)
 
 
+_SQLITE_MESSAGES = frozenset({
+    b"SQLite schema mismatch", b"SQLite data mismatch", b"SQLite query result missing",
+    b"SQLite output mismatch", b"SQLite execution failed", b"Unsupported SQLite schema",
+    b"Invalid SQLite test data or standard", b"SQLite snapshot or output limit exceeded",
+})
+_MAX_STANDARD_BYTES = 8 * 1024 * 1024 + 70
+_MAX_STANDARDS_BYTES = 64 * 1024 * 1024
+
+
+async def _check_sqlite_outcome(db, submission: Submission, outcome: JudgeOutcome, storage) -> JudgeOutcome:
+    """Only fixed categories may leave the private judging path, even on protocol errors."""
+    cases = tuple(replace(c, message=c.message if c.message in _SQLITE_MESSAGES else None)
+                  for c in outcome.cases)
+    error_message = None
+    if outcome.status == SubmissionStatus.SYSTEM_ERROR:
+        error_message = "SQLite configuration error"
+        if submission.submit_type == SubmitType.VERIFY:
+            if any(c.message == b"Unsupported SQLite schema" for c in cases):
+                error_message = "Unsupported SQLite schema"
+            elif any(c.message == b"Invalid SQLite test data or standard" for c in cases):
+                error_message = "Invalid SQLite initialization script"
+    outcome = replace(outcome, cases=cases, error_message=error_message)
+    if outcome.status != SubmissionStatus.ACCEPTED:
+        return outcome
+    failed = replace(outcome, status=SubmissionStatus.SYSTEM_ERROR, cases=(),
+                     error_message="Invalid SQLite standard or stale verification")
+    if outcome.expected_case_count is not None and len(cases) != outcome.expected_case_count:
+        return failed
+    if not cases or any(c.status != SubmissionStatus.ACCEPTED for c in cases):
+        return failed
+    if submission.submit_type != SubmitType.VERIFY:
+        return outcome
+    if sum(len(c.sqlite_standard) for c in cases) > _MAX_STANDARDS_BYTES:
+        return failed
+    standards = {}
+    for case in cases:
+        data = case.sqlite_standard
+        # PSDB2 + reserved byte + two hashes, then PSQ1 + framed schema + typed rows.
+        if (not 80 <= len(data) <= _MAX_STANDARD_BYTES or data[:6] != b"PSDB2\0"
+                or data[70:74] != b"PSQ1" or not 2 <= int.from_bytes(data[74:78]) <= len(data) - 78):
+            return failed
+        stored = await storage.put_bytes(
+            f"problems/{submission.problem_id}/standards/{submission.id}/{case.test_case_id}",
+            data, "application/octet-stream",
+        )
+        standards[case.test_case_id] = {"key": stored.object_key, "sha256": hashlib.sha256(data).hexdigest()}
+    # Never hold the problem lock across storage I/O. Unused private blobs are collected by GC.
+    problem = await db.get(Problem, submission.problem_id, with_for_update=True, populate_existing=True)
+    if problem is None or problem.cases_revision != submission.sqlite_revision or problems.judged_spj_key(problem, verify=True):
+        return failed
+    ids = problems.judged_case_ids(problem, verify=True)
+    if [str(cid) for cid in ids] != [c.test_case_id for c in cases]:
+        return failed
+    # Re-verifying the same inputs can change the reference. Always require explicit apply.
+    problem.pending_case_ids = [str(cid) for cid in ids]
+    problem.pending_sqlite_standards = standards
+    problem.cases_revision += 1
+    return outcome
+
+
 async def apply_job_result(
     db, outcome: JudgeOutcome, *, storage, defer_frozen_rebuild: bool = False
 ) -> bool:
@@ -594,6 +703,8 @@ async def apply_job_result(
     from app.services.contest import ContestService  # 局部导入：打破 services 启动环（见文件头注释）
 
     contest_service = ContestService(db)
+    if submission.language == "sqlite":
+        outcome = await _check_sqlite_outcome(db, submission, outcome, storage)
     cases = outcome.cases
     case_count = len(cases)
     full = _FULL_SCORE
@@ -648,17 +759,32 @@ async def build_problem_data_plan(
     if problem is None:
         return None
 
+    active = await problems.list_active_cases(db, problem)
+    target = await problems.list_judged_cases(db, problem, verify=True)
+    active_spj = problems.judged_spj_key(problem)
+    target_spj = problems.judged_spj_key(problem, verify=True)
+    # Before the first verification, nothing on the problem declares a language.
+    # Distinct versions keep the reference bundle free of active standards.
     candidates = [
-        (await problems.list_active_cases(db, problem), problems.judged_spj_key(problem)),
-        (await problems.list_judged_cases(db, problem, verify=True), problems.judged_spj_key(problem, verify=True)),
+        (active, active_spj, False, _version(problem, active, active_spj)),
+        (target, target_spj, True, _version(problem, target, target_spj, reference=True)),
+        (target, target_spj, True, _version(problem, target, target_spj, plain=True)),
+        (active, active_spj, True, _version(problem, active, active_spj, plain=True)),
     ]
-    chosen_rows, chosen_spj = candidates[0]
+    chosen_rows, chosen_spj, reference, data_version = candidates[0]
     if requested_version:
-        for rows, spj_key in candidates:
-            if rows and data_fingerprint(rows, spj_key=spj_key) == requested_version:
-                chosen_rows, chosen_spj = rows, spj_key
-                break
-    data_version = data_fingerprint(chosen_rows, spj_key=chosen_spj)
+        match = next((item for item in candidates if item[3] == requested_version), None)
+        if match is None:
+            return None
+        chosen_rows, chosen_spj, reference, data_version = match
+    expected = [(case_data_name(str(row.id), "out"), row.expected_output_oss_id)
+                for row in chosen_rows if row.expected_output_oss_id is not None]
+    if problem.sqlite_standards is not None and not reference:
+        for row in chosen_rows:
+            item = (problem.sqlite_standards or {}).get(str(row.id))
+            if not item:
+                return None
+            expected.append((case_data_name(str(row.id), "dbref"), item["key"]))
     manifest = json.dumps({
         "data_version": data_version,
         "case_count": len(chosen_rows),
@@ -670,7 +796,7 @@ async def build_problem_data_plan(
         spj=chosen_spj is not None,
         manifest=manifest,
         inputs=tuple((case_data_name(str(case.id), "in"), case.input_oss_id) for case in chosen_rows),
-        expected=tuple((case_data_name(str(case.id), "out"), case.expected_output_oss_id) for case in chosen_rows),
+        expected=tuple(expected),
         spj_key=chosen_spj,
     )
 
@@ -729,14 +855,17 @@ async def submission_needs_spj(
 
 
 async def fail_no_spj_node(submission_id: uuid.UUID) -> None:
-    """无支持 SPJ 的在线节点：原子认领后落 system_error（防旧节点静默误判，
-    docs/contracts.md §10.6；幂等，重复调用安全）。"""
+    await fail_unsupported(submission_id, "no judge node supports special judge (spj)")
+
+
+async def fail_unsupported(submission_id: uuid.UUID, reason: str) -> None:
+    """无所需能力的在线节点时原子认领，记录 system_error。"""
     async with SessionLocal() as db:
         if not await _claim_submission(db, submission_id, [SubmissionStatus.PENDING]):
             return
         submission = await db.get(Submission, submission_id)
         await _finish_with_error(
-            db, SubmissionRepository(db), submission, "no judge node supports special judge (spj)"
+            db, SubmissionRepository(db), submission, reason
         )
 
 

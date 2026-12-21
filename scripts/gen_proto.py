@@ -28,6 +28,7 @@ def main() -> None:
                 "protoc",  # 程序名占位（grpc_tools 约定）
                 f"-I{PROTO_DIR}",
                 f"--python_out={target}",
+                f"--pyi_out={target}",
                 f"--grpc_python_out={target}",
                 str(PROTO_DIR / "pigeonoj" / "judge" / "v1" / "judge.proto"),
             ]

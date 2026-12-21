@@ -14,7 +14,7 @@ from executor import (
     _classify,
     _commands,
     _java_xmx_mb,
-    _readonly_mounts,
+    _stage_stdin,
     _same_output,
     parse_meta,
 )
@@ -60,7 +60,7 @@ def test_build_args_runs_isolate_without_shell(tmp_path):
     assert args[args.index("--mem") + 1] == str(256 * 1024)
     assert args[args.index("--fsize") + 1] == "1024"
     # --processes 是 getopt 可选参数，必须用 = 绑定
-    assert f"--processes=16" in args
+    assert "--processes=16" in args
     # 文件参数：stdin/stdout/stderr 走沙箱路径，meta 走宿主路径
     assert args[args.index("--chdir") + 1] == "/box"
     assert args[args.index("--stdout") + 1] == "/box/stdout"
@@ -182,27 +182,21 @@ def test_commands_use_box_paths():
     assert "/box/out/Main" in compile_cmd
 
 
-def test_readonly_mounts_share_same_parent(tmp_path):
-    a = tmp_path / "1.in"
-    b = tmp_path / "1.out"
-    a.write_bytes(b"")
-    b.write_bytes(b"")
-    mounts, paths = _readonly_mounts([a, b])
-    assert len(mounts) == 1  # 同目录只挂一次
-    assert paths == ["/box/data/1.in", "/box/data/1.out"]
+@pytest.mark.parametrize("separate", [False, True])
+def test_stage_stdin_excludes_answers_and_other_cases(tmp_path, separate):
+    from executor import _Box
 
+    source = tmp_path / "1.in"
+    source.write_bytes(b"current")
+    answers = tmp_path / "answers" if separate else tmp_path
+    answers.mkdir(exist_ok=True)
+    for name in ("1.out", "1.dbref", "2.in", "2.out"):
+        (answers / name).write_bytes(b"private")
 
-def test_readonly_mounts_separate_parents(tmp_path):
-    d1 = tmp_path / "in"
-    d2 = tmp_path / "out"
-    d1.mkdir()
-    d2.mkdir()
-    f1, f2 = d1 / "1.in", d2 / "1.out"
-    f1.write_bytes(b"")
-    f2.write_bytes(b"")
-    mounts, paths = _readonly_mounts([f1, f2])
-    assert len(mounts) == 2
-    assert paths == ["/box/data/1.in", "/box/data/1/1.out"]
+    staging, path = _stage_stdin(_Box(box_id=1, host_dir=tmp_path), source)
+    assert path == "/box/data/stdin"
+    assert [file.name for file in staging.iterdir()] == ["stdin"]
+    assert (staging / "stdin").read_bytes() == b"current"
 
 
 def test_same_output_trailing_whitespace_tolerant():

@@ -1,5 +1,13 @@
 export default {
   problems: {
+    sqlite: {
+      withOut: 'Include .out',
+      emptyOut: 'Empty .out',
+      noOut: 'No .out',
+      missingIn: 'Missing .in for test case {name}',
+      invalidOutEncoding: '{name} is not valid UTF-8 text',
+      duplicate: 'Duplicate test file {name}',
+    },
     status: {
       pending: 'Pending',
       judging: 'Judging',
@@ -84,9 +92,13 @@ list: {
       next: 'Save & continue',
       saveExit: 'Save & exit',
       needStatement: 'Title, background and statement are required',
-      stepNeedCases: 'Add at least one formal test case; input and output cannot both be empty',
+      stepNeedCases: 'Add at least one formal test case',
     },
     create: {
+      languages: 'Allowed languages',
+      regular: 'Default · C++17, Python 3.12, Java 21',
+      customLanguages: 'Custom',
+      needLanguage: 'Select at least one language',
       title: 'Create problem',
       editTitle: 'Edit problem',
       saved: 'Problem saved',
@@ -133,15 +145,14 @@ list: {
       addSample: 'Add sample',
       samplesHint:
         'Samples are for display and self-testing only; configure formal test cases below.',
-      casesHint:
-        'Add at least one formal test case; input and output cannot both be empty. ZIP import is supported.',
+      casesHint: 'Add at least one formal test case. ZIP import is supported.',
       expandContent: 'Expand content',
       collapseContent: 'Collapse content',
       ioRequired: 'Input description and output description are required',
       inputContent: 'Input content',
       outputContent: 'Expected output content',
       explanationPlaceholder: 'Explanation (optional, Markdown; leave empty to hide)',
-      contentRequired: 'Input and output cannot both be empty',
+      contentRequired: 'Add a test case or import a ZIP file',
       requiredHint: 'Fields marked * are required',
       zipTooLarge: 'ZIP files cannot exceed 20MB',
       zipInvalidName: 'Unsupported file name: {name}. Use the 1.in / 1.out format.',

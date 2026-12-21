@@ -9,6 +9,7 @@ withDefaults(
   defineProps<{
     problem: Pick<
       ProblemDetail,
+      | 'has_sqlite_standard'
       | 'background'
       | 'description'
       | 'input_description'
@@ -17,6 +18,7 @@ withDefaults(
       | 'note'
       | 'solution'
     >
+    sqlite?: boolean
     showSolution?: boolean
     /** 样例旁提供「导入到自测输入」按钮（仅写题工作台开启） */
     allowImport?: boolean
@@ -62,6 +64,7 @@ const { t } = useI18n()
       </h3>
       <ProblemSamples
         :samples="problem.samples"
+        :sqlite="sqlite || problem.has_sqlite_standard"
         :allow-import="allowImport"
         @import-input="emit('import-input', $event)"
       />

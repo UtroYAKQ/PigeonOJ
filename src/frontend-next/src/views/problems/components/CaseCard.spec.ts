@@ -1,10 +1,12 @@
-import { createApp, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
+import type { Component } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@lucide/vue', () => ({
   ChevronDown: { template: '<span />' },
   ChevronUp: { template: '<span />' },
+  Plus: { template: '<span />' },
   Trash2: { template: '<span />' },
 }))
 vi.mock('@/components/common/ToneBadge.vue', () => ({ default: { template: '<span />' } }))
@@ -21,7 +23,13 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipHint: { template: '<div><slot /></div>' },
 }))
 
+vi.mock('@/components/problem/TestCaseImporter.vue', () => ({
+  default: { template: '<div />' },
+}))
+
 import CaseCard from './CaseCard.vue'
+import SamplesSection from './SamplesSection.vue'
+import TestCasesSection from './TestCasesSection.vue'
 
 function mountCard(props: Record<string, unknown>) {
   const host = document.createElement('div')
@@ -36,6 +44,19 @@ function mountCard(props: Record<string, unknown>) {
     },
   }
 }
+
+describe('CaseCard 输出文件', () => {
+  it.each([null, ''])('区分无 .out 与空文件，当前值为 %s', (output) => {
+    const update = vi.fn()
+    const { host, unmount } = mountCard({ optionalOutput: true, output, 'onUpdate:output': update })
+    const toggle = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(toggle.checked).toBe(output !== null)
+    expect(host.querySelectorAll('textarea')).toHaveLength(output === null ? 1 : 2)
+    toggle.click()
+    expect(update).toHaveBeenCalledWith(output === null ? '' : null)
+    unmount()
+  })
+})
 
 describe('CaseCard 长内容折叠', () => {
   it('内容超过阈值时先展示截断预览，展开后才渲染完整输入框', async () => {
@@ -92,7 +113,65 @@ describe('CaseCard 长内容折叠', () => {
   it('内容较短时直接渲染输入框', () => {
     const { host, unmount } = mountCard({ input: '1 2', output: '3' })
     expect(host.querySelectorAll('textarea')).toHaveLength(2)
+    expect(host.querySelector('input[type="checkbox"]')).toBeNull()
     expect(host.textContent).not.toContain('problems.create.expandContent')
     unmount()
+  })
+})
+
+type Draft = Record<string, string | number | null>
+
+const sections: Array<{ component: Component; button: string; draft: Draft; outputKey: string }> = [
+  {
+    component: TestCasesSection,
+    button: 'problems.create.addCase',
+    draft: { name: '1', input: 'existing input', expected_output: '', sort_order: 1 },
+    outputKey: 'expected_output',
+  },
+  {
+    component: SamplesSection,
+    button: 'problems.create.addSample',
+    draft: { input: 'existing input', output: '', explanation: '' },
+    outputKey: 'output',
+  },
+]
+
+describe.each(sections)('手工新增 ($button)', ({ component, button, draft, outputKey }) => {
+  it.each([true, false])('新增记录只改变当次新增的输出默认值（可选输出：%s）', async (optionalOutput) => {
+    const rows = ref<Draft[]>([{ ...draft }])
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp({
+      render: () => h(component, {
+        modelValue: rows.value,
+        optionalOutput,
+        'onUpdate:modelValue': (value: Draft[]) => { rows.value = value },
+      }),
+    })
+    app.mount(host)
+
+    try {
+      const add = [...host.querySelectorAll('button')].find((item) => item.textContent?.includes(button))
+      expect(add).toBeDefined()
+      add!.click()
+      await nextTick()
+
+      expect(rows.value[0]).toEqual(draft)
+      expect(rows.value).toHaveLength(2)
+      expect(rows.value[1]?.[outputKey]).toBe(optionalOutput ? null : '')
+
+      const toggles = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+      expect(toggles).toHaveLength(optionalOutput ? 2 : 0)
+      if (optionalOutput) {
+        expect(toggles[0]?.checked).toBe(true)
+        expect(toggles[1]?.checked).toBe(false)
+        toggles[1]!.click()
+        await nextTick()
+        expect(rows.value[1]?.[outputKey]).toBe('')
+      }
+    } finally {
+      app.unmount()
+      host.remove()
+    }
   })
 })

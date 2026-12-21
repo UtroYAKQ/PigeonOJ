@@ -47,13 +47,15 @@ message TestCaseFile {
   string name = 2;          // 展示名，如 case1 / sample1
   // [已废弃] 出题不设分值，分数由服务端按通过比例派生；字段号保留维持线格式兼容
   int32 score = 3;
+  bool has_output = 4; // SQLite 区分缺失与空 .out
+  bytes sqlite_standard_sha256 = 5; // 正式判题的私有逻辑快照校验值
   // 数据本体不内联：节点凭 data_version 经 FetchProblemData 拉取并缓存，
   // 文件约定 cases/<test_case_id>.in 与 .out。
 }
 
 message SubmitJob {
   string submission_id = 1;
-  string language = 2;      // python3.12 / cpp17 / java21
+  string language = 2;      // python3.12 / cpp17 / java21 / sqlite
   bytes code = 3;           // 提交源码 ≤64KB，内联
   ResourceLimits limits = 4;
   string problem_id = 5;
@@ -70,6 +72,8 @@ message SubmitJob {
   // 本次派发的唯一令牌（uuid4 hex）：节点须在 JudgeResult 原样回传；
   // 重新派发会生成新令牌，旧执行者的迟到结果因令牌不匹配被丢弃
   string dispatch_token = 10;
+  bool sqlite_reference = 11; // 验题生成逻辑标准库
+  reserved 12;
 }
 
 message CancelJob { string submission_id = 1; }
@@ -78,7 +82,7 @@ message CancelJob { string submission_id = 1; }
 // 后端按 node 回传 request_id 关联；作业随节点断线作废。
 message RunCodeJob {
   string request_id = 1;     // 网关生成的关联 ID（uuid4 hex）
-  string language = 2;       // python3.12 / cpp17 / java21
+  string language = 2;       // python3.12 / cpp17 / java21 / sqlite
   bytes code = 3;            // 源码 ≤64KB，内联
   bytes input = 4;           // 用户自定义 stdin（≤64KB，可为空）
   ResourceLimits limits = 5; // 已按语言比例换算的有效值（基准取题目限制）
@@ -113,6 +117,7 @@ message Register {
   // 节点能力位：true = 支持编译并运行 SPJ 特判程序（SubmitJob.spj）。
   // 网关派发 SPJ 题时只选支持节点；旧节点默认 false，防止静默退化为默认比对误判
   bool supports_spj = 6;
+  bool supports_sqlite = 7;
 }
 
 message Heartbeat {
@@ -132,6 +137,7 @@ message CaseResult {
   // SPJ 判定信息（特判程序 stdout，UTF-8，≤2KB；非 SPJ 提交为空）：
   // 如 "wrong answer expected 3, found 4"，随测试点明细返回给提交者定位 WA
   bytes message = 7;
+  bytes sqlite_standard = 8; // 仅 SQLite 验题成功回传，绝不经 HTTP 暴露
 }
 
 message JudgeResult {

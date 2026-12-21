@@ -160,6 +160,8 @@ class ProblemVerificationCases:
         return VerificationInviteOut(
             problem_id=str(problem.id),
             problem_title=problem.title,
+            allowed_languages=problem.pending_languages or problem.allowed_languages,
+            has_sqlite_standard=bool(problem.pending_sqlite_standards or problem.sqlite_standards),
             expires_at=utcnow() + timedelta(seconds=remaining)
             if isinstance(remaining, int) and remaining > 0
             else None,
