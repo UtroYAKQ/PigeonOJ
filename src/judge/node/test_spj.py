@@ -32,11 +32,16 @@ class FakeExecutor:
     def __init__(self, *results: ExecutionResult) -> None:
         self.results = list(results)
         self.commands: list[list[str]] = []
+        self.checker_inputs: list[bytes] = []
         self._lock = threading.Lock()
 
     def run(self, command, **kwargs) -> ExecutionResult:
         with self._lock:
             self.commands.append(command)
+            if kwargs.get("mode") == "spj":
+                self.checker_inputs = [
+                    (kwargs["cwd"] / arg.rsplit("/", 1)[-1]).read_bytes() for arg in command[1:]
+                ]
             if not self.results:
                 raise AssertionError("FakeExecutor 结果队列已耗尽")
             result = self.results.pop(0)
@@ -139,12 +144,12 @@ def test_run_case_with_spj_stages_three_files_and_runs_checker(tmp_path):
         spj = submission.prepare_spj(SPJ_SOURCE, LIMITS)
         result = submission.run_case(case.stdin, case.expected_stdout, case.limits, spj=spj, spj_limits=LIMITS)
         checker_cmd = executor.commands[-1]
-        staged_input = (submission.workdir / "spj_in.0").read_bytes()
-        staged_user_out = (submission.workdir / "user_out.0").read_bytes()
-        staged_answer = (submission.workdir / "spj_ans.0").read_bytes()
+        staged_input, staged_user_out, staged_answer = executor.checker_inputs
+        assert not (submission.workdir / "spj_ans.0").exists()
+        assert not (submission.spj_workdir / "spj_ans.0").exists()
     assert result.status == "accepted"
     assert spj.binary == "/box/prog/spj"
-    # 内联数据：三文件都在作业目录内，直接复用 /box/prog 挂载点（无需额外 bind）
+    # 内联数据：三文件都在特判独立目录内，直接复用 /box/prog 挂载点（无需额外 bind）
     assert checker_cmd == [
         "/box/prog/spj", "/box/prog/spj_in.0", "/box/prog/user_out.0", "/box/prog/spj_ans.0",
     ]
@@ -247,7 +252,7 @@ def test_prepare_spj_uses_cached_binary_without_compiling(tmp_path):
     worker = _worker(executor, tmp_path)
     with worker.prepare_submission("python3.12", _case().source, LIMITS) as submission:
         spj = submission.prepare_spj(SPJ_SOURCE, LIMITS, cache_path=cache)
-        assert (submission.workdir / "spj").read_bytes() == b"ELF"
+        assert (submission.spj_workdir / "spj").read_bytes() == b"ELF"
     assert spj.binary == "/box/prog/spj"
     assert executor.commands == []
 
@@ -257,7 +262,7 @@ def test_prepare_spj_writes_cache_after_compile(tmp_path):
     worker = _worker(executor, tmp_path)
     cache = tmp_path / "cache" / "spj.bin"
     with worker.prepare_submission("python3.12", _case().source, LIMITS) as submission:
-        (submission.workdir / "spj").write_bytes(b"ELF2")  # 模拟编译产物
+        (submission.spj_workdir / "spj").write_bytes(b"ELF2")  # 模拟编译产物
         submission.prepare_spj(SPJ_SOURCE, LIMITS, cache_path=cache)
     assert cache.read_bytes() == b"ELF2"
 
