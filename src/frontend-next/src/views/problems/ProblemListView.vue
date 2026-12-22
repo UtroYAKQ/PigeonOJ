@@ -12,14 +12,8 @@ import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import ProblemTagBadge from '@/components/problem/ProblemTagBadge.vue'
+import ProblemTagFilter from '@/components/problem/ProblemTagFilter.vue'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { usePagination } from '@/composables/usePagination'
 import { useListQuery } from '@/composables/useListQuery'
 import { useUserStore } from '@/stores/user'
@@ -38,7 +32,7 @@ const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isC
   usePagination()
 
 const keyword = ref('')
-const tag = ref('all')
+const tags = ref<string[]>([])
 const difficultyMin = ref<string | number>('')
 const difficultyMax = ref<string | number>('')
 const mineOnly = ref(false)
@@ -100,7 +94,7 @@ async function load(): Promise<void> {
       page: page.value,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
-      tag: tag.value === 'all' ? undefined : tag.value,
+      tag: tags.value.length ? tags.value : undefined,
       mine: mineOnly.value || undefined,
       difficulty_min: numeric(difficultyMin.value),
       difficulty_max: numeric(difficultyMax.value),
@@ -122,7 +116,7 @@ const { sync } = useListQuery(
     { key: 'page_size', ref: pageSize, type: 'number', defaultValue: 20 },
     { key: 'keyword', ref: keyword, type: 'string', defaultValue: '' },
     { key: 'mine_only', ref: mineOnly, type: 'boolean', defaultValue: false },
-    { key: 'tag', ref: tag, type: 'string', defaultValue: 'all' },
+    { key: 'tag', ref: tags, type: 'string-array', defaultValue: [] },
     { key: 'difficulty_min', ref: difficultyMin, type: 'string', defaultValue: '' },
     { key: 'difficulty_max', ref: difficultyMax, type: 'string', defaultValue: '' },
   ],
@@ -239,17 +233,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
         @search="onSearch"
         @reset="onSearch"
       >
-        <Select v-model="tag" @update:model-value="onSearch">
-          <SelectTrigger class="h-9 w-[154px] text-[13px]">
-            <SelectValue :placeholder="t('problems.list.allTags')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('problems.list.allTags') }}</SelectItem>
-            <SelectItem v-for="item in tagOptions" :key="item.id" :value="item.name">
-              {{ item.name }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+        <ProblemTagFilter v-model="tags" :options="tagOptions" @update:model-value="onSearch" />
 
         <div class="flex items-center gap-1.5">
           <Input

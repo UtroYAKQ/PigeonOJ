@@ -1,11 +1,4 @@
-import {
-  getCurrentInstance,
-  onActivated,
-  onDeactivated,
-  ref,
-  watch,
-  type Ref,
-} from 'vue'
+import { getCurrentInstance, onActivated, onDeactivated, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 export interface ListQueryField<T = any> {
@@ -13,7 +6,7 @@ export interface ListQueryField<T = any> {
   ref?: Ref<T>
   get?: () => T
   set?: (value: T) => void
-  type?: 'string' | 'number' | 'boolean'
+  type?: 'string' | 'number' | 'boolean' | 'string-array'
   defaultValue?: T
   parse?: (raw: string | undefined) => T
   serialize?: (value: T) => string | undefined
@@ -31,6 +24,15 @@ function rawQuery(query: LocationQuery, key: string): string | undefined {
   return value ?? undefined
 }
 
+function normalizeStrings(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value]
+  return [
+    ...new Set(
+      values.filter((item): item is string => typeof item === 'string' && item.length > 0),
+    ),
+  ]
+}
+
 function parseField<T>(field: ListQueryField<T>, raw: string | undefined): T {
   if (field.parse) return field.parse(raw)
   if (raw === undefined || raw === '') return field.defaultValue as T
@@ -43,12 +45,22 @@ function parseField<T>(field: ListQueryField<T>, raw: string | undefined): T {
     return (valid ? value : field.defaultValue) as T
   }
   if (field.type === 'boolean') {
-    return (raw === '1' || raw === 'true' ? true : raw === '0' || raw === 'false' ? false : field.defaultValue) as T
+    return (
+      raw === '1' || raw === 'true'
+        ? true
+        : raw === '0' || raw === 'false'
+          ? false
+          : field.defaultValue
+    ) as T
   }
   return raw as T
 }
 
-function serializeField<T>(field: ListQueryField<T>, value: T): string | undefined {
+function serializeField<T>(field: ListQueryField<T>, value: T): string | string[] | undefined {
+  if (field.type === 'string-array') {
+    const values = normalizeStrings(value)
+    return values.length ? (values.length === 1 ? values[0] : values) : undefined
+  }
   if (field.serialize) return field.serialize(value)
   if (value === undefined || value === null || value === '') return undefined
   if (field.defaultValue !== undefined && value === field.defaultValue) return undefined
@@ -69,7 +81,7 @@ function signature(query: LocationQuery): string {
   return Object.entries(query)
     .filter(([, value]) => value !== undefined && value !== null)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(',') : String(value)}`)
+    .map(([key, value]) => JSON.stringify([key, normalizeStrings(value)]))
     .join('&')
 }
 
@@ -80,8 +92,16 @@ export function useListQuery(fields: ListQueryField[], options: UseListQueryOpti
   function apply(query: LocationQuery): string[] {
     const changed: string[] = []
     for (const field of fields) {
-      const next = parseField(field, rawQuery(query, field.key))
-      if (fieldValue(field) === next) continue
+      const next =
+        field.type === 'string-array'
+          ? normalizeStrings(query[field.key])
+          : parseField(field, rawQuery(query, field.key))
+      const current = fieldValue(field)
+      if (
+        current === next ||
+        (field.type === 'string-array' && JSON.stringify(current) === JSON.stringify(next))
+      )
+        continue
       setFieldValue(field, next)
       changed.push(field.key)
     }

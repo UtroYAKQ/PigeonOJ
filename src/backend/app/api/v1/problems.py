@@ -6,9 +6,10 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from app.api.deps import (
     ProblemServiceDep,
@@ -48,7 +49,7 @@ async def list_problems(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
-    tag: str | None = Query(default=None, max_length=64),
+    tag: list[Annotated[str, Field(max_length=64)]] | None = Query(default=None, max_length=20),
     scope: str = Query(default="all"),
     status: str | None = Query(default=None),
     mine: bool = Query(default=False),
@@ -59,7 +60,8 @@ async def list_problems(
 ) -> ApiResponse[PaginatedResponse[ProblemSummary]]:
     try:
         query = ProblemQuery(
-            page=page, page_size=page_size, keyword=keyword, tag=tag, scope=scope, status=status,
+            page=page, page_size=page_size, keyword=keyword, tags=[name for name in (tag or []) if name],
+            scope=scope, status=status,
             mine=mine, ownership=ownership,
             difficulty_min=difficulty_min, difficulty_max=difficulty_max,
         )

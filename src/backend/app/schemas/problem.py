@@ -95,7 +95,7 @@ class ProblemQuery(BaseModel):
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100)
     keyword: str | None = Field(default=None, max_length=128)
-    tag: str | None = Field(default=None, max_length=64)
+    tags: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(default_factory=list, max_length=20)
     scope: ProblemScope = ProblemScope.ALL
     status: ProblemStatus | None = None
     # 题库中心「我的」勾选：仅本人已发布（任意可见性）；仅 scope=all 分支生效
