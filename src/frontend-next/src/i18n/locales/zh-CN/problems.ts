@@ -95,7 +95,7 @@ export default {
     },
     create: {
       languages: '可选语言',
-      regular: '默认 · C++17、Python 3.12、Java 21',
+      regular: '默认 · C++17、Python 3.12、Java 21、PHP 8.3',
       customLanguages: '自选范围',
       needLanguage: '请至少选择一种语言',
       title: '创建题目',

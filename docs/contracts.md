@@ -560,7 +560,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | pending_spj_oss_id | VARCHAR(512) | NULL | 暂存特判；NULL = 无改动，key = 覆盖，`''` = 暂存移除 |
 | case_status | VARCHAR(16) | NOT NULL | `empty` / `to_verify` / `to_reverify` / `verified` / `ok` |
 | cases_revision | INT | NOT NULL DEFAULT 0 | 测试点、特判和语言范围变更时递增，防止迟到的 SQLite 验题覆盖新配置 |
-| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为三种常规语言，"sql" 仅 SQLite，或自选非空语言数组（含可选 PHP 8.3，不扩展存量题） |
+| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为 C++17、Python 3.12、Java 21、PHP 8.3；"sql" 仅 SQLite；自选非空语言数组按配置生效 |
 | sqlite_standards / pending_sqlite_standards | JSONB | 可空 | 私有生效、暂存映射，每个点存对象键及 SHA-256 |
 | pending_verified | BOOLEAN | NOT NULL DEFAULT false | 暂存集已验待生效（任何新暂存写入即清除） |
 | time_limit_ms | INT | NOT NULL DEFAULT 1000 | **系统基准**，按语言比例换算 |

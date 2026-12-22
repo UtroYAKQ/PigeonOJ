@@ -157,12 +157,6 @@ async def test_php_routes_only_to_capable_node(client, admin_headers, fake_stora
     pid = await _seed_problem_with_case(fake_storage)
     path = f"/api/v1/problems/{pid}"
     body = {"problem_id": pid, "language": "php8.3", "code": "<?php echo 2;"}
-    denied = await client.post("/api/v1/submissions", headers=admin_headers, json=body)
-    assert denied.status_code == 400  # default problem scope remains unchanged
-    async with SessionLocal() as db:
-        problem = await db.get(Problem, uuid_mod.UUID(pid))
-        problem.allowed_languages = ["cpp17", "php8.3"]
-        await db.commit()
     legacy = _add_node("a-legacy")
     capable = _add_node("z-php")
     capable.supports_php83 = True
@@ -176,6 +170,20 @@ async def test_php_routes_only_to_capable_node(client, admin_headers, fake_stora
     assert job.language == "php8.3" and job.code == b"<?php echo 2;"
     assert job.limits.process_limit == 16 and not job.sqlite_reference
     assert not legacy.inflight and legacy.outbox.empty()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["sql", ["cpp17", "python3.12", "java21"]], ids=["sqlite-only", "explicit"])
+async def test_php_still_rejected_outside_scope(client, admin_headers, fake_storage, scope):
+    pid = await _seed_problem_with_case(fake_storage)
+    async with SessionLocal() as db:
+        problem = await db.get(Problem, uuid_mod.UUID(pid))
+        problem.allowed_languages = scope
+        await db.commit()
+    response = await client.post("/api/v1/submissions", headers=admin_headers,
+                                 json={"problem_id": pid, "language": "php8.3", "code": "<?php echo 2;"})
+    assert response.status_code == 400
+    assert "本题不允许使用该语言" in response.text
 
 
 @pytest.mark.asyncio

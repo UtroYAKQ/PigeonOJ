@@ -96,7 +96,7 @@ list: {
     },
     create: {
       languages: 'Allowed languages',
-      regular: 'Default · C++17, Python 3.12, Java 21',
+      regular: 'Default · C++17, Python 3.12, Java 21, PHP 8.3',
       customLanguages: 'Custom',
       needLanguage: 'Select at least one language',
       title: 'Create problem',

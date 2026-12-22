@@ -197,10 +197,6 @@ async def test_run_code_dispatch_and_result_roundtrip(client, admin_headers):
 @pytest.mark.asyncio
 async def test_php_selftest_handles_mixed_nodes(client, admin_headers):
     pid = await _seed_problem(time_limit_ms=800)
-    async with SessionLocal() as db:
-        problem = await db.get(Problem, uuid_mod.UUID(pid))
-        problem.allowed_languages = ["php8.3"]
-        await db.commit()
     path = f"/api/v1/problems/{pid}/run-code"
     body = {"language": "php8.3", "code": "<?php echo fgets(STDIN);", "input": "hi\n"}
     legacy = _add_node("a-legacy")

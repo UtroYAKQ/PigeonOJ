@@ -16,9 +16,13 @@ describe('PHP CLI problem editor', () => {
     setActivePinia(createPinia())
   })
 
-  it('does not expand legacy scopes and parses a complete CLI script as PHP', () => {
-    expect(choices()).toEqual(['cpp17', 'python3.12', 'java21'])
+  it('includes PHP by default without widening SQLite-only or custom scopes', () => {
+    expect(choices()).toEqual(['cpp17', 'python3.12', 'java21', 'php8.3'])
     expect(choices('sql')).toEqual(['sqlite'])
+    expect(choices(['cpp17', 'java21'])).toEqual(['cpp17', 'java21'])
+  })
+
+  it('parses a complete CLI script as PHP', () => {
     const doc = '<?php $sum = 1 + 2; echo $sum;'
     const state = EditorState.create({ doc, extensions: [languageExtension('php8.3')] })
     const tree = syntaxTree(state).toString()

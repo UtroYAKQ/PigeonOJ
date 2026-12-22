@@ -20,7 +20,7 @@
 
 PigeonOJ 将题目管理、在线编程、自动评测和竞赛组织集成在同一平台。学习者可以按题单练习、运行自测并查看评测结果。教练和赛事组织者可以维护题库、安排团队训练，并按 ACM 或 IOI 赛制举办比赛。
 
-**评测语言**　C++17 · Python 3.12 · Java 21 · SQLite（[出题与判定规则](docs/contracts.md#10111-sqlite)）
+**评测语言**　C++17 · Python 3.12 · Java 21 · PHP 8.3 · SQLite（[出题与判定规则](docs/contracts.md#10111-sqlite)）
 
 ## 平台功能
 

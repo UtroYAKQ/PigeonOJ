@@ -34,7 +34,7 @@ def language_choices(scope: str | list) -> tuple[str, ...]:
         return ("sqlite",)
     if isinstance(scope, list):
         return tuple(scope)
-    return ("cpp17", "python3.12", "java21")
+    return ("cpp17", "python3.12", "java21", "php8.3")
 
 
 class Problem(Base):

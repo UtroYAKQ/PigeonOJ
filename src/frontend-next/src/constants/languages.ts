@@ -15,5 +15,5 @@ export function starterCode(language: ProblemLanguage): string {
 
 export function choices(scope: LanguageScope = 'default'): ProblemLanguage[] {
   if (Array.isArray(scope)) return scope
-  return scope === 'sql' ? ['sqlite'] : ['cpp17', 'python3.12', 'java21']
+  return scope === 'sql' ? ['sqlite'] : ['cpp17', 'python3.12', 'java21', 'php8.3']
 }
