@@ -2,7 +2,7 @@
  * 比赛基本信息表单的字段模型与时间校验（唯一来源）。
  * 后台创建 / 编辑（公开赛）与团队赛创建共用，避免两处表单各写一套校验而漂移。
  */
-import type { ContestRuleType } from '@/types'
+import type { ContestRuleType, ContestVisibility } from '@/types'
 
 export interface ContestBasicFormState {
   identifierPrompt: string | null
@@ -10,6 +10,7 @@ export interface ContestBasicFormState {
   description: string
   logo: string | null
   rule_type: ContestRuleType
+  visibility: ContestVisibility
   start: number | null
   end: number | null
   regStart: number | null
@@ -34,6 +35,7 @@ export function createContestBasicForm(): ContestBasicFormState {
     description: '',
     logo: null,
     rule_type: 'ACM',
+    visibility: 'listed',
     start: null,
     end: null,
     regStart: null,

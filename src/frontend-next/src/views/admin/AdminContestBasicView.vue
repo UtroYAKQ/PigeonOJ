@@ -53,6 +53,7 @@ onMounted(async () => {
       description: detail.description ?? '',
       logo: detail.logo ?? '',
       rule_type: detail.rule_type,
+      visibility: detail.visibility ?? 'listed',
       start: new Date(detail.start_time).getTime(),
       end: new Date(detail.end_time).getTime(),
       regStart: new Date(detail.register_start_time).getTime(),
@@ -89,6 +90,7 @@ async function goNext(): Promise<void> {
       description: form.description || null,
       logo: form.logo || null,
       rule_type: form.rule_type,
+      visibility: form.visibility,
       start_time: new Date(form.start!).toISOString(),
       end_time: new Date(form.end!).toISOString(),
       register_start_time: new Date(form.regStart!).toISOString(),
@@ -166,5 +168,12 @@ function cancelWizard(): void {
         </Button>
       </div>
     </form>
+
+    <p
+      v-if="!loading && form.visibility === 'unlisted'"
+      class="mt-4 text-sm text-muted-foreground"
+    >
+      {{ t('contests.invite.saveFirst') }}
+    </p>
   </div>
 </template>

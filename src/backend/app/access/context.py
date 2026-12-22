@@ -72,6 +72,8 @@ class Action(StrEnum):
     APPLY = "apply"
     REFERENCE = "reference"
     SUBMIT = "submit"
+    REGISTER = "register"
+    EDIT_REGISTRATION = "edit_registration"
     VIEW_EDITORIAL = "view_editorial"
     VIEW_PROBLEMS = "view_problems"
     VIEW_SUBMISSIONS = "view_submissions"
@@ -120,6 +122,7 @@ class ContestState:
     state: str
     registered: bool = False
     frozen: bool = False
+    invite_granted: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,6 +143,7 @@ class Environment:
         now: datetime | None = None,
         registered: bool = False,
         frozen: bool = False,
+        invite_granted: bool = False,
     ) -> Environment:
         return cls(
             now=now,
@@ -147,6 +151,7 @@ class Environment:
                 state=str(state),
                 registered=registered,
                 frozen=frozen,
+                invite_granted=invite_granted,
             ),
         )
 

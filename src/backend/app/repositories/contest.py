@@ -3,12 +3,14 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from types import SimpleNamespace
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from sqlalchemy import Row, case, delete, distinct, false, func, or_, select
+from sqlalchemy import Row, and_, case, delete, distinct, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.enums import (
     ContestType,
+    ContestVisibility,
     ProblemStatus,
     ProblemVisibility,
     RegistrationStatus,
@@ -17,13 +19,60 @@ from app.enums import (
 )
 from app.models.contest import (
     Contest,
+    ContestInviteGrant,
     ContestProblem,
     ContestRegistration,
 )
 from app.models.judge import Submission
 from app.models.problem import Problem
+from app.models.team import TeamMember
 from app.models.user import User
 from app.repositories.problem import same_org_reference, team_arrangeable
+
+
+def _has_current_invite_grant(user_id: uuid.UUID):
+    return (
+        select(ContestInviteGrant.user_id)
+        .where(
+            ContestInviteGrant.contest_id == Contest.id,
+            ContestInviteGrant.user_id == user_id,
+            ContestInviteGrant.token_hash == Contest.invite_token_hash,
+        )
+        .correlate(Contest)
+        .exists()
+    )
+
+
+def current_team_contest_membership(user_id: uuid.UUID):
+    member = (
+        select(TeamMember.user_id)
+        .where(
+            TeamMember.team_id == Contest.team_id,
+            TeamMember.user_id == user_id,
+            TeamMember.status == "active",
+        )
+        .correlate(Contest)
+        .exists()
+    )
+    return or_(Contest.contest_type != ContestType.TEAM, member)
+
+
+def participant_history_visible(user_id: uuid.UUID):
+    """SQL lookup for personal aggregates, not a management-list permission."""
+    registered = (
+        select(ContestRegistration.id)
+        .where(
+            ContestRegistration.contest_id == Contest.id,
+            ContestRegistration.user_id == user_id,
+            ContestRegistration.status == RegistrationStatus.REGISTERED,
+        )
+        .correlate(Contest)
+        .exists()
+    )
+    return or_(
+        Contest.visibility == ContestVisibility.LISTED,
+        and_(current_team_contest_membership(user_id), or_(registered, _has_current_invite_grant(user_id))),
+    )
 
 
 class ContestRepository:
@@ -33,10 +82,25 @@ class ContestRepository:
     async def get_by_id(self, contest_id: uuid.UUID) -> Contest | None:
         return await self.db.get(Contest, contest_id)
 
-    async def lock_identifier_config(self, contest: Contest, *, shared: bool) -> None:
-        # Concurrent signups share the lock; changing the form is exclusive. Refresh
-        # after taking the lock so an earlier ORM read cannot supply stale settings.
-        await self.db.refresh(contest, with_for_update={"read": shared})
+    async def lock(self, contest_id: uuid.UUID, *, shared: bool = False) -> Contest | None:
+        return await self.db.scalar(
+            select(Contest).where(Contest.id == contest_id)
+            .with_for_update(read=shared).execution_options(populate_existing=True)
+        )
+
+    async def has_invite_grant(self, contest_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        return bool(await self.db.scalar(
+            select(_has_current_invite_grant(user_id)).select_from(Contest).where(Contest.id == contest_id)
+        ))
+
+    async def grant_invite(self, contest_id: uuid.UUID, user_id: uuid.UUID, token_hash: str) -> None:
+        insert = pg_insert(ContestInviteGrant).values(
+            contest_id=contest_id, user_id=user_id, token_hash=token_hash,
+        )
+        await self.db.execute(insert.on_conflict_do_update(
+            index_elements=[ContestInviteGrant.contest_id, ContestInviteGrant.user_id],
+            set_={"token_hash": insert.excluded.token_hash},
+        ))
 
     async def list_participant_identifiers(
         self, contest_id: uuid.UUID, user_ids: list[uuid.UUID],
@@ -60,7 +124,7 @@ class ContestRepository:
         self, *, page: int, page_size: int, status: str | None, keyword: str | None = None
     ) -> tuple[list[Contest], int]:
         """比赛中心：仅公开比赛，可按状态过滤与名称关键字搜索，开赛时间倒序。"""
-        conditions = [Contest.contest_type == ContestType.PUBLIC]
+        conditions = [Contest.contest_type == ContestType.PUBLIC, Contest.visibility == ContestVisibility.LISTED]
         if status:
             conditions.append(Contest.status == status)
         if keyword:
@@ -124,9 +188,12 @@ class ContestRepository:
         page_size: int,
         status: str | None,
         keyword: str | None = None,
+        include_unlisted: bool = False,
     ) -> tuple[list[Contest], int]:
         """团队比赛列表（docs/contracts.md §6.4）：本团队全部状态比赛，开赛时间倒序。"""
         conditions: list = [Contest.contest_type == ContestType.TEAM, Contest.team_id == team_id]
+        if not include_unlisted:
+            conditions.append(Contest.visibility == ContestVisibility.LISTED)
         if status:
             conditions.append(Contest.status == status)
         if keyword:
@@ -196,9 +263,18 @@ class ContestRepository:
             )
         )
 
-    async def register(self, registration: ContestRegistration) -> None:
-        self.db.add(registration)
-        await self.db.flush()
+    async def register(self, contest_id: uuid.UUID, user_id: uuid.UUID, participant_identifier: str | None) -> bool:
+        """仅在新建报名或重新启用已取消报名时返回成功，并发重复返回 False。"""
+        insert = pg_insert(ContestRegistration).values(
+            contest_id=contest_id, user_id=user_id, status=RegistrationStatus.REGISTERED,
+            participant_identifier=participant_identifier,
+        )
+        statement = insert.on_conflict_do_update(
+            index_elements=[ContestRegistration.contest_id, ContestRegistration.user_id],
+            set_={"status": insert.excluded.status, "participant_identifier": insert.excluded.participant_identifier},
+            where=ContestRegistration.status != RegistrationStatus.REGISTERED,
+        ).returning(ContestRegistration.id)
+        return await self.db.scalar(statement) is not None
 
     async def list_contest_registrations(
         self,
@@ -245,7 +321,11 @@ class ContestRepository:
         keyword: str | None = None,
     ) -> tuple[list[tuple[ContestRegistration, Contest]], int]:
         """我的比赛：报名记录 join 比赛，按开赛时间倒序；keyword 模糊匹配比赛名称。"""
-        conditions = [ContestRegistration.user_id == user_id]
+        conditions = [
+            ContestRegistration.user_id == user_id,
+            # 列表可见场次的本人报名历史保留原口径；隐藏场次不披露无权摘要。
+            participant_history_visible(user_id),
+        ]
         if status:
             conditions.append(ContestRegistration.status == status)
         if keyword:

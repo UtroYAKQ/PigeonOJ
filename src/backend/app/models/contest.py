@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.enums import ContestStatus, ContestType, RegistrationStatus
+from app.enums import ContestStatus, ContestType, ContestVisibility, RegistrationStatus
 
 
 class Contest(Base):
@@ -41,6 +41,10 @@ class Contest(Base):
     contest_type: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=ContestType.PUBLIC
     )
+    visibility: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=ContestVisibility.LISTED, server_default=ContestVisibility.LISTED,
+    )
+    invite_token_hash: Mapped[str | None] = mapped_column(String(64))
     # 团队比赛所属团队；FK → teams.id 随 teams 模块迁移补齐
     team_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
@@ -71,6 +75,7 @@ class Contest(Base):
             name="ck_contests_freeze_time",
         ),
         CheckConstraint("contest_type IN ('public','team')", name="ck_contests_type"),
+        CheckConstraint("visibility IN ('listed','unlisted')", name="ck_contests_visibility"),
         CheckConstraint("rule_type IN ('ACM','IOI')", name="ck_contests_rule"),
         Index("ix_contests_status_start", "status", "start_time"),
         Index("ix_contests_team_type", "team_id", "contest_type"),
@@ -116,6 +121,19 @@ class ContestRegistration(Base):
         UniqueConstraint("contest_id", "user_id", name="uq_contest_registrations_contest_user"),
         Index("ix_contest_registrations_user", "user_id"),
     )
+
+
+class ContestInviteGrant(Base):
+    """已登录的用户兑换的邀请，仅在当前链接代次有效。"""
+
+    __tablename__ = "contest_invite_grants"
+    contest_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("contests.id", ondelete="CASCADE"), primary_key=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class ContestRanking(Base):

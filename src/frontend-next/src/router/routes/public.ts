@@ -23,6 +23,12 @@ export const publicRoutes: RouteRecordRaw[] = [
     meta: { title: '忘记密码', titleKey: 'auth.forgotPasswordTitle', public: true },
   },
   {
+    path: '/contest-invite/:contestId',
+    name: 'contest-invite',
+    component: () => import('@/views/contests/ContestInviteView.vue'),
+    meta: { title: '比赛邀请', titleKey: 'contests.invite.title', public: true },
+  },
+  {
     path: '/verify/:token',
     name: 'verify-invite',
     component: () => import('@/views/problems/VerifyInviteView.vue'),

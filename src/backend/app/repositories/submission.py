@@ -7,7 +7,7 @@ from app.models.contest import Contest
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
-from app.enums import SubmissionContextType, SubmissionStatus, SubmitType
+from app.enums import ContestVisibility, SubmissionContextType, SubmissionStatus, SubmitType
 from app.models.judge import Submission, SubmissionTestCaseResult
 from app.schemas.judge import CaseResultRow
 from app.models.org import Organization
@@ -233,6 +233,34 @@ class SubmissionRepository:
             for user_id, problem_id, score in rows
         }
 
+    @staticmethod
+    def _problem_management_scope(*, site_admin: bool):
+        if site_admin:
+            return ()
+        return (
+            Submission.contest_phase.is_distinct_from("pre"),
+            Submission.contest_phase.is_distinct_from("virtual"),
+            Submission.virtual_session_id.is_(None),
+            Submission.homework_id.is_(None),
+            # 隐藏赛的记录统一在比赛上下文按场次授权；题目管理权不是读赛记录的凭据。
+            or_(
+                Submission.contest_id.is_(None),
+                select(Contest.id).where(
+                    Contest.id == Submission.contest_id,
+                    Contest.visibility == ContestVisibility.LISTED,
+                ).exists(),
+            ),
+        )
+
+    async def get_problem_management_submission(
+        self, problem_id: uuid.UUID, submission_id: uuid.UUID, *, site_admin: bool,
+    ) -> Submission | None:
+        return await self.db.scalar(select(Submission).where(
+            Submission.id == submission_id,
+            Submission.problem_id == problem_id,
+            *self._problem_management_scope(site_admin=site_admin),
+        ))
+
     async def list_for_problem(
         self, problem_id: uuid.UUID, status: str | None, keyword: str | None,
         language: str | None, submit_type: str | None, page: int, page_size: int, *, site_admin: bool = False,
@@ -241,13 +269,7 @@ class SubmissionRepository:
 
         keyword 模糊匹配提交人昵称；language / submit_type 精确匹配。
         """
-        conditions = [Submission.problem_id == problem_id]
-        if not site_admin:
-            conditions.extend([
-                Submission.contest_phase.is_distinct_from("pre"),
-                Submission.virtual_session_id.is_(None),
-                Submission.homework_id.is_(None),
-            ])
+        conditions = [Submission.problem_id == problem_id, *self._problem_management_scope(site_admin=site_admin)]
         if status:
             conditions.append(Submission.status == status)
         if keyword:

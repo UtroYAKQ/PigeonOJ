@@ -54,11 +54,12 @@ async def list_team_contests(
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
     status: str | None = Query(default=None),
+    manage: bool = Query(default=False),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[ContestSummary]]:
-    """团队比赛列表：本团队全部状态比赛（成员可见）。"""
+    """团队普通列表隐藏链接赛；管理视角另行校验团队管理权限。"""
     items, total = await contest_team.list_contests(
-        user, team_id, keyword=keyword, status=status, page=page, page_size=page_size
+        user, team_id, keyword=keyword, status=status, page=page, page_size=page_size, manage=manage,
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
 

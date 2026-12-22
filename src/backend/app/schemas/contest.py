@@ -9,7 +9,9 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.access import SubmissionScope
-from app.enums import ContestStatus, ContestType, RegistrationStatus, RuleType, SubmissionStatus
+from app.enums import (
+    ContestStatus, ContestType, ContestVisibility, RegistrationStatus, RuleType, SubmissionStatus,
+)
 
 
 def _aware(value: datetime) -> datetime:
@@ -48,6 +50,7 @@ class ContestCreate(BaseModel):
     # 比赛头像 URL（经 /files/upload/image 上传后的公开地址；≤512）
     logo: str | None = Field(default=None, max_length=512)
     rule_type: RuleType
+    visibility: ContestVisibility = ContestVisibility.LISTED
     start_time: datetime
     end_time: datetime
     register_start_time: datetime
@@ -85,6 +88,7 @@ class ContestUpdate(BaseModel):
     identifier_prompt: IdentifierPrompt | None = None
     logo: str | None = Field(default=None, max_length=512)
     rule_type: RuleType | None = None
+    visibility: ContestVisibility | None = None
     start_time: datetime | None = None
     end_time: datetime | None = None
     register_start_time: datetime | None = None
@@ -156,6 +160,7 @@ class ContestSummary(BaseModel):
     description: str | None = None
     logo: str | None = None
     contest_type: ContestType
+    visibility: ContestVisibility = ContestVisibility.LISTED
     rule_type: RuleType
     start_time: datetime
     end_time: datetime
@@ -194,12 +199,26 @@ class ContestDetail(ContestSummary):
     can_test: bool = False
     can_submit: bool = False
     can_manage: bool = False
+    invite_link_active: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     submissions_scope: SubmissionScope = "denied"
     server_now: datetime | None = None
     # 比赛公告（Markdown，赛时可改；主页 tab 公告条展示，空 = 未发布公告）
     announcement: str | None = None
     announcement_updated_at: datetime | None = None
     problems: list[ContestProblemItemOut] = Field(default_factory=list)
+
+
+class ContestInviteLink(BaseModel):
+    token: str
+
+
+class ContestInviteRedeem(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+
+
+class ContestInviteDestination(BaseModel):
+    contest_type: ContestType
+    team_id: uuid.UUID | None = None
 
 
 class BoardCell(BaseModel):

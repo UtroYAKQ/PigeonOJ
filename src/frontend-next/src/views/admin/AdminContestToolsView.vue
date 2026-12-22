@@ -37,6 +37,7 @@ import type { ContestDetail } from '@/types'
 import ContestAnnouncementCard from './contest-components/ContestAnnouncementCard.vue'
 import ContestScheduleCard from './contest-components/ContestScheduleCard.vue'
 import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
+import ContestInviteLinkSettings from '@/components/contests/ContestInviteLinkSettings.vue'
 import ContestToolsStats from './contest-components/ContestToolsStats.vue'
 import ContestToolCard from './contest-components/ContestToolCard.vue'
 import ContestRegistrationsPanel from './contest-components/ContestRegistrationsPanel.vue'
@@ -99,6 +100,9 @@ const announcementDirty = computed(
 
 
 const canOpenRegistrations = computed(() => userStore.isAdmin || Boolean(teamId.value && contest.value?.can_manage))
+
+const canOpenInvite = computed(() => contest.value?.can_manage && contest.value.visibility === 'unlisted')
+const inviteLinkActive = ref(false)
 const canOpenBoard = computed(
   () => canViewRealBoard.value && Boolean(contest.value?.can_manage || userStore.isAdmin),
 )
@@ -111,6 +115,7 @@ const tab = computed(() => {
   const requested = route.query.tab
   if (requested === 'registrations' && canOpenRegistrations.value) return requested
   if (requested === 'settings' && canPreEdit.value) return requested
+  if (requested === 'invite' && canOpenInvite.value) return requested
   if (requested === 'board' && canOpenBoard.value) return requested
   if (requested === 'submissions' && canOpenSubmissions.value) return requested
   return 'overview'
@@ -119,6 +124,7 @@ const tab = computed(() => {
 function changeTab(value: string | number): void {
   if (value === 'registrations' && !canOpenRegistrations.value) return
   if (value === 'settings' && !canPreEdit.value) return
+  if (value === 'invite' && !canOpenInvite.value) return
   if (value === 'board' && !canOpenBoard.value) return
   if (value === 'submissions' && !canOpenSubmissions.value) return
   void router.replace({
@@ -134,6 +140,7 @@ async function reloadContest(): Promise<void> {
     : getContest(id))
   if (id !== contestId.value || team !== teamId.value) return
   contest.value = detail
+  inviteLinkActive.value = detail.invite_link_active === true
   announcementDraft.value = detail.announcement ?? ''
   freezeDraft.value = detail.freeze_time ? new Date(detail.freeze_time).getTime() : null
 }
@@ -373,6 +380,7 @@ watch([contestId, teamId], () => {
             {{ t('contests.detail.tabSubmissions') }}
           </TabsTrigger>
           <TabsTrigger v-if="canPreEdit" value="settings">{{ t('contests.tools.editContest') }}</TabsTrigger>
+          <TabsTrigger v-if="canOpenInvite" value="invite">{{ t('contests.invite.link') }}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" class="mt-2.5 flex flex-col gap-3 lg:min-h-0">
           <ContestToolsStats :contest="contest" />
@@ -461,6 +469,13 @@ watch([contestId, teamId], () => {
             :context-base="adminContextBase"
             :active="tab === 'submissions'"
             :refresh-scope="reloadContest"
+          />
+        </TabsContent>
+        <TabsContent v-if="canOpenInvite" value="invite" class="mt-2.5 min-w-0">
+          <ContestInviteLinkSettings
+            :key="contestId"
+            v-model:active="inviteLinkActive"
+            :contest-id="contestId"
           />
         </TabsContent>
         <TabsContent v-if="canPreEdit" value="settings" class="mt-2.5 min-h-0 flex-1 lg:overflow-y-auto">
