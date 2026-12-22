@@ -73,7 +73,6 @@ const columns = computed<AppTableColumn<Problem>[]>(() => [
     key: 'index',
     title: '#',
     width: '68px',
-    align: 'center',
     cellClass: 'tabular-nums text-muted-foreground',
     cell: (_, index) => index + 1,
   },

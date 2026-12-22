@@ -137,7 +137,6 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
     key: 'item_count',
     width: '76px',
     title: t('problemSets.detail.problems'),
-    align: 'right',
     cell: (row) => t('problemSets.list.itemCount', { count: row.item_count }),
     cellClass: 'tabular-nums text-muted-foreground',
   },

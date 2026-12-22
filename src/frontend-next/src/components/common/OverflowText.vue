@@ -20,7 +20,8 @@ function unobserveText(el: HTMLElement): void {
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { wrapTableText } from './table-text'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 defineOptions({ inheritAttrs: false })
@@ -32,6 +33,7 @@ const props = withDefaults(defineProps<{
   focusable?: boolean
 }>(), { text: '', lines: 1, focusable: true })
 
+const inTable = inject(wrapTableText, false)
 const target = ref<HTMLSpanElement>()
 const clipped = ref(false)
 const open = ref(false)
@@ -60,6 +62,7 @@ function hideOnControlBlur(): void {
 }
 
 onMounted(() => {
+  if (inTable) return
   if (target.value) observeText(target.value, measure)
   if (!props.focusable) {
     focusControl = target.value?.parentElement?.closest<HTMLElement>(
@@ -79,7 +82,8 @@ watch(() => [props.text, props.lines], measure, { flush: 'post' })
 </script>
 
 <template>
-  <Tooltip :open="open" @update:open="updateOpen">
+  <span v-if="inTable" v-bind="$attrs" class="block min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">{{ text }}</span>
+  <Tooltip v-else :open="open" @update:open="updateOpen">
     <TooltipTrigger as-child>
       <span
         ref="target"

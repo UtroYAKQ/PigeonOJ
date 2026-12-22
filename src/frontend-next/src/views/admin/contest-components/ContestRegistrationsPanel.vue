@@ -83,7 +83,6 @@ const columns = computed<AppTableColumn<AdminContestRegistration>[]>(() => [
     key: 'index',
     title: '#',
     width: '48px',
-    align: 'center',
     cellClass: 'tabular-nums text-muted-foreground',
     cell: (_, index) => (page.value - 1) * pageSize.value + index + 1,
   },

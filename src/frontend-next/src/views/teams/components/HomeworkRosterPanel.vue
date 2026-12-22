@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMediaQuery } from '@vueuse/core'
 
 import {
   homeworkApi,
@@ -11,6 +10,7 @@ import {
 } from '@/api/homework'
 import ErrorState from '@/components/common/ErrorState.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
+import { useScoreboardTracks } from '@/components/common/scoreboard-tracks'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { TONE_TEXT_CLASSES } from '@/components/common/tone'
@@ -25,6 +25,7 @@ const props = defineProps<{
   loadMembers?: ReturnType<typeof homeworkApi>['members']
 }>()
 const { t } = useI18n()
+const tracks = useScoreboardTracks()
 const rows = ref<HomeworkStanding[]>([])
 const loading = ref(false)
 const failure = ref('')
@@ -109,19 +110,17 @@ function search(): void {
 }
 
 const problemCount = computed(() => props.task.problems.length)
-const narrow = useMediaQuery('(max-width: 639px)')
 const columns = computed<AppTableColumn<HomeworkStanding>[]>(() => [
   {
     key: 'rank',
     title: t('contests.board.rank'),
-    width: narrow.value ? '52px' : '64px',
-    align: 'center',
+    width: tracks.value.rank,
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'member',
     title: t('teams.hw.member'),
-    width: narrow.value ? '124px' : '170px',
+    ...tracks.value.name,
     headerClass: 'sticky left-0 z-10 bg-surface',
     cellClass: 'sticky left-0 bg-background font-medium',
     cell: (row) =>
@@ -135,16 +134,14 @@ const columns = computed<AppTableColumn<HomeworkStanding>[]>(() => [
   {
     key: 'solved',
     title: t('contests.board.solved'),
-    width: narrow.value ? '76px' : '92px',
-    align: 'center',
+    width: tracks.value.solved,
     cellClass: 'tabular-nums text-muted-foreground',
     cell: (row) => `${row.solved.length}/${problemCount.value}`,
   },
   {
     key: 'score',
     title: t('contests.board.totalScore'),
-    width: narrow.value ? '68px' : '88px',
-    align: 'right',
+    width: tracks.value.metric,
     cell: homeworkScore,
     cellClass: 'tabular-nums font-medium',
   },
@@ -152,8 +149,7 @@ const columns = computed<AppTableColumn<HomeworkStanding>[]>(() => [
     key: problem.id,
     title: `#${index + 1}`,
     headerHint: problem.title,
-    width: '84px',
-    align: 'center',
+    ...tracks.value.scoreOnly,
     cellClass: 'tabular-nums text-[12.5px]',
     cell: (row) => {
       const score = row.scores[problem.id]
@@ -194,7 +190,6 @@ const columns = computed<AppTableColumn<HomeworkStanding>[]>(() => [
       :page="page"
       :page-size="pageSize"
       :page-sizes="sizes"
-      :min-width="narrow ? `${320 + problemCount * 84}px` : undefined"
       show-size-picker
       :empty-text="keyword ? t('common.noData') : t('teams.hw.rosterEmpty')"
       @update:page="onPage"

@@ -126,7 +126,7 @@ function openTarget(report: Report): void {
 
 
 function targetText(report: Report): string {
-  return report.target_summary ?? `#${report.target_id.slice(0, 8)}`
+  return report.target_summary ?? `#${report.target_id}`
 }
 
 const columns = computed<AppTableColumn<Report>[]>(() => [

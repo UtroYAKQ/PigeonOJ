@@ -104,7 +104,6 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     key: 'solved',
     width: '60px',
     title: t('action.status'),
-    align: 'center',
     cell: (row) => row.locked
       ? h(LockKeyhole, { class: 'mx-auto size-4 text-muted-foreground', 'aria-label': t('wrongBook.locked') })
       : renderSolveMark(t, row.solved),
@@ -148,7 +147,6 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     key: 'difficulty',
     width: '76px',
     title: t('problems.list.difficulty'),
-    align: 'center',
     cell: (row) => row.locked ? '--' : row.difficulty ?? '--',
     cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
   },
@@ -156,7 +154,6 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     key: 'passRate',
     width: '82px',
     title: t('problems.list.passRate'),
-    align: 'right',
     cell: (row) => passRate(row),
     cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
   },

@@ -125,7 +125,6 @@ const columns = computed<AppTableColumn<any>[]>(() => {
       key: 'stats',
       width: '108px',
       title: t('contests.detail.stats'),
-      align: 'right',
       cell: (row) => `${row.accepted_count ?? 0}/${row.submission_count ?? 0}`,
       cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
     },
@@ -135,7 +134,6 @@ const columns = computed<AppTableColumn<any>[]>(() => {
       key: 'score',
       width: '68px',
       title: t('contests.list.problemScore'),
-      align: 'right',
       cell: (row) => (row.score > 0 ? String(row.score) : '--'),
       cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
     })

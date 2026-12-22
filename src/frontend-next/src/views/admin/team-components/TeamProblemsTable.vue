@@ -56,7 +56,6 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => [
     key: 'counters',
     title: t('admin.teams.problemSubmissions'),
     width: '130px',
-    align: 'center',
     cell: (row) => `${row.submission_count ?? 0} / ${row.accepted_count ?? 0}`,
     cellClass: 'tabular-nums text-muted-foreground',
   },

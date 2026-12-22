@@ -106,7 +106,6 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => {
       key: 'difficulty',
       width: '76px',
       title: t('problems.list.difficulty'),
-      align: 'center',
       cell: (row) => ((row.difficulty ?? null) === null ? '--' : String(row.difficulty)),
       cellClass: 'tabular-nums text-muted-foreground',
     },
@@ -121,7 +120,6 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => {
       key: 'rate',
       width: '84px',
       title: t('problems.list.passRate'),
-      align: 'center',
       cell: (row) => {
         const submitted = row.submission_count ?? 0
         if (!submitted) return '--'

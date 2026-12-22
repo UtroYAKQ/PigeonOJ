@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import { getTeamProblemSetBoard } from '@/api/teams'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
+import { useScoreboardTracks } from '@/components/common/scoreboard-tracks'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { message } from '@/utils/feedback'
@@ -17,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const tracks = useScoreboardTracks()
 
 const PAGE_SIZE = 20
 
@@ -24,19 +26,13 @@ const board = ref<TeamSetBoard | null>(null)
 const loading = ref(false)
 const page = ref(1)
 
-/** 排名 64 + 用户 180 + 总分 96 + 题号列 64/题；窄容器横向滚动而非压缩列 */
-const minWidth = computed(
-  () => `${Math.max(640, 340 + 64 * (board.value?.problems.length ?? 0))}px`,
-)
-
 const columns = computed<AppTableColumn<TeamSetBoardMember>[]>(() => {
   const problemColumns: AppTableColumn<TeamSetBoardMember>[] = (
     board.value?.problems ?? []
   ).map((problem, index) => ({
     key: `problem-${problem.order}`,
     title: String(problem.order),
-    width: '64px',
-    align: 'center',
+    ...tracks.value.scoreOnly,
     cell: (row) => {
       const score = row.scores[index]
       return score == null
@@ -49,23 +45,22 @@ const columns = computed<AppTableColumn<TeamSetBoardMember>[]>(() => {
     {
       key: 'rank',
       title: t('problemSets.board.rank'),
-      width: '64px',
-      align: 'center',
+      width: tracks.value.rank,
       cell: (row) => String(row.rank),
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
       key: 'user',
       title: t('problemSets.board.user'),
-      width: '180px',
+      ...tracks.value.name,
+      headerClass: 'sticky left-0 z-10 bg-surface',
       cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
-      cellClass: 'font-medium',
+      cellClass: 'sticky left-0 z-[1] bg-background font-medium',
     },
     {
       key: 'total_score',
       title: t('problemSets.board.totalScore'),
-      width: '96px',
-      align: 'right',
+      width: tracks.value.metric,
       headerClass: 'border-r border-border',
       cell: (row) => String(row.total_score),
       cellClass: 'tabular-nums font-semibold border-r border-border',
@@ -114,7 +109,6 @@ watch(
       :total="board?.total ?? 0"
       :page="page"
       :page-size="PAGE_SIZE"
-      :min-width="minWidth"
       :empty-text="t('problemSets.board.empty')"
       @update:page="load"
     />

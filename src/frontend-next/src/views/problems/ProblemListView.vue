@@ -172,7 +172,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       key: 'solved',
       width: '60px',
       title: t('action.status'),
-      align: 'center',
       cell: (row) => renderSolveMark(t, row.solved),
     },
     {
@@ -213,7 +212,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       key: 'difficulty',
       width: '76px',
       title: t('problems.list.difficulty'),
-      align: 'center',
       cell: (row) => row.difficulty ?? '--',
       cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
     },
@@ -221,7 +219,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       key: 'passRate',
       width: '82px',
       title: t('problems.list.passRate'),
-      align: 'right',
       cell: (row) => passRate(row),
       cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
     },

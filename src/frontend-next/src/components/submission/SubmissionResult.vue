@@ -71,7 +71,6 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
       key: 'time_used_ms',
       width: '88px',
       title: t('problems.submission.time'),
-      align: 'right',
       cell: (item) => `${item.time_used_ms ?? '-'} ms`,
       cellClass: 'tabular-nums text-muted-foreground',
     },
@@ -79,7 +78,6 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
       key: 'memory_used_kb',
       width: '100px',
       title: t('problems.submission.memory'),
-      align: 'right',
       cell: (item) => `${item.memory_used_kb ?? '-'} KB`,
       cellClass: 'tabular-nums text-muted-foreground',
     },
@@ -89,7 +87,6 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
       key: 'score',
       width: '64px',
       title: t('problems.submission.score'),
-      align: 'right',
       cell: (item) => String(item.score ?? '-'),
       cellClass: 'tabular-nums',
     })

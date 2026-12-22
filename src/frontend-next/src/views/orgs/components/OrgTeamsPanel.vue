@@ -95,7 +95,6 @@ const columns = computed<AppTableColumn<TeamSummary>[]>(() => [
     key: 'member_count',
     title: t('orgs.list.memberCount'),
     width: '90px',
-    align: 'right',
     cell: (row) => String(row.member_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },

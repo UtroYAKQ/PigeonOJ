@@ -152,7 +152,6 @@ const columns = computed<AppTableColumn<AdminSolution>[]>(() => [
     key: 'comment_count',
     width: '76px',
     title: t('admin.solutions.commentCount'),
-    align: 'right',
     cell: (row) => String(row.comment_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },

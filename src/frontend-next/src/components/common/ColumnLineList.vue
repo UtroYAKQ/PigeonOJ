@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, h, toDisplayString } from 'vue'
+import { computed, provide, toDisplayString } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import EmptyState from '@/components/common/EmptyState.vue'
-import OverflowText from '@/components/common/OverflowText.vue'
+import { wrapTableText } from '@/components/common/table-text'
 import Pager from '@/components/common/Pager.vue'
 import VNodeContent from '@/components/common/VNodeContent'
 import { tableLayout } from '@/components/common/table-layout'
@@ -59,6 +59,7 @@ type ColumnLineListEmits = {
 const emit = defineEmits<ColumnLineListEmits>()
 
 const { t } = useI18n()
+provide(wrapTableText, true)
 
 const layout = computed(() => tableLayout(props.columns, props.selectable, props.minWidth))
 
@@ -113,7 +114,7 @@ function renderCell(column: AppTableColumn<any>, row: any, index: number) {
   const value = column.cell ? column.cell(row, index) : row[column.key]
   if (value == null) return null
   if (!column.cell || typeof value === 'string' || typeof value === 'number') {
-    return h(OverflowText, { text: toDisplayString(value) })
+    return toDisplayString(value)
   }
   return value
 }
@@ -121,7 +122,7 @@ function renderCell(column: AppTableColumn<any>, row: any, index: number) {
 function alignClass(column: AppTableColumn<any>): string {
   if (column.align === 'right') return 'text-right'
   if (column.align === 'center') return 'text-center'
-  return ''
+  return 'text-left'
 }
 
 </script>
@@ -132,8 +133,8 @@ function alignClass(column: AppTableColumn<any>): string {
       class="flex min-h-0 flex-1 flex-col overflow-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden [&_[data-slot=table-container]]:overflow-visible"
     >
       <Table
-        class="table-fixed"
-        :style="{ minWidth: layout.minWidth, containerType: 'inline-size' }"
+        class="list-column-table table-fixed"
+        :style="{ minWidth: layout.minWidth, maxWidth: layout.maxWidth, containerType: 'inline-size' }"
       >
         <colgroup>
           <col v-if="selectable" :style="{ width: layout.selectWidth }" />
@@ -201,7 +202,7 @@ function alignClass(column: AppTableColumn<any>): string {
                 v-for="column in columns"
                 :key="column.key"
                 :class="[
-                  'overflow-hidden text-[13.5px] text-ellipsis px-3 py-3',
+                  'whitespace-normal [overflow-wrap:anywhere] text-[13.5px] px-3 py-3',
                   column.cellClass,
                   alignClass(column),
                 ]"
@@ -243,3 +244,19 @@ function alignClass(column: AppTableColumn<any>): string {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* A translated status or long custom tag is table data too. Let its capsule
+   gain a line rather than painting across the next cell. */
+.list-column-table :deep(td [data-slot='badge']) {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 1.25rem;
+  flex-shrink: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  text-align: left;
+}
+</style>

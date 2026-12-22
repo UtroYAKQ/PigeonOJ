@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import OverflowText from '@/components/common/OverflowText.vue'
-import { TooltipHint } from '@/components/ui/tooltip'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -255,20 +254,16 @@ function goProblem(row: AdminSubmission): void {
 const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   {
     key: 'id',
-    width: '98px',
+    width: '138px',
     title: t('admin.submissions.submissionId'),
-    cell: (row) => h(TooltipHint, { text: row.id }, {
-      default: () => h('code', { tabindex: 0, class: 'text-[12px]' }, `#${row.id.slice(0, 8)}`),
-    }),
+    cell: (row) => h('code', { class: 'text-[12px]' }, `#${row.id}`),
   },
   {
     key: 'problem_id',
-    width: '98px',
+    width: '138px',
     title: t('admin.submissions.problemId'),
     cell: (row) =>
-      h(TooltipHint, { text: row.problem_id }, {
-        default: () => h('code', { tabindex: 0, class: 'text-[12px] text-muted-foreground' }, `#${row.problem_id.slice(0, 8)}`),
-      }),
+      h('code', { class: 'text-[12px] text-muted-foreground' }, `#${row.problem_id}`),
   },
   {
     key: 'problem_title',
@@ -286,7 +281,7 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
       const name = [row.org_name, row.team_name].filter(Boolean).join(' / ')
       return h('div', [
         h(ToneBadge, { tone: meta.tone, label: t(meta.labelKey) }),
-        name && h(OverflowText, { text: name, class: 'max-w-24 text-xs' }),
+        name && h(OverflowText, { text: name, class: 'text-xs' }),
       ])
     },
   },
@@ -321,7 +316,6 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     key: 'score',
     width: '64px',
     title: t('problems.submission.score'),
-    align: 'right',
     cell: (row) => (row.rule_type === 'ACM' ? '—' : row.score ?? '-'),
     cellClass: 'tabular-nums',
   },
@@ -329,7 +323,6 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     key: 'time',
     width: '84px',
     title: t('problems.submission.time'),
-    align: 'right',
     cell: (row) => `${row.time_used_ms ?? '-'} ms`,
     cellClass: 'tabular-nums text-muted-foreground',
   },
@@ -337,7 +330,6 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     key: 'memory',
     title: t('problems.submission.memory'),
     width: '104px',
-    align: 'right',
     cell: (row) => `${row.memory_used_kb ?? '-'} KB`,
     cellClass: 'tabular-nums text-muted-foreground',
   },

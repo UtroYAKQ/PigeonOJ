@@ -198,12 +198,10 @@ function rowAction(icon: Component, label: string, run: () => void) {
 const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
     key: 'id',
-    width: '92px',
+    width: '138px',
     title: t('problems.list.id'),
-    cell: (row) =>
-      h(TooltipHint, { text: row.id }, () =>
-        h('span', { class: 'font-mono text-[11.5px] text-muted-foreground', tabindex: 0 }, row.id.slice(0, 8)),
-      ),
+    cell: (row) => row.id,
+    cellClass: 'font-mono text-[11.5px] text-muted-foreground',
   },
   {
     key: 'title',

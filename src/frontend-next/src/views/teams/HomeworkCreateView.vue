@@ -80,7 +80,6 @@ const columns = computed<AppTableColumn<HomeworkProblem>[]>(() => [
     key: 'order',
     title: '#',
     width: '52px',
-    align: 'center',
     cell: (_, index) => String(index + 1),
     cellClass: 'tabular-nums text-muted-foreground',
   },

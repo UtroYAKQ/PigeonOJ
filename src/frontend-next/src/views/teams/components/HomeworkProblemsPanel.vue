@@ -55,7 +55,6 @@ const columns = computed<AppTableColumn<HomeworkProblem>[]>(() => [
     key: 'score',
     width: '68px',
     title: t('problems.submission.score'),
-    align: 'right',
     cell: (item) => {
       const score = props.mine?.scores[item.id]
       return h(

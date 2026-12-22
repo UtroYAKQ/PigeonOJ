@@ -104,7 +104,6 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => {
       key: 'item_count',
       title: t('teams.hw.problems'),
       width: '84px',
-      align: 'right',
       cell: (row) => t('problemSets.list.itemCount', { count: row.item_count }),
       cellClass: 'tabular-nums text-muted-foreground',
     },
@@ -114,7 +113,6 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => {
       key: 'created_at',
       title: t('problemSets.list.createdAt'),
       width: '128px',
-      align: 'right',
       cell: (row) => formatDate(row.created_at),
       cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
     })

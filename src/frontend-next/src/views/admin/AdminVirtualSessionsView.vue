@@ -7,7 +7,6 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import OverflowText from '@/components/common/OverflowText.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import { TooltipHint } from '@/components/ui/tooltip'
 import ErrorState from '@/components/common/ErrorState.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
@@ -106,11 +105,9 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
   },
   {
     key: 'id',
-    width: '96px',
+    width: '138px',
     title: t('admin.virtual.session'),
-    cell: (row) => h(TooltipHint, { text: row.id }, {
-      default: () => h('span', { class: 'rounded-sm font-mono focus-visible:ring-2 focus-visible:ring-ring', tabindex: 0 }, row.id.slice(0, 8)),
-    }),
+    cell: (row) => row.id,
     cellClass: 'font-mono text-muted-foreground',
   },
   { key: 'creator_nickname', minWidth: 112, title: t('admin.teams.creator')},
@@ -124,14 +121,12 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
     key: 'participant_count',
     title: t('admin.virtual.count'),
     width: '84px',
-    align: 'center',
     cellClass: 'tabular-nums',
   },
   {
     key: 'submission_count',
     title: t('admin.virtual.attempts'),
     width: '76px',
-    align: 'center',
     cellClass: 'tabular-nums',
   },
   {

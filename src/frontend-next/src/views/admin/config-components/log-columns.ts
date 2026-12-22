@@ -56,7 +56,6 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'status_code',
       title: t('admin.logs.code'),
       width: '68px',
-      align: 'right',
       cell: (row) => h('span', { class: codeClass(row.status_code) }, String(row.status_code)),
     },
     {
@@ -77,7 +76,6 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'duration_ms',
       title: t('admin.logs.duration'),
       width: '76px',
-      align: 'right',
       cell: (row) => (row.duration_ms === null ? '--' : String(row.duration_ms)),
       cellClass: 'tabular-nums text-muted-foreground',
     },
