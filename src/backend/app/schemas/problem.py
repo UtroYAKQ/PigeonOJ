@@ -21,7 +21,7 @@ def _clean_tag_names(names: list[str]) -> list[str]:
 
 
 LanguageScope = Literal["default", "sql"] | Annotated[
-    list[Literal["cpp17", "python3.12", "java21", "sqlite"]], Field(min_length=1, max_length=4),
+    list[Literal["cpp17", "python3.12", "java21", "sqlite", "php8.3"]], Field(min_length=1, max_length=5),
     AfterValidator(lambda values: list(dict.fromkeys(values))),
 ]
 

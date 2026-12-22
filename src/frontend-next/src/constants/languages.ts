@@ -6,7 +6,12 @@ export const languageOptions: Array<{ label: string; value: ProblemLanguage }> =
   { label: 'Python 3.12', value: 'python3.12' },
   { label: 'Java 21', value: 'java21' },
   { label: 'SQLite', value: 'sqlite' },
+  { label: 'PHP 8.3', value: 'php8.3' },
 ]
+
+export function starterCode(language: ProblemLanguage): string {
+  return language === 'php8.3' ? '<?php\n' : ''
+}
 
 export function choices(scope: LanguageScope = 'default'): ProblemLanguage[] {
   if (Array.isArray(scope)) return scope

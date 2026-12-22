@@ -233,6 +233,28 @@ def _py_case() -> JudgeCase:
     return JudgeCase("python3.12", b"print(1)", b"1\n", b"1\n", ResourceLimits())
 
 
+def test_php_lints_once_and_runs_each_case_without_lint_output(tmp_path):
+    from executor import ExecutionResult, JudgeWorker
+
+    calls = []
+
+    class FakeExecutor:
+        def run(self, command, *, stdin, **kwargs):
+            calls.append(command)
+            assert command[0] == "/usr/bin/php8.3" and "-n" in command
+            assert command[-1] == "/box/prog/Main.php"
+            if "-l" in command:
+                return ExecutionResult("ok", b"No syntax errors detected", b"", 1, 10, 0)
+            return ExecutionResult("ok", stdin, b"", 1, 10, 0)
+
+    source = b"<?php echo fgets(STDIN);"
+    cases = [JudgeCase("php8.3", source, stdin=x, expected_stdout=x) for x in (b"one", b"two")]
+    results = JudgeWorker(FakeExecutor(), str(tmp_path)).execute_cases(cases)
+    assert [r.status for r in results] == ["accepted", "accepted"]
+    assert [r.stdout for r in results] == [b"one", b"two"]
+    assert ["-l" in cmd for cmd in calls] == [True, False, False]
+
+
 def test_execute_cases_stop_on_failure_skips_later_files(tmp_path):
     from executor import ExecutionResult, JudgeWorker
 

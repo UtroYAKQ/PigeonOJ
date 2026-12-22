@@ -30,6 +30,7 @@ from config import JudgeNodeConfig, NODE_VERSION, load_config  # noqa: E402
 from datacache import ProblemDataCache  # noqa: E402
 from executor import (  # noqa: E402
     IsolateExecutor,
+    PHP_BINARY,
     JudgeCase,
     JudgeWorker,
     JudgeWorkerError,
@@ -343,6 +344,7 @@ class NodeDaemon:
                 capacity=cfg.node.capacity,
                 version=NODE_VERSION,
                 supports_spj=True, supports_sqlite=True,
+                supports_php83=os.access(PHP_BINARY, os.X_OK),
             ))
             while True:
                 item = await self.outbox.get()

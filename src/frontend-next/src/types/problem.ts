@@ -3,7 +3,7 @@
  */
 
 export type LanguageScope = 'default' | 'sql' | ProblemLanguage[]
-export type ProblemLanguage = 'python3.12' | 'cpp17' | 'java21' | 'sqlite'
+export type ProblemLanguage = 'python3.12' | 'cpp17' | 'java21' | 'sqlite' | 'php8.3'
 
 /** 标签（GET /problems/tags 公开激活列表；/admin/tags 管理全量） */
 export interface ProblemTagItem {

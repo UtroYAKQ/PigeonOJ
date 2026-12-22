@@ -41,6 +41,7 @@ CC_SOURCE = b"""
 #include <iostream>
 int main() { long long a, b; std::cin >> a >> b; std::cout << a + b << std::endl; }
 """
+PHP_SUM = b"<?php echo array_sum(explode(' ', trim(fgets(STDIN)))), PHP_EOL;"
 CC_WA = b"""
 #include <iostream>
 int main() { long long a, b; std::cin >> a >> b; std::cout << a - b << std::endl; }
@@ -68,6 +69,7 @@ class FakeGateway(judge_pb2_grpc.JudgeGatewayServicer):
         self.results: dict[str, dict] = {}
         self.run_code: dict[str, dict] = {}
         self.token_ok = False
+        self.supports_php83 = False
         self._job: judge_pb2.SubmitJob | None = None
         self._run_job: judge_pb2.RunCodeJob | None = None
         self.registered = threading.Event()
@@ -81,6 +83,7 @@ class FakeGateway(judge_pb2_grpc.JudgeGatewayServicer):
         if first.register.token != TOKEN:
             await context.abort(grpc.StatusCode.UNAUTHENTICATED, "invalid node token")
         self.token_ok = True
+        self.supports_php83 = first.register.supports_php83
         self.registered_id = first.register.node_id
         yield judge_pb2.ServerMessage(ack=judge_pb2.RegisterAck(
             node_id=first.register.node_id, heartbeat_interval_seconds=3,
@@ -233,12 +236,16 @@ def test_node_registers_with_gateway(harness):
     # 注册是异步的：daemon 连上后才会走到 Register
     assert harness.gateway.registered.wait(30), "节点未在 30s 内注册"
     assert harness.gateway.token_ok
+    assert harness.gateway.supports_php83
     assert harness.gateway.registered_id == "e2e-node"
 
 
-def test_accepted_submission_end_to_end(harness):
+@pytest.mark.parametrize(("lang", "source"), [("cpp17", CC_SOURCE), ("php8.3", PHP_SUM)])
+def test_accepted_submission_end_to_end(harness, lang, source):
     sid = str(uuid.uuid4())
-    harness.gateway.push_job(_job(sid, CC_SOURCE))
+    job = _job(sid, source)
+    job.language = lang
+    harness.gateway.push_job(job)
     result = _await_result(harness.gateway, sid)
     assert result["status"] == "accepted", result
     assert [c["status"] for c in result["cases"]] == ["accepted", "accepted"]
@@ -281,10 +288,11 @@ def test_spj_submission_end_to_end(harness):
     assert b"wrong answer" in result_wa["cases"][0]["message"]
 
 
-def test_run_code_returns_output(harness):
+@pytest.mark.parametrize(("lang", "source"), [("cpp17", CC_SOURCE), ("php8.3", PHP_SUM)])
+def test_run_code_returns_output(harness, lang, source):
     rid = str(uuid.uuid4())
     harness.gateway.push_run_code(judge_pb2.RunCodeJob(
-        request_id=rid, language="cpp17", code=CC_SOURCE, input=b"4 5\n",
+        request_id=rid, language=lang, code=source, input=b"4 5\n",
         limits=judge_pb2.ResourceLimits(
             time_limit_ms=2000, memory_limit_mb=256, output_limit_kb=64,
             process_limit=32, cpu_cores=1,

@@ -195,6 +195,30 @@ async def test_run_code_dispatch_and_result_roundtrip(client, admin_headers):
 
 
 @pytest.mark.asyncio
+async def test_php_selftest_handles_mixed_nodes(client, admin_headers):
+    pid = await _seed_problem(time_limit_ms=800)
+    async with SessionLocal() as db:
+        problem = await db.get(Problem, uuid_mod.UUID(pid))
+        problem.allowed_languages = ["php8.3"]
+        await db.commit()
+    path = f"/api/v1/problems/{pid}/run-code"
+    body = {"language": "php8.3", "code": "<?php echo fgets(STDIN);", "input": "hi\n"}
+    legacy = _add_node("a-legacy")
+    unavailable = await client.post(path, headers=admin_headers, json=body)
+    assert unavailable.status_code == 502 and legacy.outbox.empty()
+
+    capable = _add_node("z-php")
+    capable.supports_php83 = True
+    task = asyncio.create_task(client.post(path, headers=admin_headers, json=body))
+    job = (await asyncio.wait_for(capable.outbox.get(), timeout=3)).run_code
+    assert job.language == "php8.3" and job.limits.time_limit_ms == 1600
+    assert job.input == b"hi\n" and legacy.outbox.empty()
+    await _handle_run_code_result(judge_pb2.RunCodeResult(
+        request_id=job.request_id, status="ok", output=job.input), capable)
+    assert (await asyncio.wait_for(task, timeout=3)).json()["data"]["output"] == "hi\n"
+
+
+@pytest.mark.asyncio
 async def test_run_code_cooldown_blocks_second_request(client, admin_headers, monkeypatch):
     # 测试默认关闭提交冷却；本题显式打开，复用生产配置键
     from app.services.system_config import ConfigService

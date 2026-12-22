@@ -560,7 +560,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | pending_spj_oss_id | VARCHAR(512) | NULL | 暂存特判；NULL = 无改动，key = 覆盖，`''` = 暂存移除 |
 | case_status | VARCHAR(16) | NOT NULL | `empty` / `to_verify` / `to_reverify` / `verified` / `ok` |
 | cases_revision | INT | NOT NULL DEFAULT 0 | 测试点、特判和语言范围变更时递增，防止迟到的 SQLite 验题覆盖新配置 |
-| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为三种常规语言，"sql" 仅 SQLite，或自选非空语言数组 |
+| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为三种常规语言，"sql" 仅 SQLite，或自选非空语言数组（含可选 PHP 8.3，不扩展存量题） |
 | sqlite_standards / pending_sqlite_standards | JSONB | 可空 | 私有生效、暂存映射，每个点存对象键及 SHA-256 |
 | pending_verified | BOOLEAN | NOT NULL DEFAULT false | 暂存集已验待生效（任何新暂存写入即清除） |
 | time_limit_ms | INT | NOT NULL DEFAULT 1000 | **系统基准**，按语言比例换算 |
@@ -923,7 +923,7 @@ CHECK (register_end_time <= end_time)
 | context_org_id | UUID | NULL, FK → organizations.id（组织来源 / 团队所属组织） |
 | context_team_id | UUID | NULL, FK → teams.id（团队来源） |
 | rule_type | VARCHAR(8) | `ACM` / `IOI` 赛制快照（练习 / 验题为 NULL） |
-| language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` / `sqlite` |
+| language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` / `sqlite` / `php8.3` |
 | code | TEXT | 应用层按 UTF-8 字节校验 ≤64KB |
 | status | VARCHAR(24) | `pending` / `judging` / `accepted` / `wrong_answer` / `time_limit_exceeded` / `memory_limit_exceeded` / `output_limit_exceeded` / `runtime_error` / `compile_error` / `system_error` |
 | dispatch_token | VARCHAR(64) | 当前派发令牌（uuid4 hex）；重新派发覆盖，结果落库按 `judging + 令牌` 原子消费，旧执行者迟到结果被拒 |
@@ -988,7 +988,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 有效时间 = `problems.time_limit_ms × time_ratio`（向下取整）
 - 有效内存 = `max(memory_limit_mb × memory_ratio, memory_min_mb)`
-- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 批量调整 sandbox_configs，倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
+- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21、PHP 8.3 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 批量调整 sandbox_configs，倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
 - 全局语言级配置，**不做 per-problem 覆盖**
 
 ### 10.5 赛制计分
@@ -1078,9 +1078,9 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | --- | --- |
 | 时间测量 | wall-clock 与 CPU 双限：`--cg --time=<秒.毫秒>` + `--wall-time=<有效时间+500ms>`；执行器另设 `有效时间+15s` 强杀。`status=TO` / CPU 超限 / wall 超 `有效时间+500ms` → TLE。展示取 meta `time`（CPU），wall 超限时取 `time-wall`（避免 sleep 类显示 0ms） |
 | 内存测量 | 峰值 RSS（含子进程）为口径。`--cg-mem=<有效内存 KB>` 限制整组 RSS；`cg-oom-killed` 或峰值超限 → MLE；C++ / Python 另以 `--mem` 封顶地址空间（Java 不加，JVM 虚拟预留大）。展示取 `max-rss`（缺失取 `cg-mem`） |
-| 入口约定 | C++ `Main.cpp`、Java 主类固定 `Main`、Python `Main.py` |
-| 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
-| 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py` |
+| 入口约定 | C++ `Main.cpp`、Java 主类固定 `Main`、Python `Main.py`、PHP `Main.php`（以 `<?php` 开始） |
+| 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译；PHP CLI 8.3 使用 -n -l 对整份提交做一次语法检查。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
+| 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py`；PHP CLI `php8.3 -n` 执行 Main.php，独立 stdin/stdout，PHP 诊断写 stderr，内存由沙箱限制 |
 | 标准流 | 逐点独立运行；**当前测试点 stdin 单文件**硬链接/复制到独立暂存目录后只读挂载（不挂 cases 整个目录，用户程序读不到其他 `.out`）；期望输出有文件时按 1MB 分块与 stdout 字节比较（不整份读入内存），仅长度 / 末尾空白不一致时逐行兜底；内联数据按行归一化 |
 | 默认比对 | 忽略行尾空白、末尾换行与末尾空行，行内严格 |
 | 输出上限 | `--fsize=(上限+1)KB` 内核封顶（超限收 SIGXFSZ）；执行器最多读 `limit+1` 字节 → OLE |

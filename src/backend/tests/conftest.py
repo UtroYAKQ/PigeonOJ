@@ -131,6 +131,7 @@ async def prepare_db(request: pytest.FixtureRequest):
             ("python3.12", 3.0, 2.0, 128, 16),
             ("cpp17", 1.0, 1.0, 0, 32),
             ("java21", 2.0, 2.0, 256, 48),
+            ("php8.3", 2.0, 2.0, 64, 16),
         ]:
             db.add(SandboxConfig(language=lang, time_ratio=tr, memory_ratio=mr, memory_min_mb=mm,
                                  output_limit_kb=1024, cpu_cores=1, process_limit=procs))

@@ -68,7 +68,7 @@ let themeObserver: MutationObserver | undefined
 const AUTO_HEIGHT_MIN = 360
 const autoHeightPx = ref(AUTO_HEIGHT_MIN)
 
-const langKey: Record<Exclude<ProblemLanguage, 'sqlite'>, 'cpp' | 'python' | 'java'> = {
+const langKey: Partial<Record<ProblemLanguage, 'cpp' | 'python' | 'java'>> = {
   cpp17: 'cpp',
   'python3.12': 'python',
   java21: 'java',
@@ -118,7 +118,7 @@ function languageConf(language: ProblemLanguage): Extension {
   return [
     languageExtension(language),
     autocompletion({
-      override: language === 'sqlite' ? undefined : [problemCompletionSource(langKey[language])],
+      override: langKey[language] ? [problemCompletionSource(langKey[language])] : undefined,
       activateOnTyping: true,
     }),
   ]

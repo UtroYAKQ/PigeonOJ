@@ -131,7 +131,7 @@ class NodeMessage(_message.Message):
     def __init__(self, register: _Optional[_Union[Register, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ..., result: _Optional[_Union[JudgeResult, _Mapping]] = ..., run_code_result: _Optional[_Union[RunCodeResult, _Mapping]] = ...) -> None: ...
 
 class Register(_message.Message):
-    __slots__ = ("token", "node_id", "name", "capacity", "version", "supports_spj", "supports_sqlite")
+    __slots__ = ("token", "node_id", "name", "capacity", "version", "supports_spj", "supports_sqlite", "supports_php83")
     TOKEN_FIELD_NUMBER: _ClassVar[int]
     NODE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -139,6 +139,7 @@ class Register(_message.Message):
     VERSION_FIELD_NUMBER: _ClassVar[int]
     SUPPORTS_SPJ_FIELD_NUMBER: _ClassVar[int]
     SUPPORTS_SQLITE_FIELD_NUMBER: _ClassVar[int]
+    SUPPORTS_PHP83_FIELD_NUMBER: _ClassVar[int]
     token: str
     node_id: str
     name: str
@@ -146,7 +147,8 @@ class Register(_message.Message):
     version: str
     supports_spj: bool
     supports_sqlite: bool
-    def __init__(self, token: _Optional[str] = ..., node_id: _Optional[str] = ..., name: _Optional[str] = ..., capacity: _Optional[int] = ..., version: _Optional[str] = ..., supports_spj: _Optional[bool] = ..., supports_sqlite: _Optional[bool] = ...) -> None: ...
+    supports_php83: bool
+    def __init__(self, token: _Optional[str] = ..., node_id: _Optional[str] = ..., name: _Optional[str] = ..., capacity: _Optional[int] = ..., version: _Optional[str] = ..., supports_spj: _Optional[bool] = ..., supports_sqlite: _Optional[bool] = ..., supports_php83: _Optional[bool] = ...) -> None: ...
 
 class Heartbeat(_message.Message):
     __slots__ = ("running_tasks", "cpu_usage", "memory_usage")
