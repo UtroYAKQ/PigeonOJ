@@ -1,4 +1,4 @@
-"""错题本列表回归：可见性 / 关键字 / 分页全部下推数据库。"""
+"""错题本列表回归：关键字和分页下推数据库，失权收藏保留锁定摘要。"""
 from __future__ import annotations
 
 import uuid
@@ -50,7 +50,7 @@ async def test_bookmarks_keyword_and_pagination(
 
 
 @pytest.mark.asyncio
-async def test_bookmark_list_excludes_invisible_private_problem(
+async def test_bookmark_list_locks_invisible_private_problem(
     client, admin_headers, user_headers, fake_storage
 ) -> None:
     pid = await _seed_problem_with_case(fake_storage)
@@ -70,5 +70,9 @@ async def test_bookmark_list_excludes_invisible_private_problem(
 
     resp = await client.get("/api/v1/problems/bookmarks", headers=user_headers)
     data = resp.json()["data"]
-    assert all(item["id"] != pid for item in data["items"])
-    assert data["total"] == 0
+    assert data["total"] == 1
+    assert data["items"][0]["id"] == pid
+    assert data["items"][0]["locked"] is True
+    assert set(data["items"][0]) == {"id", "title", "locked"}
+    removed = await client.delete(f"/api/v1/problems/{pid}/bookmark", headers=user_headers)
+    assert removed.json()["code"] == 0

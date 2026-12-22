@@ -231,6 +231,9 @@
       'Repeated logins from the same device keep only the latest session; online = active within the last 5 minutes.',
   },
   wrongBook: {
+    locked: 'Access unavailable',
+    lockedHint: 'You can open this again when your access is restored.',
+    remove: 'Remove from wrong book',
     title: 'Wrong book',
     search: 'Search problem title',
     empty: 'Your wrong book is empty. Add problems to your wrong book from a problem page.',

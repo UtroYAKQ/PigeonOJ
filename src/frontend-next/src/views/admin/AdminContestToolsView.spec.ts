@@ -30,6 +30,7 @@ vi.mock('@/api/contests', () => ({
 }))
 vi.mock('@/api/teams', () => ({
   getTeamContest: vi.fn(),
+  listTeamContestRegistrations: vi.fn(),
   delayTeamContestStart: vi.fn(),
   extendTeamContest: vi.fn(),
   unfreezeTeamContestBoard: vi.fn(),
@@ -88,7 +89,7 @@ vi.mock('@/views/contests/components/SubmissionsPanel.vue', () => ({
 
 import { adminListContestRegistrations } from '@/api/admin'
 import { getContest } from '@/api/contests'
-import { getTeamContest } from '@/api/teams'
+import { getTeamContest, listTeamContestRegistrations } from '@/api/teams'
 import AdminContestToolsView from './AdminContestToolsView.vue'
 
 const contest: ContestDetail = {
@@ -220,10 +221,11 @@ describe('AdminContestToolsView', () => {
     route.params = { cid: 'contest-a', teamId: 'team-a' }
     route.query = { tab: 'registrations' }
     roles.isAdmin = false
+    vi.mocked(listTeamContestRegistrations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 })
     await mount(async (host) => {
       expect(getTeamContest).toHaveBeenCalledWith('team-a', 'contest-a')
-      expect(host.textContent).toContain('Manage announcement')
-      expect(host.textContent).not.toContain('contests.tools.registrations')
+      await vi.waitFor(() => expect(listTeamContestRegistrations).toHaveBeenCalledWith('team-a', 'contest-a', expect.anything()))
+      expect(host.textContent).toContain('contests.tools.registrations')
       expect(adminListContestRegistrations).not.toHaveBeenCalled()
       route.query = { tab: 'board' }
       await vi.waitFor(() => expect(host.querySelector('[data-board-path="/teams/team-a/contests/contest-a"]')).toBeTruthy())

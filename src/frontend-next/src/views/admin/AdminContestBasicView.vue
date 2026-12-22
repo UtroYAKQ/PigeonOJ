@@ -35,6 +35,7 @@ function arrangePath(id: string): string {
 
 const loading = ref(false)
 const saving = ref(false)
+const identifierLocked = ref(false)
 
 const form = reactive(createContestBasicForm())
 
@@ -45,7 +46,9 @@ onMounted(async () => {
     const detail = await (teamId.value
       ? getTeamContest(teamId.value, editingId.value)
       : getContest(editingId.value))
+    identifierLocked.value = detail.registered_count > 0
     Object.assign(form, {
+      identifierPrompt: detail.identifier_prompt ?? null,
       title: detail.title,
       description: detail.description ?? '',
       logo: detail.logo ?? '',
@@ -82,6 +85,7 @@ async function goNext(): Promise<void> {
   try {
     const body: ContestCreatePayload = {
       title,
+      identifier_prompt: form.identifierPrompt,
       description: form.description || null,
       logo: form.logo || null,
       rule_type: form.rule_type,
@@ -145,6 +149,7 @@ function cancelWizard(): void {
     <form v-else class="mt-5 space-y-8" @submit.prevent="goNext">
       <ContestBasicFields
         :form="form"
+        :identifier-locked="identifierLocked"
         :required-hint="t('contests.wizard.requiredHint')"
         :title-hint="t('contests.wizard.titleHint')"
         :rule-hint="t('contests.wizard.ruleHint')"

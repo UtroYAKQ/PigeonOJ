@@ -2,10 +2,10 @@
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
-from app.access import Action, Capability, require_team_role
+from app.access import Action, Capability, ProblemPolicy, require_team_role
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import (
-    ContestStatus, ProblemStatus, ProblemVisibility, RegistrationStatus, SubmissionContextType,
+    ContestStatus, RegistrationStatus, SubmissionContextType,
     SubmissionStatus,
 )
 from app.models.contest import VirtualSession
@@ -137,10 +137,14 @@ class VirtualCases:
     async def virtual_history(self, user, page, size, keyword):
         rows, total = await self.virtual.history(user.id, page, size, keyword)
         now = utcnow()
-        return [
-            _summary(session, title, team_id, now, logo=logo)
-            for session, title, team_id, logo in rows
-        ], total
+        teams = await self.role_service.active_team_ids(user.id, {tid for _, _, tid, _ in rows if tid})
+        items = []
+        for session, title, team_id, logo in rows:
+            locked = team_id is not None and team_id not in teams
+            item = _summary(session, title, team_id, now, logo=None if locked else logo)
+            item.locked = locked
+            items.append(item)
+        return items, total
 
     async def _virtual_context(self, user, cid):
         contest = await self._get_contest(cid)
@@ -150,10 +154,10 @@ class VirtualCases:
         if utcnow() <= contest.end_time or contest.board_frozen:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛结束且解冻后可虚拟参赛", 409)
         decision = await self._ensure_problems_visible(contest, user)
-        problems = await self.repo.list_contest_problems(cid)
+        problems = await self.repo.list_contest_problems(cid, team_id=contest.team_id)
         full = decision.can(Capability.VIEW_ALL_PROBLEMS)
         if not problems or any(
-            p.status != ProblemStatus.PUBLISHED or (not full and p.visibility != ProblemVisibility.PUBLIC)
+            ProblemPolicy.distributed_gates(p, full_access=full) is None
             for _, p in problems
         ):
             raise APIError(RESOURCE_STATE_CONFLICT, "当前比赛无法完整参赛", 409)

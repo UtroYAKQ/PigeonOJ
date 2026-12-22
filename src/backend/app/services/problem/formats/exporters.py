@@ -25,6 +25,7 @@ _LANGUAGE_EXT = {
     "cpp": "cpp", "cpp17": "cpp", "c++": "cpp", "cc": "cpp",
     "python": "py", "python3": "py", "python3.12": "py", "py": "py",
     "java": "java", "java21": "java",
+    "php": "php", "php8.3": "php",
 }
 
 

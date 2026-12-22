@@ -83,3 +83,30 @@ it('keeps space for flexible columns beside wide fixed columns', async () => {
     app.unmount()
   }
 })
+
+it('keeps locked history rows readable without a mouse or keyboard navigation target', () => {
+  const host = document.createElement('div')
+  const open = vi.fn()
+  const app = createApp({
+    render: () => h(ColumnLineList, {
+      columns: [{ key: 'name', title: 'Name' }],
+      items: [{ name: 'Locked', locked: true }, { name: 'Open', locked: false }],
+      rowClick: open,
+      rowDisabled: (row) => row.locked,
+    }),
+  }).use(i18n)
+  app.mount(host)
+  try {
+    const [locked, available] = host.querySelectorAll('tbody tr')
+    expect(locked?.textContent).toContain('Locked')
+    expect(locked?.hasAttribute('tabindex')).toBe(false)
+    expect(locked?.hasAttribute('role')).toBe(false)
+    locked?.dispatchEvent(new MouseEvent('click'))
+    locked?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(open).not.toHaveBeenCalled()
+    available?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(open).toHaveBeenCalledOnce()
+  } finally {
+    app.unmount()
+  }
+})

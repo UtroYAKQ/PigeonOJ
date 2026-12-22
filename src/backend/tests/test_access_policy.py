@@ -339,6 +339,13 @@ async def test_require_role_guards_unify_scope_checks() -> None:
         await require_org_role(actor, org_id, level=RoleLevel.ADMIN)
 
 
+async def test_unknown_role_levels_are_denied() -> None:
+    tid = uuid.uuid4()
+    actor = _actor(team_roles=_TeamRoles(member=True), org_roles=_OrgRoles([tid]))
+    assert not await actor.has_team_roles(tid, level="unknown")
+    assert not await actor.has_org_roles(tid, level="unknown")
+
+
 async def test_role_level_projection_is_shared() -> None:
     assert team_level({RoleCode.TEAM_CREATOR}) == RoleLevel.CREATOR
     assert team_level({RoleCode.TEAM_ADMIN}) == RoleLevel.ADMIN

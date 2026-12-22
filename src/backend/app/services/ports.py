@@ -66,6 +66,12 @@ class ContestSubmissionPort(Protocol):
 class ProblemDetailPort(Protocol):
     """题库只读装配端口（详情 / 组织视图 / 列表计数器与标签回填）。"""
 
+    async def practice_routes(
+        self, user: object, ids: set[uuid.UUID]
+    ) -> dict[uuid.UUID, uuid.UUID | None]: ...
+
+    async def practice_detail(self, user: object, problem_id: uuid.UUID) -> ProblemDetail: ...
+
     async def create(
         self, user: object, body: object, *, org_id: uuid.UUID | None = None
     ) -> object: ...

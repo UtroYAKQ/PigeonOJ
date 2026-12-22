@@ -295,7 +295,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | POST | /auth/change-email | auth | 换绑邮箱 | new_email, code |
 | GET | /users/me | auth | 当前用户 | - |
 | GET | /users/me/stats | auth | 个人做题统计（历史汇总 + 近一年每日提交/通过；排除验题，按 Asia/Shanghai 切日） | - |
-| GET | /users/me/problems/{problem_id} | auth（仅本人提交过或已加入错题本） | 个人中心题目豁免入口（错题本 / 最近提交共用）：本人有提交或错题本记录时放行题目详情，经 `Environment.gates` 豁免可见性；两者都没有按 404 | - |
+| GET | /users/me/problems/{problem_id} | auth（仅本人提交过或已加入错题本） | 个人中心题目详情要求本人有有效交互记录且当前可练习，否则 404。仅通过团队授权时返回 `practice_team_id`，其余为 null | - |
 | PUT | /users/me | auth | 更新资料（昵称 / 签名 / 学校或机构 / 主题 / 编辑器偏好 / `avatar_url` 完整 URL，不接受裸 oss_id） | 见 §4.1 |
 | DELETE | /users/me | auth | 注销（软注销，需密码） | password |
 | GET | /users/me/sessions | auth | 会话列表（带 `current` / `online`——5 分钟活跃窗口） | - |
@@ -455,7 +455,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
 - **团队题库 = 引用真实题**：`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
-- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 练习提交，排除比赛、作业与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
+- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 本团队来源的练习提交，排除比赛、作业与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
 - **组织模板导入**：`POST /teams/{tid}/problem-sets/import`（团队管理者 + 来源组织管理员双门）；目标团队必须归属来源组织（跨组织不互通）；同团队同来源题单只导入一次（3003）；导入为**快照复制**（组织题先引用进团队 `team_problem_refs`，再生成团队题单条目），团队题单落 `source_org_id` / `source_set_id` 并在列表 / 详情标注来源组织。源题单须 active，题目须全部仍可引用，否则整体回退（1001）不落任何团队题单。
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
 - **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
@@ -466,7 +466,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | /teams | public / auth | 团队中心：仅 public + active；`mine=true`（须登录）改为本人在册团队。**成员判定以 `team_members.active` 为唯一口径**（角色残留不得令非成员带 my_role） |
+| GET | /teams | public / auth | 团队中心：仅 public + active；`mine=true`（须登录）改为本人在册团队。成员展示与访问均要求团队启用、用户在册且有有效团队角色（残留角色不产生 my_role） |
 | GET | /teams/mine | auth | 我的团队列表 |
 | GET | /teams/{id} | auth（成员） | 团队详情（非成员 2003，前端提供申请出口） |
 | PUT | /teams/{id} | team_creator / team_admin | 编辑信息（名称 / 简介 / 头像 / 可见性，切换即时生效） |
@@ -536,7 +536,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /{hid}/submissions | 作业提交记录（含提交人，支持 keyword 按昵称模糊匹配）：管理者随时可看，本作业成员在截止后可看 |
 | GET | /{hid}/submissions/{sid} | 本人或团队管理者查看本作业提交详情与逐点结果；截止后本作业成员均可查看；截止前他人的详情与不存在的记录都返回 3001 |
 
-成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计 practice。截止前，无团队管理权的成员不能查阅其他成员的作业列表（2003）或详情（3001）；截止后本作业成员可查看全员提交记录与详情。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
+成绩仅聚合本次作业提交。scores 按题取最高分，solved 记录至少一次 AC 的题目，late 表示有补交记录。每题满分 100，总分为最高分之和。允许的补交参与成绩。作业计入个人做题、题目与团队统计，团队题单排行和提交记录只统计本团队来源的 practice。截止前，无团队管理权的成员不能查阅其他成员的作业列表（2003）或详情（3001）；截止后本作业成员可查看全员提交记录与详情。普通题目管理者不能通过题目管理入口查看作业代码或赛前测试，站点管理员可通过后台查看。
 
 ## 7. 题库
 
@@ -560,7 +560,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | pending_spj_oss_id | VARCHAR(512) | NULL | 暂存特判；NULL = 无改动，key = 覆盖，`''` = 暂存移除 |
 | case_status | VARCHAR(16) | NOT NULL | `empty` / `to_verify` / `to_reverify` / `verified` / `ok` |
 | cases_revision | INT | NOT NULL DEFAULT 0 | 测试点、特判和语言范围变更时递增，防止迟到的 SQLite 验题覆盖新配置 |
-| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为三种常规语言，"sql" 仅 SQLite，或自选非空语言数组 |
+| allowed_languages / pending_languages | JSONB | 生效值默认 "default"，暂存值可空 | "default" 为 C++17、Python 3.12、Java 21、PHP 8.3；"sql" 仅 SQLite；自选非空语言数组按配置生效 |
 | sqlite_standards / pending_sqlite_standards | JSONB | 可空 | 私有生效、暂存映射，每个点存对象键及 SHA-256 |
 | pending_verified | BOOLEAN | NOT NULL DEFAULT false | 暂存集已验待生效（任何新暂存写入即清除） |
 | time_limit_ms | INT | NOT NULL DEFAULT 1000 | **系统基准**，按语言比例换算 |
@@ -682,7 +682,7 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 ### 7.8 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC）
 
 详细目录结构、字段映射与限制见 `docs/problem-formats.md`。导入端点支持
-`format=auto|fps|loj|polygon|icpc`，默认 `auto`；导出端点支持
+`format=auto|fps|loj|polygon|icpc`，默认 `auto`，以及 `visibility=public|private`，默认 `public`。所选可见性用于本批所有新题（含草稿），不改变发布状态规则，也不修改被跳过的重复题。导出端点支持
 `format=fps|polygon|icpc`，Kattis-ICPC 额外支持 `version=2025-09|legacy-icpc`；缺少可导出标程时导出不完整迁移包并附 `WARNING.txt`。
 
 FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps_problems` 共用核心），逐题建库：
@@ -694,7 +694,7 @@ FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps
 - `<spj>` 仅标记无源码 → 跳过（无法重建 checker）
 - `<difficulty>` → 写 `difficulty`；同标题默认不再无条件跳过（仅标题 + 题面 sha256 都相同才 duplicate）；单题失败不阻断
 - `<tag>` / `<tags><tag>` → 自动关联题目标签：已存在标签复用，未知名按名新建（启用、无颜色），同名已归档标签恢复为启用后关联；每 item ≤8 个
-- 导入人即 owner，可见性 public；不设题目数上限；导入压缩包 ≤256MB、单 XML ≤256MB、累计解压 ≤256MB
+- 导入人即 owner；CLI 保持默认 public；不设题目数上限；导入压缩包 ≤256MB、单 XML ≤256MB、累计解压 ≤256MB
 
 导出**只导出生效集**（active 测试点、生效 SPJ、samples）；字段反向映射（`note`→`hint`、`background`→`source`、`difficulty`→`<difficulty>`）；题目标签写回 `<tag>`（与导入往返一致）；单次 ≤20 题、总量 ≤256MB；附件下载为原始响应不经信封。
 
@@ -764,7 +764,7 @@ CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 > 预设题单只走 `/orgs/{id}/problem-sets*`，不承接交题 / 排行榜 / 提交记录；
 > 全局 `GET /problem-sets/{id}` 不返回团队题单与预设题单（owner 身份也不例外），二者仅各自上下文可见。
 >
-> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属与在册成员）。排行榜与提交记录口径一致：排除比赛提交与验题提交。团队题单详情同样支持 `page/page_size` 分页与增量增删 / 移动（`POST /items`、`DELETE /items/{pid}`、`PUT /items/{pid}/position`）；编排页统一保存走按页批量接口 `PUT /items/batch`（`page/page_size` + `removed_problem_ids` / `appended_problem_ids` / `ordered_problem_ids`，单事务删除、本页重排、末尾追加，不触碰其他页）。
+> 团队题单只读扩展（§6.5）：`GET /teams/{tid}/problem-sets/{sid}/board`（团队成员；成员按总分排行分页，其后按题目顺序返回各题最高分数组，不含提交明细）、`GET /teams/{tid}/problem-sets/{sid}/submissions`（仅团队管理者；分页，支持昵称 / 语言 / 状态 / 题目筛选）、`GET /teams/{tid}/problem-sets/{sid}/submissions/{sub_id}`（仅团队管理者；代码 + 逐测试点，校验题单归属、提交来源与在册成员）。排行榜、提交记录与详情均只包含本团队来源的练习，排除其他团队、个人、组织来源及作业、比赛、验题。团队题单详情同样支持 `page/page_size` 分页与增量增删 / 移动（`POST /items`、`DELETE /items/{pid}`、`PUT /items/{pid}/position`）；编排页统一保存走按页批量接口 `PUT /items/batch`（`page/page_size` + `removed_problem_ids` / `appended_problem_ids` / `ordered_problem_ids`，单事务删除、本页重排、末尾追加，不触碰其他页）。
 
 ### 8.3 错误码
 
@@ -802,6 +802,8 @@ CHECK (register_end_time <= end_time)
 
 索引：INDEX(`status`,`start_time`)、INDEX(`team_id`,`contest_type`)。
 
+**参赛标识（正式比赛，公开赛与团队赛共用）**：`contests.identifier_prompt` 为 NULL 表示关闭（含历史比赛），非 NULL 表示启用；可填写 256 字的纯文本要求，空串表示无附加要求。首次有效报名后或开赛后锁定设置，不会把原有报名者事后改为实名。标识仅存在 `contest_registrations.participant_identifier`（单行、去首尾空白、1–64 字，不要求唯一），不改昵称、账号或其他比赛。
+
 ### 9.2 关联表
 
 `contest_problems`：`contest_id` / `problem_id` / `letter` / `sort_order` / `score`（IOI 单题分值，默认 100；ACM 恒 0）。UNIQUE(`contest_id`,`problem_id`)。
@@ -818,13 +820,17 @@ CHECK (register_end_time <= end_time)
 | --- | --- | --- | --- |
 | GET | /contests | public | 比赛中心（公开赛） |
 | GET | /admin/contests | admin | 管理视图（公开 + 团队，全部状态） |
-| GET | /admin/contests/{id}/registrations | admin | 正式比赛有效报名（与 registered_count 同口径），按原始报名时间倒序；分页，keyword 可模糊匹配昵称，返回用户 ID、昵称、公开头像和原始报名时间 |
+| GET | /admin/contests/{id}/registrations | admin | 正式比赛有效报名（与 registered_count 同口径），按原始报名时间倒序；分页，keyword 可模糊匹配昵称或本场参赛标识，返回用户 ID、昵称、公开头像、本场标识和原始报名时间 |
 | GET | /contests/{id} | public / owner | 比赛详情（题目带本场 `solved` 与逐题 `accepted_count` / `submission_count`） |
 | GET | /contests/{id}/problems | auth（见窗口规则） | 比赛题目列表（含本场 `solved` 与逐题统计） |
 | GET | /contests/{id}/problems/search | 管理角色 | 编排候选搜索（§3.3） |
 | POST | /contests | admin（公开）/ 团队管理者（团队） | 创建 |
 | PUT | /contests/{id} | 同上 | 编辑（`status != scheduled` 时拒绝全部字段改动，3002） |
-| POST | /contests/{id}/register | auth | 报名 |
+| POST | /contests/{id}/register | auth | 关闭标识时不传正文；开启时必传 `{participant_identifier}`，依照原报名时间窗 |
+| PUT | /contests/{id}/registration/identifier | auth | 仅本人有效报名，允许在开赛前修改；报名截止不影响赛前修改，开赛后不可改 |
+| GET | /teams/{tid}/contests/{id}/registrations | 团队比赛管理者 | 仅本团队本场名单，字段、筛选与管理员报名名单一致 |
+
+团队比赛报名及标识修改有相同后缀的团队上下文端点，保留成员及归属检查。本场详情只返回本人的标识；正式榜单（含封榜 / 真实榜）仅在经过原榜单可见性检查后按当前报名批量补充标识（包括置顶的本人行），不写入共享榜缓存或冻结快照。虚拟回放与其他比赛不继承。
 | PUT | /contests/{id}/announcement | 管理角色 | 更新公告（赛时可改） |
 | POST | /contests/{id}/extend | 管理角色 | 赛时延时：仅 running 可用（已结束 3002，结束即终态不重开），新 end_time 必须更晚 |
 | POST | /contests/{id}/delay-start | 管理角色 | 赛前延迟开赛（`minutes` 分钟；开始 / 结束 / 封榜整体后移、时长不变；非 scheduled 3002） |
@@ -842,6 +848,8 @@ CHECK (register_end_time <= end_time)
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
 全站赛与团队赛的提交记录共用规则：管理者随时可看，赛前对其他人关闭；从开赛到结束前，已报名选手只可看自己的比赛提交（不含赛前测试）。后端先限制提交人，再统计总数、筛选、分页。赛后向有访问权的登录用户开放（含未报名者），团队赛仍限团队成员或管理者。榜单单格成功提交的查看时机不变。正式比赛和作业详情中的 `submissions_scope` 是当前请求者的服务端快照（`own` 仅自己、`all` 当前场次全量、`denied` 不可看），`server_now` 为 UTC 服务端采样时间。后续查询仍独立校验权限。
+
+**比赛用题**：正式赛的列表、题面和提交统一校验比赛窗口、题目归属及发布状态。团队赛中有完整看题资格的参赛者可读写已由当前团队引用的同组织题，无须额外的组织角色。缺失引用、跨组织或归档的题目不进入比赛可做列表，详情与交题返回 3001。虚拟赛要求全部题目满足同一条件，任一不可用返回 3002。赛中隐藏标签和题解入口的规则保持不变。
 
 **窗口规则**：赛前（`now < start_time`）仅本场管理者可看题和免报名测试提交；赛中须**已报名**；赛后向所有登录用户开放（补题不计榜单）。未报名者赛后只能看公开题，私有题按 `3001` 处理（不泄漏存在性）。`contest_id` 由服务端从请求上下文推导，不信任客户端。
 
@@ -874,7 +882,7 @@ CHECK (register_end_time <= end_time)
 
 ### 9.7 虚拟参赛
 
-公开赛和团队赛结束且未封榜或已解冻时，登录用户可以创建虚拟比赛。无需报名原赛，但须具有全部比赛题目的赛后访问和交题权限，所有题目均须已发布。团队赛按原比赛 team_id 校验当前团队角色。每次查看场次、参加、读题、交题和查看结果均重新校验。链接仅用于定位场次。使用当前生效的题面与测试数据，历史排名仅供参考。
+公开赛和团队赛结束且未封榜或已解冻时，登录用户可以创建虚拟比赛。无需报名原赛，但须具有全部比赛题目的赛后访问和交题权限，所有题目均须已发布。团队赛按原比赛 team_id 校验团队状态、当前在册身份和团队角色。每次查看场次、参加、读题、交题和查看结果均重新校验。链接仅用于定位场次。使用当前生效的题面与测试数据，历史排名仅供参考。
 
 - `contest_virtual_sessions` 保存 id（UUID 主键）、contest_id、user_id（创建者，均为外键）、start_time、end_time、created_at、finished_at（均为 TIMESTAMPTZ，finished_at 仅兼容旧版提前结束记录）及 penalty_factor（INT，创建时罚时分钟数）。保留索引 (user_id, start_time)。
 - `contest_virtual_participants` 保存 session_id、user_id（外键，联合主键）和 joined_at（TIMESTAMPTZ）。索引 (user_id, session_id)。创建者自动加入，无额外管理权限。其他人通过链接主动加入，可在开赛前或赛中加入，截止前重复加入幂等。未加入者只看到比赛概况和人数，赛前对所有人隐藏题目、榜单及提交。
@@ -921,7 +929,7 @@ CHECK (register_end_time <= end_time)
 | context_org_id | UUID | NULL, FK → organizations.id（组织来源 / 团队所属组织） |
 | context_team_id | UUID | NULL, FK → teams.id（团队来源） |
 | rule_type | VARCHAR(8) | `ACM` / `IOI` 赛制快照（练习 / 验题为 NULL） |
-| language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` / `sqlite` |
+| language | VARCHAR(32) | `python3.12` / `cpp17` / `java21` / `sqlite` / `php8.3` |
 | code | TEXT | 应用层按 UTF-8 字节校验 ≤64KB |
 | status | VARCHAR(24) | `pending` / `judging` / `accepted` / `wrong_answer` / `time_limit_exceeded` / `memory_limit_exceeded` / `output_limit_exceeded` / `runtime_error` / `compile_error` / `system_error` |
 | dispatch_token | VARCHAR(64) | 当前派发令牌（uuid4 hex）；重新派发覆盖，结果落库按 `judging + 令牌` 原子消费，旧执行者迟到结果被拒 |
@@ -933,6 +941,8 @@ CHECK (register_end_time <= end_time)
 | homework_id | UUID | 仅作业必填，FK → homeworks.id，context_type=team |
 | is_late | BOOLEAN | 仅作业补交为 true |
 | created_at / updated_at | TIMESTAMPTZ | |
+
+团队题单提交写入 `context_type=team`、实际 `context_team_id` 及团队所属 `context_org_id`。历史记录缺少可靠团队来源时不推断、不回填，仍可在本人历史中查看。团队题单内个人做题标识沿用个人全局状态，与本团队排行榜成绩分开。
 
 索引：INDEX(`user_id`,`problem_id`,`created_at DESC`)、INDEX(`contest_id`,`created_at`)、INDEX(`verification_id`)、INDEX(`status`)、INDEX(`context_type`,`context_org_id`)、INDEX(`context_type`,`context_team_id`)。
 
@@ -984,7 +994,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 有效时间 = `problems.time_limit_ms × time_ratio`（向下取整）
 - 有效内存 = `max(memory_limit_mb × memory_ratio, memory_min_mb)`
-- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 批量调整 sandbox_configs，倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
+- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21、PHP 8.3 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 批量调整 sandbox_configs，倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
 - 全局语言级配置，**不做 per-problem 覆盖**
 
 ### 10.5 赛制计分
@@ -1074,9 +1084,9 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | --- | --- |
 | 时间测量 | wall-clock 与 CPU 双限：`--cg --time=<秒.毫秒>` + `--wall-time=<有效时间+500ms>`；执行器另设 `有效时间+15s` 强杀。`status=TO` / CPU 超限 / wall 超 `有效时间+500ms` → TLE。展示取 meta `time`（CPU），wall 超限时取 `time-wall`（避免 sleep 类显示 0ms） |
 | 内存测量 | 峰值 RSS（含子进程）为口径。`--cg-mem=<有效内存 KB>` 限制整组 RSS；`cg-oom-killed` 或峰值超限 → MLE；C++ / Python 另以 `--mem` 封顶地址空间（Java 不加，JVM 虚拟预留大）。展示取 `max-rss`（缺失取 `cg-mem`） |
-| 入口约定 | C++ `Main.cpp`、Java 主类固定 `Main`、Python `Main.py` |
-| 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
-| 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py` |
+| 入口约定 | C++ `Main.cpp`、Java 主类固定 `Main`、Python `Main.py`、PHP `Main.php`（以 `<?php` 开始） |
+| 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译；PHP CLI 8.3 使用 -n -l 对整份提交做一次语法检查。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
+| 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py`；PHP CLI `php8.3 -n` 执行 Main.php，独立 stdin/stdout，PHP 诊断写 stderr，内存由沙箱限制 |
 | 标准流 | 逐点独立运行；**当前测试点 stdin 单文件**硬链接/复制到独立暂存目录后只读挂载（不挂 cases 整个目录，用户程序读不到其他 `.out`）；期望输出有文件时按 1MB 分块与 stdout 字节比较（不整份读入内存），仅长度 / 末尾空白不一致时逐行兜底；内联数据按行归一化。节点从启动前保留的文件描述符限量读取标准流；SPJ 复用同一份输出字节 |
 | 默认比对 | 忽略行尾空白、末尾换行与末尾空行，行内严格 |
 | 输出上限 | `--fsize=(上限+1)KB` 内核封顶（超限收 SIGXFSZ）；执行器最多读 `limit+1` 字节 → OLE |
@@ -1127,6 +1137,12 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 ### 11.3 比赛期题解与评论
 
 平台**不做**「题目被进行中比赛引用即全局隐藏」的门禁：题解与评论接口只校验题目可见性，`GET /problems/{pid}/editorial`、`/solutions`、`/comments` 在题库 / 题单 / 错题本 / 团队等非比赛入口一律正常返回。比赛上下文的题解请求必须携带 `contest_id`（`GET /problems/{pid}/editorial?contest_id=...`、`/solutions?contest_id=...`、`/solutions/{id}?contest_id=...`），后端在比赛未结束时返回 3002 并提示赛后开放；`ProblemDetail.can_view_editorial` 在比赛内为 false。前端 `contestGate` 继续保留作为入口守卫。是否复用已公开题目由办赛方自行保证。
+
+**个人历史与当前权限**
+
+- `POST /problems/{pid}/bookmark` 按当前练习权限幂等收藏，不可用返回 404。仅允许已发布题。全站题按公开、本人管理权或站点管理员判定。组织题允许组织成员、站点管理员及经有效引用授权的普通团队成员。团队须启用、归属题目所在组织，用户须在册且有团队角色。优先使用独立权限，多团队可用时选加入最早的有效团队，同时间按团队 ID 排序。
+- `GET /problems/bookmarks` 和 `GET /users/me/submissions` 的列表项返回 `locked`。失权记录仍计入搜索、分页与总数。锁定收藏仅返回 id、title、locked，可通过 `DELETE /problems/{pid}/bookmark` 移除。最近提交仍可查看本人的代码与评测结果。个人题目详情要求本人有收藏或非验题、非赛前测试的提交，且重新通过当前权限检查。仅有团队授权时按 `practice_team_id` 走团队题库自测、交题接口。恢复权限后重新读取自动解锁。
+- `GET /contests/me` 与 `GET /contests/me/virtual-sessions` 保留本人报名或参加过的记录。原团队成员资格失效时返回 `locked=true`，正式赛不返回介绍和徽标内容。其他团队对同一题的授权不会解锁原比赛。详情与比赛操作仍须独立通过原比赛权限检查。
 
 **错题本收藏**：收藏接口本身不设比赛期门禁；比赛页面的收藏入口在比赛未结束时隐藏（纯前端）。
 
@@ -1238,7 +1254,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
 | GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备；`keyword` 模糊匹配昵称 / 邮箱） |
 | GET | /admin/submissions | 全站提交面板。历史字段 `problem_scope` 按提交入口（global / team / org）展示和筛选，附 `team_name`、`org_name`、`contest_title`、`rule_type`、`contest_phase`、`homework_title`、`is_late`。支持 `submission_id`、`problem_id` 精确查询，`submission_prefix`、`problem_prefix` 按 UUID 前 8 位十六进制跨页匹配，`contest_title` 和 `source_name` 分别按比赛名称、来源团队或组织名称模糊匹配。各条件取交集 |
-| PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色） |
+| PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色，仅 admin / user，其他角色返回 1001） |
 | POST | /admin/users/{id}/ban、/unban | 封禁 / 解封 |
 | POST | /admin/users/{id}/freeze、/unfreeze | 冻结（`duration_minutes` 1–10080，缺省 15）/ 解冻 |
 | GET/PUT | /admin/configs | 系统配置（分域） |

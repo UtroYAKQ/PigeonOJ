@@ -53,6 +53,39 @@ class ProblemPolicy:
             viewer_id=viewer_id, org_ids=org_ids
         )
 
+    @staticmethod
+    def distributed_gates(problem, *, full_access: bool = True) -> frozenset[str] | None:
+        """题单、比赛或作业已确认容器权限与题目归属，组织题还须核实团队引用。"""
+        if problem is None or problem.status != ProblemStatus.PUBLISHED:
+            return None
+        if problem.org_id is not None:
+            if not full_access or not problem.referenced:
+                return None
+            return frozenset({GATE_VISIBILITY, GATE_ORG})
+        if not full_access and problem.visibility != ProblemVisibility.PUBLIC:
+            return None
+        return frozenset({GATE_VISIBILITY})
+
+    @staticmethod
+    def practice_routes(
+        visible: ProblemVisibilityFilter, problems, teams: dict[uuid.UUID, uuid.UUID]
+    ) -> dict[uuid.UUID, uuid.UUID | None]:
+        """个人练习优先使用独立权限，否则选择仍有授权的团队。缺失键表示锁定。"""
+        routes = {}
+        for problem in problems:
+            if problem.status != ProblemStatus.PUBLISHED:
+                continue
+            if visible.see_all:
+                routes[problem.id] = None
+            elif problem.org_id is not None:
+                if problem.org_id in visible.org_ids:
+                    routes[problem.id] = None
+                elif problem.id in teams:
+                    routes[problem.id] = teams[problem.id]
+            elif problem.visibility == ProblemVisibility.PUBLIC or problem.owner_id == visible.viewer_id:
+                routes[problem.id] = None
+        return routes
+
     async def authorize(self, request: AccessRequest) -> AccessDecision:
         actor = request.actor
         problem = request.resource

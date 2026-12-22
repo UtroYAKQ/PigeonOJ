@@ -161,13 +161,13 @@ async def get_my_entered_problem(
     service: UserEntryServiceDep,
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[ProblemDetail]:
-    """个人中心题目豁免入口：本人提交过或收藏过的题目详情（错题本 / 最近提交共用）。"""
+    """个人中心题目权限校验入口：本人提交过或收藏过的题目详情（错题本 / 最近提交共用）。"""
     return ok(await service.get_entered_problem_detail(current_user, problem_id))
 
 
 @_users.get("/me/submissions", response_model=ApiResponse[PaginatedResponse[RecentSubmissionOut]])
 async def list_my_submissions(
-    service: UserServiceDep,
+    service: UserEntryServiceDep,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(get_current_user),

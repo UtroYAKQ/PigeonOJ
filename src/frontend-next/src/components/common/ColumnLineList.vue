@@ -37,6 +37,7 @@ const props = withDefaults(
     emptyText?: string
     skeletonCount?: number
     rowClick?: (row: any) => void
+    rowDisabled?: (row: any) => boolean
     /** 行悬停 / 聚焦：预取详情页资源等轻量动作，不改变点击语义 */
     rowHover?: (row: any) => void
     rowClass?: (row: any) => string
@@ -116,8 +117,12 @@ function onToggleAll(value: boolean | 'indeterminate'): void {
   toggleAll(value === true)
 }
 
+function canOpen(row: any): boolean {
+  return !!props.rowClick && !props.rowDisabled?.(row)
+}
+
 function onRowKeydown(event: KeyboardEvent, row: any): void {
-  if (!props.rowClick || event.target !== event.currentTarget) return
+  if (!canOpen(row) || event.target !== event.currentTarget) return
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   props.rowClick?.(row)
@@ -202,10 +207,10 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
             <TableRow
               v-for="(item, index) in items"
               :key="keyOf(item, index)"
-              :class="[rowClick ? 'cursor-pointer' : '', rowClass?.(item)]"
-              :role="rowClick ? 'button' : undefined"
-              :tabindex="rowClick ? 0 : undefined"
-              @click="rowClick?.(item)"
+              :class="[canOpen(item) ? 'cursor-pointer' : '', rowClass?.(item)]"
+              :role="canOpen(item) ? 'button' : undefined"
+              :tabindex="canOpen(item) ? 0 : undefined"
+              @click="canOpen(item) && rowClick?.(item)"
               @mouseenter="rowHover?.(item)"
               @focus="rowHover?.(item)"
               @keydown="onRowKeydown($event, item)"

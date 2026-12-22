@@ -152,6 +152,41 @@ async def test_send_job_claims_and_pushes(client, admin_headers, fake_storage):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("verify", [False, True], ids=["formal", "author-verification"])
+async def test_php_routes_only_to_capable_node(client, admin_headers, fake_storage, verify):
+    pid = await _seed_problem_with_case(fake_storage)
+    path = f"/api/v1/problems/{pid}"
+    body = {"problem_id": pid, "language": "php8.3", "code": "<?php echo 2;"}
+    legacy = _add_node("a-legacy")
+    capable = _add_node("z-php")
+    capable.supports_php83 = True
+    if verify:
+        init = await client.post(path + "/verify", headers=admin_headers, json={})
+        assert init.json()["code"] == 0, init.text
+    response = await client.post(path + "/verify" if verify else "/api/v1/submissions",
+                                 headers=admin_headers, json=body)
+    assert response.json()["code"] == 0, response.text
+    job = (await asyncio.wait_for(capable.outbox.get(), timeout=3)).job
+    assert job.language == "php8.3" and job.code == b"<?php echo 2;"
+    assert job.limits.process_limit == 16 and not job.sqlite_reference
+    assert not legacy.inflight and legacy.outbox.empty()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["sql", ["cpp17", "python3.12", "java21"]], ids=["sqlite-only", "explicit"])
+async def test_php_still_rejected_outside_scope(client, admin_headers, fake_storage, scope):
+    pid = await _seed_problem_with_case(fake_storage)
+    async with SessionLocal() as db:
+        problem = await db.get(Problem, uuid_mod.UUID(pid))
+        problem.allowed_languages = scope
+        await db.commit()
+    response = await client.post("/api/v1/submissions", headers=admin_headers,
+                                 json={"problem_id": pid, "language": "php8.3", "code": "<?php echo 2;"})
+    assert response.status_code == 400
+    assert "本题不允许使用该语言" in response.text
+
+
+@pytest.mark.asyncio
 async def test_send_job_carries_case_metadata_only(client, admin_headers, fake_storage):
     """回归（性能）：派发不得从 MinIO 读测试点数据本体——数据由节点经
     FetchProblemData 按 data_version 拉取；对象缺失时作业仍可构建、消息仅含元数据。"""

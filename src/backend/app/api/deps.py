@@ -149,7 +149,7 @@ ProblemServiceDep = Annotated[ProblemService, Depends(get_problem_service)]
 def get_user_entry_service(
     db: SessionDep, problems: ProblemServiceDep
 ) -> UserEntryService:
-    """用户域「题目豁免入口」装配：注入题目详情端口（错题本 / 最近提交共用）。"""
+    """用户域「题目权限校验入口」装配：注入题目详情端口（错题本 / 最近提交共用）。"""
     return UserEntryService(db, problem_detail=problems)
 
 

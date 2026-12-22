@@ -11,7 +11,9 @@ from app.access import (
     AccessDecision,
     AccessRequest,
     Action,
+    Capability,
     ContestPolicy,
+    ProblemPolicy,
     ContestScopePolicy,
     Environment,
     PolicySet,
@@ -129,6 +131,18 @@ class ContestBase(ActorScope):
                 environment=await self._contest_environment(contest, user),
             ),
         )
+
+    async def _contest_problem_gates(self, contest: Contest, user: User, problem_id: uuid.UUID) -> frozenset[str]:
+        decision = await self._ensure_problems_visible(contest, user)
+        rows = await self.repo.list_contest_problems(
+            contest.id, team_id=contest.team_id, problem_id=problem_id
+        )
+        gates = ProblemPolicy.distributed_gates(
+            rows[0][1] if rows else None, full_access=decision.can(Capability.VIEW_ALL_PROBLEMS)
+        )
+        if gates is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
+        return gates
 
     async def assert_can_view_editorial(
         self, user: User | None, contest_id: uuid.UUID, problem_id: uuid.UUID

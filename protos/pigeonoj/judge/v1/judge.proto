@@ -118,6 +118,7 @@ message Register {
   // 网关派发 SPJ 题时只选支持节点；旧节点默认 false，防止静默退化为默认比对误判
   bool supports_spj = 6;
   bool supports_sqlite = 7;
+  bool supports_php83 = 8; // PHP CLI 8.3; absent on legacy nodes.
 }
 
 message Heartbeat {

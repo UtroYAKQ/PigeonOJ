@@ -95,7 +95,7 @@ export default {
     },
     create: {
       languages: '可选语言',
-      regular: '默认 · C++17、Python 3.12、Java 21',
+      regular: '默认 · C++17、Python 3.12、Java 21、PHP 8.3',
       customLanguages: '自选范围',
       needLanguage: '请至少选择一种语言',
       title: '创建题目',
@@ -293,8 +293,8 @@ export default {
       tabExport: '导出',
       hint:
         '上传本 OJ 标准 FPS、LOJ FPS、Polygon 题目包或 Kattis / ICPC 题目包。' +
-        '有测试点的题直接发布；带特判程序的导入为草稿（checker 进入暂存集，验题后生效）；' +
-        '与现有题目同标题的自动跳过；压缩包 ≤256MB，题目数不限。',
+        '可见性应用到本批新题。有测试点的题按所选可见范围发布，无测试点的题保留为草稿。' +
+        '同标题且题面相同的题会跳过；压缩包 ≤256MB，题目数不限。',
       exportHint:
         '在列表中勾选题目后导出（仅导出生效集内容：测试点、生效特判、样例）；FPS 导出 fps.xml / 批量 ZIP，Polygon 与 Kattis / ICPC 导出单题题目包 ZIP；单次最多 20 题。',
       exportNone: '尚未勾选题目——请先在列表左侧勾选要导出的题目。',

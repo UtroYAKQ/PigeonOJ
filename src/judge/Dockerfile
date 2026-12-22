@@ -34,7 +34,7 @@ RUN sed -i \
       /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-       g++ python3.12 python3-pip openjdk-21-jdk-headless ca-certificates \
+       g++ php8.3-cli python3.12 python3-pip openjdk-21-jdk-headless ca-certificates \
        libcap2 util-linux \
     && rm -rf /var/lib/apt/lists/*
 
@@ -60,6 +60,7 @@ RUN mkdir -p /workspace /cache /var/local/lib/isolate /run/isolate/locks \
     && echo "isolate:100000:1000" > /etc/subuid \
     && echo "isolate:100000:1000" > /etc/subgid \
     && sed -i -e 's|^cg_root.*|cg_root = /sys/fs/cgroup/isolate|' /usr/local/etc/isolate \
+    && php8.3 -n -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 3 ? 0 : 1);' \
     && python3.12 -c "import sys; print(sys.version)"
 
 COPY node/requirements.txt /tmp/node-requirements.txt

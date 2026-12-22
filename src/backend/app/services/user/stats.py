@@ -247,6 +247,8 @@ class UserStatsCases:
             activity=activity,
         )
 
+
+class UserSubmissionCases:
     async def list_my_submissions(
         self, user: User, *, page: int = 1, page_size: int = 20
     ) -> tuple[list[RecentSubmissionOut], int]:
@@ -276,8 +278,10 @@ class UserStatsCases:
                 .limit(page_size)
             )
         ).all()
+        routes = await self._require_problem_detail().practice_routes(user, {row.problem_id for row in rows})
         return [
             RecentSubmissionOut(
+                locked=row.problem_id not in routes,
                 id=str(row[0]),
                 problem_id=str(row[1]),
                 problem_title=row[2],

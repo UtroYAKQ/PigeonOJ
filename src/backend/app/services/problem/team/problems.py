@@ -11,7 +11,6 @@ from app.core.exceptions import (
     RESOURCE_STATE_CONFLICT,
 )
 from app.enums import ProblemStatus, SubmissionContextType
-from app.models.problem import Problem
 from app.models.team import Team
 from app.models.user import User
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
@@ -237,9 +236,13 @@ class TeamProblemCases(TeamScopedCases):
 
     async def _team_problem_or_404(
         self, team_id: uuid.UUID, problem_id: uuid.UUID
-    ) -> Problem:
-        problem = await self.problem_repo.get_by_id(problem_id)
-        if problem is None or await self.problem_repo.get_team_source(team_id, problem_id) is None:
+    ):
+        problem = await self.problem_repo.team_problem_access(team_id, problem_id)
+        if problem is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
+        referenced = (problem.referenced if problem.org_id is not None
+                      else await self.problem_repo.get_team_source(team_id, problem_id))
+        if not referenced:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
         return problem
 

@@ -16,7 +16,7 @@ FPS 的字段细节仍以 `docs/fps-format.md` 为准。
 
 `POST /api/v1/admin/problems/import?format=auto|fps|loj|polygon|icpc` 默认 `auto`：
 按 `problem.xml` → `problem.yaml` → `<fps>` 的顺序识别；`<fps>` 内容带 LibreOJ 标记时自动落入 `loj`。单次上传上限 256MB，
-解压总量上限 256MB，文件数上限 10000。
+解压总量上限 256MB，文件数上限 10000。可另传 `visibility=public|private`（默认 `public`），统一设置此次导入的新题可见性。
 
 ## 2. 通用入库语义
 
@@ -27,7 +27,7 @@ FPS 的字段细节仍以 `docs/fps-format.md` 为准。
 - 包格式识别成功但含平台不支持能力 → `unsupported`（逐题不阻断其他题）
 - 测试点内容落 MinIO（原样字节，不经过 UTF-8 转换）；展示样例存 `problems.samples`
 - 包内图片会重新上传到导入人的 `users/{owner}/images/` 空间并改写题面引用
-- 导入人即 owner，可见性 `public`
+- 导入人即 owner；API 导入使用所选可见性，包括仍为草稿的题；CLI 默认 `public`。不会更改已有重复题的可见性。
 
 ## 2.1 LibreOJ FPS（`loj`）
 

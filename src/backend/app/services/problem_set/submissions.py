@@ -6,7 +6,7 @@ from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
 from app.schemas.problem_set import (
     ProblemSetSubmissionCreate,
 )
-from app.access import GATE_ORG, GATE_VISIBILITY
+from app.access import GATE_VISIBILITY
 
 class ProblemSetSubmissionCases:
 
@@ -25,7 +25,7 @@ class ProblemSetSubmissionCases:
         submission = await self._require_submission_creator().create(
             user,
             SubmissionCreate(problem_id=problem_id, language=body.language, code=body.code),
-            gates=frozenset({GATE_VISIBILITY, GATE_ORG}),
+            gates=frozenset({GATE_VISIBILITY}),
         )
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(

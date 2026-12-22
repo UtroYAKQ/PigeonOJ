@@ -309,6 +309,10 @@ async def test_exit_then_public_list_role_not_stale(client: httpx.AsyncClient) -
     resp = await client.get(f"/api/v1/teams/{team_id}", headers=user)
     assert resp.json()["code"] == 2003
 
+    for section in ("problems", "problem-sets", "contests", "homeworks"):
+        response = await client.get(f"/api/v1/teams/{team_id}/{section}", headers=user)
+        assert response.json()["code"] == 2003, response.text
+
     # 重新申请 → 审批 → 恢复成员
     resp = await client.post(f"/api/v1/teams/{team_id}/applications", json={}, headers=user)
     assert resp.json()["code"] == 0, resp.text

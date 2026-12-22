@@ -91,6 +91,7 @@ export interface UserActivityDay {
 }
 
 export interface UserRecentSubmission {
+  locked?: boolean
   id: string
   problem_id: string
   problem_title: string

@@ -22,7 +22,7 @@ from app.models.problem import (
     ProblemTagRelation,
 
 )
-from app.models.team import TeamProblemRef
+from app.models.team import Team, TeamProblemRef
 from app.schemas.problem import ProblemQuery
 
 PROBLEM_LIST_COLUMNS = (
@@ -43,9 +43,38 @@ PROBLEM_LIST_COLUMNS = (
 # 兼容仓储内部既有引用；跨仓储请使用公开名 PROBLEM_LIST_COLUMNS
 _PROBLEM_LIST_COLUMNS = PROBLEM_LIST_COLUMNS
 
+
+def same_org_reference(team_id: uuid.UUID):
+    """外层 Problem 在指定团队具备同组织引用。"""
+    return (
+        select(TeamProblemRef.id)
+        .join(Team, Team.id == TeamProblemRef.team_id)
+        .where(TeamProblemRef.team_id == team_id, TeamProblemRef.problem_id == Problem.id,
+               Team.org_id == Problem.org_id)
+        .correlate(Problem)
+        .exists()
+    )
+
+
+def team_arrangeable(team_id: uuid.UUID):
+    return or_(
+        and_(Problem.org_id.is_(None), Problem.visibility == ProblemVisibility.PUBLIC),
+        same_org_reference(team_id),
+    )
+
+
 class ProblemRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    async def team_problem_access(self, team_id: uuid.UUID, problem_id: uuid.UUID):
+        return (await self.db.execute(
+            select(
+                Problem.status, Problem.org_id, Problem.visibility,
+                same_org_reference(team_id).label("referenced"),
+            )
+            .where(Problem.id == problem_id)
+        )).first()
 
     async def get_by_id(self, problem_id: uuid.UUID) -> Problem | None:
         return await self.db.get(Problem, problem_id)
@@ -290,6 +319,7 @@ class ProblemRepository:
         """
         conditions: list = [
             TeamProblemRef.team_id == team_id,
+            or_(Problem.org_id.is_(None), same_org_reference(team_id)),
             Problem.status == ProblemStatus.PUBLISHED,
         ]
         if status:
@@ -327,17 +357,13 @@ class ProblemRepository:
         """团队上下文编排候选校验：已发布且（全站公开 或 已被本团队引用）。"""
         if not problem_ids:
             return []
-        ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
         return list(
             (
                 await self.db.execute(
                     select(Problem.id).where(
                         Problem.id.in_(problem_ids),
                         Problem.status == ProblemStatus.PUBLISHED,
-                        or_(
-                            Problem.visibility == ProblemVisibility.PUBLIC,
-                            Problem.id.in_(ref_subq),
-                        ),
+                        team_arrangeable(team_id),
                     )
                 )
             ).all()
@@ -353,13 +379,9 @@ class ProblemRepository:
         page_size: int,
     ) -> tuple[list[Row], int]:
         """团队编排候选搜索（列表）：已发布且（已被本团队引用 ∪ 全站公开），标题模糊。"""
-        ref_subq = select(TeamProblemRef.problem_id).where(TeamProblemRef.team_id == team_id)
         conditions: list = [
             Problem.status == ProblemStatus.PUBLISHED,
-            or_(
-                Problem.id.in_(ref_subq),
-                Problem.visibility == ProblemVisibility.PUBLIC,
-            ),
+            team_arrangeable(team_id),
         ]
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))

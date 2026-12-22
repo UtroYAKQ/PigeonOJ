@@ -3,8 +3,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from types import SimpleNamespace
-from sqlalchemy import Row, case, delete, distinct, func, or_, select
 
+from sqlalchemy import Row, case, delete, distinct, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.enums import (
@@ -22,8 +22,8 @@ from app.models.contest import (
 )
 from app.models.judge import Submission
 from app.models.problem import Problem
-from app.models.team import TeamProblemRef
 from app.models.user import User
+from app.repositories.problem import same_org_reference, team_arrangeable
 
 
 class ContestRepository:
@@ -32,6 +32,23 @@ class ContestRepository:
 
     async def get_by_id(self, contest_id: uuid.UUID) -> Contest | None:
         return await self.db.get(Contest, contest_id)
+
+    async def lock_identifier_config(self, contest: Contest, *, shared: bool) -> None:
+        # Concurrent signups share the lock; changing the form is exclusive. Refresh
+        # after taking the lock so an earlier ORM read cannot supply stale settings.
+        await self.db.refresh(contest, with_for_update={"read": shared})
+
+    async def list_participant_identifiers(
+        self, contest_id: uuid.UUID, user_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, str | None]:
+        rows = await self.db.execute(
+            select(ContestRegistration.user_id, ContestRegistration.participant_identifier).where(
+                ContestRegistration.contest_id == contest_id,
+                ContestRegistration.user_id.in_(user_ids),
+                ContestRegistration.status == RegistrationStatus.REGISTERED,
+            )
+        )
+        return dict(rows.tuples().all())
 
     async def create(self, contest: Contest) -> Contest:
         self.db.add(contest)
@@ -190,20 +207,24 @@ class ContestRepository:
         page: int,
         page_size: int,
         keyword: str | None = None,
-    ) -> tuple[list[Row[tuple[uuid.UUID, str, str | None, datetime]]], int]:
+    ) -> tuple[list[Row[tuple[uuid.UUID, str, str | None, datetime, str | None]]], int]:
         """实际报名名单与 registered_count 同口径，不加载用户敏感字段。"""
         conditions = [
             ContestRegistration.contest_id == contest_id,
             ContestRegistration.status == RegistrationStatus.REGISTERED,
         ]
         if keyword and (needle := keyword.strip()):
-            conditions.append(User.nickname.icontains(needle, autoescape=True))
+            conditions.append(or_(
+                User.nickname.icontains(needle, autoescape=True),
+                ContestRegistration.participant_identifier.icontains(needle, autoescape=True),
+            ))
         rows_query = (
             select(
                 ContestRegistration.user_id,
                 User.nickname,
                 User.avatar_url,
                 ContestRegistration.created_at.label("registered_at"),
+                ContestRegistration.participant_identifier,
             )
             .select_from(ContestRegistration)
             .join(User, User.id == ContestRegistration.user_id)
@@ -252,37 +273,29 @@ class ContestRepository:
     # ---------------- 题目编排 ----------------
 
     async def list_contest_problems(
-        self, contest_id: uuid.UUID
+        self, contest_id: uuid.UUID, *, team_id: uuid.UUID | None = None,
+        problem_id: uuid.UUID | None = None,
     ) -> list[tuple[ContestProblem, SimpleNamespace]]:
         """比赛题目（仅列表所需元信息），按 sort_order 排列。
 
         比赛详情 / 榜单 / 滚榜只用 id / title / difficulty / visibility，
         不读取题面、样例、测试点集合等大字段（docs/architecture.md §4）。
         """
-        rows = await self.db.execute(
-            select(
-                ContestProblem,
-                Problem.id,
-                Problem.title,
-                Problem.difficulty,
-                Problem.visibility,
-                Problem.status,
-            )
+        reference = same_org_reference(team_id) if team_id else false()
+        stmt = (
+            select(ContestProblem, Problem.id, Problem.title, Problem.difficulty,
+                   Problem.visibility, Problem.status, Problem.org_id, reference.label("referenced"))
             .join(Problem, Problem.id == ContestProblem.problem_id)
             .where(ContestProblem.contest_id == contest_id)
             .order_by(ContestProblem.sort_order)
         )
+        if problem_id is not None:
+            stmt = stmt.where(ContestProblem.problem_id == problem_id)
+        rows = await self.db.execute(stmt)
         return [
-            (
-                cp,
-                SimpleNamespace(
-                    id=problem_id,
-                    title=title,
-                    difficulty=difficulty,
-                    visibility=visibility, status=status,
-                ),
-            )
-            for cp, problem_id, title, difficulty, visibility, status in rows.all()
+            (cp, SimpleNamespace(id=pid, title=title, difficulty=difficulty, visibility=visibility,
+                                 status=status, org_id=org_id, referenced=referenced))
+            for cp, pid, title, difficulty, visibility, status, org_id, referenced in rows
         ]
 
     async def get_contest_problem(
@@ -394,15 +407,7 @@ class ContestRepository:
             conditions.append(Problem.org_id.is_(None))
             conditions.append(Problem.visibility == ProblemVisibility.PUBLIC)
         else:
-            ref_subq = select(TeamProblemRef.problem_id).where(
-                TeamProblemRef.team_id == team_id
-            )
-            conditions.append(
-                or_(
-                    Problem.visibility == ProblemVisibility.PUBLIC,
-                    Problem.id.in_(ref_subq),
-                )
-            )
+            conditions.append(team_arrangeable(team_id))
         return list(
             (await self.db.execute(select(Problem).where(*conditions))).scalars()
         )
@@ -427,15 +432,7 @@ class ContestRepository:
             conditions.append(Problem.org_id.is_(None))
             conditions.append(Problem.visibility == ProblemVisibility.PUBLIC)
         else:
-            ref_subq = select(TeamProblemRef.problem_id).where(
-                TeamProblemRef.team_id == team_id
-            )
-            conditions.append(
-                or_(
-                    Problem.visibility == ProblemVisibility.PUBLIC,
-                    Problem.id.in_(ref_subq),
-                )
-            )
+            conditions.append(team_arrangeable(team_id))
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (

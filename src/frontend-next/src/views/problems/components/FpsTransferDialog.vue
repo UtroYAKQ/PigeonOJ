@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { TagType } from '@/constants/dict'
 import { message } from '@/utils/feedback'
@@ -34,6 +35,7 @@ import type {
   KattisPackageVersion,
   ProblemImportFormat,
   ProblemImportResult,
+  ProblemImportVisibility,
   ProblemPackageFormat,
 } from '@/types'
 
@@ -58,6 +60,7 @@ const importFile = ref<File | null>(null)
 const importResult = ref<ProblemImportResult | null>(null)
 const importInput = ref<HTMLInputElement>()
 const importFormat = ref<ProblemImportFormat>('auto')
+const importVisibility = ref<ProblemImportVisibility>('public')
 const exportFormat = ref<ProblemPackageFormat>('fps')
 const exportVersion = ref<KattisPackageVersion>('2025-09')
 
@@ -89,6 +92,7 @@ watch(
     importFile.value = null
     importResult.value = null
     importFormat.value = 'auto'
+    importVisibility.value = 'public'
   },
 )
 
@@ -109,7 +113,7 @@ async function doImport(): Promise<void> {
   if (!importFile.value || importing.value) return
   importing.value = true
   try {
-    const result = await importProblems(importFile.value, importFormat.value)
+    const result = await importProblems(importFile.value, importFormat.value, importVisibility.value)
     importResult.value = result
     if (result.imported > 0) emit('imported')
   } catch (error) {
@@ -172,6 +176,21 @@ async function doExport(kind: 'zip' | 'xml' | 'package'): Promise<void> {
           <p class="text-[12px] leading-6 text-muted-foreground">
             {{ t('problems.importFps.hint') }}
           </p>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <Label for="problem-import-visibility" class="text-[13px]">
+              {{ t('problems.create.visibility') }}
+            </Label>
+            <Select v-model="importVisibility" :disabled="importing">
+              <SelectTrigger id="problem-import-visibility" class="h-9 w-[160px] text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="public">{{ t('problems.visibility.public') }}</SelectItem>
+                <SelectItem value="private">{{ t('problems.visibility.private') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
             <Select v-model="importFormat">

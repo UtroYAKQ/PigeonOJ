@@ -24,6 +24,10 @@ class RoleService:
     ) -> list[str]:
         return await self.roles.get_team_role_codes(user_id, team_id)
 
+    async def active_team_ids(self, user_id: uuid.UUID, team_ids: set[uuid.UUID]) -> set[uuid.UUID]:
+        roles = await self.roles.get_team_roles_for_teams(user_id, list(team_ids))
+        return {tid for tid, codes in roles.items() if team_role_allows(codes, "member")}
+
     async def has_team_roles(
         self, user: object | None, team_id: uuid.UUID, *, level: str = "member"
     ) -> bool:

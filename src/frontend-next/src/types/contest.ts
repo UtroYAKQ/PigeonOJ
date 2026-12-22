@@ -16,6 +16,7 @@ export interface ContestProblemPayload {
 
 export interface ContestCreatePayload {
   title: string
+  identifier_prompt?: string | null
   description?: string | null
   /** 比赛头像 URL（/files/upload/image 上传后的公开地址） */
   logo?: string | null
@@ -32,6 +33,7 @@ export interface ContestCreatePayload {
 /** 编辑比赛（缺省不动；problems 传即全量重排；freeze_time 显式 null = 取消封榜） */
 export interface ContestEditPayload {
   title?: string
+  identifier_prompt?: string | null
   description?: string | null
   logo?: string | null
   rule_type?: ContestRuleType
@@ -82,6 +84,8 @@ export interface ContestSummary {
 /** 比赛详情：报名状态与时间窗口能力位；题目仅在看题窗口内携带 */
 export interface ContestDetail extends ContestSummary {
   my_registration?: RegistrationStatusType | null
+  identifier_prompt?: string | null
+  my_participant_identifier?: string | null
   can_register: boolean
   can_view_problems: boolean
   can_test?: boolean
@@ -114,6 +118,7 @@ export interface BoardRow {
   rank: number
   user_id: string
   nickname: string
+  participant_identifier?: string | null
   solved: number
   total_penalty: number
   total_score: number
@@ -159,6 +164,7 @@ export interface ScoreboardShow {
 }
 
 export interface MyContestItem extends ContestSummary {
+  locked?: boolean
   my_registration: RegistrationStatusType
   /** 团队赛所属团队；个人主页点击时用于回到团队上下文 */
   team_id: string | null

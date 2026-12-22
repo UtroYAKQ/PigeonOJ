@@ -1,4 +1,4 @@
-"""个人中心统计 / 最近提交分页 / 题目豁免入口回归。"""
+"""个人中心统计 / 最近提交分页 / 题目权限回归。"""
 from __future__ import annotations
 
 import uuid
@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from app.core.database import SessionLocal
 from app.models.org import Organization
 from app.models.problem import UserProblemBookmark
+from app.models.team import Team, TeamMember, TeamProblemRef
 from app.models.user import User, UserRole
 
 from .test_judge_dispatch import _seed_problem_with_case
@@ -119,10 +120,8 @@ async def test_my_entered_problem_requires_submission(
 
     await _add_submission(uid, pid, "accepted")
 
-    allowed = await client.get(f"/api/v1/users/me/problems/{pid}", headers=user_headers)
-    body = allowed.json()
-    assert body["code"] == 0, body
-    assert body["data"]["id"] == pid
+    denied = await client.get(f"/api/v1/users/me/problems/{pid}", headers=user_headers)
+    assert denied.json()["code"] == 3001
 
 @pytest.mark.asyncio
 async def test_entered_org_problem_requires_current_membership(
@@ -164,3 +163,69 @@ async def test_entered_org_problem_requires_current_membership(
 
     allowed = await client.get(f"/api/v1/users/me/problems/{pid}", headers=user_headers)
     assert allowed.json()["code"] == 0, allowed.text
+
+@pytest.mark.asyncio
+async def test_team_practice_history_tracks_current_access(client, user_headers, fake_storage):
+    pid = await _seed_problem_with_case(fake_storage)
+    owner = await _user_id("admin@pigeonoj.dev")
+    uid = await _user_id("user@pigeonoj.dev")
+    async with SessionLocal() as db:
+        org = Organization(name="Training", created_by=owner)
+        db.add(org)
+        await db.flush()
+        oid = org.id
+        await db.execute(text("UPDATE problems SET org_id=:oid, visibility='org_visible' WHERE id=:pid"),
+                         {"oid": oid, "pid": uuid.UUID(pid)})
+        ids = []
+        for name in ("first", "second"):
+            team = Team(name=name, org_id=oid, creator_id=owner)
+            db.add(team)
+            await db.flush()
+            ids.append(str(team.id))
+            db.add_all([
+                TeamMember(team_id=team.id, user_id=uid),
+                TeamProblemRef(team_id=team.id, problem_id=uuid.UUID(pid), referenced_by=owner),
+                UserRole(user_id=uid, role_id=uuid.UUID("66666666-6666-6666-6666-666666666666"),
+                         scope="team", object_id=team.id),
+            ])
+        await db.commit()
+
+    async def get(path):
+        return (await client.get("/api/v1/" + path, headers=user_headers)).json()
+
+    entry = f"users/me/problems/{pid}"
+    bookmark = f"/api/v1/problems/{pid}/bookmark"
+    assert (await get(entry))["code"] == 3001
+    assert (await client.post(bookmark, headers=user_headers)).json()["code"] == 0
+    payload = {"code": "print(1)", "language": "python3.12"}
+    team_id = (await get(entry))["data"]["practice_team_id"]
+    submitted = await client.post(f"/api/v1/teams/{team_id}/problems/{pid}/submissions",
+                                  headers=user_headers, json=payload)
+    assert submitted.json()["code"] == 0, submitted.text
+    for _ in range(2):
+        team_id = (await get(entry))["data"]["practice_team_id"]
+        ids.remove(team_id)
+        for path in ("problems/bookmarks", "users/me/submissions"):
+            assert (await get(path))["data"]["items"][0]["locked"] is False
+        exited = await client.post(f"/api/v1/teams/{team_id}/exit", headers=user_headers)
+        assert exited.json()["code"] == 0
+        for action in ("submissions", "run-code"):
+            denied = await client.post(f"/api/v1/teams/{team_id}/problems/{pid}/{action}",
+                                       headers=user_headers, json=payload)
+            assert denied.json()["code"] == 2003, denied.text
+    assert (await get(entry))["code"] == 3001
+    assert (await client.post(bookmark, headers=user_headers)).json()["code"] != 0
+    for path in ("problems/bookmarks", "users/me/submissions"):
+        item = (await get(path))["data"]["items"][0]
+        assert item["locked"] is True
+    assert (await get("submissions/" + item["id"]))["data"]["code"] == "print(1)"
+    async with SessionLocal() as db:
+        db.add(UserRole(user_id=uid, role_id=ORG_MEMBER_ROLE_ID, scope="org", object_id=oid))
+        await db.commit()
+    assert (await get(entry))["data"]["practice_team_id"] is None
+    assert (await get("problems/bookmarks"))["data"]["items"][0]["locked"] is False
+    async with SessionLocal() as db:
+        await db.execute(text("UPDATE problems SET status='archived' WHERE id=:pid"), {"pid": uuid.UUID(pid)})
+        await db.commit()
+    assert (await get(entry))["code"] == 3001
+    assert (await get("problems/bookmarks"))["data"]["items"][0]["locked"] is True

@@ -153,6 +153,33 @@ def test_cpp_memory_limit(worker):
     assert result.memory_used_kb and result.memory_used_kb >= 60 * 1024
 
 
+@pytest.mark.parametrize(("source", "expected", "status"), [
+    (b"<?php echo (int) fgets(STDIN) + 1, PHP_EOL;", b"43\n", "accepted"),
+    (b"<?php echo (int) fgets(STDIN) + 1, PHP_EOL;", b"0\n", "wrong_answer"),
+    (b"<?php if (", None, "compile_error"),
+    (b"<?php throw new Exception('runtime');", None, "runtime_error"),
+])
+def test_php_verdict(worker, source, expected, status):
+    result = _run(worker, source, b"42\n", expected, "php8.3")
+    assert result.status == status, result
+    if status == "accepted":
+        assert result.stdout == expected
+    if status in ("compile_error", "runtime_error"):
+        assert result.stderr and not result.stdout, result
+
+
+@pytest.mark.parametrize(("source", "status"), [
+    (b"<?php while(true) {}", "time_limit_exceeded"),
+    (b"<?php echo str_repeat('x', 32768);", "output_limit_exceeded"),
+    (b"<?php $a=[]; while(true){$a[]=str_repeat('x', 1048576);}", "memory_limit_exceeded"),
+])
+def test_php_limits(worker, source, status):
+    limits = ResourceLimits(time_limit_ms=1000, memory_limit_mb=64, output_limit_kb=8)
+    case = JudgeCase("php8.3", source, stdin=b"", expected_stdout=None, limits=limits)
+    result, = worker.execute_cases([case], compile_limits=COMPILE_LIMITS)
+    assert result.status == status, result
+
+
 def test_python_accepted(worker):
     result = _run(worker, b"print(sum(map(int, input().split())))", b"1 2\n", b"3\n", "python3.12")
     assert result.status == "accepted", result

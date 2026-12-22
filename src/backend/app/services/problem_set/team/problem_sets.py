@@ -7,7 +7,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import (
     APIError,
-    AUTH_FORBIDDEN,
     PARAM_FORMAT_INVALID,
     RESOURCE_DUPLICATE,
     RESOURCE_NOT_FOUND,
@@ -19,6 +18,7 @@ from app.enums import (
     ProblemStatus,
     ProblemVisibility,
     RoleLevel,
+    SubmissionContextType,
     SubmissionStatus,
     SubmitType,
 )
@@ -37,7 +37,7 @@ from app.schemas.problem_set import (
     TeamSetSubmissionItem,
 )
 from app.schemas.team import TeamProblemSetCreate, TeamProblemSetImport
-from app.access import GATE_ORG, GATE_VISIBILITY, require_org_role
+from app.access import require_org_role
 from app.services.problem import to_problem_detail
 from app.services.problem_set.arrange import apply_page_arrange
 from app.services.team.scope import TeamScopedCases
@@ -66,9 +66,9 @@ class TeamProblemSetCases(TeamScopedCases):
     ) -> object:
         """团队题单内自测：团队门控 + 题单归属校验后复用判题自测链路。"""
         await self.require_member(user, team_id)
-        await self.get_set_problem_detail(user, team_id, set_id, problem_id)
+        gates = await self._set_problem_gates(team_id, set_id, problem_id)
         service = self._require_self_test()
-        order = await service.create_order(user, problem_id, body, gates=frozenset({GATE_VISIBILITY, GATE_ORG}))
+        order = await service.create_order(user, problem_id, body, gates=gates)
         return await service.run_once(order, user.id)
 
     # ---------------- 团队题单 ----------------
@@ -283,17 +283,23 @@ class TeamProblemSetCases(TeamScopedCases):
             problem_set, user, page=page, page_size=page_size
         )
 
+    async def _set_problem_gates(
+        self, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> frozenset[str]:
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        if await self.set_repo.get_item(problem_set.id, problem_id) is None:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
+        return await self.distributed_problem_gates(team_id, problem_id)
+
     async def get_set_problem_detail(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
     ) -> ProblemDetail:
         """团队题单内题目详情（团队上下文统一入口）：成员门 + 归属校验
         （题目属于该题单）后复用题库详情装配（私有题豁免同题单统一端点口径）。"""
         await self.require_member(user, team_id)
-        problem_set = await self._team_set_or_404(team_id, set_id)
-        if await self.set_repo.get_item(problem_set.id, problem_id) is None:
-            raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
+        gates = await self._set_problem_gates(team_id, set_id, problem_id)
         detail = await self.problems.get_detail(
-            problem_id, user, gates=frozenset({GATE_VISIBILITY, GATE_ORG})
+            problem_id, user, gates=gates
         )
         return to_problem_detail(detail)
 
@@ -309,16 +315,15 @@ class TeamProblemSetCases(TeamScopedCases):
     ) -> SubmissionCreatedResponse:
         """团队题单内交题（团队上下文统一入口）：成员门 + 归属校验 → 创建提交 → commit → 派发。"""
         await self.require_member(user, team_id)
-        problem_set = await self._team_set_or_404(team_id, set_id)
-        if await self.set_repo.get_item(problem_set.id, problem_id) is None:
-            raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
-        problem = await self.problem_repo.get_by_id(problem_id)
-        if problem is None or problem.status != ProblemStatus.PUBLISHED:
-            raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
+        gates = await self._set_problem_gates(team_id, set_id, problem_id)
+        team = await self.teams.get_team_or_404(team_id)
         submission = await self.submissions.create(
-            user,
-            SubmissionCreate(problem_id=problem_id, language=language, code=code),
-            gates=frozenset({GATE_VISIBILITY, GATE_ORG}),  # 团队门控（成员 + 归属）已通过，豁免题库可见性
+            user=user,
+            body=SubmissionCreate(problem_id=problem_id, language=language, code=code),
+            context_type=SubmissionContextType.TEAM,
+            context_org_id=team.org_id,
+            context_team_id=team_id,
+            gates=gates,  # 团队门控（成员 + 归属）已通过，豁免题库可见性
         )
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(
@@ -334,6 +339,8 @@ class TeamProblemSetCases(TeamScopedCases):
         brief = await self.submissions.get_submission_brief(submission_id)
         if (
             brief is None
+            or brief.context_type != SubmissionContextType.TEAM
+            or brief.context_team_id != team_id
             or brief.submit_type != SubmitType.PRACTICE
             or brief.contest_id is not None
         ):
@@ -374,6 +381,7 @@ class TeamProblemSetCases(TeamScopedCases):
         if not problem_ids or not member_ids:
             return [], 0
         rows, total = await self.submissions.list_team_set_summaries(
+            team_id=team_id,
             problem_ids=problem_ids,
             user_ids=member_ids,
             status=status,
@@ -434,6 +442,7 @@ class TeamProblemSetCases(TeamScopedCases):
         problem_ids = [problem.problem_id for problem in problems]
         members = await self.teams.list_active_member_briefs(team_id)
         scores = await self.submissions.team_member_problem_scores(
+            team_id=team_id,
             problem_ids=problem_ids,
             user_ids=[member.user_id for member in members],
         )
