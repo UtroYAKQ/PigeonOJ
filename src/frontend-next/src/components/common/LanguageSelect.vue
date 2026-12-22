@@ -26,7 +26,8 @@ const value = computed({
     <SelectTrigger class="h-9 w-[130px] text-[13px]" :class="props.class">
       <SelectValue />
     </SelectTrigger>
-    <SelectContent>
+    <!-- Menus stay anchored to the trigger instead of aligning the selected row. -->
+    <SelectContent position="popper" align="start" side="bottom">
       <SelectItem v-for="item in options" :key="item.value" :value="item.value">
         {{ item.label }}
       </SelectItem>

@@ -42,7 +42,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         :data-position="position"
         :class="
           cn(
-            'data-[position=popper]:h-(--reka-select-trigger-height) data-[position=popper]:w-full data-[position=popper]:min-w-(--reka-select-trigger-width)',
+            'data-[position=popper]:w-full data-[position=popper]:min-w-(--reka-select-trigger-width)',
             // 滚动只发生在 viewport 一层：外层再挂 overflow-y-auto 会形成双层滚动，
             // 滚到边界时先卡住、再链到另一层，体感就是“滚一下卡一下”。
             'data-[position=popper]:min-h-0 data-[position=popper]:max-h-(--reka-select-content-available-height) data-[position=popper]:overflow-y-auto data-[position=popper]:overscroll-contain',
