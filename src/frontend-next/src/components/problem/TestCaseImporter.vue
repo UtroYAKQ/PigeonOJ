@@ -15,7 +15,8 @@ const loading = ref(false)
 const input = ref<HTMLInputElement>()
 const MAX_ZIP = 20 * 1024 * 1024
 const MAX_TOTAL = 100 * 1024 * 1024
-const MAX_FILE = 2 * 1024 * 1024
+// Match TestCaseItem.content_bytes_limit in backend schemas/problem.py.
+const MAX_FILE = 8 * 1024 * 1024
 
 type CasePair = { input?: string; output?: string }
 
@@ -39,7 +40,10 @@ async function choose(event: Event): Promise<void> {
       if (!match) throw new Error(t('problems.create.zipInvalidName', { name }))
       const bytes = await entry.async('uint8array')
       total += bytes.byteLength
-      if (bytes.byteLength > MAX_FILE || total > MAX_TOTAL) {
+      if (bytes.byteLength > MAX_FILE) {
+        throw new Error(t('problems.create.zipFileTooLarge', { name }))
+      }
+      if (total > MAX_TOTAL) {
         throw new Error(t('problems.create.zipExpandedTooLarge'))
       }
       const number = Number(match[1])
@@ -55,7 +59,13 @@ async function choose(event: Event): Promise<void> {
           throw new Error(t('problems.sqlite.invalidOutEncoding', { name }))
         }
       } else {
-        item[side] = new TextDecoder().decode(bytes)
+        const decoded = new TextDecoder().decode(bytes)
+        // Invalid UTF-8 may expand when replaced with U+FFFD; the API checks
+        // the final UTF-8 byte length, not the original ZIP entry size.
+        if (new TextEncoder().encode(decoded).byteLength > MAX_FILE) {
+          throw new Error(t('problems.create.zipFileTooLarge', { name }))
+        }
+        item[side] = decoded
       }
       entries.set(number, item)
     }
