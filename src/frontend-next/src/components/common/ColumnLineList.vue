@@ -130,10 +130,10 @@ function alignClass(column: AppTableColumn<any>): string {
 <template>
   <div class="flex min-h-[320px] min-w-0 flex-1 flex-col">
     <div
-      class="flex min-h-0 flex-1 flex-col overflow-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden [&_[data-slot=table-container]]:overflow-visible"
+      class="list-column-table flex min-h-0 flex-1 flex-col overflow-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden [&_[data-slot=table-container]]:overflow-visible"
     >
       <Table
-        class="list-column-table table-fixed"
+        class="table-fixed"
         :style="{ minWidth: layout.minWidth, maxWidth: layout.maxWidth, containerType: 'inline-size' }"
       >
         <colgroup>
