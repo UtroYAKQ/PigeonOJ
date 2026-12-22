@@ -109,8 +109,8 @@ async function archive(tag: ProblemTagItem): Promise<void> {
 const columns = computed<AppTableColumn<ProblemTagItem>[]>(() => [
   {
     key: 'name',
+    minWidth: 184,
     title: t('admin.tags.name'),
-    width: '220px',
     cell: (row) =>
       h(
         Badge,
@@ -130,8 +130,8 @@ const columns = computed<AppTableColumn<ProblemTagItem>[]>(() => [
   },
   {
     key: 'color',
+    width: '112px',
     title: t('admin.tags.color'),
-    width: '130px',
     cell: (row) => {
       if (!row.color) return h('span', { class: 'text-[12.5px] text-muted-foreground' }, '—')
       return h('div', { class: 'flex items-center gap-1.5' }, [
@@ -155,8 +155,8 @@ const columns = computed<AppTableColumn<ProblemTagItem>[]>(() => [
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('admin.tags.createdAt'),
-    width: '160px',
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

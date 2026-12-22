@@ -235,8 +235,8 @@ function actionCell(row: User): VNode {
 const columns = computed<AppTableColumn<User>[]>(() => [
   {
     key: 'avatar_url',
+    width: '60px',
     title: t('admin.users.avatar'),
-    width: '64px',
     align: 'center',
     cell: (row) =>
       h(UserProfileLink, { userId: row.id, nickname: row.nickname }, () =>
@@ -245,19 +245,20 @@ const columns = computed<AppTableColumn<User>[]>(() => [
   },
   {
     key: 'nickname',
+    minWidth: 136,
     title: t('admin.users.user'),
-    width: '150px',
     cell: (row) => h(UserProfileLink, { userId: row.id, nickname: row.nickname, class: 'font-medium' }),
   },
   {
     key: 'email',
+    minWidth: 236,
     title: t('admin.users.email'),
     cell: (row) => h(OverflowText, { text: row.email, class: 'text-[12.5px] text-muted-foreground' }),
   },
   {
     key: 'roles',
+    width: '118px',
     title: t('admin.users.role'),
-    width: '160px',
     cell: roleCell,
   },
   {
@@ -329,7 +330,6 @@ onMounted(load)
 
     <!-- 固定列共 884px，给邮箱列预留 236px，避免窄屏表头重叠。 -->
     <PaginatedTable
-      min-width="1120px"
       :columns="columns"
       :data="list"
       :loading="loading"

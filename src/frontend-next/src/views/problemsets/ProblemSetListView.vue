@@ -99,6 +99,7 @@ function prefetchSet(row: ProblemSetSummary): void {
 const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
     key: 'title',
+    minWidth: 236,
     title: t('problemSets.list.titleLabel'),
     cell: (row) =>
       h('div', { class: 'flex flex-wrap items-center gap-2 py-0.5' }, [
@@ -111,16 +112,15 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
 
     key: 'item_count',
+    width: '82px',
     title: t('problemSets.detail.problems'),
-    width: '110px',
-    align: 'right',
     cell: (row) => t('problemSets.list.itemCount', { count: row.item_count }),
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('problemSets.list.createdAt'),
-    width: '170px',
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
@@ -160,7 +160,6 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
-      min-width="680px"
       :empty-text="t('problemSets.list.empty')"
       :row-click="(row: ProblemSetSummary) => void safePush(router, `/problem-sets/${row.id}`)"
       :row-hover="prefetchSet"

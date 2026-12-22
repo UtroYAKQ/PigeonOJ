@@ -46,8 +46,8 @@ const columns = computed<AppTableColumn<HomeworkAttempt>[]>(() => {
   const cols: AppTableColumn<HomeworkAttempt>[] = [
     {
       key: 'problem',
+      minWidth: 244,
       title: t('problems.list.name'),
-      width: '220px',
       cell: (row) => {
         const meta = problemMeta.value.get(row.problem_id)
         return h('div', { class: 'flex min-w-0 items-center gap-2' }, [
@@ -64,8 +64,8 @@ const columns = computed<AppTableColumn<HomeworkAttempt>[]>(() => {
   if (props.showUser) {
     cols.push({
       key: 'user',
+      minWidth: 128,
       title: t('problemSets.submissions.user'),
-      width: '150px',
       cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
       cellClass: 'font-medium',
     })
@@ -85,7 +85,6 @@ const columns = computed<AppTableColumn<HomeworkAttempt>[]>(() => {
       key: 'score',
       title: t('problems.submission.score'),
       width: '64px',
-      align: 'right',
       cell: (row) => String(row.score),
       cellClass: 'tabular-nums',
     },
@@ -93,23 +92,21 @@ const columns = computed<AppTableColumn<HomeworkAttempt>[]>(() => {
       key: 'time',
       title: t('problems.submission.time'),
       width: '88px',
-      align: 'right',
       cell: (row) => `${row.time_used_ms ?? '-'} ms`,
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
       key: 'memory',
+      width: '100px',
       title: t('problems.submission.memory'),
-      width: '88px',
-      align: 'right',
       cell: (row) => `${row.memory_used_kb ?? '-'} KB`,
       cellClass: 'tabular-nums text-muted-foreground',
     },
     { key: 'language', title: t('problems.detail.language'), width: '96px' },
     {
       key: 'created_at',
+      width: '152px',
       title: t('contests.submissions.submitTime'),
-      width: '160px',
       cell: (row) => formatDateTime(row.created_at),
       cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
     },

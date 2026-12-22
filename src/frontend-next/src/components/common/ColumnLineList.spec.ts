@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/i18n'
 import ColumnLineList from './ColumnLineList.vue'
+import OverflowText from './OverflowText.vue'
 import type { AppTableColumn } from './table-types'
 
 describe('ColumnLineList', () => {
@@ -30,7 +31,7 @@ describe('ColumnLineList', () => {
     row!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(onRowClick).toHaveBeenCalledWith({ name: 'Alpha' })
 
-    const value = row!.querySelector<HTMLElement>('[data-slot="tooltip-trigger"]')!
+    const value = row!.querySelector<HTMLElement>('td')!
     value.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     expect(onRowClick).toHaveBeenCalledTimes(1)
     row!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -109,4 +110,26 @@ it('keeps locked history rows readable without a mouse or keyboard navigation ta
   } finally {
     app.unmount()
   }
+})
+
+it('renders even explicitly clamped child text in full, without tooltips; header and cells default left', () => {
+  const host = document.createElement('div')
+  const long = '2026届软件开发二班 · 数据管理方向的周末训练营'
+  const app = createApp({ render: () => h(ColumnLineList, {
+    columns: [
+      { key: 'name', title: 'Name' },
+      { key: 'summary', title: 'Summary', cell: () => h(OverflowText, { text: long, lines: 2 }) },
+    ],
+    items: [{ name: long }],
+  }) }).use(i18n)
+  try {
+    app.mount(host)
+    for (const col of host.querySelectorAll('th,td')) expect(col.className).toContain('text-left')
+    for (const cell of host.querySelectorAll('td')) {
+      expect(cell.className).toContain('whitespace-normal')
+      expect(cell.textContent).toBe(long)
+      expect(cell.querySelector('.truncate,[data-slot="tooltip-trigger"]')).toBeNull()
+    }
+    expect(host.querySelector('td:nth-child(2) span')?.className).toContain('whitespace-normal')
+  } finally { app.unmount() }
 })

@@ -122,7 +122,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
         h(
           'span',
           { class: 'font-mono text-[11px] text-muted-foreground' },
-          `#${(row.id || '').slice(0, 8)}`,
+          `#${row.id || ''}`,
         ),
       ]),
   },
@@ -130,7 +130,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
     key: 'difficulty',
     title: t('problems.list.difficulty'),
     width: '80px',
-    align: 'center',
     cell: (row) => ((row.difficulty ?? null) === null ? '--' : String(row.difficulty)),
     cellClass: 'tabular-nums text-muted-foreground',
   },

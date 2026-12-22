@@ -198,15 +198,14 @@ function rowAction(icon: Component, label: string, run: () => void) {
 const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
     key: 'id',
+    width: '138px',
     title: t('problems.list.id'),
-    width: '96px',
-    cell: (row) =>
-      h(TooltipHint, { text: row.id }, () =>
-        h('span', { class: 'font-mono text-[11.5px] text-muted-foreground', tabindex: 0 }, row.id.slice(0, 8)),
-      ),
+    cell: (row) => row.id,
+    cellClass: 'font-mono text-[11.5px] text-muted-foreground',
   },
   {
     key: 'title',
+    minWidth: 260,
     title: t('problems.list.name'),
     cell: (row) =>
       h('div', { class: 'flex flex-wrap items-center gap-2 py-0.5' }, [
@@ -219,8 +218,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'status',
-    title: t('problems.list.type'),
     width: '88px',
+    title: t('problems.list.type'),
     cell: (row) =>
       h(ToneBadge, {
         tone: statusTone[row.status] ?? 'info',
@@ -230,8 +229,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
 
     key: 'source',
-    title: t('problems.list.source'),
     width: '88px',
+    title: t('problems.list.source'),
     cell: (row) => {
       const isOrg = row.visibility === 'org_visible'
       return h(ToneBadge, {
@@ -242,8 +241,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'is_verified',
+    width: '100px',
     title: t('problems.manage.shareTitle'),
-    width: '116px',
     cell: (row) => {
       if (row.needs_reverification) {
         return h(ToneBadge, { tone: 'warning', label: t('problems.manage.reverifyTag') })
@@ -260,8 +259,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'limits',
+    width: '148px',
     title: t('problems.list.limits'),
-    width: '150px',
     cell: (row) => `${row.time_limit_ms} ms / ${row.memory_limit_mb} MB`,
     cellClass: 'text-[12.5px] text-muted-foreground tabular-nums',
   },
@@ -349,7 +348,6 @@ onMounted(load)
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
-      min-width="1072px"
       show-size-picker
       selectable
       :row-key="(row: ProblemSummary) => row.id"

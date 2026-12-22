@@ -50,14 +50,12 @@ it('reserves space for the problem title before the source column on narrow scre
     const headers = Array.from(table.querySelectorAll('thead th'), (th) => th.textContent?.trim())
     expect(headers.slice(2, 4)).toEqual(['题目', '提交来源'])
 
-    // jsdom 不执行布局，按渲染出的 colgroup 检查固定列之外的可用空间。
-    const widths = Array.from(
-      table.querySelectorAll('col'),
-      (col) => parseFloat(col.style.width) || 0,
-    )
-    expect(widths.filter((width) => !width)).toHaveLength(1)
-    const fixedWidth = widths.reduce((total, width) => total + width, 0)
-    expect(parseFloat(table.style.minWidth) - fixedWidth).toBeGreaterThanOrEqual(224)
+    // The text tracks get their own readable minimums; compact metadata stays fixed.
+    const widths = Array.from(table.querySelectorAll('col'), (col) => col.style.width)
+    expect(widths.map((w, index) => w.includes('cqi') ? index : -1).filter(i => i >= 0))
+      .toEqual([2, 4, 5])
+    const fixed = widths.filter(w => w.endsWith('px')).reduce((sum, w) => sum + parseFloat(w), 0)
+    expect(parseFloat(table.style.minWidth) - fixed).toBe(548)
   } finally {
     app.unmount()
     host.remove()

@@ -39,22 +39,22 @@ const columns = computed<AppTableColumn<HomeworkProblem>[]>(() => [
   },
   {
     key: 'order',
+    width: '56px',
     title: t('problemSets.detail.orderLabel'),
-    width: '64px',
     cell: (_item, index) => String(index + 1),
     cellClass: 'text-[12px] tabular-nums text-muted-foreground',
   },
   {
     key: 'title',
+    minWidth: 236,
     title: t('problems.list.name'),
     cell: (item) => item.title,
     cellClass: 'font-medium',
   },
   {
     key: 'score',
+    width: '68px',
     title: t('problems.submission.score'),
-    width: '90px',
-    align: 'right',
     cell: (item) => {
       const score = props.mine?.scores[item.id]
       return h(

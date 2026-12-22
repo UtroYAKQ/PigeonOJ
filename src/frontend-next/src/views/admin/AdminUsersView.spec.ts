@@ -44,15 +44,12 @@ it('reserves space for the email column on narrow screens', async () => {
       expect(host.querySelector('tbody td:nth-child(3)')?.textContent).toContain(email),
     )
     const table = host.querySelector<HTMLElement>('[data-slot="table-container"]')!
-    const fixedWidths = Array.from(table.querySelectorAll('col'), (col) =>
-      Number.parseFloat(col.style.width),
-    )
-    expect(fixedWidths[2]).toBeNaN()
-    expect(fixedWidths.filter(Number.isNaN)).toHaveLength(1)
-
-    // jsdom 不计算表格布局，根据列宽配置计算弹性邮箱列的剩余空间。
-    const fixedWidth = fixedWidths.reduce((sum, width) => sum + (width || 0), 0)
-    expect(Number.parseFloat(table.style.minWidth) - fixedWidth).toBeGreaterThanOrEqual(200)
+    // The text tracks get their own readable minimums; compact metadata stays fixed.
+    const widths = Array.from(table.querySelectorAll('col'), (col) => col.style.width)
+    expect(widths.map((w, index) => w.includes('cqi') ? index : -1).filter(i => i >= 0))
+      .toEqual([1, 2])
+    const fixed = widths.filter(w => w.endsWith('px')).reduce((sum, w) => sum + parseFloat(w), 0)
+    expect(parseFloat(table.style.minWidth) - fixed).toBe(372)
   } finally {
     app.unmount()
     host.remove()

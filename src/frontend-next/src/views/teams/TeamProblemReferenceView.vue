@@ -125,7 +125,6 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => [
     key: 'difficulty',
     title: t('problems.list.difficulty'),
     width: '80px',
-    align: 'center',
     cell: (row) => ((row.difficulty ?? null) === null ? '--' : String(row.difficulty)),
     cellClass: 'tabular-nums text-muted-foreground',
   },

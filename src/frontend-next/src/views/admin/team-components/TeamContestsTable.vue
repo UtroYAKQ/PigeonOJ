@@ -21,13 +21,14 @@ const { loading, rows, keyword, page, pageSize, total, load, onSearch, onPage, o
 const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
   {
     key: 'title',
+    minWidth: 235,
     title: t('contests.list.titleLabel'),
     cell: (row) => h('span', { class: 'font-medium' }, row.title),
   },
   {
     key: 'rule_type',
+    width: '72px',
     title: t('admin.teams.contestRule'),
-    width: '90px',
     cellClass: 'font-mono text-[12px] text-muted-foreground',
   },
   {
@@ -46,6 +47,7 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
   },
   {
     key: 'time',
+    width: '286px',
     title: t('admin.teams.contestTime'),
     cell: (row) =>
       h(

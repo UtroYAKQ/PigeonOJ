@@ -126,7 +126,7 @@ function openTarget(report: Report): void {
 
 
 function targetText(report: Report): string {
-  return report.target_summary ?? `#${report.target_id.slice(0, 8)}`
+  return report.target_summary ?? `#${report.target_id}`
 }
 
 const columns = computed<AppTableColumn<Report>[]>(() => [
@@ -142,6 +142,7 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
   },
   {
     key: 'target',
+    minWidth: 192,
     title: t('admin.reports.target'),
     cell: (row) =>
       h('div', { class: 'min-w-0 space-y-0.5' }, [
@@ -157,6 +158,7 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
   },
   {
     key: 'reason',
+    minWidth: 238,
     title: t('admin.reports.reason'),
     cell: (row) =>
       h(OverflowText, { text: row.reason, lines: 2, class: 'text-[12.5px]' }),
@@ -186,8 +188,8 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
   },
   {
     key: 'actions',
+    width: '88px',
     title: t('action.handle'),
-    width: '96px',
     align: 'right',
     cell: (row) =>
       h('div', { class: 'flex justify-end gap-1' }, [

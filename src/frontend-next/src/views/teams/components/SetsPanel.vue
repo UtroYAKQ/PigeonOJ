@@ -133,7 +133,6 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => {
       key: 'item_count',
       title: t('admin.teams.setVisible'),
       width: '90px',
-      align: 'center',
       cell: (row) => t('teams.space.itemCount', { count: row.item_count }),
       cellClass: 'tabular-nums text-muted-foreground',
     },

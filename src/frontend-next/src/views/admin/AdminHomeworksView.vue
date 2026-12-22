@@ -76,13 +76,14 @@ function open(row: AdminHomeworkRow): void {
 const columns = computed<AppTableColumn<AdminHomeworkRow>[]>(() => [
   {
     key: 'title',
+    minWidth: 232,
     title: t('teams.hw.name'),
     cell: (row) => h(OverflowText, { text: row.title, class: 'font-medium' }),
   },
   {
     key: 'team',
+    minWidth: 158,
     title: t('admin.teams.team'),
-    width: '17%',
     cell: (row) =>
       h('div', { class: 'min-w-0' }, [
         h(OverflowText, { text: row.team_name }),
@@ -92,19 +93,17 @@ const columns = computed<AppTableColumn<AdminHomeworkRow>[]>(() => [
         }),
       ]),
   },
-  { key: 'creator_nickname', title: t('admin.homeworks.creator'), width: '10%' },
+  { key: 'creator_nickname', minWidth: 106, title: t('admin.homeworks.creator')},
   {
     key: 'problem_count',
     title: t('admin.teams.homeworkProblems'),
     width: '68px',
-    align: 'center',
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'member_count',
     title: t('admin.teams.homeworkMembers'),
     width: '68px',
-    align: 'center',
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
@@ -194,7 +193,6 @@ const columns = computed<AppTableColumn<AdminHomeworkRow>[]>(() => [
       :page-size="pageSize"
       :page-sizes="sizes"
       show-size-picker
-      min-width="980px"
       :empty-text="t('common.noData')"
       @update:page="onPage"
       @update:page-size="onSize"

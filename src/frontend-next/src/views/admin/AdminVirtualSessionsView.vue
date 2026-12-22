@@ -7,7 +7,6 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import OverflowText from '@/components/common/OverflowText.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import { TooltipHint } from '@/components/ui/tooltip'
 import ErrorState from '@/components/common/ErrorState.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
@@ -73,9 +72,10 @@ function open(session: AdminVirtualSummary): void {
 const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
   {
     key: 'title',
+    minWidth: 272,
     title: t('contests.list.titleLabel'),
     cell: (row) =>
-      h('div', { class: 'flex min-w-[220px] items-center gap-2.5' }, [
+      h('div', { class: 'flex min-w-0 items-center gap-2.5' }, [
         h(BaseAvatar, {
           kind: 'contest',
           src: row.logo,
@@ -105,14 +105,12 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
   },
   {
     key: 'id',
+    width: '138px',
     title: t('admin.virtual.session'),
-    width: '104px',
-    cell: (row) => h(TooltipHint, { text: row.id }, {
-      default: () => h('span', { class: 'rounded-sm font-mono focus-visible:ring-2 focus-visible:ring-ring', tabindex: 0 }, row.id.slice(0, 8)),
-    }),
+    cell: (row) => row.id,
     cellClass: 'font-mono text-muted-foreground',
   },
-  { key: 'creator_nickname', title: t('admin.teams.creator'), width: '11%' },
+  { key: 'creator_nickname', minWidth: 112, title: t('admin.teams.creator')},
   {
     key: 'rule_type',
     title: t('contests.list.ruleType'),
@@ -123,14 +121,12 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
     key: 'participant_count',
     title: t('admin.virtual.count'),
     width: '84px',
-    align: 'center',
     cellClass: 'tabular-nums',
   },
   {
     key: 'submission_count',
     title: t('admin.virtual.attempts'),
     width: '76px',
-    align: 'center',
     cellClass: 'tabular-nums',
   },
   {
@@ -202,7 +198,6 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
       :page-size="pageSize"
       :page-sizes="sizes"
       show-size-picker
-      min-width="1220px"
       :empty-text="t('common.noData')"
       @update:page="onPage"
       @update:page-size="onSize"

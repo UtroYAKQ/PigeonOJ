@@ -84,6 +84,7 @@ function openProblem(row: UserRecentSubmission): void {
 const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
   {
     key: 'problem_title',
+    minWidth: 248,
     title: t('userStats.problem'),
     cell: (row) =>
       row.locked ? h('span', {
@@ -94,7 +95,7 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
         'button',
         {
           type: 'button',
-          class: 'max-w-full truncate text-left font-medium hover:underline',
+          class: 'max-w-full whitespace-normal text-left font-medium hover:underline',
           onKeydown: (event: KeyboardEvent) => event.stopPropagation(),
           onClick: (event: MouseEvent) => {
             event.stopPropagation()
@@ -116,15 +117,14 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
   },
   {
     key: 'language',
+    width: '100px',
     title: t('userStats.language'),
-    width: '120px',
     cell: (row) => h('code', { class: 'text-[12px] text-muted-foreground' }, row.language),
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('userStats.submittedAt'),
-    width: '180px',
-    align: 'right',
     cell: (row) =>
       h('span', { class: 'tabular-nums text-muted-foreground' }, formatDateTime(row.created_at)),
   },
@@ -143,7 +143,6 @@ void load()
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
-      min-width="640px"
       :empty-text="t('userStats.noSubmissions')"
       :row-key="(row: UserRecentSubmission) => row.id"
       :row-click="openSubmission"

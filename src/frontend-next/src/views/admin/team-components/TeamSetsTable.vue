@@ -29,7 +29,6 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
     key: 'item_count',
     title: t('admin.teams.setVisible'),
     width: '90px',
-    align: 'center',
     cell: (row) => String(row.item_count),
     cellClass: 'tabular-nums',
   },

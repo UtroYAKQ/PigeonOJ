@@ -47,24 +47,24 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
     },
     {
       key: 'path',
+      minWidth: 256,
       title: t('admin.logs.path'),
       cell: (row) =>
-        h(OverflowText, { text: row.path, class: 'max-w-[320px] font-mono text-[12px]' }),
+        h(OverflowText, { text: row.path, class: 'font-mono text-[12px]' }),
     },
     {
       key: 'status_code',
       title: t('admin.logs.code'),
       width: '68px',
-      align: 'right',
       cell: (row) => h('span', { class: codeClass(row.status_code) }, String(row.status_code)),
     },
     {
       key: 'ip_address',
       title: 'IP',
-      width: '112px',
+      minWidth: 152,
       cell: (row) => h(OverflowText, { text: row.ip_address ?? '--', class: mono }),
     },
-    { key: 'location', title: t('admin.logs.location'), cell: (row) => row.location ?? '--' },
+    { key: 'location', minWidth: 116, title: t('admin.logs.location'), cell: (row) => row.location ?? '--' },
     {
       key: 'device',
       title: t('admin.logs.device'),
@@ -76,7 +76,6 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
       key: 'duration_ms',
       title: t('admin.logs.duration'),
       width: '76px',
-      align: 'right',
       cell: (row) => (row.duration_ms === null ? '--' : String(row.duration_ms)),
       cellClass: 'tabular-nums text-muted-foreground',
     },
@@ -98,7 +97,7 @@ export function loginLogColumns(t: Translate): AppTableColumn<LoginLogRow>[] {
       width: '96px',
       cell: (row) => row.nickname ? h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }) : '--',
     },
-    { key: 'email', title: t('auth.email') },
+    { key: 'email', minWidth: 180, title: t('auth.email') },
     {
       key: 'action',
       title: t('admin.logs.action'),
@@ -108,10 +107,10 @@ export function loginLogColumns(t: Translate): AppTableColumn<LoginLogRow>[] {
     {
       key: 'ip_address',
       title: 'IP',
-      width: '112px',
+      minWidth: 152,
       cell: (row) => h(OverflowText, { text: row.ip_address ?? '--', class: mono }),
     },
-    { key: 'location', title: t('admin.logs.location'), cell: (row) => row.location ?? '--' },
+    { key: 'location', minWidth: 116, title: t('admin.logs.location'), cell: (row) => row.location ?? '--' },
     {
       key: 'device',
       title: t('admin.logs.device'),
@@ -131,6 +130,7 @@ export function loginLogColumns(t: Translate): AppTableColumn<LoginLogRow>[] {
     },
     {
       key: 'reason',
+      minWidth: 200,
       title: t('admin.logs.reason'),
       cell: (row) => row.reason ?? '--',
       cellClass: muted,
@@ -162,9 +162,10 @@ export function exceptionLogColumns(
     },
     {
       key: 'message',
+      minWidth: 268,
       title: t('admin.logs.message'),
       cell: (row) =>
-        h(OverflowText, { text: row.message, class: 'max-w-[460px] text-[12.5px]' }),
+        h(OverflowText, { text: row.message, class: 'text-[12.5px]' }),
     },
     {
       key: 'request_id',

@@ -9,7 +9,7 @@ describe('log column tooltips', () => {
   const ip = '2001:0db8:85a3:0000:0000:8a2e:0370:7334'
   const t = (key: string) => key
 
-  it('passes the complete IPv6 address to the overflow tooltip in request and login logs', () => {
+  it('passes the complete IPv6 address to the cell renderer in request and login logs', () => {
     const request = requestLogColumns(t).find(({ key }) => key === 'ip_address')
     const login = loginLogColumns(t).find(({ key }) => key === 'ip_address')
     const cells = [

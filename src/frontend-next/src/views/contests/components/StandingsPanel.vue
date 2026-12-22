@@ -9,6 +9,7 @@ import { getContestBoard, listContestCellAccepted } from '@/api/contests'
 import { getTeamContestBoard, listTeamContestCellAccepted } from '@/api/teams'
 import { listUserFollowing } from '@/api/users'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
+import { useScoreboardTracks } from '@/components/common/scoreboard-tracks'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import FilterCheckbox from '@/components/common/FilterCheckbox.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
@@ -49,6 +50,7 @@ const props = withDefaults(
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
+const tracks = useScoreboardTracks()
 const userStore = useUserStore()
 
 const BOARD_PAGE_SIZE = 20
@@ -208,15 +210,16 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
     {
       key: 'rank',
       title: t('contests.board.rank'),
-      width: '64px',
-      align: 'center',
+      width: tracks.value.rank,
       cell: (row) => String(row.rank),
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
       key: 'user',
       title: t('contests.board.user'),
-      width: '170px',
+      ...tracks.value.name,
+      headerClass: 'sticky left-0 z-10 bg-surface',
+      cellClass: 'sticky left-0 z-[1] bg-background',
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
           h(
@@ -224,7 +227,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
             {
               userId: row.user_id,
               nickname: row.nickname,
-              class: 'truncate font-medium transition-colors hover:text-primary',
+              class: 'font-medium transition-colors hover:text-primary',
             },
             () => h(OverflowText, { text: row.nickname, focusable: false }),
           ),
@@ -240,8 +243,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
     {
       key: 'solved',
       title: t('contests.board.solved'),
-      width: '92px',
-      align: 'center',
+      width: tracks.value.solved,
       cell: (row) =>
         h(
           'span',
@@ -252,8 +254,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
     {
       key: 'metric',
       title: isAcm.value ? t('contests.board.penalty') : t('contests.board.totalScore'),
-      width: '88px',
-      align: 'right',
+      width: tracks.value.metric,
       cell: (row) => String(row.metric),
       cellClass: 'tabular-nums font-medium',
     },
@@ -271,8 +272,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
     list.push({
       key: `cell-${cell.problem_id}`,
       title,
-      width: '84px',
-      align: 'center',
+      ...tracks.value.problem,
       cell: (row) => {
         const target = row.cells[index]
         if (!target) return h('span', { class: 'text-muted-foreground/50' }, '·')

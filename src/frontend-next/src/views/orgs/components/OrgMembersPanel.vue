@@ -205,6 +205,7 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
   const cols: AppTableColumn<OrgMemberItem>[] = [
     {
       key: 'nickname',
+      minWidth: 156,
       title: t('teams.members.user'),
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
@@ -247,6 +248,7 @@ const columns = computed<AppTableColumn<OrgMemberItem>[]>(() => {
     },
     {
       key: 'note',
+      minWidth: 224,
       title: t('orgs.members.note'),
       cell: (row) => row.note ?? '—',
       cellClass: 'text-[12.5px] text-muted-foreground',

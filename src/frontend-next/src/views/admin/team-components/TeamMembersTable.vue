@@ -39,6 +39,7 @@ const columns = computed<AppTableColumn<TeamMemberItem>[]>(() => [
   },
   {
     key: 'nickname',
+    minWidth: 164,
     title: t('teams.members.user'),
     cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium' }),
   },
@@ -57,6 +58,7 @@ const columns = computed<AppTableColumn<TeamMemberItem>[]>(() => [
   },
   {
     key: 'note',
+    minWidth: 244,
     title: t('teams.members.note'),
     cell: (row) => h('span', { class: 'text-[12.5px] text-muted-foreground' }, row.note ?? '—'),
   },

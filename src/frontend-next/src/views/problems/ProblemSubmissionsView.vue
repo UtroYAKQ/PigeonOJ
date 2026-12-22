@@ -157,15 +157,15 @@ const pageTitle = computed(() => problem.value?.title ?? t('problems.submissions
 const columns = computed<AppTableColumn<ProblemSubmissionItem>[]>(() => [
   {
     key: 'nickname',
+    minWidth: 196,
     title: t('problems.submissionsManage.user'),
-    width: '160px',
     cell: (row) =>
       h('div', {}, [
         h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium text-[13px]' }),
         h(
           'div',
           { class: 'font-mono text-[11px] text-muted-foreground' },
-          `#${row.user_id.slice(0, 8)}`,
+          `#${row.user_id}`,
         ),
       ]),
   },
@@ -177,29 +177,26 @@ const columns = computed<AppTableColumn<ProblemSubmissionItem>[]>(() => [
   },
   {
     key: 'score',
+    width: '64px',
     title: t('problems.submission.score'),
-    width: '72px',
-    align: 'right',
     cell: (row) => row.score ?? '-',
     cellClass: 'tabular-nums',
   },
   {
     key: 'time',
+    width: '84px',
     title: t('problems.submission.time'),
-    width: '100px',
-    align: 'right',
     cell: (row) => `${row.time_used_ms ?? '-'} ms`,
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'memory',
-    title: t('problems.submission.memory'),
     width: '100px',
-    align: 'right',
+    title: t('problems.submission.memory'),
     cell: (row) => `${row.memory_used_kb ?? '-'} KB`,
     cellClass: 'tabular-nums text-muted-foreground',
   },
-  { key: 'language', title: t('problems.detail.language'), width: '110px' },
+  { key: 'language', width: '100px', title: t('problems.detail.language')},
   {
     key: 'submit_type',
     title: t('problems.submissionsManage.type'),
@@ -211,8 +208,8 @@ const columns = computed<AppTableColumn<ProblemSubmissionItem>[]>(() => [
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('problems.submissionsManage.submitTime'),
-    width: '170px',
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

@@ -81,9 +81,10 @@ onMounted(() => {
 const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
   {
     key: 'title',
+    minWidth: 280,
     title: t('contests.list.titleLabel'),
     cell: (row) =>
-      h('div', { class: 'flex min-w-[220px] items-center gap-2.5' }, [
+      h('div', { class: 'flex min-w-0 items-center gap-2.5' }, [
         h(BaseAvatar, {
           kind: 'contest',
           src: row.logo,
@@ -103,8 +104,8 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
   },
   {
     key: 'rule_type',
+    width: '64px',
     title: t('contests.list.ruleType'),
-    width: '80px',
     cell: (row) => h('span', { class: 'text-[12.5px] text-muted-foreground' }, row.rule_type),
   },
   {
@@ -141,9 +142,8 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
   },
   {
     key: 'problem_count',
+    width: '82px',
     title: t('contests.list.problems'),
-    width: '90px',
-    align: 'right',
     cell: (row) => t('contests.list.problemCount', { count: row.problem_count }),
     cellClass: 'tabular-nums text-muted-foreground',
   },
@@ -193,7 +193,6 @@ const typeTabs = computed(() => [
     </template>
 
     <PaginatedTable
-      min-width="960px"
       :columns="columns"
       :data="rows"
       :loading="loading"

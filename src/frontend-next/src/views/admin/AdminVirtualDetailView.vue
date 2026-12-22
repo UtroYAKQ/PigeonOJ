@@ -86,7 +86,6 @@ const columns = computed<AppTableColumn<Participant>[]>(() => [
     key: 'index',
     title: '#',
     width: '68px',
-    align: 'center',
     cellClass: 'tabular-nums text-muted-foreground',
     cell: (_, i) => (page.value - 1) * pageSize + i + 1,
   },
