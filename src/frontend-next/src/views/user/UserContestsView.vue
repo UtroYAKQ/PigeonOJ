@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 参加的比赛（/user/contests）：独立 tab，复用比赛列表卡片与搜索分页。 */
+import { LockKeyhole } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -19,6 +20,7 @@ import ContestCard from '@/components/contests/ContestCard.vue'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
+import { formatDateTimeRange } from '@/utils/format'
 import type { ContestSummary, MyContestItem } from '@/types'
 
 type ContestWithTeam = ContestSummary & { team_id?: string | null }
@@ -148,7 +150,19 @@ onMounted(load)
       @update:page-size="onPageSizeChange"
     >
       <template #default="{ item }">
-        <ContestCard v-if="mode === 'virtual'" :contest="item" @open="openAttempt" />
+        <article
+          v-if="item.locked"
+          class="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground"
+          :title="t('wrongBook.lockedHint')"
+        >
+          <div class="flex items-center gap-2">
+            <LockKeyhole class="size-4 shrink-0" />
+            <strong class="truncate">{{ item.title }}</strong>
+          </div>
+          <p class="mt-3 text-xs">{{ formatDateTimeRange(item.start_time, item.end_time) }}</p>
+          <p class="mt-2 text-xs">{{ t('wrongBook.lockedHint') }}</p>
+        </article>
+        <ContestCard v-else-if="mode === 'virtual'" :contest="item" @open="openAttempt" />
         <ContestCard v-else :contest="item" @open="openContest" />
       </template>
       <template #pager-left>

@@ -46,6 +46,7 @@ class ContestManagementCases:
                 title=body.title.strip(),
                 description=body.description,
                 logo=body.logo,
+                identifier_prompt=body.identifier_prompt,
                 contest_type=ContestType.TEAM if team_id is not None else ContestType.PUBLIC,
                 visibility=body.visibility,
                 team_id=team_id,
@@ -70,6 +71,12 @@ class ContestManagementCases:
         self, contest_id: uuid.UUID, user: User, body: ContestUpdate
     ) -> ContestSummary:
         contest = await self.require_manage(user, contest_id, for_update=True)
+        if "identifier_prompt" in body.model_fields_set:
+            if body.identifier_prompt != contest.identifier_prompt:
+                counts = await self.repo.count_registrations([contest.id])
+                if counts.get(contest.id) or _now() >= _aware(contest.start_time):
+                    raise APIError(RESOURCE_STATE_CONFLICT, "已有选手报名或比赛已开始，不可变更参赛标识要求", 409)
+                contest.identifier_prompt = body.identifier_prompt
         # 赛时守卫：比赛开始后结构性信息冻结（docs/contracts.md §9 状态守卫节）——
         # 影响比赛公平 / 结构的字段一律拒绝；赛中调整走受控端点（公告 / 延时 / 封榜时间）。
         # 守卫字段从 ContestUpdate 模型定义推导（杜绝与 schema 脱节的「魔法字段清单」）：

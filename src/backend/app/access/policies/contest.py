@@ -28,6 +28,7 @@ class ContestPolicy:
             Action.LIST,
             Action.VIEW_SUBMISSIONS,
             Action.REGISTER,
+            Action.EDIT_REGISTRATION,
             Action.SUBMIT,
         }
     )
@@ -86,7 +87,7 @@ class ContestPolicy:
         if unlisted and (denied := await self._unlisted_gate(actor, contest, environment)):
             return denied
 
-        if action is Action.REGISTER:
+        if action in (Action.REGISTER, Action.EDIT_REGISTRATION):
             if actor.user is None:
                 return AccessDecision.deny(AUTH_NOT_LOGGED_IN, "请登录后报名", 401)
             if contest.contest_type == ContestType.TEAM and (
@@ -95,6 +96,12 @@ class ContestPolicy:
             ):
                 return AccessDecision.deny(message="仅团队成员可报名团队比赛")
             now = environment.now
+            if action is Action.EDIT_REGISTRATION:
+                if not registered:
+                    return AccessDecision.deny(RESOURCE_STATE_CONFLICT, "尚未报名本场比赛", 409)
+                if contest.identifier_prompt is None or now is None or now >= _aware(contest.start_time):
+                    return AccessDecision.deny(RESOURCE_STATE_CONFLICT, "未启用参赛标识或比赛已开始", 409)
+                return AccessDecision()
             if now is None or now < _aware(contest.register_start_time):
                 return AccessDecision.deny(RESOURCE_STATE_CONFLICT, "报名尚未开始", 409)
             if now > _aware(contest.register_end_time):

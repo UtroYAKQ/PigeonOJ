@@ -4,9 +4,8 @@ from __future__ import annotations
 import uuid
 
 from app.access import team_level
-from app.enums import RoleLevel, TeamVisibility
+from app.enums import TeamVisibility
 from app.models.team import Team
-from app.models.user import User
 from app.schemas.team import TeamSummary
 
 
@@ -14,29 +13,11 @@ def to_summaries(
     rows: list[Team],
     counts: dict[uuid.UUID, int],
     role_map: dict[uuid.UUID, set[str]],
-    *,
-    user: User | None,
-    member_team_ids: set[uuid.UUID] | None = None,
-    default_member: bool = False,
 ) -> list[TeamSummary]:
-    """团队列表汇总装配（组织 / 我的 / 公开列表共用，docs/contracts.md §6）。
-
-    - member_team_ids=None：假定全部行都是查看者的在册团队（我的团队分支）
-    - member_team_ids 提供时仅其中在册团队带角色，其余 my_role=None（公开列表分支）
-    - default_member=True：无角色码但确认为在册时兜底「member」
-    """
+    """仅展示已同时校验团队状态、在册身份和角色的结果。"""
     items: list[TeamSummary] = []
     for team in rows:
-        my_role: str | None = None
-        if user is not None and (member_team_ids is None or team.id in member_team_ids):
-            codes = role_map.get(team.id, set())
-            role = team_level(set(codes))
-            if team.creator_id == user.id:
-                my_role = RoleLevel.CREATOR
-            elif role is not None:
-                my_role = role
-            elif default_member:
-                my_role = RoleLevel.MEMBER
+        my_role = team_level(role_map.get(team.id, set()))
         items.append(
             TeamSummary(
                 id=team.id,

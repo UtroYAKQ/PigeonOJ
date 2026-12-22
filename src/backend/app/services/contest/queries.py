@@ -6,14 +6,12 @@ import uuid
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.enums import (
     ContestType,
-    ProblemVisibility,
     RegistrationStatus,
 )
 from app.access import (
     AccessRequest,
     Action,
     Capability,
-    GATE_VISIBILITY,
     PolicySet,
     ProblemPolicy,
     Scope,
@@ -142,6 +140,8 @@ class ContestQueryCases:
         )
         return ContestDetail(
             **summary.model_dump(),
+            identifier_prompt=contest.identifier_prompt,
+            my_participant_identifier=registration.participant_identifier if registered else None,
             my_registration=my_status,
             can_register=registration_decision.allowed,
             invite_link_active=bool(contest.invite_token_hash) if can_manage else None,
@@ -233,17 +233,11 @@ class ContestQueryCases:
         未报名者仅赛后可见，且限公开题（私有题编排不泄漏，按不存在处理 3001）。
         """
         contest = await self._get_contest(contest_id)
-        problem_decision = await self._ensure_problems_visible(contest, user)
-        if await self.repo.get_contest_problem(contest.id, problem_id) is None:
-            raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
-        if not problem_decision.can(Capability.VIEW_ALL_PROBLEMS):
-            problem = await self.db.get(Problem, problem_id)
-            if problem is None or problem.visibility != ProblemVisibility.PUBLIC:
-                raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
+        gates = await self._contest_problem_gates(contest, user, problem_id)
         detail = await self._require_problem_detail().get_detail(
             problem_id,
             user,
-            gates=frozenset({GATE_VISIBILITY}),
+            gates=gates,
             environment=await self._contest_environment(contest, user),
             access=PolicySet(ProblemPolicy(), self._contest_scope),
             scope=Scope.contest(contest.id),
@@ -258,24 +252,29 @@ class ContestQueryCases:
             user.id, page=page, page_size=page_size, status=status, keyword=keyword
         )
         summaries = await self._to_summaries(self.repo, [contest for _, contest in rows])
+        teams = await self.role_service.active_team_ids(user.id, {c.team_id for _, c in rows if c.team_id})
         items = [
             MyContestItem(
+                locked=contest.team_id is not None and contest.team_id not in teams,
                 **summary.model_dump(),
                 my_registration=registration.status,
                 team_id=contest.team_id,
             )
             for (registration, contest), summary in zip(rows, summaries)
         ]
+        for item in items:
+            if item.locked:
+                item.description = None
+                item.logo = None
         return items, total
 
 
     async def _visible_problem_rows(
         self, contest: Contest, *, full_access: bool
     ) -> list[tuple[ContestProblem, Problem]]:
-        rows = await self.repo.list_contest_problems(contest.id)
-        if full_access:
-            return rows
-        return [(cp, problem) for cp, problem in rows if problem.visibility == ProblemVisibility.PUBLIC]
+        rows = await self.repo.list_contest_problems(contest.id, team_id=contest.team_id)
+        return [(cp, p) for cp, p in rows
+                if ProblemPolicy.distributed_gates(p, full_access=full_access) is not None]
 
     @staticmethod
     def _build_summary(

@@ -120,6 +120,10 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 
 升级 SQLite 支持时在仓库根目录执行 `docker build -t pigeonoj/judge-node src/judge` 并重建节点容器。先升级节点，再用仓库虚拟环境在 `src/backend` 执行 `python -m alembic upgrade head` 至 0078，更新 API、网关、调度器和前端。0077 创建 SQLite 语言配置及标准库引用，0078 将存量常规题设为 default。网关仅向声明支持 SQLite 的节点投递该语言。节点无需安装 SQLite CLI。运行时使用相同镜像版本，避免 SQLite 版本差异影响输出。
 
+**PHP 8.3 CLI 滚动升级**：仅支持普通 stdin/stdout 判题，不包含 Web、FPM 或 Composer。先构建新版判题镜像，在 Linux/cgroup v2 节点运行 PHP 的 isolate 集成测试（`ISOLATE_INTEGRATION=1 python3.12 -m pytest -q test_isolate_integration.py -k php`）；滚动重启至少一个安装了 `/usr/bin/php8.3` 的节点。再升级 API、网关和调度器，执行 Alembic 迁移到 head（含 `0079_php_cli`），最后更新前端。普通默认题（含存量）会自动提供 PHP 8.3；仅 SQLite 的题和显式自选语言列表保持原设置。已完成 PHP 节点与 0079_php_cli 迁移的环境，此默认范围调整不需要重新构建节点镜像或运行新的数据库迁移。旧节点未声明能力，不会收到 PHP 正式作业、验题或自测；兼容节点繁忙时不会把 PHP 作业转给旧节点。
+
+PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整的起始值，不是性能基准测试结论。建议用实际比赛题试跑后校准。
+
 系统配置 → 沙箱 → 语言基准比例可单独调整每种语言下一次派发的时间和内存倍率。系统基准固定为 1×，已运行的任务沿用原限制。
 
 判题节点容器安装开发依赖后，在 /opt/judge-node 执行 `ISOLATE_INTEGRATION=1 python3 -m pytest -q test_sqlite.py` 测试隔离、结构、数据、输出顺序与错误分类。正式 SQL 与初始化 SQL 均只在 isolate 内执行。

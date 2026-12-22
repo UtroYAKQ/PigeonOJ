@@ -73,6 +73,7 @@ export function adminListSubmissions(query: AdminSubmissionQuery = {}) {
 }
 
 export interface AdminContestRegistration {
+  participant_identifier?: string | null
   user_id: string
   nickname: string
   avatar_url: string | null

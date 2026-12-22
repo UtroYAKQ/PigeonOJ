@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 
-from app.access import GATE_ORG, GATE_VISIBILITY, SubmissionScope, require_org_role
+from app.access import SubmissionScope, require_org_role
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ProblemSetStatus, ProblemStatus, ProblemVisibility, RoleLevel, SubmissionContextType, TeamStatus,
@@ -30,7 +30,6 @@ from app.services.problem import to_problem_detail
 from app.services.team.scope import TeamScopedCases
 from app.utils.datetime import utcnow
 
-GATES = frozenset({GATE_VISIBILITY, GATE_ORG})
 
 
 def _contains(value: str) -> str:
@@ -256,23 +255,23 @@ class HomeworkCases(TeamScopedCases):
             HomeworkProblem, (task.id, problem_id)
         ):
             raise APIError(RESOURCE_NOT_FOUND, "作业题目不存在", 404)
-        return task, manager, member
+        return task, manager, member, await self.distributed_problem_gates(team_id, problem_id)
 
     async def problem(self, user, team_id, homework_id, problem_id):
-        task, manager, _ = await self._problem(user, team_id, homework_id, problem_id)
-        detail = to_problem_detail(await self.problems.get_detail(problem_id, user, gates=GATES))
+        task, manager, _, gates = await self._problem(user, team_id, homework_id, problem_id)
+        detail = to_problem_detail(await self.problems.get_detail(problem_id, user, gates=gates))
         if not manager and not task.show_editorial and utcnow() < task.due_at:
             detail.can_view_editorial = False
         return detail
 
     async def run(self, user, team_id, homework_id, problem_id, body):
-        await self.problem(user, team_id, homework_id, problem_id)
+        _, _, _, gates = await self._problem(user, team_id, homework_id, problem_id)
         service = self._require_self_test()
-        order = await service.create_order(user, problem_id, body, gates=GATES)
+        order = await service.create_order(user, problem_id, body, gates=gates)
         return await service.run_once(order, user.id)
 
     async def submit(self, user, team_id, homework_id, problem_id, body):
-        task, _, member = await self._problem(user, team_id, homework_id, problem_id)
+        task, _, member, gates = await self._problem(user, team_id, homework_id, problem_id)
         now = utcnow()
         late = now >= task.due_at
         if not member or now < task.starts_at or (late and not task.allow_late):
@@ -280,7 +279,7 @@ class HomeworkCases(TeamScopedCases):
         team = await self.db.get(Team, team_id)
         sub = await self.submissions.create(user, SubmissionCreate(
             problem_id=problem_id, language=body.language, code=body.code
-        ), gates=GATES, homework_id=task.id, is_late=late, context_type=SubmissionContextType.TEAM,
+        ), gates=gates, homework_id=task.id, is_late=late, context_type=SubmissionContextType.TEAM,
             context_org_id=team.org_id, context_team_id=team_id)
         await self._require_dispatcher().dispatch(sub)
         return SubmissionCreatedResponse(submission_id=str(sub.id), status=sub.status)

@@ -7,7 +7,7 @@ from app.models.contest import Contest
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
-from app.enums import ContestVisibility, SubmissionStatus, SubmitType
+from app.enums import ContestVisibility, SubmissionContextType, SubmissionStatus, SubmitType
 from app.models.judge import Submission, SubmissionTestCaseResult
 from app.schemas.judge import CaseResultRow
 from app.models.org import Organization
@@ -140,6 +140,7 @@ class SubmissionRepository:
     async def list_for_team_set(
         self,
         *,
+        team_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
         user_ids: list[uuid.UUID],
         status: SubmissionStatus | None,
@@ -159,6 +160,8 @@ class SubmissionRepository:
         conditions: list = [
             Submission.problem_id.in_(problem_ids),
             Submission.user_id.in_(user_ids),
+            Submission.context_type == SubmissionContextType.TEAM,
+            Submission.context_team_id == team_id,
             Submission.submit_type == SubmitType.PRACTICE,
             Submission.contest_id.is_(None),
         ]
@@ -196,6 +199,7 @@ class SubmissionRepository:
     async def team_member_problem_scores(
         self,
         *,
+        team_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
         user_ids: list[uuid.UUID],
     ) -> dict[tuple[uuid.UUID, uuid.UUID], int]:
@@ -216,6 +220,8 @@ class SubmissionRepository:
                 .where(
                     Submission.user_id.in_(user_ids),
                     Submission.problem_id.in_(problem_ids),
+                    Submission.context_type == SubmissionContextType.TEAM,
+                    Submission.context_team_id == team_id,
                     Submission.submit_type == SubmitType.PRACTICE,
                     Submission.contest_id.is_(None),
                 )

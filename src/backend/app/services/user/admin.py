@@ -1,7 +1,7 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
-from app.enums import UserStatus
+from app.enums import RoleCode, UserStatus
 from app.schemas.user import (
     UserPublic,
 )
@@ -79,6 +79,8 @@ class UserAdminCases:
         target = await self.users.get_by_id(user_id)
         if target is None:
             raise APIError(RESOURCE_NOT_FOUND, "用户不存在", 404)
+        if role_code not in (RoleCode.ADMIN, RoleCode.USER):
+            raise APIError(PARAM_FORMAT_INVALID, f"角色不存在：{role_code}", 400)
         role = await self.roles.get_by_code(role_code)
         if role is None:
             raise APIError(PARAM_FORMAT_INVALID, f"角色不存在：{role_code}", 400)

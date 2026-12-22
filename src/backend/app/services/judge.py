@@ -301,6 +301,8 @@ class SubmissionService(ActorScope):
         if submission is None:
             return None
         return SubmissionBrief(
+            context_type=submission.context_type,
+            context_team_id=submission.context_team_id,
             id=submission.id,
             user_id=submission.user_id,
             problem_id=submission.problem_id,
@@ -318,6 +320,7 @@ class SubmissionService(ActorScope):
     async def list_team_set_summaries(
         self,
         *,
+        team_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
         user_ids: list[uuid.UUID],
         status: SubmissionStatus | None,
@@ -332,6 +335,7 @@ class SubmissionService(ActorScope):
         只读装配为判题域 DTO，避免把提交 / 用户 ORM 暴露给题单域。
         """
         rows, total = await self.submissions.list_for_team_set(
+            team_id=team_id,
             problem_ids=problem_ids,
             user_ids=user_ids,
             status=status,
@@ -361,11 +365,13 @@ class SubmissionService(ActorScope):
     async def team_member_problem_scores(
         self,
         *,
+        team_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
         user_ids: list[uuid.UUID],
     ) -> dict[tuple[uuid.UUID, uuid.UUID], int]:
         """团队题单排行榜：按（成员, 题目）最高分（练习口径）。"""
         return await self.submissions.team_member_problem_scores(
+            team_id=team_id,
             problem_ids=problem_ids,
             user_ids=user_ids,
         )

@@ -174,6 +174,8 @@ async def test_team_invite_requires_same_team_and_team_manager_listing(client, u
     history = (await client.get(f"{ROOT}/me", headers=member_headers)).json()["data"]
     assert history["total"] == 1
     assert [entry["id"] for entry in history["items"]] == [listed["id"]]
+    assert history["items"][0]["locked"] is True
+    assert history["items"][0]["description"] is None and history["items"][0]["logo"] is None
 
 
 async def test_hidden_virtual_history_and_problem_management_require_contest_context(
@@ -214,3 +216,27 @@ async def test_hidden_virtual_history_and_problem_management_require_contest_con
     assert (await client.delete(f"{ROOT}/{cid}/invite-link", headers=admin_headers)).status_code == 200
     assert (await client.get(history, headers=user_headers)).json()["data"]["total"] == 0
     assert (await client.get(f"{virtual_path}/{sid}", headers=user_headers)).status_code == 404
+
+
+async def test_hidden_registration_identifier_follows_admission_then_registration(
+    client, admin_headers, user_headers,
+):
+    payload = _contest_payload(problems=[], start_offset=3600, end_offset=7200, reg_end_offset=3000)
+    payload.update(visibility="unlisted", identifier_prompt="班级与姓名")
+    response = await client.post(ROOT, headers=admin_headers, json=payload)
+    assert response.status_code == 200
+    cid = response.json()["data"]["id"]
+    base = f"{ROOT}/{cid}"
+    edit = f"{base}/registration/identifier"
+    first = {"participant_identifier": "二班 小明"}
+    assert (await client.put(edit, headers=user_headers, json=first)).status_code == 404
+    token = await _renew(client, cid, admin_headers)
+    assert (await _redeem(client, cid, user_headers, token)).status_code == 200
+    assert (await client.put(edit, headers=user_headers, json=first)).status_code == 409
+    assert (await client.post(base + "/register", headers=user_headers, json={})).status_code == 400
+    assert (await client.post(base + "/register", headers=user_headers, json=first)).status_code == 200
+    assert (await client.delete(base + "/invite-link", headers=admin_headers)).status_code == 200
+    # A completed registration remains valid without the invitation and keeps its own label.
+    assert (await client.get(base, headers=user_headers)).json()["data"]["my_participant_identifier"] == "二班 小明"
+    assert (await client.put(edit, headers=user_headers, json={"participant_identifier": "三班 小明"})).status_code == 200
+    assert (await client.get(base, headers=user_headers)).json()["data"]["my_participant_identifier"] == "三班 小明"

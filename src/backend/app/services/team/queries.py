@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 
 from app.access import team_level
-from app.core.exceptions import APIError, AUTH_FORBIDDEN, AUTH_NOT_LOGGED_IN
+from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN
 from app.enums import RoleLevel, TeamMemberStatus, TeamStatus, TeamVisibility
 from app.models.org import Organization
 from app.models.team import Team
@@ -40,15 +40,9 @@ class TeamQueryCases:
     async def get_detail(self, user: User, team_id: uuid.UUID) -> TeamDetail:
         """团队详情（成员可见；非在册成员 2003）。"""
         team = await self._team_or_404(team_id)
-        # 成员判定以 team_members.active 为唯一口径，user_roles 残留不得越权查看
-        if not await self.is_active_member(team.id, user.id):
-            raise APIError(AUTH_FORBIDDEN, "非团队成员", 403)
-        codes = set(await self.roles.get_team_role_codes(user.id, team.id))
-        my_role = (
-            RoleLevel.CREATOR
-            if self._is_creator(team, user.id)
-            else (team_level(codes) or RoleLevel.MEMBER)
-        )
+        await self._require_team_roles(user, team.id, level=RoleLevel.MEMBER)
+        actor = await self._actor_for(user)
+        my_role = team_level(set(await actor.team_role_codes(team.id)))
         count = await self.teams.count_active_members_by_team([team.id])
         org_name = None
         if team.org_id is not None:
@@ -101,16 +95,10 @@ class TeamQueryCases:
         rows, total = await self.teams.list_public(page, page_size, keyword=keyword)
         counts = await self.teams.count_active_members_by_team([t.id for t in rows])
 
-        # 成员判定以 team_members.active 为唯一口径（与 get_detail 权限校验一致）；
-        # user_roles 角色行仅用于细化角色层级——两者混用时角色残留会让卡片显示
-        # 「成员」而详情 2003，且申请按钮被隐藏，用户无法重新加入（回归修复）
-        member_team_ids: set[uuid.UUID] = set()
-        role_map: dict[uuid.UUID, set[str]] = {}
+        role_map = {}
         if user is not None and rows:
-            team_ids = [t.id for t in rows]
-            member_team_ids = await self.teams.active_member_team_ids(user.id, team_ids)
-            role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
-        return to_summaries(rows, counts, role_map, user=user, member_team_ids=member_team_ids), total
+            role_map = await self.roles.get_team_roles_for_teams(user.id, [t.id for t in rows])
+        return to_summaries(rows, counts, role_map), total
 
     async def admin_list_teams(
         self,
@@ -174,7 +162,7 @@ class TeamViewCases:
         team_ids = [t.id for t in rows]
         counts = await self.teams.count_active_members_by_team(team_ids)
         role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
-        return to_summaries(rows, counts, role_map, user=user, default_member=True)
+        return to_summaries(rows, counts, role_map)
 
     async def _assemble_members(
         self, team: Team, status: str | None, page: int, page_size: int, keyword: str | None = None

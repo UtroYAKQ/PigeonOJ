@@ -55,6 +55,7 @@ async function submit(): Promise<void> {
   try {
     const contest = await createTeamContest(teamId, {
       title: form.title.trim(),
+      identifier_prompt: form.identifierPrompt,
       description: form.description.trim() || undefined,
       rule_type: form.rule_type,
       visibility: form.visibility,

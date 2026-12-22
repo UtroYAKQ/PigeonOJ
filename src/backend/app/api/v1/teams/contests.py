@@ -21,6 +21,9 @@ from app.schemas.contest import (
     ContestExtend,
     ContestProblemItemOut,
     ContestSubmissionItem,
+    ContestRegistrationIn,
+    RegistrationIdentifierIn,
+    AdminContestRegistration,
     ContestSummary,
     ContestUpdate,
     FreezeTimeUpdate,
@@ -99,11 +102,35 @@ async def register_team_contest(
     team_id: uuid.UUID,
     contest_id: uuid.UUID,
     contest_team: ContestTeamCasesDep,
+    body: ContestRegistrationIn | None = None,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
     """团队比赛报名（成员门 + 归属校验后走比赛报名，叠加团队成员校验）。"""
-    await contest_team.register_contest(user, team_id, contest_id)
+    await contest_team.register_contest(user, team_id, contest_id, body.participant_identifier if body else None)
     return ok(None)
+
+
+@router.put("/{team_id}/contests/{contest_id}/registration/identifier", response_model=ApiResponse[None])
+async def update_registration_identifier(
+    team_id: uuid.UUID,
+    contest_id: uuid.UUID,
+    body: RegistrationIdentifierIn,
+    contest_team: ContestTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    await contest_team.update_participant_identifier(user, team_id, contest_id, body.participant_identifier)
+    return ok(None)
+
+
+@router.get("/{team_id}/contests/{contest_id}/registrations", response_model=ApiResponse[PaginatedResponse[AdminContestRegistration]])
+async def team_registration_roster(
+    team_id: uuid.UUID, contest_id: uuid.UUID, contest_team: ContestTeamCasesDep,
+    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+    keyword: str | None = Query(None, max_length=64), user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[AdminContestRegistration]]:
+    rows, total = await contest_team.list_registrations(user, team_id, contest_id, page=page, page_size=page_size, keyword=keyword)
+    return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=page_size))
+
 
 @router.get(
     "/{team_id}/contests/{contest_id}/problems",

@@ -3,7 +3,7 @@
  */
 
 export type LanguageScope = 'default' | 'sql' | ProblemLanguage[]
-export type ProblemLanguage = 'python3.12' | 'cpp17' | 'java21' | 'sqlite'
+export type ProblemLanguage = 'python3.12' | 'cpp17' | 'java21' | 'sqlite' | 'php8.3'
 
 /** 标签（GET /problems/tags 公开激活列表；/admin/tags 管理全量） */
 export interface ProblemTagItem {
@@ -36,6 +36,10 @@ export interface ProblemSummary {
   tags?: ProblemTagItem[]
 }
 
+export type BookmarkItem =
+  | (ProblemSummary & { locked: false })
+  | (Pick<ProblemSummary, 'id' | 'title'> & { locked: true })
+
 export interface ProblemSample {
   name: string
   input: string
@@ -58,6 +62,7 @@ export interface ProblemDetail extends ProblemSummary {
   allowed_languages?: LanguageScope
   pending_languages?: LanguageScope | null
   has_sqlite_standard?: boolean
+  practice_team_id?: string | null
   /** 题目背景（必填；存量数据为「无」） */
   background: string
   description: string
@@ -100,6 +105,7 @@ export interface ProblemSpj {
 
 export type ProblemPackageFormat = 'fps' | 'polygon' | 'icpc'
 export type ProblemImportFormat = 'auto' | 'fps' | 'loj' | 'polygon' | 'icpc'
+export type ProblemImportVisibility = 'public' | 'private'
 export type KattisPackageVersion = '2025-09' | 'legacy-icpc'
 
 /** 题目包导入单题结果（POST /admin/problems/import；docs/contracts.md §7.8） */

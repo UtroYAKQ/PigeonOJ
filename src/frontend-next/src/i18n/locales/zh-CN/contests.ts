@@ -1,5 +1,15 @@
 ﻿export default {
   contests: {
+    identifier: {
+      label: '参赛标识',
+      enable: '启用参赛标识',
+      requirements: '填写要求',
+      example: '例如：班级＋姓名，如「软开二班王小明」',
+      notice: '该标识将显示在本场比赛的榜单上。',
+      edit: '修改参赛标识',
+      search: '搜索昵称或参赛标识',
+      locked: '已有选手报名，不可更改本场填写要求。',
+    },
     virtual: {
       pending: '等待评测结果',
       title: '虚拟参赛',

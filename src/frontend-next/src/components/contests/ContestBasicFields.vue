@@ -13,6 +13,7 @@ import DateTimeField from '@/components/common/DateTimeField.vue'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -34,6 +35,7 @@ interface Props {
   /** 表单模型（父页面持有，字段由本组件就地更新） */
   form: ContestBasicFormState
   /** 字段 id 前缀，避免同页重复 */
+  identifierLocked?: boolean
   idPrefix?: string
   /** 是否展示比赛头像（团队赛不展示） */
   showLogo?: boolean
@@ -249,6 +251,28 @@ function setTime(key: ContestTimeKey, value: number | null): void {
               {{ t('contests.list.freezeHint') }}
             </p>
           </div>
+        </div>
+        <div class="grid max-w-xl gap-3">
+          <div class="flex items-center gap-3">
+            <Switch
+              :id="`${idPrefix}-identifier`"
+              :model-value="form.identifierPrompt != null"
+              :disabled="identifierLocked"
+              @update:model-value="form.identifierPrompt = $event ? '' : null"
+            />
+            <Label :for="`${idPrefix}-identifier`">{{ t('contests.identifier.enable') }}</Label>
+          </div>
+          <div v-if="form.identifierPrompt != null" class="grid gap-2">
+            <Label :for="`${idPrefix}-identifier-prompt`">{{ t('contests.identifier.requirements') }}</Label>
+            <Input
+              :id="`${idPrefix}-identifier-prompt`"
+              v-model="form.identifierPrompt"
+              :disabled="identifierLocked"
+              :maxlength="256"
+              :placeholder="t('contests.identifier.example')"
+            />
+          </div>
+          <p v-if="identifierLocked" class="text-xs text-muted-foreground">{{ t('contests.identifier.locked') }}</p>
         </div>
       </div>
     </section>

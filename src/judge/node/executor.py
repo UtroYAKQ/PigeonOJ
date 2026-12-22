@@ -25,7 +25,8 @@ from typing import Iterator, Literal, Sequence
 
 from sqlite_judge import SQLiteCase, run_sqlite
 
-Language = Literal["python3.12", "cpp17", "java21", "sqlite"]
+Language = Literal["python3.12", "cpp17", "java21", "sqlite", "php8.3"]
+PHP_BINARY = "/usr/bin/php8.3"
 
 
 @dataclass(frozen=True)
@@ -1396,6 +1397,12 @@ def _commands(
     """
     if language == "sqlite":
         return "Main.sql", ["/usr/bin/python3.12", "-I", "-S", f"{prog_dir}/sqlite_runner.py"], None
+    if language == "php8.3":
+        # Lint once, then use the same source for each case. Keep diagnostics off
+        # contestant stdout; resource enforcement belongs to isolate/cgroup.
+        main = f"{prog_dir}/Main.php"
+        cli = [PHP_BINARY, "-n", "-d", "display_errors=stderr", "-d", "log_errors=0"]
+        return "Main.php", [*cli, "-d", "memory_limit=-1", main], [*cli, "-l", main]
     if language == "python3.12":
         return "Main.py", ["/usr/bin/python3.12", f"{prog_dir}/Main.py"], None
     if language == "cpp17":

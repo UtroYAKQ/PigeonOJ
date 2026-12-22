@@ -138,6 +138,7 @@ async def test_import_zip_creates_published_and_draft(client, admin_headers, fak
     assert row is not None and str(row.id) == pid
     assert len(row.active_case_ids) == 2  # 1 组内嵌 + 2 组 test_input/test_output 对
     assert row.status == "published" and row.verified_at is not None
+    assert row.visibility == "public"
     assert row.owner_id is not None
     # imported published 是「已验题」状态：samples_updated_at 不得晚于 verified_at
     #（否则测 needs_reverification 误判「需重新验题」，见 problem.py needs_reverification）
@@ -147,6 +148,51 @@ async def test_import_zip_creates_published_and_draft(client, admin_headers, fak
 
     draft = await _problem_by_title("FPS 无点题")
     assert draft is not None and draft.status == "draft"
+
+
+@pytest.mark.asyncio
+async def test_import_private_applies_to_every_new_problem(
+    client, admin_headers, user_headers, fake_storage,
+):
+    xml = _fps_xml([_fps_item("私有导入发布题"), _fps_item("私有导入草稿题", tests=0)])
+    resp = await client.post(
+        "/api/v1/admin/problems/import?visibility=private",
+        files={"file": ("fps.zip", _zip_bytes(xml), "application/zip")},
+        headers=admin_headers,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    items = resp.json()["data"]["results"]
+    assert [(item["title"], item["status"]) for item in items] == [
+        ("私有导入发布题", "published"), ("私有导入草稿题", "draft"),
+    ]
+    for item in items:
+        path = f"/api/v1/problems/{item['problem_id']}"
+        owner_view = await client.get(path, headers=admin_headers)
+        assert owner_view.json()["data"]["visibility"] == "private"
+        public_view = await client.get(path, headers=user_headers)
+        assert public_view.json()["code"] == 2003
+
+    duplicate = await client.post(
+        "/api/v1/admin/problems/import?visibility=public",
+        files={"file": ("fps.zip", _zip_bytes(xml), "application/zip")},
+        headers=admin_headers,
+    )
+    assert [item["status"] for item in duplicate.json()["data"]["results"]] == [
+        "duplicate", "duplicate",
+    ]
+    assert (await _problem_by_title("私有导入发布题")).visibility == "private"
+
+
+@pytest.mark.asyncio
+async def test_import_rejects_unsupported_visibility(client, admin_headers):
+    resp = await client.post(
+        "/api/v1/admin/problems/import?visibility=org_visible",
+        files={"file": ("fps.xml", _fps_xml([_fps_item("无效可见性导入")]), "text/xml")},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 400
+    assert resp.json()["code"] == 1001
+    assert await _problem_by_title("无效可见性导入") is None
 
 
 @pytest.mark.asyncio

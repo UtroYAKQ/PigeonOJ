@@ -13,6 +13,7 @@ import type {
 } from '@/types'
 
 export interface Attempt {
+  locked?: boolean
   id: string
   contest_id: string
   title: string

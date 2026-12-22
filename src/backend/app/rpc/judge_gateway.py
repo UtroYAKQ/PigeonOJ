@@ -166,7 +166,7 @@ class GatewayTimeoutError(RuntimeError):
 
 class NodeConnection:
     def __init__(self, node_id: str, name: str, capacity: int, version: str, supports_spj: bool = False,
-                 supports_sqlite: bool = False) -> None:
+                 supports_sqlite: bool = False, supports_php83: bool = False) -> None:
         self.node_id = node_id
         self.name = name or node_id
         self.capacity = max(1, capacity)
@@ -174,6 +174,7 @@ class NodeConnection:
         # 节点能力位：true = 支持编译并运行 SPJ 特判程序（Register.supports_spj）
         self.supports_spj = supports_spj
         self.supports_sqlite = supports_sqlite
+        self.supports_php83 = supports_php83
         self.outbox: asyncio.Queue[judge_pb2.ServerMessage | None] = asyncio.Queue()
         # 正式判题 in-flight（submission_id 字符串）；自测任务另有 pending_runs，不与提交混用命名空间
         self.inflight: set[str] = set()
@@ -191,6 +192,13 @@ class NodeConnection:
         # 最近一次收到上行消息的时刻（monotonic 秒 + UTC 墙钟）：判活与管理页 last_heartbeat_at 依据
         self.last_seen = time.monotonic()
         self.last_seen_at = datetime.now(timezone.utc)
+
+    def supports_language(self, language: str) -> bool:
+        if language == "sqlite":
+            return self.supports_sqlite
+        if language == "php8.3":
+            return self.supports_php83
+        return True  # Baseline runtimes supported by legacy nodes.
 
     def touch(self) -> None:
         """收到任一上行消息（心跳 / 判题结果 / 自测结果）时刷新活跃时刻。"""
@@ -562,6 +570,7 @@ class JudgeGatewayService(judge_pb2_grpc.JudgeGatewayServicer):
             version=first.register.version or "",
             supports_spj=first.register.supports_spj,
             supports_sqlite=first.register.supports_sqlite,
+            supports_php83=first.register.supports_php83,
         )
         REGISTRY.register(conn)
         await REGISTRY.redis_heartbeat(conn)
@@ -717,7 +726,7 @@ async def send_job(node_id: str, job: jobs.JobBundle | uuid.UUID) -> bool:
             bundle = await jobs.build_job_bundle(db, job)
             if bundle is None:
                 return False
-    if bundle.language == "sqlite" and not conn.supports_sqlite:
+    if not conn.supports_language(bundle.language) or (bundle.spj and not conn.supports_spj):
         return False
     # 先登记再投递：节点收到作业后可能立即 FetchProblemData，白名单必须已可见
     conn.inflight.add(sid_str)
@@ -944,16 +953,17 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
         context = await jobs.load_dispatch_context(db, submission_id)
         if context is None:
             return None
-        if context.submission.language == "sqlite":
-            nodes = [n for n in nodes if n.supports_sqlite]
-            if not nodes:
-                if not any(n.supports_sqlite for n in _live_nodes()):
-                    await jobs.fail_unsupported(submission_id, "no judge node supports SQLite")
-                return None
+        language = context.submission.language
+        nodes = [n for n in nodes if n.supports_language(language)]
+        if not nodes:
+            if not any(n.supports_language(language) for n in _live_nodes()):
+                label = {"sqlite": "SQLite", "php8.3": "PHP 8.3"}.get(language, language)
+                await jobs.fail_unsupported(submission_id, f"no judge node supports {label}")
+            return None
         if context.spj:
             nodes = _available_nodes([n for n in nodes if n.supports_spj])
             if not nodes:
-                if not any(n.supports_spj for n in _live_nodes()):
+                if not any(n.supports_language(language) and n.supports_spj for n in _live_nodes()):
                     await jobs.fail_no_spj_node(submission_id)
                 return None
         bundle = await jobs.build_job_bundle(db, submission_id, context=context)
@@ -1038,9 +1048,7 @@ async def dispatch_run_code(
 
 async def run_with_limits(language: str, code: bytes, stdin_data: bytes,
                           max_concurrent: int, limits: jobs.ResourceLimits) -> jobs.RunCodeOutcome:
-    live = _live_nodes()
-    if language == "sqlite":
-        live = [node for node in live if node.supports_sqlite]
+    live = [node for node in _live_nodes() if node.supports_language(language)]
     if not live:
         raise GatewayUnavailableError("no judge node online")
     if await active_judge_count() >= max(1, max_concurrent):

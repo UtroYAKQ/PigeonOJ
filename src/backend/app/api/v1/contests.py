@@ -34,6 +34,8 @@ from app.schemas.contest import (
     ContestInviteRedeem,
     ContestProblemItemOut,
     ContestSubmissionItem,
+    ContestRegistrationIn,
+    RegistrationIdentifierIn,
     ContestSummary,
     ContestUpdate,
     FreezeTimeUpdate,
@@ -279,10 +281,22 @@ async def redeem_contest_invite(
 async def register_contest(
     contest_id: uuid.UUID,
     service: ContestServiceDep,
+    body: ContestRegistrationIn | None = None,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
     """报名（公开比赛；重复 3003，截止 3002）。"""
-    await service.register(user, contest_id)
+    await service.register(user, contest_id, body.participant_identifier if body else None)
+    return ok(None)
+
+
+@router.put("/{contest_id}/registration/identifier", response_model=ApiResponse[None])
+async def update_registration_identifier(
+    contest_id: uuid.UUID,
+    body: RegistrationIdentifierIn,
+    service: ContestServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[None]:
+    await service.update_participant_identifier(user, contest_id, body.participant_identifier)
     return ok(None)
 
 

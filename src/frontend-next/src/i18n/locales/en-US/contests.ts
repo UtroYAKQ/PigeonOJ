@@ -1,5 +1,15 @@
 ﻿export default {
   contests: {
+    identifier: {
+      label: 'Participant label',
+      enable: 'Enable participant labels',
+      requirements: 'Instructions',
+      example: 'Example: enter your class and name',
+      notice: 'Your label will be shown on this contest’s standings.',
+      edit: 'Edit participant label',
+      search: 'Search nickname or participant label',
+      locked: 'These settings are locked after the first registration.',
+    },
     virtual: {
       pending: 'Waiting for judging',
       title: 'Virtual participation',

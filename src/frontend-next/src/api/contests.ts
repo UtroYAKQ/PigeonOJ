@@ -56,8 +56,12 @@ export function redeemContestInviteLink(
 }
 
 /** 报名（重复 3003，截止 3002） */
-export function registerContest(id: string): Promise<null> {
-  return apiRequest('POST', `/contests/${id}/register`)
+export function updateParticipantIdentifier(id: string, value: string): Promise<null> {
+  return apiRequest('PUT', `/contests/${id}/registration/identifier`, { participant_identifier: value })
+}
+
+export function registerContest(id: string, value?: string): Promise<null> {
+  return apiRequest('POST', `/contests/${id}/register`, value == null ? undefined : { participant_identifier: value })
 }
 
 /** 比赛题目列表（已报名 + 开赛后） */

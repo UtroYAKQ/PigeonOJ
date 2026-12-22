@@ -2,6 +2,7 @@
  * 团队模块 API（docs/contracts.md §6）。
  * 团队角色经后端 user_roles（scope='team'）判定；前端按 TeamDetail.my_role 控制交互显隐。
  */
+import type { AdminContestRegistration } from './admin'
 import { apiRequest } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
@@ -395,8 +396,16 @@ export function updateTeamContest(
   return apiRequest('PUT', `/teams/${teamId}/contests/${contestId}`, body)
 }
 
-export function registerTeamContest(teamId: string, contestId: string): Promise<null> {
-  return apiRequest('POST', `/teams/${teamId}/contests/${contestId}/register`)
+export function listTeamContestRegistrations(teamId: string, contestId: string, query: { page: number; page_size: number; keyword?: string }) {
+  return apiRequest<PageResult<AdminContestRegistration>>('GET', `/teams/${teamId}/contests/${contestId}/registrations${buildQuery(query)}`)
+}
+
+export function updateTeamParticipantIdentifier(teamId: string, contestId: string, value: string): Promise<null> {
+  return apiRequest('PUT', `/teams/${teamId}/contests/${contestId}/registration/identifier`, { participant_identifier: value })
+}
+
+export function registerTeamContest(teamId: string, contestId: string, value?: string): Promise<null> {
+  return apiRequest('POST', `/teams/${teamId}/contests/${contestId}/register`, value == null ? undefined : { participant_identifier: value })
 }
 
 export function listTeamContestProblems(

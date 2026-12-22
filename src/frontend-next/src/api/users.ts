@@ -41,7 +41,7 @@ export function getMyStats() {
   return apiRequest<UserStats>('GET', '/users/me/stats')
 }
 
-/** GET /users/me/problems/{id} — 个人中心题目豁免入口（本人提交/收藏过的题目） */
+/** GET /users/me/problems/{id} — 个人中心题目权限校验入口（本人提交/收藏过的题目） */
 export function getUserEnteredProblem(problemId: string): Promise<ProblemDetail> {
   return apiRequest('GET', `/users/me/problems/${problemId}`)
 }

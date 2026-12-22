@@ -8,7 +8,7 @@ from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.team import Team
 from app.models.user import User
-from app.repositories.contest import current_team_contest_membership, participant_contest_visibility
+from app.repositories.contest import participant_history_visible
 from app.repositories.contest_submission import ContestSubmissionRow
 
 
@@ -66,7 +66,7 @@ class VirtualRepository:
     async def history(self, uid, page, size, keyword):
         query = self._mine(uid).add_columns(Contest.title, Contest.team_id, Contest.logo).join(
             Contest, Contest.id == VirtualSession.contest_id
-        ).where(current_team_contest_membership(uid), participant_contest_visibility(uid))
+        ).where(participant_history_visible(uid))
         if keyword:
             query = query.where(Contest.title.ilike(f"%{keyword}%"))
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))

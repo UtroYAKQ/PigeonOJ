@@ -28,7 +28,7 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'end_time' | 'status' | 'board_frozen'>
+    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'end_time' | 'status' | 'board_frozen' | 'identifier_prompt'>
     teamId: string | null
     contextBase: string
     active: boolean
@@ -133,6 +133,7 @@ interface BoardRowView {
   rank: number
   user_id: string
   nickname: string
+  participant_identifier?: string | null
   solved: number
   metric: number
   cells: BoardCellData[]
@@ -152,12 +153,14 @@ const rows = computed<BoardRowView[]>(() => {
     rank: row.rank,
     user_id: row.user_id,
     nickname: row.nickname,
+    participant_identifier: row.participant_identifier,
     solved: row.solved,
     metric: isAcm.value ? row.total_penalty : row.total_score,
     cells: row.cells,
   }))
 })
 
+const showIdentifier = computed(() => !props.virtualBoard && props.detail.identifier_prompt != null)
 const filteredRows = computed<BoardRowView[]>(() => {
   const meId = userStore.user?.id
   let list = rows.value
@@ -168,7 +171,7 @@ const filteredRows = computed<BoardRowView[]>(() => {
   }
   const needle = keyword.value.trim().toLowerCase()
   if (!needle) return list
-  return list.filter((row) => row.nickname.toLowerCase().includes(needle))
+  return list.filter((row) => row.nickname.toLowerCase().includes(needle) || (showIdentifier.value && row.participant_identifier?.toLowerCase().includes(needle)))
 })
 
 const pagedRows = computed<BoardRowView[]>(() => {
@@ -184,6 +187,7 @@ const meRow = computed<BoardRowView | null>(() => {
     rank: me.rank,
     user_id: me.user_id,
     nickname: me.nickname,
+    participant_identifier: me.participant_identifier,
     solved: me.solved,
     metric: isAcm.value ? me.total_penalty : me.total_score,
     cells: me.cells,
@@ -254,6 +258,12 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       cellClass: 'tabular-nums font-medium',
     },
   ]
+  if (showIdentifier.value) list.splice(2, 0, {
+    key: 'participant_identifier',
+    title: t('contests.identifier.label'),
+    width: '155px',
+    cell: row => h(OverflowText, { text: row.participant_identifier || '—' }),
+  })
   headerCells.forEach((cell, index) => {
     const letter = cell.letter ?? String(index + 1)
     const title =
@@ -395,7 +405,7 @@ onBeforeUnmount(stopPolling)
   <div class="flex min-h-0 flex-1 flex-col gap-2.5">
     <SearchFilterBar
       :keyword="keyword"
-      :placeholder="t('contests.board.search')"
+      :placeholder="t(showIdentifier ? 'contests.identifier.search' : 'contests.board.search')"
       @update:keyword="keyword = $event"
       @search="onSearch"
       @reset="onSearch"
@@ -423,6 +433,7 @@ onBeforeUnmount(stopPolling)
 
     <PaginatedTable
       :columns="columns"
+      :min-width="showIdentifier ? `${580 + (board?.rows[0]?.cells.length ?? 0) * 84}px` : undefined"
       :data="displayRows"
       :loading="loading"
       :total="filteredRows.length"

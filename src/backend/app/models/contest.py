@@ -36,6 +36,8 @@ class Contest(Base):
     description: Mapped[str | None] = mapped_column(Text)
     # 比赛头像（Markdown 图片 URL 语义，经 /files/upload/image 上传；前端卡片 / 详情横幅展示）
     logo: Mapped[str | None] = mapped_column(String(512))
+    # NULL: not collected; empty string: enabled with no extra instructions.
+    identifier_prompt: Mapped[str | None] = mapped_column(String(256))
     contest_type: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=ContestType.PUBLIC
     )
@@ -109,6 +111,7 @@ class ContestRegistration(Base):
         UUID(as_uuid=True), ForeignKey("contests.id"), nullable=False
     )
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    participant_identifier: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=RegistrationStatus.REGISTERED
     )

@@ -1885,6 +1885,19 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
     async with SessionLocal() as db:
         submission = await db.get(Submission, uuid_mod.UUID(response.json()["data"]["submission_id"]))
         assert str(submission.context_team_id) == tid and submission.context_type == "team"
+        db.add(ContestRegistration(contest_id=uuid_mod.UUID(cid), user_id=uuid_mod.UUID(uid)))
+        await db.commit()
+
+    for locked in (False, True):
+        if locked:
+            response = await client.delete(f"/api/v1/teams/{tid}", headers=user_headers)
+            assert response.json()["code"] == 0
+        for suffix in ("", "/virtual-sessions"):
+            listing = await client.get("/api/v1/contests/me" + suffix, headers=user_headers)
+            assert listing.json()["data"]["items"][0]["locked"] is locked
+    assert (await client.get(f"{root}/{sid}", headers=user_headers)).json()["code"] == 2003
+    detail = await client.get(f"/api/v1/teams/{tid}/contests/{cid}", headers=user_headers)
+    assert detail.json()["code"] != 0
 
 async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_headers):
     from app.models.contest import VirtualSession

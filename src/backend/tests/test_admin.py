@@ -113,6 +113,9 @@ async def test_admin_set_roles(client: httpx.AsyncClient, admin_headers: dict[st
     assert resp.json()["code"] == 0
     me = (await client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})).json()["data"]
     assert me["roles"] == ["user"]
+    for code in ("team_admin", "org_member"):
+        resp = await client.put(f"/api/v1/admin/users/{uid}/roles", json={"role_id": code}, headers=admin_headers)
+        assert resp.json()["code"] == 1001
     # 非法角色 → 1001
     resp = await client.put(f"/api/v1/admin/users/{uid}/roles", json={"role_id": "superman"}, headers=admin_headers)
     assert resp.json()["code"] == 1001

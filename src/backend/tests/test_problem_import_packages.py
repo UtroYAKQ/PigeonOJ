@@ -34,7 +34,7 @@ def _export_item(title: str) -> ExportItem:
 async def test_import_polygon_package(client, admin_headers, fake_storage):
     payload = build_polygon_package(_export_item("API Polygon 题"))
     resp = await client.post(
-        "/api/v1/admin/problems/import?format=polygon",
+        "/api/v1/admin/problems/import?format=polygon&visibility=private",
         files={"file": ("polygon.zip", payload, "application/zip")},
         headers=admin_headers,
     )
@@ -44,6 +44,8 @@ async def test_import_polygon_package(client, admin_headers, fake_storage):
     item = body["data"]["results"][0]
     assert item["status"] == "published"
     assert item["title"] == "API Polygon 题"
+    detail = await client.get(f"/api/v1/problems/{item['problem_id']}", headers=admin_headers)
+    assert detail.json()["data"]["visibility"] == "private"
 
 
 @pytest.mark.asyncio

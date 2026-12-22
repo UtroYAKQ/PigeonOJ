@@ -86,11 +86,16 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
     key: 'problem_title',
     title: t('userStats.problem'),
     cell: (row) =>
-      h(
+      row.locked ? h('span', {
+        class: 'text-muted-foreground',
+        title: t('wrongBook.lockedHint'),
+        onClick: (event: MouseEvent) => event.stopPropagation(),
+      }, [row.problem_title, ' · ', t('wrongBook.locked')]) : h(
         'button',
         {
           type: 'button',
           class: 'max-w-full truncate text-left font-medium hover:underline',
+          onKeydown: (event: KeyboardEvent) => event.stopPropagation(),
           onClick: (event: MouseEvent) => {
             event.stopPropagation()
             openProblem(row)
