@@ -1,12 +1,10 @@
 """比赛域提交：赛内交题与提交记录查询。"""
 from __future__ import annotations
 import uuid
-from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
+from app.core.exceptions import APIError, RESOURCE_STATE_CONFLICT
 from app.enums import (
-    ProblemVisibility,
     SubmissionContextType,
 )
-from app.models.problem import Problem
 from app.models.user import User
 from app.access import Action, Capability
 from app.schemas.judge import SubmissionCreatedResponse
@@ -30,15 +28,7 @@ class ContestSubmissionCases:
         """
         contest = await self._get_contest(contest_id)
         decision = await self._contest_decision(user, contest, Action.SUBMIT)
-        if await self.repo.get_contest_problem(contest.id, problem_id) is None:
-            raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
-        problem_decision = await self._contest_decision(
-            user, contest, Action.VIEW_PROBLEMS
-        )
-        if not problem_decision.can(Capability.VIEW_ALL_PROBLEMS):
-            problem = await self.db.get(Problem, problem_id)
-            if problem is None or problem.visibility != ProblemVisibility.PUBLIC:
-                raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
+        await self._contest_problem_gates(contest, user, problem_id)
         pre = decision.can(Capability.PRE_TEST)
         if test_only and not pre:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛阶段已变化，请刷新页面", 400)

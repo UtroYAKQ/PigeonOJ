@@ -9,15 +9,15 @@ from app.services.user.base import UserBase
 from app.services.user.problem_entry import UserProblemEntryCases
 from app.services.user.profile import UserProfileCases
 from app.services.user.social import UserSocialCases
-from app.services.user.stats import UserStatsCases
+from app.services.user.stats import UserStatsCases, UserSubmissionCases
 
 
 class UserService(UserBase, UserProfileCases, UserStatsCases, UserAdminCases, UserSocialCases):
     pass
 
 
-class UserEntryService(UserBase, UserProblemEntryCases):
-    """个人中心题目豁免入口专用服务：构造期强制要求题目详情端口。"""
+class UserEntryService(UserBase, UserProblemEntryCases, UserSubmissionCases):
+    """个人中心题目权限校验入口专用服务：构造期强制要求题目详情端口。"""
 
     def __init__(self, db: AsyncSession, *, problem_detail: ProblemDetailPort) -> None:
         if problem_detail is None:

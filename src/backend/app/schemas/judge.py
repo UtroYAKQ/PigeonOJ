@@ -119,6 +119,8 @@ class SubmissionBrief:
     problem_id: uuid.UUID
     submit_type: SubmitType
     contest_id: uuid.UUID | None
+    context_type: str
+    context_team_id: uuid.UUID | None
 
 
 @dataclass(frozen=True)

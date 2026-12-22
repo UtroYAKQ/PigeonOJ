@@ -10,6 +10,7 @@ import type {
   ProblemListQuery,
   ProblemSpj,
   ProblemSubmissionItem,
+  BookmarkItem,
   ProblemSummary,
   ProblemTagItem,
   ProblemTestCase,
@@ -209,10 +210,10 @@ export function submitVerifyCode(
 ): Promise<{ submission_id: string; status: string }> {
   return apiRequest('POST', `/problems/${id}/verify`, body)
 }
-/** 错题本：当前用户收藏且仍可见的题目（分页 + 名称搜索） */
+/** 错题本：当前用户收藏的题目，含锁定记录（分页 + 名称搜索） */
 export function listBookmarks(
   query: { page: number; page_size: number; keyword?: string } = { page: 1, page_size: 20 },
-): Promise<PageResult<ProblemSummary>> {
+): Promise<PageResult<BookmarkItem>> {
   return apiRequest('GET', `/problems/bookmarks${buildQuery(query)}`)
 }
 

@@ -83,8 +83,8 @@ class ProblemSetBase(ActorScope):
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
-        if problem_set.org_id is not None:
-            # 组织题单是组织封闭空间，不走全局题单统一入口（仅 /orgs/{id}/problem-sets*）
+        if problem_set.org_id is not None or problem_set.team_id is not None:
+            # 组织与团队题单仅在各自的上下文开放。
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
         await require(
             self._access,

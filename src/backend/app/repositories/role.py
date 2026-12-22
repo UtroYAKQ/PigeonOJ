@@ -7,7 +7,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enums import RoleCode, UserRoleScope
+from app.enums import RoleCode, TeamMemberStatus, TeamStatus, UserRoleScope
+from app.models.team import Team, TeamMember
 from app.models.user import Role, UserRole
 
 
@@ -86,17 +87,9 @@ class RoleRepository:
     # ---- 团队作用域授权（scope='team'、object_id=team_id，docs/contracts.md §6） ----
 
     async def get_team_role_codes(self, user_id: uuid.UUID, team_id: uuid.UUID) -> list[str]:
-        """读取用户在指定团队的角色 code 列表。"""
-        stmt = (
-            select(Role.code)
-            .join(UserRole, UserRole.role_id == Role.id)
-            .where(
-                UserRole.user_id == user_id,
-                UserRole.scope == UserRoleScope.TEAM,
-                UserRole.object_id == team_id,
-            )
-        )
-        return list((await self.db.execute(stmt)).scalars().all())
+        """单团队和批量授权共用有效成员判定。"""
+        roles = await self.get_team_roles_for_teams(user_id, [team_id])
+        return list(roles[team_id])
 
     async def get_team_roles_for_teams(
         self, user_id: uuid.UUID, team_ids: list[uuid.UUID]
@@ -107,7 +100,12 @@ class RoleRepository:
         stmt = (
             select(UserRole.object_id, Role.code)
             .join(Role, Role.id == UserRole.role_id)
+            .join(Team, Team.id == UserRole.object_id)
+            .join(TeamMember, TeamMember.team_id == Team.id)
             .where(
+                Team.status == TeamStatus.ACTIVE,
+                TeamMember.user_id == user_id,
+                TeamMember.status == TeamMemberStatus.ACTIVE,
                 UserRole.user_id == user_id,
                 UserRole.scope == UserRoleScope.TEAM,
                 UserRole.object_id.in_(team_ids),

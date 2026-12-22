@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contest import Contest, ContestProblem, VirtualParticipant, VirtualSession
 from app.models.judge import Submission
 from app.models.problem import Problem
-from app.models.team import Team, TeamMember
+from app.models.team import Team
 from app.models.user import User
 from app.repositories.contest_submission import ContestSubmissionRow
 
@@ -63,12 +63,9 @@ class VirtualRepository:
         await self.enroll(session, session.user_id, session.created_at)
 
     async def history(self, uid, page, size, keyword):
-        teams = select(TeamMember.team_id).where(
-            TeamMember.user_id == uid, TeamMember.status == "active"
-        )
         query = self._mine(uid).add_columns(Contest.title, Contest.team_id, Contest.logo).join(
             Contest, Contest.id == VirtualSession.contest_id
-        ).where(Contest.team_id.is_(None) | Contest.team_id.in_(teams))
+        )
         if keyword:
             query = query.where(Contest.title.ilike(f"%{keyword}%"))
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))

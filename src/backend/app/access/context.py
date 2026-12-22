@@ -44,6 +44,8 @@ def team_role_allows(codes: set[str], level: str) -> bool:
         return RoleCode.TEAM_CREATOR in codes
     if level == RoleLevel.ADMIN:
         return bool({RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN} & codes)
+    if level != RoleLevel.MEMBER:
+        return False
     return bool(
         {RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN, RoleCode.TEAM_MEMBER} & codes
     )
@@ -53,7 +55,7 @@ def org_role_allows(codes: set[str], level: str) -> bool:
     """组织层级判定：admin ⊇ member。"""
     if level == RoleLevel.ADMIN:
         return RoleCode.ORG_ADMIN in codes
-    return bool({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes)
+    return level == RoleLevel.MEMBER and bool({RoleCode.ORG_ADMIN, RoleCode.ORG_MEMBER} & codes)
 
 
 SubmissionScope = Literal["own", "all", "denied"]
@@ -245,6 +247,8 @@ class Actor:
         include_site_admin: bool = True,
     ) -> bool:
         """组织角色判定；站点 admin 默认视同拥有全部组织权限（docs/contracts.md §5.4）。"""
+        if level not in (RoleLevel.ADMIN, RoleLevel.MEMBER):
+            return False
         if include_site_admin and self.is_admin:
             return True
         if self.user is None:

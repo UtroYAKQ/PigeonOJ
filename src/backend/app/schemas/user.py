@@ -166,6 +166,8 @@ class ActivityDayOut(BaseModel):
 class RecentSubmissionOut(BaseModel):
     """个人最近提交摘要。"""
 
+    locked: bool = False
+
     id: str
     problem_id: str
     problem_title: str

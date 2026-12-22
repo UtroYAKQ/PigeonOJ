@@ -172,6 +172,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - 虚拟赛点题跳到同一比赛上下文下的独立写题工作台，浏览器返回会回到本场题目列表。旧的 task 深链在核对场次和题号后跳转到独立页；写题按钮文案、专属提交接口和场次草稿不变，提交成功后像正式赛一样进入独立评测页，只通过本场虚拟赛接口读取结果。写题页的「我的提交」仍打开本场提交记录。
 - 团队详情的内容分区（成员 / 题目 / 题单 / 比赛 / 邀请 / 设置）同样同步 `?tab=`：默认成员 tab 不写 query，切换用 `router.push`；邀请 tab 对非管理者不可见，回落成员 tab 用 `router.replace`；深链不可见 tab 在团队加载完成后校正；团队信息区块仅团队管理者可见，设置 tab 对普通成员保留退出入口
 - 全站赛与团队赛的「提交记录」在比赛期间向已报名选手显示本人记录及详情，并注明赛中只显示自己的提交，不显示昵称搜索。比赛结束时，停留在该标签页的选手自动加载赛后可见记录；榜单及封榜不变。
+- 团队正式赛与虚拟赛中，已获授权的组织题自测走当前团队题库端点，正式提交仍使用各自比赛端点。
+- 团队题单的排行榜、提交列表和详情只展示本团队的练习提交。题目列表中的个人通过状态仍按个人做题历史展示。
 - 团队题单详情的内容分区在「信息 / 题目列表」基础上增加「排行榜」与「提交记录」：排行榜对团队成员可见，按用户总分排行，列依次为排名 / 用户 / 总分 / 各题分数（题号 1..N 随题目数量递增，无搜索），成员走服务端分页；总分与题号列之间加竖向分隔线；提交记录仅团队管理者可见（非管理者不渲染该 tab，后端同权二次校验）；tab 同步到 URL query `?tab=`（默认信息 tab 不写），切换与权限回落统一用 `router.replace`，避免历史栈堆积；提交记录可进入团队题单提交详情路由看到代码与逐测试点，该详情面包屑返回带 `?tab=submissions`
 - 组织详情的内容分区（成员 / 团队 / 题库 / 题单 / 设置）同步 `?tab=`：默认成员 tab 不写 query，切换用 `router.replace`；预设题单 tab 对组织成员可见，新建 / 编排 / 下线按钮仅 `org_admin`（站点 admin 同权）；预设题单创建 / 详情 / 编排路由挂在 `/orgs/:orgId/sets/{new,:setId,:setId/arrange}`，面包屑返回 `?tab=sets`；预设题单详情与后台题单详情统一复用题单详情/编排页（左栏题单说明 + 右栏题目列表）；预设题单普通成员只读（不显示增删编排），点题目进入只读预览；后台题单管理点击一律留在后台子路由（组织题单以 `?org=` 走组织端点、不跳前台）；题目列表服务端分页（`page/page_size`，进度改用后端全量 `solved_count/items_total`）；编排为本地草稿 + 顶部统一保存：拖拽 / 增删只改当前页草稿（脏态在标题栏提示），保存时按页批量提交（`PUT .../items/batch`，删除 / 本页重排 / 末尾追加一次落库，不触碰其他页）；题目固定每页 20 条，切换分页时若存在草稿先保存，离开页面拦截未保存更改；全量 `PUT .../items` 仅保留为批量替换接口
 - 团队题单页工具栏对团队管理者提供「从组织导入」按钮：团队未归属组织时禁用并提示；点击弹窗按来源组织列出可选预设题单（同一来源只可导入一次），确认后一键复制为团队题单并跳转详情；团队题单列表 / 详情用彩色 `ToneBadge` 标注「来源：XX 组织」，不新增 hex 色
@@ -238,8 +240,8 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 **点击与跳转（不得跳题库 / 顶层）**
 
-9. 最近提交：**题目名点击进入 `/user/problems/:problemId` 写题子路由**（由 `buildProblemContextRoutes` 生成，含评测/题解子树，提交后落在 `/user/problems/:problemId/submissions/:id`）；**整行点击进入 `/user/submissions/:id` 提交详情子路由**（`SubmissionView`，面包屑回「最近提交」）。两者都必须留在 `/user` 路由树下，**禁止跳 `/problems/:id`、`/teams/...`、`/orgs/...`、`/contests/...` 顶层**。题目详情统一经后端豁免入口 `GET /users/me/problems/{problemId}`（本人有提交或错题本记录才放行），不得直连题库裸路径。
-10. 比赛记录：全站赛 → `/user/contests/public/:id`；团队赛 → `/user/contests/team/:teamId/:cid`。两者都挂在 `/user` 路由树下、声明 `contextPage` 全屏，面包屑回 `/user/contests`；禁止直接跳 `/contests/:id` 或 `/teams/:teamId/contests/:cid` 顶层。
+9. 最近提交：**题目名点击进入 `/user/problems/:problemId` 写题子路由**（由 `buildProblemContextRoutes` 生成，含评测/题解子树，提交后落在 `/user/problems/:problemId/submissions/:id`）；**整行点击进入 `/user/submissions/:id` 提交详情子路由**（`SubmissionView`，面包屑回「最近提交」）。两者都必须留在 `/user` 路由树下，**禁止跳 `/problems/:id`、`/teams/...`、`/orgs/...`、`/contests/...` 顶层**。错题本与最近提交共用 `GET /users/me/problems/{problemId}`，按本人交互记录和当前权限校验。返回 `practice_team_id` 时，自测和交题调用对应团队端点。列表项 `locked=true` 时禁用题目跳转，错题本显示灰色锁定提示和移出按钮，最近提交保留整行查看本人提交的入口。
+10. 比赛记录：正式与虚拟比赛记录的 `locked=true` 卡片仅显示名称、时间和锁定提示，不可进入。可访问的全站赛 → `/user/contests/public/:id`；团队赛 → `/user/contests/team/:teamId/:cid`。两者都挂在 `/user` 路由树下、声明 `contextPage` 全屏，面包屑回 `/user/contests`；禁止直接跳 `/contests/:id` 或 `/teams/:teamId/contests/:cid` 顶层。
 11. 资料设置 `/user/profile` 必须是单列表单：**不得**再放左侧头像卡片（头像编辑只在主页左栏），邮箱 / 是否验证 / 注册时间作为表单顶部一行。
 
 **状态与缓存**

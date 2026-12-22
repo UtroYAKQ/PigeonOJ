@@ -273,6 +273,19 @@ class ProblemSummary(BaseModel):
     tags: list[TagPublic] = Field(default_factory=list)
 
 
+class AvailableBookmark(ProblemSummary):
+    locked: Literal[False] = False
+
+
+class LockedBookmark(BaseModel):
+    id: uuid.UUID
+    title: str
+    locked: Literal[True] = True
+
+
+BookmarkItem = AvailableBookmark | LockedBookmark
+
+
 class TeamProblemSummary(ProblemSummary):
     """团队题库列表项（团队空间端点返回）：题目二元化后即真实题摘要，无额外引用字段。"""
 
@@ -368,6 +381,7 @@ class ProblemDetail(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    practice_team_id: uuid.UUID | None = None
     id: uuid.UUID
     title: str
     background: str

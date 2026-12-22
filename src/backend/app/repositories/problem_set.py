@@ -17,6 +17,7 @@ from app.enums import (
 from app.models.problem import Problem
 from app.models.org import Organization
 from app.models.team import TeamProblemRef
+from app.repositories.problem import team_arrangeable
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.schemas.problem_set import ProblemSetSummary
 
@@ -422,16 +423,7 @@ class ProblemSetRepository:
             Problem.status == ProblemStatus.PUBLISHED,
         ]
         if team_id is not None:
-            ref_subq = select(TeamProblemRef.problem_id).where(
-                TeamProblemRef.team_id == team_id
-            )
-            conditions.append(
-                or_(
-                    Problem.visibility == ProblemVisibility.PUBLIC,
-                    Problem.owner_id == viewer_id,
-                    Problem.id.in_(ref_subq),
-                )
-            )
+            conditions.append(team_arrangeable(team_id))
         elif org_id is not None:
             # 组织题单：本组织组织题 + 全站公开题（隔离不因 admin 放开）
             conditions.append(

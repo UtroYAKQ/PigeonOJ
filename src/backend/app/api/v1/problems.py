@@ -19,6 +19,7 @@ from app.api.deps import (
 from app.core.exceptions import AUTH_NOT_LOGGED_IN, APIError
 from app.models.user import User
 from app.schemas.problem import (
+    BookmarkItem,
     BookmarkStatus,
     ProblemCreate,
     ProblemDetail,
@@ -111,15 +112,15 @@ async def list_active_tags(
     return ok([TagPublic.model_validate(row) for row in rows])
 
 
-@router.get("/problems/bookmarks", response_model=ApiResponse[PaginatedResponse[ProblemSummary]])
+@router.get("/problems/bookmarks", response_model=ApiResponse[PaginatedResponse[BookmarkItem]])
 async def list_problem_bookmarks(
     service: ProblemServiceDep,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
     user: User = Depends(get_current_user),
-) -> ApiResponse[PaginatedResponse[ProblemSummary]]:
-    """个人中心「错题本」：当前用户收藏且仍可见的题目（分页 + 名称搜索）。
+) -> ApiResponse[PaginatedResponse[BookmarkItem]]:
+    """个人中心「错题本」：当前用户收藏的题目（含锁定记录）（分页 + 名称搜索）。
 
     必须先于 /problems/{problem_id} 注册，否则 bookmarks 会被当作 uuid 解析。
     """
@@ -155,7 +156,7 @@ async def add_problem_bookmark(
     service: ProblemServiceDep,
     user: User = Depends(get_current_user),
 ) -> ApiResponse[BookmarkStatus]:
-    """收藏到错题本（幂等）；先过题目可见性门，不可见 403 / 不存在 404。"""
+    """收藏到错题本（幂等）；校验当前练习权限，不可用 404。"""
     await service.add_bookmark(user, problem_id)
     return ok(BookmarkStatus(bookmarked=True))
 

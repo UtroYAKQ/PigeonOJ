@@ -102,6 +102,7 @@ async def _seed_submission(
     problem_id: str,
     status: str,
     created_at: datetime | None = None,
+    team_id: str | None = None,
     submit_type: str = "practice",
     contest_id: uuid_mod.UUID | None = None,
     verification_id: uuid_mod.UUID | None = None,
@@ -116,6 +117,8 @@ async def _seed_submission(
             code="int main() {}",
             status=status,
             submit_type=submit_type,
+            context_type="team" if team_id else "global",
+            context_team_id=uuid_mod.UUID(team_id) if team_id else None,
             contest_id=contest_id,
             verification_id=verification_id,
             score=score if score is not None else (100 if status == "accepted" else 0),
@@ -161,18 +164,21 @@ async def test_team_set_board_and_submissions(
     now = datetime.now(timezone.utc)
     # 管理员先 AC 第一题；成员随后 AC 第一题、并有一次 WA。
     await _seed_submission(
+        team_id=team_id,
         email="boardmentor@pigeonoj.dev",
         problem_id=p1,
         status="accepted",
         created_at=now - timedelta(hours=2),
     )
     member_ac = await _seed_submission(
+        team_id=team_id,
         email="boardmember@pigeonoj.dev",
         problem_id=p1,
         status="accepted",
         created_at=now - timedelta(hours=1),
     )
     await _seed_submission(
+        team_id=team_id,
         email="boardmember@pigeonoj.dev",
         problem_id=p2,
         status="wrong_answer",
@@ -180,6 +186,7 @@ async def test_team_set_board_and_submissions(
     )
     # 比赛提交与题单外题目不进题单口径（排行榜 / 提交记录均排除）。
     await _seed_submission(
+        team_id=team_id,
         email="boardmember@pigeonoj.dev",
         problem_id=p2,
         status="accepted",
@@ -190,6 +197,7 @@ async def test_team_set_board_and_submissions(
     # 验题提交同样排除（管理动作，不属于题单练习成绩）。
     verification_id = await _seed_verification(problem_id=p2)
     await _seed_submission(
+        team_id=team_id,
         email="boardmember@pigeonoj.dev",
         problem_id=p2,
         status="accepted",
@@ -198,11 +206,19 @@ async def test_team_set_board_and_submissions(
         created_at=now - timedelta(minutes=5),
     )
     outside = await _seed_submission(
+        team_id=team_id,
         email="boardmember@pigeonoj.dev",
         problem_id=p3,
         status="accepted",
         created_at=now,
     )
+
+    other_team = await _create_team(client, mentor, org_id, "另一训练队")
+    private_ids = [
+        await _seed_submission(email="boardmember@pigeonoj.dev", problem_id=p2,
+                               status="accepted", team_id=source)
+        for source in (None, other_team)
+    ]
 
     # ---- 排行榜：团队成员可见，按总分排行并逐题展示分数 ----
     board_url = f"/api/v1/teams/{team_id}/problem-sets/{set_id}/board"
@@ -284,6 +300,9 @@ async def test_team_set_board_and_submissions(
     assert resp.json()["code"] == 1001
 
     # ---- 提交详情：仅团队管理者可见 ----
+    for sid in private_ids:
+        assert (await client.get(f"{url}/{sid}", headers=mentor)).json()["code"] == 3001
+        assert (await client.get(f"/api/v1/submissions/{sid}", headers=member)).json()["code"] == 0
     detail_url = f"{url}/{member_ac}"
     resp = await client.get(detail_url, headers=member)
     assert resp.json()["code"] == 2003

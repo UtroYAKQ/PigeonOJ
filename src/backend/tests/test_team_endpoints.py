@@ -14,6 +14,8 @@ import httpx
 from sqlalchemy import func, select
 
 from app.core.database import SessionLocal
+from app.models.contest import Contest
+from app.models.judge import Submission
 from app.models.problem import Problem, TestCase
 from app.models.team import Team, TeamProblemRef
 from app.models.user import User
@@ -269,7 +271,7 @@ async def test_team_problem_reference_and_isolation(
 async def test_team_reference_is_thin_and_follows_source(
     client: httpx.AsyncClient,
 ) -> None:
-    """薄引用：不复制测试点；题面 / 时限实时回源；源题归档后团队题仍可读。"""
+    """薄引用：不复制测试点；题面 / 时限实时回源；源题归档后团队题不可读。"""
     mentor, org_id = await _org_admin_headers(client)
     team_id = await _create_team(client, mentor, org_id, "薄引用队")
     source_id = await _seed_org_problem(
@@ -627,6 +629,7 @@ async def test_team_problem_set_always_team_visible(client: httpx.AsyncClient) -
     assert resp.json()["code"] == 0
     await _approve_all(client, team_id, mentor)
 
+    assert (await client.get(f"/api/v1/problem-sets/{set_id}", headers=member)).json()["code"] == 3001
     # 成员列表可见；详情 / 内题目 / 交题全部放行（不再有 admin_visible 拦截）
     resp = await client.get(f"/api/v1/teams/{team_id}/problem-sets", headers=member)
     assert resp.json()["code"] == 0, resp.text
@@ -644,6 +647,11 @@ async def test_team_problem_set_always_team_visible(client: httpx.AsyncClient) -
         headers=member,
     )
     assert resp.json()["code"] == 0, resp.text
+    async with SessionLocal() as db:
+        sub = await db.get(Submission, uuid_mod.UUID(resp.json()["data"]["submission_id"]))
+        assert sub.context_type == "team"
+        assert str(sub.context_team_id) == team_id and str(sub.context_org_id) == org_id
+
 
     # 团队题单不进题单中心 / mine 勾选（封闭空间）
     resp = await client.get("/api/v1/problem-sets?mine=true", headers=mentor)
@@ -912,3 +920,60 @@ async def test_team_problem_solutions_read_through_source(client: httpx.AsyncCli
         headers=mentor,
     )
     assert resp.json()["code"] == 0, resp.text
+
+
+async def test_registered_member_org_problem_across_team_contexts(client):
+    mentor, org = await _org_admin_headers(client)
+    tid = await _create_team(client, mentor, org, "训练")
+    member = await _user_headers(client, "participant@pigeonoj.dev")
+    team = f"/api/v1/teams/{tid}"
+    await client.post(team + "/applications", headers=member, json={})
+    await _approve_all(client, tid, mentor)
+    pid = await _seed_team_problem("组织训练题", team_id=tid, owner_email="mentor@pigeonoj.dev")
+    result = await client.post(team + "/problem-sets", headers=mentor, json={"title": "训练"})
+    training = team + "/problem-sets/" + result.json()["data"]["id"]
+    await client.put(training + "/items", headers=mentor, json={"items": [{"problem_id": pid, "sort_order": 0}]})
+    task = training + "/problems/" + pid
+    assert (await client.get(task, headers=member)).json()["code"] == 0
+    body = {"language": "cpp17", "code": "int main(){}"}
+    result = await client.post(task + "/submissions", headers=member, json=body)
+    async with SessionLocal() as db:
+        record = await db.get(Submission, uuid_mod.UUID(result.json()["data"]["submission_id"]))
+        assert record.context_type == "team" and str(record.context_team_id) == tid
+        assert str(record.context_org_id) == org
+
+    result = await client.post(team + "/contests", headers=mentor, json=_future_contest_body(pid))
+    cid = result.json()["data"]["id"]
+    contest = team + "/contests/" + cid
+    problem = contest + "/problems/" + pid
+    assert (await client.post(contest + "/register", headers=member)).json()["code"] == 0
+    assert (await client.get(problem, headers=member)).json()["code"] == 2003
+    now = datetime.now(timezone.utc)
+    for phase, hours in (("running", 1), ("finished", 3)):
+        async with SessionLocal() as db:
+            row = await db.get(Contest, uuid_mod.UUID(cid))
+            row.start_time = now - timedelta(hours=hours)
+            row.end_time = row.start_time + timedelta(hours=2)
+            row.register_start_time = now - timedelta(days=1)
+            row.register_end_time = now - timedelta(hours=4)
+            row.status = phase
+            await db.commit()
+        result = await client.get(problem, headers=member)
+        assert result.json()["code"] == 0, result.text
+        assert not result.json()["data"]["can_manage"]
+        assert result.json()["data"]["can_view_editorial"] == (phase == "finished")
+
+    root = f"/api/v1/contests/{cid}/virtual-sessions"
+    result = await client.post(root, headers=member)
+    virtual = root + "/" + result.json()["data"]["id"] + "/problems/" + pid
+    detail = (await client.get(virtual, headers=member)).json()["data"]
+    assert not detail["can_view_editorial"] and not detail["tags"]
+    async with SessionLocal() as db:
+        ref = await db.scalar(select(TeamProblemRef).where(TeamProblemRef.problem_id == uuid_mod.UUID(pid)))
+        await db.delete(ref)
+        await db.commit()
+    for path in (task, problem):
+        assert (await client.get(path, headers=member)).json()["code"] == 3001
+        assert (await client.post(path + "/submissions", headers=member, json=body)).json()["code"] == 3001
+    assert (await client.get(virtual, headers=member)).json()["code"] == 3002
+    assert (await client.get(contest + "/problems", headers=member)).json()["data"] == []

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import { virtualApi } from '@/api/virtual'
 import { homeworkApi } from '@/api/homework'
-import { createSubmission } from '@/api/judge'
+import { createSubmission, runProblemCode } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
 import { getUserEnteredProblem } from '@/api/users'
 import { getProblem } from '@/api/problems'
@@ -178,7 +178,15 @@ const {
               code: payload.code,
               input: payload.input,
             })
-        : undefined,
+        : ({ problem_id, ...body }) => {
+            // 团队赛与虚拟赛的组织题使用当前团队授权，不改变正式交题入口。
+            const team = problem.value?.practice_team_id ??
+              (route.params.teamId && (virtual || context.value === 'team-contests') &&
+              problem.value?.visibility === 'org_visible' ? String(route.params.teamId) : null)
+            return team
+              ? runTeamProblemCode(team, problem_id, body)
+              : runProblemCode({ problem_id, ...body })
+          },
 })
 
 async function load(): Promise<void> {
@@ -287,8 +295,8 @@ async function submit(): Promise<void> {
         language: language.value,
         code: code.value,
       })
-    } else if (context.value === 'teams') {
-      result = await createTeamProblemSubmission(contextId.value, current.id, {
+    } else if (context.value === 'teams' || current.practice_team_id) {
+      result = await createTeamProblemSubmission(current.practice_team_id ?? contextId.value, current.id, {
         language: language.value,
         code: code.value,
       })

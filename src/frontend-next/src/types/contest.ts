@@ -159,6 +159,7 @@ export interface ScoreboardShow {
 }
 
 export interface MyContestItem extends ContestSummary {
+  locked?: boolean
   my_registration: RegistrationStatusType
   /** 团队赛所属团队；个人主页点击时用于回到团队上下文 */
   team_id: string | null

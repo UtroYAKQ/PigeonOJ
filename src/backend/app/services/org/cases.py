@@ -467,7 +467,7 @@ class OrgTeamCases:
         rows, total = await self.orgs.list_teams_of_org(org.id, page, page_size, keyword, status)
         counts = await self.teams.count_active_members_by_team([t.id for t in rows])
         role_map = await self.roles.get_team_roles_for_teams(user.id, [t.id for t in rows])
-        return to_summaries(rows, counts, role_map, user=user), total
+        return to_summaries(rows, counts, role_map), total
 
     async def admin_assign_team(self, team_id: uuid.UUID, body: OrgTeamAssign) -> None:
         """存量团队指派组织（admin 迁移用；组织必须 active）。"""
