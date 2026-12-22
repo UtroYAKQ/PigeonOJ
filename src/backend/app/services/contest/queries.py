@@ -139,6 +139,8 @@ class ContestQueryCases:
         )
         return ContestDetail(
             **summary.model_dump(),
+            identifier_prompt=contest.identifier_prompt,
+            my_participant_identifier=registration.participant_identifier if registered else None,
             my_registration=my_status,
             can_register=in_register_window and not registered,
             can_view_problems=can_view_problems,

@@ -122,6 +122,10 @@ function formatRange(start: string, end: string): string {
           <Loader2 v-if="registering" class="size-4 animate-spin" />
           {{ t(virtual?'contests.virtual.join':'contests.detail.register') }}
         </Button>
+        <Button
+          v-if="!virtual && detail.my_registration === 'registered' && detail.identifier_prompt != null && now < Date.parse(detail.start_time)"
+          variant="outline" size="sm" :disabled="registering" @click="emit('register')"
+        >{{ t('contests.identifier.edit') }}</Button>
         <DropdownMenu v-if="detail.can_manage">
           <DropdownMenuTrigger as-child>
             <Button variant="ghost" size="icon-sm" :aria-label="t('teams.detail.more')">

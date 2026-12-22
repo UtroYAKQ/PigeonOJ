@@ -5,6 +5,7 @@
 import type { ContestRuleType } from '@/types'
 
 export interface ContestBasicFormState {
+  identifierPrompt: string | null
   title: string
   description: string
   logo: string | null
@@ -28,6 +29,7 @@ export const CONTEST_TIME_FIELDS = [
 
 export function createContestBasicForm(): ContestBasicFormState {
   return {
+    identifierPrompt: null,
     title: '',
     description: '',
     logo: null,

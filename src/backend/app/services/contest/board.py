@@ -62,10 +62,15 @@ class ContestBoardCases:
         await self._ensure_team_view(contest, viewer)
         if reveal:
             await self.require_manage(viewer, contest_id)
-            return await self._attach_me(await self._live_board(contest), viewer)
-        if contest.board_frozen:
-            return await self._attach_me(await self._frozen_board(contest), viewer)
-        return await self._attach_me(await self._live_board(contest), viewer)
+        board = (await self._frozen_board(contest) if contest.board_frozen and not reveal
+                 else await self._live_board(contest))
+        # Only this formal contest's authorized board receives registration identifiers;
+        # virtual replays, shared score caches and durable score snapshots never do.
+        if contest.identifier_prompt is not None and board.rows:
+            identifiers = await self.repo.list_participant_identifiers(contest.id, [row.user_id for row in board.rows])
+            for row in board.rows:
+                row.participant_identifier = identifiers.get(row.user_id)
+        return await self._attach_me(board, viewer)
 
     async def _live_board(self, contest: Contest) -> BoardOut:
         return await self._cached_board(

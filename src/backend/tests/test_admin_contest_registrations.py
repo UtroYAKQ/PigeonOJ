@@ -93,7 +93,7 @@ async def test_admin_formal_registration_roster(
         assert (result["total"], result["page"], result["page_size"]) == (2, number, 1)
         assert len(result["items"]) == 1
         row = result["items"][0]
-        assert set(row) == {"user_id", "nickname", "avatar_url", "registered_at"}
+        assert set(row) == {"user_id", "nickname", "avatar_url", "registered_at", "participant_identifier"}
         assert row["user_id"] == str(expected_id)
         assert datetime.fromisoformat(row["registered_at"]) == now - timedelta(minutes=10 * number)
 

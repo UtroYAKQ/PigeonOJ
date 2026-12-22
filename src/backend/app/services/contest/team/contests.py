@@ -91,9 +91,24 @@ class TeamContestCases(TeamScopedCases):
         await self.require_team_contest(user, team_id, contest_id)
         return await self.contests.get_detail(contest_id, user)
 
-    async def register_contest(self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID) -> None:
+    async def register_contest(
+        self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID, identifier: str | None = None,
+    ) -> None:
         await self.require_team_contest(user, team_id, contest_id)
-        await self.contests.register(user, contest_id)
+        await self.contests.register(user, contest_id, identifier)
+
+    async def update_participant_identifier(
+        self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID, identifier: str,
+    ) -> None:
+        await self.require_team_contest(user, team_id, contest_id)
+        await self.contests.update_participant_identifier(user, contest_id, identifier)
+
+    async def list_registrations(
+        self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID, *, page: int,
+        page_size: int, keyword: str | None,
+    ):
+        await self.require_team_contest(user, team_id, contest_id, manager=True)
+        return await self.contests.list_admin_registrations(contest_id, page=page, page_size=page_size, keyword=keyword)
 
     async def list_contest_problems(self, user: User, team_id: uuid.UUID, contest_id: uuid.UUID):
         await self.require_team_contest(user, team_id, contest_id)

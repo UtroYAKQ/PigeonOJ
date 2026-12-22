@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from types import SimpleNamespace
 
-from sqlalchemy import Row, case, delete, distinct, false, func, select
+from sqlalchemy import Row, case, delete, distinct, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.enums import (
@@ -32,6 +32,23 @@ class ContestRepository:
 
     async def get_by_id(self, contest_id: uuid.UUID) -> Contest | None:
         return await self.db.get(Contest, contest_id)
+
+    async def lock_identifier_config(self, contest: Contest, *, shared: bool) -> None:
+        # Concurrent signups share the lock; changing the form is exclusive. Refresh
+        # after taking the lock so an earlier ORM read cannot supply stale settings.
+        await self.db.refresh(contest, with_for_update={"read": shared})
+
+    async def list_participant_identifiers(
+        self, contest_id: uuid.UUID, user_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, str | None]:
+        rows = await self.db.execute(
+            select(ContestRegistration.user_id, ContestRegistration.participant_identifier).where(
+                ContestRegistration.contest_id == contest_id,
+                ContestRegistration.user_id.in_(user_ids),
+                ContestRegistration.status == RegistrationStatus.REGISTERED,
+            )
+        )
+        return dict(rows.tuples().all())
 
     async def create(self, contest: Contest) -> Contest:
         self.db.add(contest)
@@ -190,20 +207,24 @@ class ContestRepository:
         page: int,
         page_size: int,
         keyword: str | None = None,
-    ) -> tuple[list[Row[tuple[uuid.UUID, str, str | None, datetime]]], int]:
+    ) -> tuple[list[Row[tuple[uuid.UUID, str, str | None, datetime, str | None]]], int]:
         """实际报名名单与 registered_count 同口径，不加载用户敏感字段。"""
         conditions = [
             ContestRegistration.contest_id == contest_id,
             ContestRegistration.status == RegistrationStatus.REGISTERED,
         ]
         if keyword and (needle := keyword.strip()):
-            conditions.append(User.nickname.icontains(needle, autoescape=True))
+            conditions.append(or_(
+                User.nickname.icontains(needle, autoescape=True),
+                ContestRegistration.participant_identifier.icontains(needle, autoescape=True),
+            ))
         rows_query = (
             select(
                 ContestRegistration.user_id,
                 User.nickname,
                 User.avatar_url,
                 ContestRegistration.created_at.label("registered_at"),
+                ContestRegistration.participant_identifier,
             )
             .select_from(ContestRegistration)
             .join(User, User.id == ContestRegistration.user_id)
