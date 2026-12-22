@@ -2,7 +2,7 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.enums import UserStatus
 from app.models.user import User
@@ -17,6 +17,32 @@ class UserRepository:
     async def get_by_email(self, email: str) -> User | None:
         stmt = select(User).where(User.email == email)
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def freeze_after_login_failures(self, user_id: uuid.UUID, until: datetime) -> bool:
+        """Freeze only an active account; never overwrite a concurrent moderation change."""
+        stmt = (
+            update(User)
+            .where(User.id == user_id, User.status == UserStatus.ACTIVE)
+            .values(status=UserStatus.FROZEN, frozen_until=until)
+            .returning(User.id)
+            .execution_options(synchronize_session=False)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none() is not None
+
+    async def thaw_expired_login_freeze(self, user_id: uuid.UUID, now: datetime) -> bool:
+        """Restore only the currently expired timed freeze; NULL means a manual freeze."""
+        stmt = (
+            update(User)
+            .where(
+                User.id == user_id,
+                User.status == UserStatus.FROZEN,
+                User.frozen_until <= now,
+            )
+            .values(status=UserStatus.ACTIVE, frozen_until=None)
+            .returning(User.id)
+            .execution_options(synchronize_session=False)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none() is not None
 
     async def create(self, email: str, password_hash: str, nickname: str) -> User:
         user = User(email=email, password=password_hash, nickname=nickname, email_verified=True)

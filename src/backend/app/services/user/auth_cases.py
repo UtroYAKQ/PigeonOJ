@@ -106,18 +106,19 @@ class AuthCases:
         # 短时冻结门（先于密码校验）：登录失败超次 / 管理员冻结的账号在 frozen_until
         # 到期前拒绝一切登录；已到期则自动恢复 active 并放行本次登录（users.md「账号状态语义」）
         if user is not None and user.status == UserStatus.FROZEN:
-            until = user.frozen_until
-            expired = until is not None and until <= datetime.now(timezone.utc)
-            if not expired:
+            now = datetime.now(timezone.utc)
+            if user.frozen_until is not None and user.frozen_until <= now:
+                thawed = await self.users.thaw_expired_login_freeze(user.id, now)
+                # 读取 SQL 更新或并发管理员操作后的真实状态；不写回旧 ORM 快照。
+                await self.db.refresh(user, attribute_names=["status", "frozen_until"])
+                if thawed:
+                    await invalidate_user_snapshot(user.id)
+            if user.status == UserStatus.FROZEN:
                 await self._fail_login(
                     req=req, ip=ip, user_agent=user_agent, reason="账号临时冻结中",
                     error=APIError(RESOURCE_STATE_CONFLICT, "账号已临时冻结，请稍后再试或联系管理员", 409),
                     user_id=user.id,
                 )
-            user.status = UserStatus.ACTIVE
-            user.frozen_until = None
-            await self.db.flush()
-            await invalidate_user_snapshot(user.id)
 
         password_ok = await asyncio.to_thread(
             verify_password,
@@ -130,13 +131,15 @@ class AuthCases:
                 # 安全策略：失败超次 → 短时冻结落库（status=frozen + frozen_until，
                 # 到期自动恢复；区别于管理员封禁 banned，docs/contracts.md §4）。
                 # 失败计数同步清零，冻结到期后重新起算。
-                if user is not None:
-                    user.status = UserStatus.FROZEN
-                    user.frozen_until = datetime.now(timezone.utc) + timedelta(seconds=LOGIN_LOCK_SECONDS)
-                    await invalidate_user_snapshot(user.id)
+                frozen = False
+                if user is not None and user.status == UserStatus.ACTIVE:
+                    until = datetime.now(timezone.utc) + timedelta(seconds=LOGIN_LOCK_SECONDS)
+                    frozen = await self.users.freeze_after_login_failures(user.id, until)
+                    if frozen:
+                        await invalidate_user_snapshot(user.id)
                 await redis_delete(fail_key)
                 await self._fail_login(
-                    req=req, ip=ip, user_agent=user_agent, reason="登录失败超次，触发临时冻结",
+                    req=req, ip=ip, user_agent=user_agent, reason="登录失败超次，触发临时冻结" if frozen else "登录失败超次",
                     error=APIError(RATE_LIMITED, "登录失败次数过多，请稍后再试", 429),
                     user_id=user.id if user else None,
                 )

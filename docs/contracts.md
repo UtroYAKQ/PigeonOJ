@@ -1087,13 +1087,13 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | 入口约定 | C++ `Main.cpp`、Java 主类固定 `Main`、Python `Main.py`、PHP `Main.php`（以 `<?php` 开始） |
 | 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译；PHP CLI 8.3 使用 -n -l 对整份提交做一次语法检查。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
 | 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py`；PHP CLI `php8.3 -n` 执行 Main.php，独立 stdin/stdout，PHP 诊断写 stderr，内存由沙箱限制 |
-| 标准流 | 逐点独立运行；**当前测试点 stdin 单文件**硬链接/复制到独立暂存目录后只读挂载（不挂 cases 整个目录，用户程序读不到其他 `.out`）；期望输出有文件时按 1MB 分块与 stdout 字节比较（不整份读入内存），仅长度 / 末尾空白不一致时逐行兜底；内联数据按行归一化 |
+| 标准流 | 逐点独立运行；**当前测试点 stdin 单文件**硬链接/复制到独立暂存目录后只读挂载（不挂 cases 整个目录，用户程序读不到其他 `.out`）；期望输出有文件时按 1MB 分块与 stdout 字节比较（不整份读入内存），仅长度 / 末尾空白不一致时逐行兜底；内联数据按行归一化。节点从启动前保留的文件描述符限量读取标准流；SPJ 复用同一份输出字节 |
 | 默认比对 | 忽略行尾空白、末尾换行与末尾空行，行内严格 |
 | 输出上限 | `--fsize=(上限+1)KB` 内核封顶（超限收 SIGXFSZ）；执行器最多读 `limit+1` 字节 → OLE |
 | 沙箱隔离 | 每次运行前清空可写区；作业目录只读挂 `/box/prog`、当前 stdin 单文件只读挂 `/box/data`；SPJ 源码/二进制在独立 spj 目录编译运行，不进入用户 `/box/prog`；namespace 隔离 mount / PID / IPC / UTS / net（无网络）；`--processes` 恒下发（编译 64、运行取 `process_limit`——不给时任何 fork 报 EAGAIN）；`cpu_cores` 写 box cgroup `cpu.max`；`disk_quota_mb` 运行后可写区超限判 OLE；执行环境注入 `TMPDIR=/tmp`、`HOME=/box`、`PYTHONDONTWRITEBYTECODE=1`、`LANG=C.UTF-8` |
 | box 池 | 启动时 `isolate --init --cg` 预建池（最多 8 路并行 `--init`），热路径只跑 `--run`；归还前清空可写区；超时 / meta 缺失 / **OOM 后**均标记不健康、入队由专用线程异步清理重建（不占 case worker）；等不到 box 超 60s 报 `system_error`；启动校验池容量 ≥ `capacity×(case_parallel+1)` 且并发 ≤ CPU 核数（不满足只告警） |
 | 结果回传 | 每次派发生成 `dispatch_token` 并随 `SubmitJob` 下发，节点须在 `JudgeResult` 原样回传；落库按 `judging + dispatch_token` 原子消费，重派后旧执行者的迟到结果被拒；节点回传 `status` 必须命中 `SubmissionStatus` 枚举；`time_used_ms` / `memory_used_kb` 非负且封顶（24h / 16GB）；`test_case_id` 必须属于本次下发 `job.cases`；越界或非法输入整体判 `system_error`，不写入污染行 |
-| 挂载点 | `--dir` 不替调用方建目录，执行器每次预建 `/box/prog`、`/box/data`；编译产物拷回只复制常规文件/目录（跳过符号链接与特殊文件），并保留可执行位（否则只读挂载后 execve 报 Permission denied） |
+| 挂载点 | `--dir` 不替调用方建目录，执行器每次预建 `/box/prog`、`/box/data`；编译产物从预打开的目录逐级回收，只复制常规文件和目录（跳过链接与特殊文件），总计最多 128 MiB、4096 项、32 层，并保留可执行位（否则只读挂载后 execve 报 Permission denied） |
 | 状态映射 | `status=XX` → system_error；TO / 超限 → TLE；`cg-oom-killed` 或 RSS 超限或 stderr 含 MemoryError/bad_alloc/OutOfMemoryError → MLE；SIGXFSZ 或输出超限 → OLE；RE/SG 或退出码非 0 → runtime_error；否则 ok |
 
 > isolate 失败（box 未初始化 / meta 缺失）时回收重建 box，节点按 `system_error` 回传通用信息，不回传宿主细节。执行器只接绝对路径 argv 数组（直接 execve，不经 `/bin/sh`）。

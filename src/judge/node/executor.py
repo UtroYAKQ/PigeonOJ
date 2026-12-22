@@ -12,12 +12,14 @@ import io
 import os
 import queue
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from itertools import zip_longest
 from pathlib import Path
@@ -128,6 +130,9 @@ _SPJ_MESSAGE_LIMIT = 2048
 _SPJ_FAILURE_EXIT_CODES = {3, 4}
 # 编译期文件大小上限（KB）：不按输出上限收紧，避免中间产物被 SIGXFSZ
 _COMPILE_FSIZE_KB = 64 * 1024
+_MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
+_MAX_ARTIFACT_ENTRIES = 4096
+_MAX_ARTIFACT_DEPTH = 32
 # 编译期进程数：g++ 驱动要 fork cc1plus 与 ld（cc1plus 自身还会起子进程），
 # 题目级 process_limit 通常只按运行阶段给（8~32），直接复用会让编译报
 # "vfork: Resource temporarily unavailable"。编译阶段统一放宽。
@@ -665,50 +670,67 @@ class IsolateExecutor:
             stdin_box=stdin_box,
             meta_host=meta_host,
         )
-        started = time.monotonic()
-        # cpu_cores → box cgroup 的 CPU 带宽（1 核 = 100000/100000）；cgroup v2 不可用时跳过
-        _apply_cpu_quota(box, limits.cpu_cores)
-        try:
-            proc = subprocess.run(
-                args,
-                # isolate 以 --silent 运行，自身只可能往 stderr 写诊断；
-                # stdout 不建管道，省一次 pipe 与读取线程（结果只看 box 内文件）
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                timeout=limits.time_limit_ms / 1000 + _ISOLATE_GRACE_S,
-                env=_isolate_env(),
-            )
-        except subprocess.TimeoutExpired as exc:
-            # isolate 自己没退出：box 状态不可信，交给池回收重建
-            raise _BoxBroken("isolate run timed out") from exc
-        except OSError as exc:
-            raise JudgeWorkerError("isolate execution failed") from exc
-        elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+        # isolate v2.1 在启动子进程前把 /box 内的文件归属切到 box UID，
+        # 再由该 UID 以 O_TRUNC 打开标准流。父进程只读取启动前保留的描述符，
+        # 不在执行后重新解析沙箱可写目录中的路径。
+        with ExitStack() as captures:
+            try:
+                out_file = captures.enter_context(_create_capture(box.root / _STDOUT_NAME))
+                err_file = captures.enter_context(_create_capture(box.root / _STDERR_NAME))
+                artifacts_fd = None
+                if artifacts_out is not None:
+                    artifacts_fd = _open_box_directory(box.root / _OUT_NAME)
+                    captures.callback(os.close, artifacts_fd)
+            except OSError as exc:
+                raise _BoxBroken("cannot open sandbox output locations") from exc
 
-        meta = _read_meta(box)
-        stdout = _read_limited_file(box.root / _STDOUT_NAME, output_limit + 1)
-        stderr = _read_limited_file(box.root / _STDERR_NAME, output_limit + 1)
-        if meta is None:
-            # isolate 在程序结束时必写 meta；缺失说明沙箱自身异常（被强杀 / box 损坏）
-            raise _BoxBroken(
-                "isolate meta missing: "
-                + (proc.stderr or b"").decode("utf-8", errors="replace")[:500]
+            started = time.monotonic()
+            # cpu_cores → box cgroup 的 CPU 带宽（1 核 = 100000/100000）；cgroup v2 不可用时跳过
+            _apply_cpu_quota(box, limits.cpu_cores)
+            try:
+                proc = subprocess.run(
+                    args,
+                    # isolate 以 --silent 运行，自身只可能往 stderr 写诊断。
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    timeout=limits.time_limit_ms / 1000 + _ISOLATE_GRACE_S,
+                    env=_isolate_env(),
+                )
+            except subprocess.TimeoutExpired as exc:
+                # isolate 自己没退出：box 状态不可信，交给池回收重建
+                raise _BoxBroken("isolate run timed out") from exc
+            except OSError as exc:
+                raise JudgeWorkerError("isolate execution failed") from exc
+            elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+
+            meta = _read_meta(box)
+            if meta is None:
+                # isolate 在程序结束时必写 meta；缺失说明沙箱自身异常（被强杀 / box 损坏）
+                raise _BoxBroken(
+                    "isolate meta missing: "
+                    + (proc.stderr or b"").decode("utf-8", errors="replace")[:500]
+                )
+            stdout = out_file.read(output_limit + 1)
+            stderr = err_file.read(output_limit + 1)
+            result = _classify(
+                meta, limits, output_limit, stdout, stderr, elapsed_ms,
+                compile=mode == "compile", verdict_exit=mode == "spj",
             )
-        if artifacts_out is not None:
-            _collect_artifacts(box, Path(artifacts_out))
-        result = _classify(
-            meta, limits, output_limit, stdout, stderr, elapsed_ms,
-            compile=mode == "compile", verdict_exit=mode == "spj",
-        )
-        # 可写区总量配额（仅运行阶段）：--fsize 只封顶单文件，多文件仍可耗尽节点磁盘
-        if mode == "run" and limits.disk_quota_mb > 0:
-            if _dir_size(box.root) > limits.disk_quota_mb * 1024 * 1024:
-                result = replace(result, status="output_limit_exceeded")
-        if capture_stdout is not None and (box.root / _STDOUT_NAME).is_file():
-            # 供 SPJ 判定复用：把用户输出搬进作业目录（下一次运行会重置 box 可写区）
-            target = Path(capture_stdout)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(box.root / _STDOUT_NAME, target)
+            # 可写区总量配额（仅运行阶段）：--fsize 只封顶单文件，多文件仍可耗尽节点磁盘
+            if mode == "run" and limits.disk_quota_mb > 0:
+                if _dir_size(box.root) > limits.disk_quota_mb * 1024 * 1024:
+                    result = replace(result, status="output_limit_exceeded")
+            if result.status == "ok":
+                if artifacts_fd is not None and artifacts_out is not None:
+                    try:
+                        _copy_regular_tree(artifacts_fd, Path(artifacts_out))
+                    except _ArtifactLimitExceeded:
+                        result = replace(result, status="output_limit_exceeded")
+                if capture_stdout is not None:
+                    # SPJ uses the same bounded bytes just classified, never a second file open.
+                    target = Path(capture_stdout)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(stdout)
         if staging_dir is not None:
             shutil.rmtree(staging_dir, ignore_errors=True)
         return result
@@ -824,43 +846,66 @@ def _read_meta(box: _Box) -> IsolateMeta | None:
         return None
 
 
-def _read_limited_file(path: Path, limit: int) -> bytes:
-    """读取至多 limit 字节（fsize 已在内核侧封顶，这里只防异常膨胀）。"""
-    try:
-        with open(path, "rb") as fh:
-            return fh.read(limit)
-    except OSError:
-        return b""
+class _ArtifactLimitExceeded(Exception):
+    """编译产物超过回收预算。"""
 
 
-def _collect_artifacts(box: _Box, dest: Path) -> None:
-    out_dir = box.root / _OUT_NAME
-    if not out_dir.is_dir():
-        return
-    dest.mkdir(parents=True, exist_ok=True)
-    _copy_regular_tree(out_dir, dest)
+def _create_capture(path: Path):
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+    return os.fdopen(fd, "rb")
 
 
-def _copy_regular_tree(src: Path, dest: Path) -> None:
-    """只复制常规文件/目录；跳过符号链接与特殊文件（防借编译产物读取宿主任意路径）。"""
-    with os.scandir(src) as entries:
-        for entry in entries:
-            try:
-                if entry.is_symlink():
+def _open_box_directory(path: Path | str, *, dir_fd: int | None = None) -> int:
+    return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+
+
+def _copy_regular_tree(src_fd: int, dest: Path) -> None:
+    """从已打开的编译产物目录回收常规文件，不跟随链接并限制总开销。"""
+    remaining_entries = _MAX_ARTIFACT_ENTRIES
+    remaining_bytes = _MAX_ARTIFACT_BYTES
+
+    def copy_tree(directory: int, target_dir: Path, depth: int) -> None:
+        nonlocal remaining_entries, remaining_bytes
+        if depth > _MAX_ARTIFACT_DEPTH:
+            raise _ArtifactLimitExceeded
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                remaining_entries -= 1
+                if remaining_entries < 0:
+                    raise _ArtifactLimitExceeded
+                target = target_dir / entry.name
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        child = _open_box_directory(entry.name, dir_fd=directory)
+                        try:
+                            target.mkdir(exist_ok=True)
+                            copy_tree(child, target, depth + 1)
+                        finally:
+                            os.close(child)
+                    elif entry.is_file(follow_symlinks=False):
+                        fd = os.open(
+                            entry.name,
+                            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY,
+                            dir_fd=directory,
+                        )
+                        with os.fdopen(fd, "rb") as source:
+                            info = os.fstat(source.fileno())
+                            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                                continue
+                            if info.st_size > remaining_bytes:
+                                raise _ArtifactLimitExceeded
+                            with target.open("wb") as output:
+                                while chunk := source.read(min(64 * 1024, remaining_bytes + 1)):
+                                    remaining_bytes -= len(chunk)
+                                    if remaining_bytes < 0:
+                                        raise _ArtifactLimitExceeded
+                                    output.write(chunk)
+                        target.chmod(0o755)
+                except OSError:
                     continue
-                target = dest / entry.name
-                if entry.is_dir(follow_symlinks=False):
-                    target.mkdir(exist_ok=True)
-                    _copy_regular_tree(Path(entry.path), target)
-                elif entry.is_file(follow_symlinks=False):
-                    shutil.copy2(entry.path, target, follow_symlinks=False)
-                    # 编译产物需要沙箱内编译用户可执行
-                    try:
-                        os.chmod(target, 0o755)
-                    except OSError:
-                        pass
-            except OSError:
-                continue
+
+    dest.mkdir(parents=True, exist_ok=True)
+    copy_tree(src_fd, dest, 0)
 
 
 def _classify(
