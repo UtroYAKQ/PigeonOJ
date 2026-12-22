@@ -97,13 +97,13 @@ const columns = computed<AppTableColumn<AdminHomeworkRow>[]>(() => [
   {
     key: 'problem_count',
     title: t('admin.teams.homeworkProblems'),
-    width: '68px',
+    width: '84px',
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'member_count',
     title: t('admin.teams.homeworkMembers'),
-    width: '68px',
+    width: '84px',
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {

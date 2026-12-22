@@ -30,14 +30,14 @@ const columns = computed<AppTableColumn<TeamHomeworkAdminRow>[]>(() => [
   {
     key: 'problem_count',
     title: t('admin.teams.homeworkProblems'),
-    width: '72px',
+    width: '84px',
     cell: (row) => String(row.problem_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'member_count',
     title: t('admin.teams.homeworkMembers'),
-    width: '72px',
+    width: '84px',
     cell: (row) => String(row.member_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },

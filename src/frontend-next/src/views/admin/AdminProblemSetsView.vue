@@ -135,7 +135,8 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   },
   {
     key: 'item_count',
-    width: '76px',
+    minWidth: 112,
+    maxWidth: 210,
     title: t('problemSets.detail.problems'),
     cell: (row) => t('problemSets.list.itemCount', { count: row.item_count }),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -143,13 +144,15 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
     key: 'visibility',
     title: t('problemSets.list.visibility'),
-    width: '96px',
+    minWidth: 104,
+    maxWidth: 185,
     cell: (row) => h(ProblemSetVisibilityBadge, { visibility: row.visibility }),
   },
   {
     key: 'status',
     title: t('problemSets.list.status'),
-    width: '90px',
+    minWidth: 98,
+    maxWidth: 166,
     cell: (row) =>
       h(ToneBadge, {
         tone: row.status === 'active' ? 'info' : 'warning',
@@ -160,7 +163,8 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   },
   {
     key: 'created_at',
-    width: '152px',
+    minWidth: 148,
+    maxWidth: 230,
     title: t('problemSets.list.createdAt'),
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
@@ -168,7 +172,7 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
     key: 'actions',
     title: '',
-    width: '96px',
+    width: '52px',
     align: 'right',
     cell: (row) =>
       row.status === 'active'

@@ -124,7 +124,7 @@ function roleLabel(role: string | null): string {
 const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
   {
     key: 'avatar_url',
-    width: '60px',
+    width: '76px',
     title: t('admin.online.avatar'),
     align: 'center',
     cell: (row) =>
@@ -147,13 +147,15 @@ const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
   {
     key: 'role',
     title: t('admin.users.role'),
-    width: '110px',
+    minWidth: 118,
+    maxWidth: 146,
     cell: (row) => roleLabel(row.role),
   },
   {
     key: 'status',
     title: t('admin.users.status'),
-    width: '90px',
+    minWidth: 98,
+    maxWidth: 126,
     cell: (row) => {
       const meta = USER_STATUS[row.status as keyof typeof USER_STATUS]
       return h(ToneBadge, {

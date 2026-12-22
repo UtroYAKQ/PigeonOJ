@@ -182,7 +182,7 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   {
     key: 'avatar_url',
     title: t('admin.teams.avatar'),
-    width: '64px',
+    width: '72px',
     align: 'center',
     cell: (row) => h(BaseAvatar, { src: row.avatar_url, name: row.name, size: 36, kind: 'team' }),
   },
@@ -201,13 +201,15 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   {
     key: 'member_count',
     title: t('admin.teams.memberCount'),
-    width: '80px',
+    minWidth: 80,
+    maxWidth: 105,
     cell: (row) => String(row.member_count),
     cellClass: 'tabular-nums',
   },
   {
     key: 'problem_count',
-    width: '76px',
+    minWidth: 82,
+    maxWidth: 108,
     title: t('admin.teams.statProblems'),
     cell: (row) => String(row.problem_count),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -215,28 +217,32 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   {
     key: 'problem_set_count',
     title: t('admin.teams.statSets'),
-    width: '70px',
+    minWidth: 101,
+    maxWidth: 129,
     cell: (row) => String(row.problem_set_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'contest_count',
     title: t('admin.teams.statContests'),
-    width: '70px',
+    minWidth: 80,
+    maxWidth: 108,
     cell: (row) => String(row.contest_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'homework_count',
     title: t('admin.teams.statHomeworks'),
-    width: '70px',
+    minWidth: 91,
+    maxWidth: 119,
     cell: (row) => String(row.homework_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'status',
     title: t('admin.teams.status'),
-    width: '96px',
+    minWidth: 108,
+    maxWidth: 138,
     cell: (row) =>
       h(ToneBadge, {
         tone: row.status === 'active' ? 'success' : 'danger',

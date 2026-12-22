@@ -133,3 +133,23 @@ it('renders even explicitly clamped child text in full, without tooltips; header
     expect(host.querySelector('td:nth-child(2) span')?.className).toContain('whitespace-normal')
   } finally { app.unmount() }
 })
+
+it('gives compact headers and cells matching gutters without taking space from long text', () => {
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(ColumnLineList, {
+      columns: [
+        { key: 'title', title: 'Title', minWidth: 220 },
+        { key: 'count', title: 'Problems', width: '84px' },
+      ],
+      items: [{ title: 'Wide title', count: 14 }],
+    }),
+  })
+  app.use(i18n).mount(host)
+  for (const selector of ['thead th', 'tbody td']) {
+    const [title, count] = host.querySelectorAll(selector)
+    expect(title?.classList.contains('px-3')).toBe(true)
+    expect(count?.classList.contains('px-2')).toBe(true)
+  }
+  app.unmount()
+})

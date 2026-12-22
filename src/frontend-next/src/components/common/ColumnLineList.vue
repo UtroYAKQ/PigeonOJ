@@ -119,6 +119,13 @@ function renderCell(column: AppTableColumn<any>, row: any, index: number) {
   return value
 }
 
+// Fixed metadata tracks reserve room for translated labels rather than gutters.
+function gutterClass(column: AppTableColumn<any>): string {
+  return column.width && /^\d+px$/.test(column.width) && parseFloat(column.width) <= 112
+    ? 'px-2'
+    : 'px-3'
+}
+
 function alignClass(column: AppTableColumn<any>): string {
   if (column.align === 'right') return 'text-right'
   if (column.align === 'center') return 'text-center'
@@ -153,7 +160,7 @@ function alignClass(column: AppTableColumn<any>): string {
             <TableHead
               v-for="column in columns"
               :key="column.key"
-              :class="[column.headerClass, alignClass(column), 'px-3 py-1.5 text-xs leading-tight whitespace-normal [overflow-wrap:anywhere]']"
+              :class="[gutterClass(column), column.headerClass, alignClass(column), 'py-1.5 text-xs leading-tight whitespace-normal [overflow-wrap:anywhere]']"
             >
               <TooltipHint v-if="column.headerHint" :text="column.headerHint">
                 <span tabindex="0" class="cursor-help rounded-sm focus-visible:ring-2 focus-visible:ring-ring">{{ column.title }}</span>
@@ -202,7 +209,8 @@ function alignClass(column: AppTableColumn<any>): string {
                 v-for="column in columns"
                 :key="column.key"
                 :class="[
-                  'whitespace-normal [overflow-wrap:anywhere] text-[13.5px] px-3 py-3',
+                  'whitespace-normal [overflow-wrap:anywhere] text-[13.5px] py-3',
+                  gutterClass(column),
                   column.cellClass,
                   alignClass(column),
                 ]"

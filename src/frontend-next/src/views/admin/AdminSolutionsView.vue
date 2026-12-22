@@ -150,7 +150,8 @@ const columns = computed<AppTableColumn<AdminSolution>[]>(() => [
   },
   {
     key: 'comment_count',
-    width: '76px',
+    minWidth: 98,
+    maxWidth: 138,
     title: t('admin.solutions.commentCount'),
     cell: (row) => String(row.comment_count),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -158,7 +159,8 @@ const columns = computed<AppTableColumn<AdminSolution>[]>(() => [
   {
     key: 'status',
     title: t('admin.solutions.status'),
-    width: '100px',
+    minWidth: 110,
+    maxWidth: 146,
     cell: (row) =>
       h(ToneBadge, {
         tone: row.status === 'published' ? 'success' : 'default',
@@ -170,7 +172,8 @@ const columns = computed<AppTableColumn<AdminSolution>[]>(() => [
   },
   {
     key: 'updated_at',
-    width: '152px',
+    minWidth: 152,
+    maxWidth: 189,
     title: t('admin.solutions.updatedAt'),
     cell: (row) => formatDateTime(row.updated_at),
     cellClass: 'text-[12.5px] text-muted-foreground',

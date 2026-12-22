@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref, type Component } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Archive, FileArchive, History, Pencil, Plus } from '@lucide/vue'
@@ -31,6 +32,7 @@ import FpsTransferDialog from '@/views/problems/components/FpsTransferDialog.vue
 
 type ProblemStatus = 'draft' | 'published' | 'archived'
 
+const narrow = useMediaQuery('(max-width: 639px)')
 const router = useRouter()
 const { t } = useI18n()
 
@@ -198,7 +200,8 @@ function rowAction(icon: Component, label: string, run: () => void) {
 const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
     key: 'id',
-    width: '138px',
+    minWidth: narrow.value ? 132 : 196,
+    maxWidth: 300,
     title: t('problems.list.id'),
     cell: (row) => row.id,
     cellClass: 'font-mono text-[11.5px] text-muted-foreground',
@@ -218,7 +221,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'status',
-    width: '88px',
+    minWidth: 100,
+    maxWidth: 146,
     title: t('problems.list.type'),
     cell: (row) =>
       h(ToneBadge, {
@@ -229,7 +233,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
 
     key: 'source',
-    width: '88px',
+    minWidth: 140,
+    maxWidth: 195,
     title: t('problems.list.source'),
     cell: (row) => {
       const isOrg = row.visibility === 'org_visible'
@@ -241,7 +246,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'is_verified',
-    width: '100px',
+    minWidth: 132,
+    maxWidth: 176,
     title: t('problems.manage.shareTitle'),
     cell: (row) => {
       if (row.needs_reverification) {
@@ -259,7 +265,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'limits',
-    width: '148px',
+    minWidth: 150,
+    maxWidth: 190,
     title: t('problems.list.limits'),
     cell: (row) => `${row.time_limit_ms} ms / ${row.memory_limit_mb} MB`,
     cellClass: 'text-[12.5px] text-muted-foreground tabular-nums',
