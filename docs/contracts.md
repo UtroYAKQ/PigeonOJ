@@ -682,7 +682,7 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 ### 7.8 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC）
 
 详细目录结构、字段映射与限制见 `docs/problem-formats.md`。导入端点支持
-`format=auto|fps|loj|polygon|icpc`，默认 `auto`；导出端点支持
+`format=auto|fps|loj|polygon|icpc`，默认 `auto`，以及 `visibility=public|private`，默认 `public`。所选可见性用于本批所有新题（含草稿），不改变发布状态规则，也不修改被跳过的重复题。导出端点支持
 `format=fps|polygon|icpc`，Kattis-ICPC 额外支持 `version=2025-09|legacy-icpc`；缺少可导出标程时导出不完整迁移包并附 `WARNING.txt`。
 
 FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps_problems` 共用核心），逐题建库：
@@ -694,7 +694,7 @@ FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps
 - `<spj>` 仅标记无源码 → 跳过（无法重建 checker）
 - `<difficulty>` → 写 `difficulty`；同标题默认不再无条件跳过（仅标题 + 题面 sha256 都相同才 duplicate）；单题失败不阻断
 - `<tag>` / `<tags><tag>` → 自动关联题目标签：已存在标签复用，未知名按名新建（启用、无颜色），同名已归档标签恢复为启用后关联；每 item ≤8 个
-- 导入人即 owner，可见性 public；不设题目数上限；导入压缩包 ≤256MB、单 XML ≤256MB、累计解压 ≤256MB
+- 导入人即 owner；CLI 保持默认 public；不设题目数上限；导入压缩包 ≤256MB、单 XML ≤256MB、累计解压 ≤256MB
 
 导出**只导出生效集**（active 测试点、生效 SPJ、samples）；字段反向映射（`note`→`hint`、`background`→`source`、`difficulty`→`<difficulty>`）；题目标签写回 `<tag>`（与导入往返一致）；单次 ≤20 题、总量 ≤256MB；附件下载为原始响应不经信封。
 

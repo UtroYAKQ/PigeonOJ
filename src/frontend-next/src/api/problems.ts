@@ -2,6 +2,7 @@ import { apiRequest, downloadBinary, requestUpload } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
   ProblemImportResult,
+  ProblemImportVisibility,
   PageResult,
   ProblemCreatePayload,
   ProblemDetail,
@@ -112,11 +113,12 @@ export type KattisPackageVersion = '2025-09' | 'legacy-icpc'
 export function importProblems(
   file: File,
   format: ProblemImportFormat = 'auto',
+  visibility: ProblemImportVisibility = 'public',
 ): Promise<ProblemImportResult> {
   const form = new FormData()
   form.append('file', file)
   return requestUpload<ProblemImportResult>(
-    `/admin/problems/import${buildQuery({ format })}`,
+    `/admin/problems/import${buildQuery({ format, visibility })}`,
     form,
   )
 }

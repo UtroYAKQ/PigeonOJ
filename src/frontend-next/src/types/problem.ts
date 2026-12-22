@@ -105,6 +105,7 @@ export interface ProblemSpj {
 
 export type ProblemPackageFormat = 'fps' | 'polygon' | 'icpc'
 export type ProblemImportFormat = 'auto' | 'fps' | 'loj' | 'polygon' | 'icpc'
+export type ProblemImportVisibility = 'public' | 'private'
 export type KattisPackageVersion = '2025-09' | 'legacy-icpc'
 
 /** 题目包导入单题结果（POST /admin/problems/import；docs/contracts.md §7.8） */

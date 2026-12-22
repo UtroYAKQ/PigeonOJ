@@ -296,8 +296,8 @@ list: {
       tabExport: 'Export',
       hint:
         'Upload a standard FPS XML / ZIP, LibreOJ FPS package, Polygon package, or Kattis/ICPC package. ' +
-        'Problems with test cases are published directly; problems with a checker are imported as drafts (checker goes to the staged set, effective after verification); ' +
-        'titles duplicating existing problems are skipped; archive size ≤256MB, no limit on the number of problems.',
+        'The selected visibility applies to new problems in this batch. Problems with test cases are published within that scope; problems without tests stay as drafts. ' +
+        'Problems with both an identical title and statement are skipped. Archive size ≤256MB, no problem count limit.',
       exportHint:
         'Select problems to export (active-set content only: test cases, effective checker, samples). FPS exports fps.xml / a batch ZIP; Polygon and Kattis/ICPC export one problem package ZIP. At most 20 problems per export.',
       exportNone: 'No problems selected — check problems in the list first.',
