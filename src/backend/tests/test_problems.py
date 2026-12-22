@@ -1613,6 +1613,39 @@ async def test_problem_tag_assignment_and_filter(client, admin_headers):
     assert resp.json()["data"]["total"] == 1
 
 
+@pytest.mark.asyncio
+async def test_problem_multi_tag_filter(client, admin_headers):
+    await _create_tag(client, admin_headers, "图论")
+    await _create_tag(client, admin_headers, "入门")
+    both = await _create_problem(client, admin_headers, tags=["图论", "入门"], title="共同标签")
+    graph = await _create_problem(client, admin_headers, tags=["图论"], title="仅图论")
+    junior = await _create_problem(client, admin_headers, tags=["入门"], title="仅入门")
+    private = await _create_problem(
+        client, admin_headers, tags=["图论", "入门"], title="私有共同标签", visibility="private"
+    )
+    async with SessionLocal() as db:
+        for problem in (both, graph, junior, private):
+            row = await db.get(Problem, uuid.UUID(problem["id"]))
+            row.status = "published"
+            row.verified_at = datetime.now()
+            row.published_at = datetime.now()
+        await db.commit()
+
+    async def query(params):
+        resp = await client.get("/api/v1/problems", params=params)
+        assert resp.json()["code"] == 0, resp.text
+        return resp.json()["data"]
+
+    data = await query([("tag", "图论"), ("tag", "入门"), ("page_size", 1)])
+    assert data["total"] == 1
+    assert [item["id"] for item in data["items"]] == [both["id"]]
+    assert (await query([("tag", "入门"), ("tag", "入门")]))["total"] == 2
+    assert (await query({"tag": "图论"}))["total"] == 2
+    assert (await query([("tag", "图论"), ("tag", "不存在")]))["total"] == 0
+    assert (await query([("tag", "图论"), ("tag", "入门"), ("page", 2), ("page_size", 1)]))["items"] == []
+    assert (await query({}))["total"] == 3
+
+
 # ---- SPJ 特判程序管理（docs/contracts.md §7.5） ----
 
 SPJ_CODE = "#include <bits/stdc++.h>\nint main(int argc, char** argv){ return 0; }\n"

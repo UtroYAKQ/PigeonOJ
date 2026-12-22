@@ -273,14 +273,19 @@ class ProblemRepository:
             conditions.extend([Problem.status == ProblemStatus.PUBLISHED, Problem.visibility == ProblemVisibility.PUBLIC])
         if query.keyword:
             conditions.append(Problem.title.ilike(f"%{query.keyword}%"))
-        if query.tag:
-            conditions.append(
-                Problem.id.in_(
-                    select(ProblemTagRelation.problem_id)
-                    .join(ProblemTag, ProblemTag.id == ProblemTagRelation.tag_id)
-                    .where(ProblemTag.name == query.tag)
-                )
+        tag_names = list(dict.fromkeys(query.tags))
+        if tag_names:
+            tagged = (
+                select(ProblemTagRelation.problem_id)
+                .join(ProblemTag, ProblemTag.id == ProblemTagRelation.tag_id)
+                .where(ProblemTag.name.in_(tag_names))
             )
+            if len(tag_names) > 1:
+                # Match every selected tag before counting and paginating.
+                tagged = tagged.group_by(ProblemTagRelation.problem_id).having(
+                    func.count(func.distinct(ProblemTag.name)) == len(tag_names)
+                )
+            conditions.append(Problem.id.in_(tagged))
         # 难度分闭区间筛选（未评分题目不落在任何区间内）
         if query.difficulty_min is not None:
             conditions.append(Problem.difficulty >= query.difficulty_min)

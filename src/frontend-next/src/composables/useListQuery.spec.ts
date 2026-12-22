@@ -1,7 +1,7 @@
 import { nextTick, reactive, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-let route: { path: string; query: Record<string, string> }
+let route: { path: string; query: Record<string, string | string[]> }
 let router: { push: ReturnType<typeof vi.fn>; replace: ReturnType<typeof vi.fn> }
 
 vi.mock('vue-router', () => ({
@@ -97,13 +97,39 @@ describe('useListQuery', () => {
     expect(onChange).toHaveBeenCalledWith(['page'])
   })
 
+  it('多标签 URL 保留重复参数、去重并支持旧单值与回退', async () => {
+    route.query = { tag: ['图论', '入门', '图论'], page: '2' }
+    const tags = ref<string[]>([])
+    const onChange = vi.fn()
+    const { sync } = useListQuery(
+      [{ key: 'tag', ref: tags, type: 'string-array', defaultValue: [] }],
+      { onChange },
+    )
+    expect(tags.value).toEqual(['图论', '入门'])
+    tags.value = ['DP', '贪心']
+    sync()
+    expect(router.push).toHaveBeenCalledWith({
+      path: '/list',
+      query: { tag: ['DP', '贪心'], page: '2' },
+    })
+    route.query = { tag: ['DP', '贪心'], page: '2' }
+    await nextTick()
+    expect(onChange).not.toHaveBeenCalled()
+    route.query = { tag: '图论' }
+    await nextTick()
+    expect(tags.value).toEqual(['图论'])
+    expect(onChange).toHaveBeenCalledWith(['tag'])
+    tags.value = []
+    sync()
+    expect(router.push).toHaveBeenLastCalledWith({ path: '/list', query: {} })
+  })
+
   it('页面内 sync 不触发 onChange，避免筛选/翻页重复请求', async () => {
     const onChange = vi.fn()
     const keyword = ref('')
-    const { sync } = useListQuery(
-      [{ key: 'keyword', ref: keyword, defaultValue: '' }],
-      { onChange },
-    )
+    const { sync } = useListQuery([{ key: 'keyword', ref: keyword, defaultValue: '' }], {
+      onChange,
+    })
 
     keyword.value = 'abc'
     sync()
