@@ -3,7 +3,7 @@ import { useDebounceFn } from '@vueuse/core'
 
 import { readPreferredLanguage, savePreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useUserStore } from '@/stores/user'
-import { choices, starterCode } from '@/constants/languages'
+import { choices } from '@/constants/languages'
 import type { LanguageScope, ProblemLanguage } from '@/types'
 
 /**
@@ -101,7 +101,7 @@ export function useCodeDraft(opts: {
     }
     if (!allowed.includes(lang)) lang = allowed[0] ?? 'cpp17'
     opts.language.value = lang
-    opts.code.value = safeGet(codeKey(lang)) ?? starterCode(lang)
+    opts.code.value = safeGet(codeKey(lang)) ?? ''
     nextTick(() => {
       restoring = false
     })
@@ -118,7 +118,7 @@ export function useCodeDraft(opts: {
     // 先存旧语言草稿，再载入新语言草稿（无则清空），并更新 meta 语言
     saveDraft(oldLang)
     restoring = true
-    opts.code.value = safeGet(codeKey(newLang)) ?? starterCode(newLang)
+    opts.code.value = safeGet(codeKey(newLang)) ?? ''
     saveDraft(newLang)
     nextTick(() => {
       restoring = false

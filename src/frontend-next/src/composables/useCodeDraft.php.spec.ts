@@ -30,7 +30,21 @@ describe('PHP CLI problem editor', () => {
     expect(tree).not.toContain('⚠')
   })
 
-  it('starts new PHP drafts with the opening tag but preserves intentionally empty drafts', async () => {
+  it('restores a fresh PHP-only problem with an empty editor', () => {
+    const scope = effectScope()
+    try {
+      const code = ref('previous problem')
+      const language = ref<ProblemLanguage>('cpp17')
+      const drafts = scope.run(() => useCodeDraft({ problemId: () => 'php-only', code, language }))!
+      drafts.restore(['php8.3'])
+      expect(language.value).toBe('php8.3')
+      expect(code.value).toBe('')
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it.each(['echo 1;', '<?php\necho 1;\n'])('starts blank and restores the saved PHP draft %j verbatim', async (savedCode) => {
     const scope = effectScope()
     try {
       const code = ref('')
@@ -40,15 +54,15 @@ describe('PHP CLI problem editor', () => {
       await nextTick()
       language.value = 'php8.3'
       await nextTick()
-      expect(code.value).toBe('<?php\n')
-      code.value = ''
+      expect(code.value).toBe('')
+      code.value = savedCode
       language.value = 'cpp17'
       await nextTick()
       language.value = 'php8.3'
       await nextTick()
-      expect(code.value).toBe('')
+      expect(code.value).toBe(savedCode)
       drafts.restore(['php8.3'])
-      expect(code.value).toBe('')
+      expect(code.value).toBe(savedCode)
     } finally {
       scope.stop()
     }
