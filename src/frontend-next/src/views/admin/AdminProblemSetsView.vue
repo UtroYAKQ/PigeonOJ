@@ -115,6 +115,7 @@ function updateOwnership(value: string): void {
 const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
     key: 'title',
+    minWidth: 240,
     title: t('problemSets.list.titleLabel'),
     cell: (row) =>
       h('div', { class: 'flex flex-wrap items-center gap-2 py-0.5' }, [
@@ -134,8 +135,8 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   },
   {
     key: 'item_count',
+    width: '76px',
     title: t('problemSets.detail.problems'),
-    width: '90px',
     align: 'right',
     cell: (row) => t('problemSets.list.itemCount', { count: row.item_count }),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -160,8 +161,8 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('problemSets.list.createdAt'),
-    width: '170px',
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

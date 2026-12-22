@@ -255,16 +255,16 @@ function goProblem(row: AdminSubmission): void {
 const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   {
     key: 'id',
+    width: '98px',
     title: t('admin.submissions.submissionId'),
-    width: '112px',
     cell: (row) => h(TooltipHint, { text: row.id }, {
       default: () => h('code', { tabindex: 0, class: 'text-[12px]' }, `#${row.id.slice(0, 8)}`),
     }),
   },
   {
     key: 'problem_id',
+    width: '98px',
     title: t('admin.submissions.problemId'),
-    width: '110px',
     cell: (row) =>
       h(TooltipHint, { text: row.problem_id }, {
         default: () => h('code', { tabindex: 0, class: 'text-[12px] text-muted-foreground' }, `#${row.problem_id.slice(0, 8)}`),
@@ -272,13 +272,14 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   },
   {
     key: 'problem_title',
+    minWidth: 244,
     title: t('admin.submissions.problem'),
     cell: (row) => h(OverflowText, { text: row.problem_title ?? '—', class: 'font-medium' }),
   },
   {
     key: 'problem_scope',
+    width: '92px',
     title: t('admin.submissions.problemSource'),
-    width: '104px',
     cell: (row) => {
       const scope = row.problem_scope in problemScopeMeta ? row.problem_scope : 'global'
       const meta = problemScopeMeta[scope]
@@ -291,23 +292,23 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   },
   {
     key: 'contest_title',
+    minWidth: 184,
     title: t('teams.hw.task'),
-    width: '150px',
     cell: (row) => {
       const title = row.homework_title ?? row.contest_title
       if (!title) return '—'
       const info = [row.rule_type, row.contest_phase && t(`teams.hw.${row.contest_phase}`),
         row.is_late && t('teams.hw.late')]
       return h('div', [
-        h(OverflowText, { text: title, class: 'max-w-36' }),
+        h(OverflowText, { text: title }),
         h(OverflowText, { text: info.filter(Boolean).join(' · '), class: 'text-xs text-muted-foreground' }),
       ])
     },
   },
   {
     key: 'nickname',
+    minWidth: 120,
     title: t('admin.submissions.submitter'),
-    width: '140px',
     cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'text-[13px]' }),
   },
   {
@@ -318,16 +319,16 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   },
   {
     key: 'score',
+    width: '64px',
     title: t('problems.submission.score'),
-    width: '76px',
     align: 'right',
     cell: (row) => (row.rule_type === 'ACM' ? '—' : row.score ?? '-'),
     cellClass: 'tabular-nums',
   },
   {
     key: 'time',
+    width: '84px',
     title: t('problems.submission.time'),
-    width: '96px',
     align: 'right',
     cell: (row) => `${row.time_used_ms ?? '-'} ms`,
     cellClass: 'tabular-nums text-muted-foreground',
@@ -340,7 +341,7 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     cell: (row) => `${row.memory_used_kb ?? '-'} KB`,
     cellClass: 'tabular-nums text-muted-foreground',
   },
-  { key: 'language', title: t('problems.detail.language'), width: '110px' },
+  { key: 'language', width: '96px', title: t('problems.detail.language')},
   {
     key: 'submit_type',
     title: t('problems.submissionsManage.type'),
@@ -360,8 +361,8 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   },
   {
     key: 'actions',
+    width: '64px',
     title: t('action.view'),
-    width: '96px',
     cell: (row) =>
       h(IconActionButton, {
         icon: Eye,
@@ -460,7 +461,6 @@ onMounted(load)
 
     <!-- 固定列共 1478px，给弹性题目列预留 224px，避免窄屏表头重叠。 -->
     <PaginatedTable
-      min-width="1702px"
       :columns="columns"
       :data="list"
       :loading="loading"

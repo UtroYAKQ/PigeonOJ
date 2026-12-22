@@ -102,8 +102,8 @@ function passRate(row: BookmarkItem): string {
 const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
   {
     key: 'solved',
+    width: '60px',
     title: t('action.status'),
-    width: '64px',
     align: 'center',
     cell: (row) => row.locked
       ? h(LockKeyhole, { class: 'mx-auto size-4 text-muted-foreground', 'aria-label': t('wrongBook.locked') })
@@ -111,6 +111,7 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
   },
   {
     key: 'title',
+    minWidth: 260,
     title: t('problems.list.name'),
     cell: (row) => row.locked
       ? h('div', { class: 'py-1 text-muted-foreground' }, [
@@ -122,8 +123,8 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
   },
   {
     key: 'tags',
+    width: '176px',
     title: t('problems.list.tags'),
-    width: '220px',
     cell: (row) => {
       if (row.locked) {
         return h(Button, {
@@ -145,16 +146,16 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
   },
   {
     key: 'difficulty',
+    width: '76px',
     title: t('problems.list.difficulty'),
-    width: '90px',
     align: 'center',
     cell: (row) => row.locked ? '--' : row.difficulty ?? '--',
     cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
   },
   {
     key: 'passRate',
+    width: '82px',
     title: t('problems.list.passRate'),
-    width: '100px',
     align: 'right',
     cell: (row) => passRate(row),
     cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
@@ -183,7 +184,6 @@ onMounted(load)
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
-      min-width="720px"
       :empty-text="t('wrongBook.empty')"
       :row-disabled="(row: BookmarkItem) => row.locked"
       :row-click="(row: BookmarkItem) => router.push(`/user/wrong-book/${row.id}`)"

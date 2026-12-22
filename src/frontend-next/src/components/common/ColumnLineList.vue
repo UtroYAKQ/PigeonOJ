@@ -6,6 +6,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import OverflowText from '@/components/common/OverflowText.vue'
 import Pager from '@/components/common/Pager.vue'
 import VNodeContent from '@/components/common/VNodeContent'
+import { tableLayout } from '@/components/common/table-layout'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -59,27 +60,7 @@ const emit = defineEmits<ColumnLineListEmits>()
 
 const { t } = useI18n()
 
-const SELECT_COLUMN_WIDTH = 40
-const DEFAULT_MIN_WIDTH = 640
-const FLEX_COLUMN_MIN_WIDTH = 160
-
-const effectiveMinWidth = computed(() => {
-  if (props.minWidth !== undefined) return props.minWidth
-
-  let totalWidth = props.selectable ? SELECT_COLUMN_WIDTH : 0
-  for (const column of props.columns) {
-    const width = colWidth(column)
-    if (width === undefined) {
-      totalWidth += FLEX_COLUMN_MIN_WIDTH
-    } else if (/^\d+(?:\.\d+)?px$/.test(width)) {
-      totalWidth += Number.parseFloat(width)
-    } else {
-      // 百分比等非像素宽度不能直接相加，保留原有默认值。
-      return `${DEFAULT_MIN_WIDTH}px`
-    }
-  }
-  return `${Math.max(DEFAULT_MIN_WIDTH, totalWidth)}px`
-})
+const layout = computed(() => tableLayout(props.columns, props.selectable, props.minWidth))
 
 const selectedSet = computed(() => new Set(props.selectedKeys))
 
@@ -143,26 +124,20 @@ function alignClass(column: AppTableColumn<any>): string {
   return ''
 }
 
-/** 固定像素 / 百分比宽度落到 colgroup；弹性宽度（1fr / minmax）交给 table-fixed 均分 */
-function colWidth(column: AppTableColumn<any>): string | undefined {
-  const width = column.width
-  if (!width || /fr\b/.test(width) || width.includes('minmax')) return undefined
-  return width
-}
 </script>
 
 <template>
   <div class="flex min-h-[320px] min-w-0 flex-1 flex-col">
     <div
-      class="flex min-h-0 flex-1 flex-col overflow-auto [&_[data-slot=table-container]]:overflow-visible"
+      class="flex min-h-0 flex-1 flex-col overflow-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden [&_[data-slot=table-container]]:overflow-visible"
     >
       <Table
         class="table-fixed"
-        :style="{ minWidth: effectiveMinWidth }"
+        :style="{ minWidth: layout.minWidth, containerType: 'inline-size' }"
       >
         <colgroup>
-          <col v-if="selectable" :style="{ width: `${SELECT_COLUMN_WIDTH}px` }" />
-          <col v-for="column in columns" :key="column.key" :style="{ width: colWidth(column) }" />
+          <col v-if="selectable" :style="{ width: layout.selectWidth }" />
+          <col v-for="(column, i) in columns" :key="column.key" :style="{ width: layout.widths[i] }" />
         </colgroup>
 
         <TableHeader class="sticky top-0 z-10 bg-surface">
@@ -177,7 +152,7 @@ function colWidth(column: AppTableColumn<any>): string | undefined {
             <TableHead
               v-for="column in columns"
               :key="column.key"
-              :class="[column.headerClass, alignClass(column), 'px-3 text-xs']"
+              :class="[column.headerClass, alignClass(column), 'px-3 py-1.5 text-xs leading-tight whitespace-normal [overflow-wrap:anywhere]']"
             >
               <TooltipHint v-if="column.headerHint" :text="column.headerHint">
                 <span tabindex="0" class="cursor-help rounded-sm focus-visible:ring-2 focus-visible:ring-ring">{{ column.title }}</span>

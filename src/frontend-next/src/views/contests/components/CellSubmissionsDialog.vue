@@ -31,11 +31,13 @@ const { t } = useI18n()
 const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => [
   {
     key: 'status',
+    minWidth: 148,
     title: t('problems.detail.status'),
     cell: (item) => h(StatusTag, { status: item.status }),
   },
   {
     key: 'score',
+    width: '64px',
     title: t('problems.submission.score'),
     align: 'right',
     cell: (item) => String(item.score ?? '-'),
@@ -43,6 +45,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => [
   },
   {
     key: 'time_used_ms',
+    width: '84px',
     title: t('problems.submission.time'),
     align: 'right',
     cell: (item) => `${item.time_used_ms ?? '-'} ms`,
@@ -50,6 +53,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => [
   },
   {
     key: 'memory_used_kb',
+    width: '100px',
     title: t('problems.submission.memory'),
     align: 'right',
     cell: (item) => `${item.memory_used_kb ?? '-'} KB`,
@@ -57,12 +61,14 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => [
   },
   {
     key: 'language',
+    width: '100px',
     title: t('problems.detail.language'),
     cell: (item) => item.language,
     cellClass: 'text-[12.5px]',
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('contests.submissions.submitTime'),
     cell: (item) => formatDateTime(item.created_at),
     cellClass: 'tabular-nums text-muted-foreground',

@@ -73,9 +73,10 @@ function open(session: AdminVirtualSummary): void {
 const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
   {
     key: 'title',
+    minWidth: 272,
     title: t('contests.list.titleLabel'),
     cell: (row) =>
-      h('div', { class: 'flex min-w-[220px] items-center gap-2.5' }, [
+      h('div', { class: 'flex min-w-0 items-center gap-2.5' }, [
         h(BaseAvatar, {
           kind: 'contest',
           src: row.logo,
@@ -105,14 +106,14 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
   },
   {
     key: 'id',
+    width: '96px',
     title: t('admin.virtual.session'),
-    width: '104px',
     cell: (row) => h(TooltipHint, { text: row.id }, {
       default: () => h('span', { class: 'rounded-sm font-mono focus-visible:ring-2 focus-visible:ring-ring', tabindex: 0 }, row.id.slice(0, 8)),
     }),
     cellClass: 'font-mono text-muted-foreground',
   },
-  { key: 'creator_nickname', title: t('admin.teams.creator'), width: '11%' },
+  { key: 'creator_nickname', minWidth: 112, title: t('admin.teams.creator')},
   {
     key: 'rule_type',
     title: t('contests.list.ruleType'),
@@ -202,7 +203,6 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
       :page-size="pageSize"
       :page-sizes="sizes"
       show-size-picker
-      min-width="1220px"
       :empty-text="t('common.noData')"
       @update:page="onPage"
       @update:page-size="onSize"

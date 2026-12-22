@@ -121,35 +121,36 @@ const columns = computed<AppTableColumn<TeamProblemSummary>[]>(() => {
   const cols: AppTableColumn<TeamProblemSummary>[] = [
     {
       key: 'title',
+      minWidth: 240,
       title: t('problems.list.name'),
       cell: (row) => h('span', { class: 'font-medium text-[13.5px]' }, row.title),
     },
     {
       key: 'verified',
+      width: '100px',
       title: t('problems.manage.shareTitle'),
-      width: '120px',
       cell: (row) => h(ToneBadge, { tone: verifyTone(row), label: verifyLabel(row) }),
     },
     {
 
       key: 'difficulty',
+      width: '76px',
       title: t('problems.list.difficulty'),
-      width: '80px',
       align: 'center',
       cell: (row) => ((row.difficulty ?? null) === null ? '--' : String(row.difficulty)),
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
       key: 'limits',
+      width: '148px',
       title: t('problems.list.limits'),
-      width: '150px',
       cell: (row) => `${row.time_limit_ms ?? '--'} ms / ${row.memory_limit_mb ?? '--'} MB`,
       cellClass: 'text-[12.5px] text-muted-foreground tabular-nums',
     },
     {
       key: 'rate',
+      width: '84px',
       title: t('problems.list.passRate'),
-      width: '110px',
       align: 'center',
       cell: (row) => {
         const submitted = row.submission_count ?? 0

@@ -170,6 +170,7 @@ function actionsFor(row: OrgDetail): RowAction[] {
 const columns = computed<AppTableColumn<OrgDetail>[]>(() => [
   {
     key: 'name',
+    minWidth: 224,
     title: t('admin.orgs.org'),
     cell: (row) =>
       h('div', { class: 'flex min-w-0 items-center gap-2.5 py-0.5' }, [
@@ -179,16 +180,16 @@ const columns = computed<AppTableColumn<OrgDetail>[]>(() => [
   },
   {
     key: 'member_count',
+    width: '80px',
     title: t('admin.orgs.memberCount'),
-    width: '100px',
     align: 'right',
     cell: (row) => String(row.member_count),
     cellClass: 'tabular-nums text-muted-foreground',
   },
   {
     key: 'team_count',
+    width: '80px',
     title: t('admin.orgs.teamCount'),
-    width: '100px',
     align: 'right',
     cell: (row) => String(row.team_count),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -206,8 +207,8 @@ const columns = computed<AppTableColumn<OrgDetail>[]>(() => [
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('admin.orgs.createdAt'),
-    width: '160px',
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

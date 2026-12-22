@@ -124,8 +124,8 @@ function roleLabel(role: string | null): string {
 const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
   {
     key: 'avatar_url',
+    width: '60px',
     title: t('admin.online.avatar'),
-    width: '64px',
     align: 'center',
     cell: (row) =>
       h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }, () =>
@@ -134,14 +134,15 @@ const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
   },
   {
     key: 'nickname',
+    minWidth: 124,
     title: t('admin.online.user'),
-    width: '140px',
     cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium' }),
   },
   {
     key: 'email',
+    minWidth: 216,
     title: t('admin.users.email'),
-    cell: (row) => h('span', { class: 'text-[12.5px] text-muted-foreground' }, row.email),
+    cell: (row) => h(OverflowText, { text: row.email, class: 'text-[12.5px] text-muted-foreground' }),
   },
   {
     key: 'role',
@@ -163,13 +164,14 @@ const columns = computed<AppTableColumn<OnlineUser>[]>(() => [
   },
   {
     key: 'device_info',
+    minWidth: 140,
     title: t('admin.online.device'),
-    width: '170px',
     cell: (row) => row.device_info ?? t('common.unknownDevice'),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
   {
     key: 'ip_address',
+    minWidth: 192,
     title: t('admin.online.ip'),
     cell: (row) => {
       const ip = row.ip_address ?? '--'

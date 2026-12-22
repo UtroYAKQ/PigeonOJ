@@ -109,21 +109,22 @@ const columns = computed<AppTableColumn<any>[]>(() => {
     },
     {
       key: 'letter',
+      width: '56px',
       title: t('contests.detail.letter'),
-      width: '64px',
       cell: (row) => String(row.letter ?? '--'),
       cellClass: 'text-[12.5px] font-medium tabular-nums text-muted-foreground',
     },
     {
       key: 'title',
+      minWidth: 240,
       title: t('problems.list.name'),
       cell: (row) => String(row.title),
       cellClass: 'font-medium',
     },
     {
       key: 'stats',
+      width: '108px',
       title: t('contests.detail.stats'),
-      width: '120px',
       align: 'right',
       cell: (row) => `${row.accepted_count ?? 0}/${row.submission_count ?? 0}`,
       cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
@@ -132,8 +133,8 @@ const columns = computed<AppTableColumn<any>[]>(() => {
   if (isIoi.value) {
     cols.push({
       key: 'score',
+      width: '68px',
       title: t('contests.list.problemScore'),
-      width: '90px',
       align: 'right',
       cell: (row) => (row.score > 0 ? String(row.score) : '--'),
       cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',

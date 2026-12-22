@@ -188,13 +188,14 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   },
   {
     key: 'name',
+    minWidth: 210,
     title: t('admin.teams.team'),
     cell: (row) => h(OverflowText, { text: row.name, class: 'font-medium' }),
   },
   {
     key: 'creator_nickname',
+    minWidth: 120,
     title: t('admin.teams.creator'),
-    width: '140px',
     cell: (row) => h(UserProfileLink, { userId: row.creator_id, nickname: row.creator_nickname }),
   },
   {
@@ -207,8 +208,8 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   },
   {
     key: 'problem_count',
+    width: '76px',
     title: t('admin.teams.statProblems'),
-    width: '90px',
     align: 'center',
     cell: (row) => String(row.problem_count),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -251,8 +252,8 @@ const columns = computed<AppTableColumn<TeamAdminSummary>[]>(() => [
   },
   {
     key: 'created_at',
+    width: '152px',
     title: t('admin.teams.createdAt'),
-    width: '160px',
     cell: (row) => formatDateTime(row.created_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

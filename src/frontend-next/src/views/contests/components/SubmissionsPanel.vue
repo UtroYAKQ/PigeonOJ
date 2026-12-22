@@ -98,30 +98,30 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
   const list: AppTableColumn<ContestSubmissionItem>[] = [
     {
       key: 'letter',
+      width: '56px',
       title: t('contests.detail.letter'),
-      width: '64px',
       align: 'center',
       cell: (row) => row.letter ?? '--',
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
       key: 'problem_title',
+      minWidth: 244,
       title: t('contests.submissions.problem'),
-      width: props.loadVirtualRecords ? undefined : '220px',
       cell: (row) => row.problem_title ?? '--',
       cellClass: 'font-medium',
     },
     {
       key: 'nickname',
+      minWidth: 128,
       title: t('contests.submissions.user'),
-      width: props.loadVirtualRecords ? '130px' : '150px',
       cell: (row) => h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
       cellClass: 'font-medium',
     },
     {
       key: 'contest_phase',
+      width: '88px',
       title: t('teams.hw.phase'),
-      width: '100px',
       cell: (row) => row.contest_phase ? t(`teams.hw.${row.contest_phase}`) : '—',
     },
     {
@@ -134,8 +134,8 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
   if (props.detail.rule_type !== 'ACM') {
     list.push({
       key: 'score',
+      width: '64px',
       title: t('problems.submission.score'),
-      width: '72px',
       align: 'right',
       cell: (row) => row.score ?? '-',
       cellClass: 'tabular-nums',
@@ -144,25 +144,25 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
   list.push(
     {
       key: 'time',
+      width: '84px',
       title: t('problems.submission.time'),
-      width: '100px',
       align: 'right',
       cell: (row) => `${row.time_used_ms ?? '-'} ms`,
       cellClass: 'tabular-nums text-muted-foreground',
     },
     {
       key: 'memory',
-      title: t('problems.submission.memory'),
       width: '100px',
+      title: t('problems.submission.memory'),
       align: 'right',
       cell: (row) => `${row.memory_used_kb ?? '-'} KB`,
       cellClass: 'tabular-nums text-muted-foreground',
     },
-    { key: 'language', title: t('problems.detail.language'), width: '110px' },
+    { key: 'language', width: '100px', title: t('problems.detail.language')},
     {
       key: 'created_at',
+      width: '152px',
       title: t('contests.submissions.submitTime'),
-      width: '170px',
       cell: (row) => formatDateTime(row.created_at),
       cellClass: 'text-[12.5px] text-muted-foreground',
     },

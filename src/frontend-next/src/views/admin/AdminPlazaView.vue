@@ -132,14 +132,15 @@ function onAction(key: string, row: AdminPlazaPost): void {
 const columns = computed<AppTableColumn<AdminPlazaPost>[]>(() => [
   {
     key: 'title',
+    minWidth: 240,
     title: t('admin.plaza.title'),
     cell: (row) => h(OverflowText, { text: row.title, class: 'font-medium' }),
   },
   {
 
     key: 'author',
+    minWidth: 124,
     title: t('admin.plaza.author'),
-    width: '140px',
     cell: (row) => h(UserProfileLink, { userId: row.author.id, nickname: row.author.nickname }),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
@@ -158,8 +159,8 @@ const columns = computed<AppTableColumn<AdminPlazaPost>[]>(() => [
   },
   {
     key: 'updated_at',
+    width: '152px',
     title: t('admin.plaza.updatedAt'),
-    width: '160px',
     cell: (row) => formatDateTime(row.updated_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

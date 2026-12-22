@@ -130,27 +130,28 @@ function onAction(key: string, row: AdminSolution): void {
 const columns = computed<AppTableColumn<AdminSolution>[]>(() => [
   {
     key: 'title',
+    minWidth: 252,
     title: t('admin.solutions.title'),
     cell: (row) => h(OverflowText, { text: row.title, class: 'font-medium' }),
   },
   {
     key: 'problem',
+    minWidth: 184,
     title: t('admin.solutions.problem'),
-    width: '220px',
     cell: (row) => row.problem.title,
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
   {
     key: 'author',
+    minWidth: 124,
     title: t('admin.solutions.author'),
-    width: '140px',
     cell: (row) => h(UserProfileLink, { userId: row.author.id, nickname: row.author.nickname }),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
   {
     key: 'comment_count',
+    width: '76px',
     title: t('admin.solutions.commentCount'),
-    width: '90px',
     align: 'right',
     cell: (row) => String(row.comment_count),
     cellClass: 'tabular-nums text-muted-foreground',
@@ -170,8 +171,8 @@ const columns = computed<AppTableColumn<AdminSolution>[]>(() => [
   },
   {
     key: 'updated_at',
+    width: '152px',
     title: t('admin.solutions.updatedAt'),
-    width: '160px',
     cell: (row) => formatDateTime(row.updated_at),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },

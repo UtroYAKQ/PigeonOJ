@@ -170,13 +170,14 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
   const list: AppTableColumn<ProblemSummary>[] = [
     {
       key: 'solved',
+      width: '60px',
       title: t('action.status'),
-      width: '64px',
       align: 'center',
       cell: (row) => renderSolveMark(t, row.solved),
     },
     {
       key: 'title',
+      minWidth: 264,
       title: t('problems.list.name'),
       cell: (row) => row.title,
       cellClass: 'font-medium text-[13.5px] whitespace-normal break-words',
@@ -186,8 +187,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
   if (showTags.value) {
     list.push({
       key: 'tags',
+      width: '176px',
       title: t('problems.list.tags'),
-      width: '220px',
       cell: (row) => {
         const items = row.tags ?? []
         if (!items.length) return '--'
@@ -203,23 +204,23 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
   list.push(
     {
       key: 'limits',
+      width: '150px',
       title: t('problems.list.limits'),
-      width: '170px',
       cell: (row) => `${row.time_limit_ms} ms / ${row.memory_limit_mb} MB`,
       cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
     },
     {
       key: 'difficulty',
+      width: '76px',
       title: t('problems.list.difficulty'),
-      width: '90px',
       align: 'center',
       cell: (row) => row.difficulty ?? '--',
       cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
     },
     {
       key: 'passRate',
+      width: '82px',
       title: t('problems.list.passRate'),
-      width: '100px',
       align: 'right',
       cell: (row) => passRate(row),
       cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
@@ -296,7 +297,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       :page="page"
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
-      min-width="880px"
       :empty-text="t('problems.list.empty')"
       :row-click="(row: ProblemSummary) => router.push(`/problems/${row.id}`)"
       :row-hover="prefetchProblem"

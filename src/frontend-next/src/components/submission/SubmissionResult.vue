@@ -57,16 +57,19 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
   const columns: AppTableColumn<any>[] = [
     {
       key: 'case_name',
+      minWidth: 176,
       title: '#',
       cell: (item) => h('span', { class: 'font-mono text-[12px]' }, item.case_name ?? '-'),
     },
     {
       key: 'status',
+      minWidth: 140,
       title: t('problems.detail.status'),
       cell: (item) => h(StatusTag, { status: item.status }),
     },
     {
       key: 'time_used_ms',
+      width: '88px',
       title: t('problems.submission.time'),
       align: 'right',
       cell: (item) => `${item.time_used_ms ?? '-'} ms`,
@@ -74,6 +77,7 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
     },
     {
       key: 'memory_used_kb',
+      width: '100px',
       title: t('problems.submission.memory'),
       align: 'right',
       cell: (item) => `${item.memory_used_kb ?? '-'} KB`,
@@ -83,6 +87,7 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
   if (!isAcm.value) {
     columns.push({
       key: 'score',
+      width: '64px',
       title: t('problems.submission.score'),
       align: 'right',
       cell: (item) => String(item.score ?? '-'),

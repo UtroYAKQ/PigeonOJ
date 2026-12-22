@@ -32,27 +32,28 @@ let clockTimer: number | null = null
 const columns = computed<AppTableColumn<Homework>[]>(() => [
   {
     key: 'title',
+    minWidth: 240,
     title: t('teams.hw.name'),
     cell: (row) => h('span', { class: 'font-medium text-[13.5px]' }, row.title),
   },
   {
     key: 'starts_at',
+    width: '152px',
     title: t('teams.hw.start'),
-    width: '170px',
     cell: (row) => formatDateTime(row.starts_at),
     cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
   },
   {
     key: 'due_at',
+    width: '152px',
     title: t('teams.hw.due'),
-    width: '170px',
     cell: (row) => formatDateTime(row.due_at),
     cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
   },
   {
     key: 'late',
+    width: '76px',
     title: t('teams.hw.late'),
-    width: '90px',
     cell: (row) => t(row.allow_late ? 'teams.hw.allowed' : 'teams.hw.notAllowed'),
     cellClass: 'text-[12.5px] text-muted-foreground',
   },
