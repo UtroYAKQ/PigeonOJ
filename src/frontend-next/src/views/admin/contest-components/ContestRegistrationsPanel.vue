@@ -3,6 +3,8 @@ import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { adminListContestRegistrations, type AdminContestRegistration } from '@/api/admin'
+import { listTeamContestRegistrations } from '@/api/teams'
+import OverflowText from '@/components/common/OverflowText.vue'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
@@ -13,7 +15,7 @@ import type { AppTableColumn } from '@/components/common/table-types'
 import { usePagination } from '@/composables/usePagination'
 import { formatDateTime } from '@/utils/format'
 
-const props = defineProps<{ contestId: string }>()
+const props = defineProps<{ contestId: string; teamId?: string | null; showIdentifier?: boolean }>()
 const { t } = useI18n()
 const draft = ref('')
 const keyword = ref('')
@@ -29,11 +31,14 @@ async function load(): Promise<void> {
   loading.value = true
   failure.value = ''
   try {
-    const result = await adminListContestRegistrations(props.contestId, {
+    const query = {
       page: requestedPage,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
-    })
+    }
+    const result = props.teamId
+      ? await listTeamContestRegistrations(props.teamId, props.contestId, query)
+      : await adminListContestRegistrations(props.contestId, query)
     if (!isCurrent(seq)) return
     total.value = result.total
     const lastPage = Math.max(1, Math.ceil(total.value / pageSize.value))
@@ -95,6 +100,11 @@ const columns = computed<AppTableColumn<AdminContestRegistration>[]>(() => [
       h(UserProfileLink, { userId: row.user_id, nickname: row.nickname }),
     ]),
   },
+  ...(props.showIdentifier ? [{
+    key: 'participant_identifier',
+    title: t('contests.identifier.label'),
+    cell: (row: AdminContestRegistration) => h(OverflowText, { text: row.participant_identifier || '—' }),
+  }] : []),
   {
     key: 'registered_at',
     title: t('contests.tools.registeredAt'),
@@ -109,7 +119,7 @@ const columns = computed<AppTableColumn<AdminContestRegistration>[]>(() => [
   <div class="flex min-h-0 flex-1 flex-col gap-2.5">
     <SearchFilterBar
       v-model:keyword="draft"
-      :placeholder="t('teams.members.search')"
+      :placeholder="t(showIdentifier ? 'contests.identifier.search' : 'teams.members.search')"
       inline
       @search="search"
       @reset="search"
@@ -130,7 +140,7 @@ const columns = computed<AppTableColumn<AdminContestRegistration>[]>(() => [
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
       :empty-text="t('contests.tools.noRegistrations')"
-      min-width="320px"
+      :min-width="showIdentifier ? '520px' : '320px'"
       show-size-picker
       @update:page="onPage"
       @update:page-size="onSize"

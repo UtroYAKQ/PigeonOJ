@@ -10,8 +10,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { getContest, registerContest } from '@/api/contests'
-import { getTeamContest, registerTeamContest } from '@/api/teams'
+import { getContest, registerContest, updateParticipantIdentifier } from '@/api/contests'
+import { getTeamContest, registerTeamContest, updateTeamParticipantIdentifier } from '@/api/teams'
 import ErrorState from '@/components/common/ErrorState.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
@@ -187,13 +187,16 @@ function goRealBoard(): void {
   void router.push(`/teams/${teamId.value}/contests/${contestId.value}/board`)
 }
 
-async function register(): Promise<void> {
+async function register(value?: string): Promise<void> {
   if (!detail.value || registering.value) return
   registering.value = true
   try {
-    await (teamId.value
-      ? registerTeamContest(teamId.value, detail.value.id)
-      : registerContest(detail.value.id))
+    const id = detail.value.id
+    if (detail.value.my_registration === 'registered' && value != null) {
+      if (teamId.value) await updateTeamParticipantIdentifier(teamId.value, id, value)
+      else await updateParticipantIdentifier(id, value)
+    } else if (teamId.value) await registerTeamContest(teamId.value, id, value)
+    else await registerContest(id, value)
     message.success(t('common.success'))
     registerOpen.value = false
     await load(true)

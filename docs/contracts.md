@@ -802,6 +802,8 @@ CHECK (register_end_time <= end_time)
 
 索引：INDEX(`status`,`start_time`)、INDEX(`team_id`,`contest_type`)。
 
+**参赛标识（正式比赛，公开赛与团队赛共用）**：`contests.identifier_prompt` 为 NULL 表示关闭（含历史比赛），非 NULL 表示启用；可填写 256 字的纯文本要求，空串表示无附加要求。首次有效报名后或开赛后锁定设置，不会把原有报名者事后改为实名。标识仅存在 `contest_registrations.participant_identifier`（单行、去首尾空白、1–64 字，不要求唯一），不改昵称、账号或其他比赛。
+
 ### 9.2 关联表
 
 `contest_problems`：`contest_id` / `problem_id` / `letter` / `sort_order` / `score`（IOI 单题分值，默认 100；ACM 恒 0）。UNIQUE(`contest_id`,`problem_id`)。
@@ -818,13 +820,17 @@ CHECK (register_end_time <= end_time)
 | --- | --- | --- | --- |
 | GET | /contests | public | 比赛中心（公开赛） |
 | GET | /admin/contests | admin | 管理视图（公开 + 团队，全部状态） |
-| GET | /admin/contests/{id}/registrations | admin | 正式比赛有效报名（与 registered_count 同口径），按原始报名时间倒序；分页，keyword 可模糊匹配昵称，返回用户 ID、昵称、公开头像和原始报名时间 |
+| GET | /admin/contests/{id}/registrations | admin | 正式比赛有效报名（与 registered_count 同口径），按原始报名时间倒序；分页，keyword 可模糊匹配昵称或本场参赛标识，返回用户 ID、昵称、公开头像、本场标识和原始报名时间 |
 | GET | /contests/{id} | public / owner | 比赛详情（题目带本场 `solved` 与逐题 `accepted_count` / `submission_count`） |
 | GET | /contests/{id}/problems | auth（见窗口规则） | 比赛题目列表（含本场 `solved` 与逐题统计） |
 | GET | /contests/{id}/problems/search | 管理角色 | 编排候选搜索（§3.3） |
 | POST | /contests | admin（公开）/ 团队管理者（团队） | 创建 |
 | PUT | /contests/{id} | 同上 | 编辑（`status != scheduled` 时拒绝全部字段改动，3002） |
-| POST | /contests/{id}/register | auth | 报名 |
+| POST | /contests/{id}/register | auth | 关闭标识时不传正文；开启时必传 `{participant_identifier}`，依照原报名时间窗 |
+| PUT | /contests/{id}/registration/identifier | auth | 仅本人有效报名，允许在开赛前修改；报名截止不影响赛前修改，开赛后不可改 |
+| GET | /teams/{tid}/contests/{id}/registrations | 团队比赛管理者 | 仅本团队本场名单，字段、筛选与管理员报名名单一致 |
+
+团队比赛报名及标识修改有相同后缀的团队上下文端点，保留成员及归属检查。本场详情只返回本人的标识；正式榜单（含封榜 / 真实榜）仅在经过原榜单可见性检查后按当前报名批量补充标识（包括置顶的本人行），不写入共享榜缓存或冻结快照。虚拟回放与其他比赛不继承。
 | PUT | /contests/{id}/announcement | 管理角色 | 更新公告（赛时可改） |
 | POST | /contests/{id}/extend | 管理角色 | 赛时延时：仅 running 可用（已结束 3002，结束即终态不重开），新 end_time 必须更晚 |
 | POST | /contests/{id}/delay-start | 管理角色 | 赛前延迟开赛（`minutes` 分钟；开始 / 结束 / 封榜整体后移、时长不变；非 scheduled 3002） |

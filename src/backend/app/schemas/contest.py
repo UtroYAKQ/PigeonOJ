@@ -4,9 +4,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.access import SubmissionScope
 from app.enums import ContestStatus, ContestType, RegistrationStatus, RuleType, SubmissionStatus
@@ -24,11 +24,27 @@ class ContestProblemIn(BaseModel):
     score: int = Field(default=0, ge=0)
 
 
+IdentifierPrompt = Annotated[str, StringConstraints(strip_whitespace=True, max_length=256, pattern=r"^[^\x00-\x1f\x7f]*$")]
+ParticipantIdentifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class ContestRegistrationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    participant_identifier: ParticipantIdentifier | None = None
+
+
+class RegistrationIdentifierIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    participant_identifier: ParticipantIdentifier
+
+
 class ContestCreate(BaseModel):
     """创建比赛（全站公开赛；团队赛随 teams 模块开放）。"""
 
     title: str = Field(min_length=1, max_length=128)
     description: str | None = None
+    identifier_prompt: IdentifierPrompt | None = None
     # 比赛头像 URL（经 /files/upload/image 上传后的公开地址；≤512）
     logo: str | None = Field(default=None, max_length=512)
     rule_type: RuleType
@@ -66,6 +82,7 @@ class ContestUpdate(BaseModel):
 
     title: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = None
+    identifier_prompt: IdentifierPrompt | None = None
     logo: str | None = Field(default=None, max_length=512)
     rule_type: RuleType | None = None
     start_time: datetime | None = None
@@ -155,7 +172,7 @@ class ContestSummary(BaseModel):
 
 
 class AdminContestRegistration(BaseModel):
-    """正式比赛管理端名单：只展示公开用户资料与原始报名时间。"""
+    """正式比赛管理端名单：展示公开用户资料、当前比赛的参赛标识与原始报名时间。"""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -163,11 +180,14 @@ class AdminContestRegistration(BaseModel):
     nickname: str
     avatar_url: str | None = None
     registered_at: datetime
+    participant_identifier: str | None = None
 
 
 class ContestDetail(ContestSummary):
     """比赛详情：报名状态与时间窗口能力位；题目仅在看题窗口内携带。"""
 
+    identifier_prompt: str | None = None
+    my_participant_identifier: str | None = None
     my_registration: RegistrationStatus | None = None
     can_register: bool = False
     can_view_problems: bool = False
@@ -202,6 +222,7 @@ class BoardRow(BaseModel):
     rank: int
     user_id: uuid.UUID
     nickname: str
+    participant_identifier: str | None = None
     solved: int
     total_penalty: int
     total_score: int

@@ -98,7 +98,7 @@ const announcementDirty = computed(
 )
 
 
-const canOpenRegistrations = computed(() => userStore.isAdmin)
+const canOpenRegistrations = computed(() => userStore.isAdmin || Boolean(teamId.value && contest.value?.can_manage))
 const canOpenBoard = computed(
   () => canViewRealBoard.value && Boolean(contest.value?.can_manage || userStore.isAdmin),
 )
@@ -428,7 +428,7 @@ watch([contestId, teamId], () => {
           </div>
         </TabsContent>
         <TabsContent v-if="canOpenRegistrations" value="registrations" class="mt-2.5 flex min-h-0 flex-1 flex-col">
-          <ContestRegistrationsPanel :contest-id="contestId" />
+          <ContestRegistrationsPanel :contest-id="contestId" :team-id="teamId" :show-identifier="contest.identifier_prompt != null" />
         </TabsContent>
         <TabsContent v-if="canOpenBoard" value="board" class="mt-2.5 flex min-h-0 flex-1 flex-col">
           <StandingsPanel
