@@ -233,6 +233,7 @@ export default {
       stdin: '标准输入',
       expected: '期望输出',
       status: '状态',
+      noInput: '无输入',
       noOutput: '无输出',
       background: '题目背景',
       description: '题目描述',

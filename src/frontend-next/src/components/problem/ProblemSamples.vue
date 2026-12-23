@@ -80,7 +80,7 @@ async function copyText(text: string, key: string): Promise<void> {
               v-for="(token, n) in sqlInputs[index]"
               :key="n"
               :token="token"
-            /></code><template v-else>{{ sample.input || t('problems.detail.noOutput') }}</template></pre>
+            /></code><template v-else>{{ sample.input || t('problems.detail.noInput') }}</template></pre>
         </div>
 
         <div v-if="sample.output !== null" class="overflow-hidden rounded-lg border border-border">

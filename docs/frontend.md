@@ -149,7 +149,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - LibreOJ FPS 的预渲染旧版 KaTeX HTML 会由 `upgradeLegacyKatex()` 优先抽取 LaTeX 源并用当前 KaTeX 重新渲染；无法抽取时回退到 `scriptstyle` / `baseline-fix` 兼容 CSS，再经 DOMPurify inline-style 过滤
 - 编辑统一 `MarkdownEditor`（textarea + 工具栏 + 写 / 预览切换 + 粘贴 / 选择图片上传）；存储为 Markdown + sanitized HTML 子集
 - 评论输入用 Tiptap 所见即所得（`@tiptap/vue-3` + `tiptap-markdown`）：图片内联在文字流，提交仍输出 Markdown；展示统一 `renderCommentMarkdown`（图片仅允许站内 `/api/v1/files/`，外部图床退回 alt）
-- 插图：`POST /files/upload/image`（登录用户，≤5MB）；题面展示限宽 50%
+- 插图：`POST /files/upload/image`（登录用户，≤5MB）；Markdown 正文和编辑器预览共用图片显示约束，宽高最多 400px、宽度不超过内容区，保持比例且不放大小图；不修改原始图片文件
 - **禁止对用户可控内容直接 `v-html`**（仅 `MarkdownView` / `renderCommentMarkdown` 内部经白名单渲染）；社区评论 / 题解 / 广场保持 `html:false`，不得传 `enable-html`；题面 HTML 允许标签见 `docs/problem-formats.md`
 
 ## 5. 国际化

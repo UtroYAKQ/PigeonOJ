@@ -240,6 +240,7 @@ list: {
       stdin: 'Standard input',
       expected: 'Expected output',
       status: 'Status',
+      noInput: 'No input',
       noOutput: 'No output',
       background: 'Background',
       description: 'Description',

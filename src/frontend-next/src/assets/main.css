@@ -518,7 +518,10 @@ body.is-console-resizing {
 }
 
 .markdown img {
-  max-width: 50%;
+  max-width: min(100%, 400px);
+  max-height: 400px;
+  height: auto;
+  object-fit: contain;
   border-radius: 0;
 }
 
