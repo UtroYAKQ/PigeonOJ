@@ -22,9 +22,9 @@ describe('PHP CLI problem editor', () => {
     expect(choices(['cpp17', 'java21'])).toEqual(['cpp17', 'java21'])
   })
 
-  it('parses a complete CLI script as PHP', () => {
+  it('parses a complete CLI script as PHP', async () => {
     const doc = '<?php $sum = 1 + 2; echo $sum;'
-    const state = EditorState.create({ doc, extensions: [languageExtension('php8.3')] })
+    const state = EditorState.create({ doc, extensions: [await languageExtension('php8.3')] })
     const tree = syntaxTree(state).toString()
     expect(tree).toContain('EchoStatement')
     expect(tree).not.toContain('⚠')
