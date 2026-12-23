@@ -12,8 +12,9 @@ defineOptions({
 const props = withDefaults(
   defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>(),
   {
-    position: 'item-aligned',
-    align: 'center',
+    position: 'popper',
+    align: 'start',
+    side: 'bottom',
   },
 )
 const emits = defineEmits<SelectContentEmits>()

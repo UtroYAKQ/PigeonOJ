@@ -16,6 +16,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 - 中性 shadcn 基调：浅色 `#ffffff / #0d0d0d`，深色 `#212121 / #ececec`；1px `--border` 描边
 - **卡片统一 `rounded-md border bg-card`、无阴影**；浮层（Dialog / Popover / Dropdown）保留 shadcn 默认阴影以示层级
+- 全站单选下拉（含题目筛选、编辑、提交记录及分页）统一使用公共 `SelectContent` 的 `popper` 定位，沿触发器起始边对齐，优先向下展开，空间不足时自动避让。沿用组件自带的 4px 间距，不重复添加偏移。题目标签多选使用同样对齐方式的可搜索 Popover。
 - 列表表头统一 `bg-surface`（`--surface` 令牌，与 Markdown 表头同一表面层），高度统一 40px
 - 外观以 shadcn 默认为准，不逐组件自定义变体；深色下的可见性问题优先通过令牌解决
 
