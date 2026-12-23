@@ -16,6 +16,11 @@ const router = createRouter({
   routes: [{ path: '/', children: [...frontRoutes, ...userRoutes] }],
 })
 
+// 只测试路由匹配与面包屑，避免加载编辑器及整棵页面依赖树。
+for (const record of router.getRoutes()) {
+  if (record.components?.default) record.components.default = { render: () => null }
+}
+
 describe('virtual contest problem navigation', () => {
   it.each([
     ['/contests/c', 'contest-virtual-problem', 'contest-problem'],

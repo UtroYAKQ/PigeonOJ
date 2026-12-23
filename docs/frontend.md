@@ -6,7 +6,7 @@
 
 ## 1. 技术栈
 
-Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tailwind CSS v4 · vue-i18n · CodeMirror 6 · highlight.js（展示侧同步高亮）· vue-sonner（Toast）· lucide 图标（`@lucide/vue`）。
+Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tailwind CSS v4 · vue-i18n · CodeMirror 6（按语言异步加载语法包，切换语言时忽略过期结果，加载失败保留纯文本编辑）· highlight.js（展示侧同步高亮）· vue-sonner（Toast）· lucide 图标（`@lucide/vue`）。
 
 未经决策记录不得替换或新增同类框架。shadcn-vue 通过 `components.json`（style `new-york`）管理，`components/ui/` 原子组件统一从 `@/lib/utils` 引入 `cn`；新增组件用 `npx shadcn-vue add <name>` 增量添加。
 

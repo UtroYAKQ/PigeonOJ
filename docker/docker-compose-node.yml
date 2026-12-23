@@ -6,7 +6,7 @@
 services:
   judge-node:
     build:
-      context: ../src/judge
+      context: ./src/judge
     image: pigeonoj/judge-node:latest
     privileged: true            # isolate 建 namespace + cgroup v2 所需（受控节点信任边界）
     # cgroupns=host 必需：私有 cgroup namespace 下容器根 cgroup 被 init 进程占用，
@@ -15,8 +15,8 @@ services:
     restart: unless-stopped
     # 容器级内存上限：必须 ≥ capacity × (case_parallel + 1) × 单题内存上限，
     # 否则 cgroup v2 嵌套下并发 box 会把容器整体 OOM（可能连 daemon 一起杀）。
-    # 默认 4g 覆盖 2 并发 × (4 并行 + 1 编译) × 512MB 的编译/判题峰值。
-    mem_limit: ${JUDGE_NODE_MEM_LIMIT:-4g}
+    # 默认 6g 为下列估算留出 1 GiB 余量： 2 并发 × (4 并行 + 1 编译) × 512MB 的编译/判题峰值。
+    mem_limit: ${JUDGE_NODE_MEM_LIMIT:-6g}
     # Linux 下让 SERVER_ADDRESS=host.docker.internal 指向宿主机（同机部署后端时使用）
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -36,10 +36,10 @@ services:
       JUDGE_CACHE_MAX_MB: ${JUDGE_CACHE_MAX_MB:-512}
       JUDGE_CACHE_GC_INTERVAL_SECONDS: ${JUDGE_CACHE_GC_INTERVAL_SECONDS:-300}
       JUDGE_ADMIN_BIND: ${JUDGE_ADMIN_BIND:-0.0.0.0}
-      JUDGE_ADMIN_PORT: ${JUDGE_ADMIN_PORT:-18080}
+      JUDGE_ADMIN_PUBLISH_PORT: "${JUDGE_ADMIN_PORT:-18080}"
     ports:
       # 只映射到宿主机回环，避免把管理页暴露到公网
-      - "127.0.0.1:${JUDGE_ADMIN_PORT:-18080}:${JUDGE_ADMIN_PORT:-18080}"
+      - "127.0.0.1:${JUDGE_ADMIN_PORT:-18080}:18080"
     volumes:
       # 宿主机工作区 → 容器 /workspace（每作业子目录自动创建/清理；沙箱内只读挂载为 /prog）
       - ${NODE_WORKSPACE_DIR:?请在 .env.node 设置工作区目录}:/workspace

@@ -7,14 +7,11 @@
 from __future__ import annotations
 
 import os
+from functools import cache
 
-# 测试库：默认 pigeonoj_test；可用 TEST_DATABASE_URL 环境变量覆盖。
-# 注意：不要在运行 pytest 时把 DATABASE_URL 指向开发库 —— 测试会 drop_all 重建表！
-os.environ.setdefault(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://pigeonoj:pigeonoj@localhost:5432/pigeonoj_test"
-)
-os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
-os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
+from .isolation import configure_test_services
+
+os.environ.update(configure_test_services(os.environ))
 os.environ.setdefault("ENVIRONMENT", "development")
 
 import uuid
@@ -40,6 +37,8 @@ from app.core.database import Base, SessionLocal, engine
 from app.core.redis import close_redis, get_redis
 from app.core.storage import StoredObject
 from app.utils.security import hash_password
+
+_seed_hash = cache(hash_password)
 
 ROLE_SEEDS = [
     ("11111111-1111-1111-1111-111111111111", "admin", "系统管理员"),
@@ -93,30 +92,46 @@ CONFIG_SEEDS = [
 ]
 
 
+@pytest_asyncio.fixture(scope="session")
+async def schema_state():
+    """仅在实际使用数据库时建表，纯单测不连接外部服务。"""
+    state = {"ready": False}
+    yield state
+    if state["ready"]:
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+        finally:
+            await engine.dispose()
+
+
 @pytest_asyncio.fixture(autouse=True)
-async def prepare_db(request: pytest.FixtureRequest):
-    """每个用例重建表结构 + 种子（用例级隔离；async fixture 使用函数级事件循环）。
+async def prepare_db(request: pytest.FixtureRequest, schema_state):
+    """每个用例清空表 + 种子（用例级隔离）。
 
     标记 ``no_db`` 的纯单元测试不触碰数据库 / Redis，直接跳过准备与清理。
 
-    前后各 engine.dispose()：pytest-asyncio 每用例新建事件循环，asyncpg 连接绑定
-    创建时的 loop——丢弃全部池连接，保证连接生命周期与当前 loop 一致（防跨 loop 复用）。
+    pytest.ini 统一使用会话级事件循环，跨用例复用连接池。
     """
     if request.node.get_closest_marker("no_db") is not None:
         yield
         return
-    await engine.dispose()
     async with engine.begin() as conn:
-        # 与迁移 0059 对齐：trigram 索引依赖 pg_trgm 扩展
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+        if not schema_state["ready"]:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+        else:
+            quote = conn.dialect.identifier_preparer.format_table
+            tables = ", ".join(quote(t) for t in Base.metadata.tables.values())
+            await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY"))
+    schema_state["ready"] = True
     async with SessionLocal() as db:
         for rid, code, name in ROLE_SEEDS:
             db.add(Role(id=uuid.UUID(rid), code=code, name=name))
         role_map = {r.code: r.id for r in (await db.execute(select(Role))).scalars().all()}
         for email, password, nickname, role_codes in DEMO_USERS:
-            user = User(email=email, password=hash_password(password), nickname=nickname, email_verified=True)
+            user = User(email=email, password=_seed_hash(password), nickname=nickname, email_verified=True)
             db.add(user)
             await db.flush()
             for code in role_codes:
@@ -137,11 +152,8 @@ async def prepare_db(request: pytest.FixtureRequest):
                                  output_limit_kb=1024, cpu_cores=1, process_limit=procs))
         await db.commit()
     yield
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
     await (await get_redis()).flushdb()
     await close_redis()
-    await engine.dispose()
 
 
 @pytest_asyncio.fixture
@@ -149,7 +161,6 @@ async def client(prepare_db):
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
-    await (await get_redis()).flushdb()
 
 
 async def api_login(client: httpx.AsyncClient, email: str, password: str) -> str:

@@ -116,7 +116,7 @@ function editorThemeConf(): Extension {
 
 function languageConf(language: ProblemLanguage): Extension {
   return [
-    languageExtension(language),
+
     autocompletion({
       override: langKey[language] ? [problemCompletionSource(langKey[language])] : undefined,
       activateOnTyping: true,
@@ -134,6 +134,16 @@ function wrapConf(narrow: boolean): Extension {
 
 const themeCompartment = new Compartment()
 const languageCompartment = new Compartment()
+const syntaxCompartment = new Compartment()
+
+async function loadSyntax(language: ProblemLanguage) {
+  try {
+    const syntax = await languageExtension(language)
+    if (props.language === language) view?.dispatch({ effects: syntaxCompartment.reconfigure(syntax) })
+  } catch (error) {
+    console.warn('Failed to load editor language', error)
+  }
+}
 const wrapCompartment = new Compartment()
 const readOnlyCompartment = new Compartment()
 
@@ -199,6 +209,7 @@ onMounted(() => {
         baseExtensions,
         syntaxLinter(t('problems.detail.syntaxError')),
         themeCompartment.of(editorThemeConf()),
+        syntaxCompartment.of([]),
         languageCompartment.of(languageConf(props.language)),
         wrapCompartment.of(wrapConf(isNarrow.value)),
         readOnlyCompartment.of(readOnlyConf(props.readOnly)),
@@ -211,6 +222,7 @@ onMounted(() => {
     view?.dispatch({ effects: themeCompartment.reconfigure(editorThemeConf()) })
   })
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  void loadSyntax(props.language)
   // 首次挂载时父容器从 0 变为实际高度；字体加载完成后再测量一次
   relayout()
   void document.fonts?.ready.then(() => relayout())
@@ -237,7 +249,8 @@ watch(
 watch(
   () => props.language,
   (value) => {
-    view?.dispatch({ effects: languageCompartment.reconfigure(languageConf(value)) })
+    view?.dispatch({ effects: [languageCompartment.reconfigure(languageConf(value)), syntaxCompartment.reconfigure([])] })
+    void loadSyntax(value)
   },
 )
 watch(

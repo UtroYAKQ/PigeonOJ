@@ -5,18 +5,20 @@
 ARG UBUNTU_IMAGE=docker.1ms.run/ubuntu:24.04
 ARG ISOLATE_VERSION=2.1
 ARG GH_MIRROR=
+ARG APT_MIRROR=
 
 FROM ${UBUNTU_IMAGE} AS isolate-build
 ARG ISOLATE_VERSION
 ARG GH_MIRROR
 ENV DEBIAN_FRONTEND=noninteractive
-RUN sed -i \
-      -e 's|http://archive.ubuntu.com/ubuntu|http://mirrors.aliyun.com/ubuntu|g' \
-      -e 's|http://security.ubuntu.com/ubuntu|http://mirrors.aliyun.com/ubuntu|g' \
-      /etc/apt/sources.list.d/ubuntu.sources \
+ARG APT_MIRROR
+RUN if [ -n "$APT_MIRROR" ]; then sed -i \
+      -e "s|http://archive.ubuntu.com/ubuntu|$APT_MIRROR|g" \
+      -e "s|http://security.ubuntu.com/ubuntu|$APT_MIRROR|g" \
+      /etc/apt/sources.list.d/ubuntu.sources; fi \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-       build-essential git libcap-dev ca-certificates \
+       build-essential python3-pip git libcap-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && if [ -n "$GH_MIRROR" ]; then git config --global url."$GH_MIRROR".insteadOf "https://github.com/"; fi \
     && git clone --depth 1 --branch v${ISOLATE_VERSION} https://github.com/ioi/isolate.git /tmp/isolate \
@@ -26,15 +28,24 @@ RUN sed -i \
     && install -m 0755 /tmp/isolate/isolate /usr/local/bin/isolate \
     && install -m 0644 /tmp/isolate/default.cf /usr/local/etc/isolate
 
+ARG NODE_PYPI_INDEX=https://pypi.org/simple
+ARG NODE_REQUIREMENTS=requirements.txt
+COPY node/requirements*.txt /tmp/
+RUN pip3 install --no-cache-dir --target=/opt/node-deps --no-compile \
+      --retries 10 --timeout 120 \
+      -i "$NODE_PYPI_INDEX" \
+      -r "/tmp/${NODE_REQUIREMENTS}"
+
 FROM ${UBUNTU_IMAGE}
 ENV DEBIAN_FRONTEND=noninteractive
-RUN sed -i \
-      -e 's|http://archive.ubuntu.com/ubuntu|http://mirrors.aliyun.com/ubuntu|g' \
-      -e 's|http://security.ubuntu.com/ubuntu|http://mirrors.aliyun.com/ubuntu|g' \
-      /etc/apt/sources.list.d/ubuntu.sources \
+ARG APT_MIRROR
+RUN if [ -n "$APT_MIRROR" ]; then sed -i \
+      -e "s|http://archive.ubuntu.com/ubuntu|$APT_MIRROR|g" \
+      -e "s|http://security.ubuntu.com/ubuntu|$APT_MIRROR|g" \
+      /etc/apt/sources.list.d/ubuntu.sources; fi \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-       g++ php8.3-cli python3.12 python3-pip openjdk-21-jdk-headless ca-certificates \
+       g++ php8.3-cli python3.12 openjdk-21-jdk-headless ca-certificates \
        libcap2 util-linux \
     && rm -rf /var/lib/apt/lists/*
 
@@ -63,12 +74,8 @@ RUN mkdir -p /workspace /cache /var/local/lib/isolate /run/isolate/locks \
     && php8.3 -n -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 3 ? 0 : 1);' \
     && python3.12 -c "import sys; print(sys.version)"
 
-COPY node/requirements.txt /tmp/node-requirements.txt
-RUN pip3 install --no-cache-dir --break-system-packages \
-      --retries 10 --timeout 120 \
-      -i https://pypi.tuna.tsinghua.edu.cn/simple \
-      -r /tmp/node-requirements.txt
-
+COPY --from=isolate-build /opt/node-deps /opt/node-deps
+ENV PYTHONPATH=/opt/node-deps
 COPY node /opt/judge-node
 WORKDIR /opt/judge-node
 

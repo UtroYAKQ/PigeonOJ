@@ -6,6 +6,12 @@ import { i18n } from '@/i18n'
 import ProfileActivityLayout from './ProfileActivityLayout.vue'
 import PublicGalaxyPanel from './PublicGalaxyPanel.vue'
 
+// 保留真实日期格与无障碍标签，跳过数百个与着色无关的浮层。
+vi.mock('@/components/ui/tooltip', async (original) => ({
+  ...(await original<typeof import('@/components/ui/tooltip')>()),
+  TooltipHint: { inheritAttrs: false, template: '<slot />' },
+}))
+
 vi.mock('@/api/users', () => ({ getUserPublicActivity: vi.fn() }))
 
 const zero = {

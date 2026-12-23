@@ -128,8 +128,11 @@ services:
       # 判题节点 gRPC 网关。默认只绑宿主机回环，配合边缘 nginx 按路径转发
       # （location /pigeonoj.judge.v1.JudgeGateway/ → grpc_pass grpc://127.0.0.1:50051），
       # 与 Web 共用 443 域名证书；跨机节点也可经域名直连。
-      # 若需直接暴露公网端口，改为 "50051:50051"（凭 JUDGE_GATEWAY_TOKENS 认证）
-      - "127.0.0.1:50051:50051"
+      # 跨机私网直连时设置主站私网 IP；公网请使用 TLS 反代或加密隧道。
+      - target: ${JUDGE_GRPC_PORT:-50051}
+        published: "${JUDGE_GRPC_PORT:-50051}"
+        host_ip: ${JUDGE_GRPC_PUBLISH_HOST:-127.0.0.1}
+        protocol: tcp
 
   scheduler:
     <<: *background

@@ -52,6 +52,8 @@ export default defineConfig({
     },
   },
   test: {
+    minWorkers: 1,
+    maxWorkers: 4,
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
   },

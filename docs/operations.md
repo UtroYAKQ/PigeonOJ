@@ -90,7 +90,7 @@ cd src/frontend-next && npm install && npm run dev
 # ⚠️ --env-file 必须加：compose 的 ${VAR} 插值只认 compose 文件同目录的 .env
 docker compose --env-file .env -f docker/docker-compose.yml up -d --build
 
-# 判题节点镜像
+# 判题节点镜像（默认使用 Ubuntu 原源和 PyPI，可通过 --build-arg APT_MIRROR=... 和 --build-arg NODE_PYPI_INDEX=... 切换）
 docker build -t pigeonoj/judge-node src/judge
 
 # 判题节点容器（.env.node.example → .env.node，填 SERVER_HOST + SERVER_GRPC_PORT 或整体 SERVER_ADDRESS）
@@ -100,7 +100,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 ### 最低资源要求
 
 - compose 顶层 `name: pigeonoj`，卷名 `pigeonoj_pgdata` 等
-- 各服务 `mem_limit`：db 1g / redis 256m / minio 384m / backend 2g / gateway 1g / scheduler 512m / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 4g）
+- 各服务 `mem_limit`：db 1g / redis 256m / minio 384m / backend 2g / gateway 1g / scheduler 512m / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 6g）
 - PostgreSQL 启动参数随容器内存调整：`shared_buffers=256MB`、`effective_cache_size=768MB`、`work_mem=8MB`、`maintenance_work_mem=64MB`；内存更小时按比例下调，不要超过容器 `mem_limit` 的 25%（`shared_buffers`）
 - 前端构建（vue-tsc + vite）建议 ≥2GB 内存 + ≥1GB swap；小内存注入：`docker compose build --build-arg NODE_OPTIONS=--max-old-space-size=1536 frontend`
 - Docker Hub 不可达时配置 `/etc/docker/daemon.json` 镜像加速器
@@ -110,7 +110,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | 形态 | 适用 | 端口 |
 | --- | --- | --- |
 | 边缘代理（推荐生产） | 宿主机 nginx / Caddy | 前端 8080、网关回环 50051 |
-| 无反代裸服务器 | 内网 / 快速验证 | 前端改绑 `"80:80"`、网关 `"50051:50051"` |
+| 无反代部署 | 内网 / 快速验证 | 前端可改绑 `"80:80"`；私网直连在 `.env` 设置 `JUDGE_GRPC_PUBLISH_HOST` 为主站私网 IP |
 
 ### 真实客户端 IP
 
@@ -129,10 +129,11 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 判题节点容器安装开发依赖后，在 /opt/judge-node 执行 `ISOLATE_INTEGRATION=1 python3 -m pytest -q test_sqlite.py` 测试隔离、结构、数据、输出顺序与错误分类。正式 SQL 与初始化 SQL 均只在 isolate 内执行。
 
 - **后端进程不执行任何用户代码**；执行只发生在 `pigeonoj/judge-node` 容器内，后端仅提供 gRPC 网关（`:50051`）
-- 容器内存上限 `JUDGE_NODE_MEM_LIMIT`（默认 4g）须 ≥ `CAPACITY × CASE_PARALLEL × 单题内存` 并留编译余量，否则 cgroup v2 嵌套下并发 box 会触发容器级 OOM（可能连 daemon 一起杀）
-- 组网三选一：同一 Docker 网络（`SERVER_HOST=gateway` + `SERVER_GRPC_PORT=50051`）、单域名路径复用 443（边缘 nginx 按 `/pigeonoj.judge.v1.JudgeGateway/` `grpc_pass`）、直连（改绑 `"50051:50051"`）；节点侧 `SERVER_GRPC_PORT` 须与后端 `JUDGE_GRPC_PORT` 一致（也可整体用 `SERVER_ADDRESS` 覆盖）
+- 容器内存上限 `JUDGE_NODE_MEM_LIMIT`（默认 6g）按 `CAPACITY × (CASE_PARALLEL + 1) × 单个 box 峰值` 估算并留余量。默认按 2 × 5 × 512 MiB 加 1 GiB 估算。需按语言倍率、编译峰值和实机并发压测调整，否则 cgroup v2 嵌套下并发 box 会触发容器级 OOM（可能连 daemon 一起杀）
+- 同 Docker 网络用 `gateway:50051`；经公网用 HTTPS 443（边缘 Nginx 按 `/pigeonoj.judge.v1.JudgeGateway/` 转发，节点设置 `SERVER_TLS=true`）或加密隧道。默认宿主机只监听 `127.0.0.1:50051`。
+- 跨服务器私网直连：主站 `.env` 设置 `JUDGE_GRPC_PUBLISH_HOST` 为该主站的私网 IP，新节点设置 `SERVER_ADDRESS=<主站私网IP>:50051`，并在网络防火墙或安全组只允许可信节点访问。应用主站设置用 `docker compose --env-file .env -f docker/docker-compose.yml up -d --no-deps gateway`，会短暂重建判题网关。注册令牌不是加密，不要把明文 50051 发布到公网；50052 仍仅用于 Compose 内网。
 - **需要 `privileged: true` 且 `cgroup: host`**（= `--cgroupns=host`）：isolate 要在 `/sys/fs/cgroup/isolate` 下建 box 子组并写 `memory.max`。私有 cgroup namespace 下容器根 cgroup 被 init 进程占用，写 `subtree_control` 报 EBUSY，isolate 随即报 `Cannot set .../cgroup.procs: Operation not supported`。宿主机需 cgroup v2（`/sys/fs/cgroup/cgroup.controllers` 存在），否则节点启动即失败而非降级。入口 `docker-entrypoint.sh` 建 `cg_root` 并在父层级与 isolate 根上委派 `memory` / `pids` / `cpu`。判题 gRPC 仍只出站
-- 可选本机管理页（默认 `127.0.0.1:18080`，容器内 `0.0.0.0` 但 compose 只映射宿主机回环）：改网关地址 / 令牌、TCP 探测、容量与并行度；`JUDGE_ADMIN_PORT=0` 关闭；token 掩码返回；写入 `/cache/node.runtime.toml`（挂载卷），**优先于** compose 环境变量，容器重建后保留
+- 可选本机管理页（默认 `127.0.0.1:18080`，容器内 `0.0.0.0` 但 compose 只映射宿主机回环）：改网关地址 / 令牌、TCP 探测、容量与并行度；`JUDGE_ADMIN_PORT=0` 关闭服务（Compose 可能分配临时回环端口，但容器内无监听）。非零时该值指定宿主端口，容器固定 18080；token 掩码返回；写入 `/cache/node.runtime.toml`（挂载卷），**优先于** compose 环境变量，容器重建后保留
 - 镜像多阶段构建：`ISOLATE_VERSION` 编译 isolate 后丢弃 build-essential / git / libcap-dev；运行时仅保留 g++ / JDK / Python / libcap2
 - 镜像内置 C++ 预编译头 `/usr/local/lib/cxx-pch`（约 97MB）：isolate 默认只读挂载 `/usr`，沙箱内同路径可见，编译命令以 `-I` 命中；`bits/stdc++.h` 编译实测 1.27s → 0.27s。PCH 与 `-std=c++17 -O2` 绑定，改 C++ 编译参数须同步重建该层，否则 GCC 静默回退（只丢收益，不影响正确性）
 - GitHub 不可达时构建节点镜像需带镜像代理：`docker build --build-arg GH_MIRROR=https://gh-proxy.com/https://github.com/ -t pigeonoj/judge-node src/judge`
@@ -181,8 +182,10 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 | `MINIO_BUCKET` | 存储桶 | `pigeonoj` |
 | `MINIO_SECURE` | HTTPS（生产置 true） | `false` |
 | `JUDGE_GATEWAY_TOKENS` | 节点注册令牌（逗号分隔）；为空网关不启动 | — |
-| `JUDGE_GRPC_HOST/PORT` | 网关监听地址 / 端口 | `0.0.0.0` / `50051` |
-| `TEST_DATABASE_URL` | 测试库连接串 | `postgresql+asyncpg://...@localhost:5432/pigeonoj_test` |
+| `JUDGE_GRPC_HOST/PORT` | 网关进程监听地址 / 端口 | `0.0.0.0` / `50051` |
+| `JUDGE_GRPC_PUBLISH_HOST` | Compose 将节点 gRPC 端口发布到的宿主机地址，不改变容器内监听，映射两端均使用 JUDGE_GRPC_PORT，修改后同步节点与反代，避开 50052 | `127.0.0.1` |
+| `TEST_REDIS_URL` | pytest 专用 Redis，仅从进程环境读取 | `redis://localhost:6379/15` |
+| `TEST_DATABASE_URL` | 专用测试库连接串，库名以 _test 结尾 | `postgresql+asyncpg://...@localhost:5432/pigeonoj_test` |
 | `BOOTSTRAP_ADMIN_EMAIL/PASSWORD` | 初始管理员引导 | `admin@example.com` |
 
 > CORS 来源在 `backend.toml` `[cors] origins`；环境变量覆盖时为 JSON 数组。
@@ -286,7 +289,12 @@ SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_i
 # 判题节点（无需 isolate）
 (cd src/judge/node && pytest)
 
-# 判题节点集成（需真机 isolate，节点容器内装 requirements-dev.txt 后）
+# 判题节点集成（生产镜像不含 pip，测试镜像使用下列命令构建）
+docker build --build-arg NODE_REQUIREMENTS=requirements-dev.txt -t judge-test src/judge
+docker run --rm --privileged --cgroupns=host -e ISOLATE_INTEGRATION=1 judge-test python3.12 -m pytest -q
+# CI 在默认分支推送时运行上述集成测试。普通 PR 运行节点单测及以下配置检查
+.venv/Scripts/python docker/check_compose.py
+# 或在测试容器内执行
 (cd src/judge/node && ISOLATE_INTEGRATION=1 pytest test_isolate_integration.py test_daemon_e2e.py)
 ```
 
@@ -303,8 +311,8 @@ SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_i
 ### 后端测试约定
 
 - `tests/conftest.py` 默认连 `pigeonoj_test` 库（自动 `drop_all` / `create_all`）+ Redis db 15
-- ⚠️ 不要在跑 pytest 时把 `DATABASE_URL` 指向开发库；可用 `TEST_DATABASE_URL` 覆盖
-- pytest async 测试共享会话级事件循环
+- 通过进程环境变量 TEST_DATABASE_URL 和 TEST_REDIS_URL 指定独立可清空实例，不接受查询参数。Redis 限 DB 15，业务不得使用 DB 15。每次会话首次使用时重建表，每例重新清空表并播种，结束清空测试 Redis。不要并行共享测试库。
+- pytest async 测试共享会话级事件循环与数据库连接池，会话结束删除测试表并释放连接池
 - 业务测试默认 FakeStorage；真实对象存储冒烟默认跳过，启动本地 rustfs/MinIO 后执行：
   `STORAGE_SMOKE=1 MINIO_ACCESS_KEY=<key> MINIO_SECRET_KEY=<secret> .venv/Scripts/python -m pytest src/backend/tests/test_storage_smoke.py`
 

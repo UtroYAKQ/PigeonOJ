@@ -109,6 +109,10 @@ def load_config(path: str | Path) -> JudgeNodeConfig:
     if admin_port := os.environ.get("JUDGE_ADMIN_PORT"):
         cfg.admin.port = int(admin_port)
 
+    # Compose 固定容器端口，仅改变宿主机端口。0 禁止启动管理服务。
+    if published := os.environ.get("JUDGE_ADMIN_PUBLISH_PORT"):
+        cfg.admin.port = 0 if int(published) == 0 else 18080
+
     if not cfg.node.id:
         cfg.node.id = f"{socket.gethostname()}-{os.getpid()}"
     apply_runtime_overlay(cfg)

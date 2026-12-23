@@ -1,16 +1,13 @@
 import type { Extension } from '@codemirror/state'
-import { cpp } from '@codemirror/lang-cpp'
-import { sql, SQLite } from '@codemirror/lang-sql'
-import { java } from '@codemirror/lang-java'
-import { php } from '@codemirror/lang-php'
-import { python } from '@codemirror/lang-python'
-
 import type { ProblemLanguage } from '@/types'
 
-export function languageExtension(language: ProblemLanguage): Extension {
-  if (language === 'cpp17') return cpp()
-  if (language === 'python3.12') return python()
-  if (language === 'php8.3') return php({ baseLanguage: null })
-  if (language === 'sqlite') return sql({ dialect: SQLite })
-  return java()
+export async function languageExtension(language: ProblemLanguage): Promise<Extension> {
+  if (language === 'cpp17') return (await import('@codemirror/lang-cpp')).cpp()
+  if (language === 'python3.12') return (await import('@codemirror/lang-python')).python()
+  if (language === 'php8.3') return (await import('@codemirror/lang-php')).php({ baseLanguage: null })
+  if (language === 'sqlite') {
+    const { sql, SQLite } = await import('@codemirror/lang-sql')
+    return sql({ dialect: SQLite })
+  }
+  return (await import('@codemirror/lang-java')).java()
 }

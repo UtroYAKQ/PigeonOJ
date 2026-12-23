@@ -10,6 +10,14 @@ from daemon import classify_gateway_error
 from config import JudgeNodeConfig, load_config, save_config, save_runtime_overlay
 
 
+@pytest.mark.parametrize("published, expected", [("0", 0), ("19200", 18080)])
+def test_compose_admin_port(monkeypatch, tmp_path, published, expected):
+    monkeypatch.setenv("JUDGE_ADMIN_PUBLISH_PORT", published)
+    path = tmp_path / "node.toml"
+    save_config(path, JudgeNodeConfig())
+    assert load_config(path).admin.port == expected
+
+
 def test_classify_gateway_error():
     assert classify_gateway_error(details="invalid node token")[0] == "token"
     assert classify_gateway_error(code="UNAUTHENTICATED")[0] == "token"
