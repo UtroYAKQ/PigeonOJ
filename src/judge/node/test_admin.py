@@ -14,7 +14,9 @@ from config import JudgeNodeConfig, load_config, save_config, save_runtime_overl
 def test_compose_admin_port(monkeypatch, tmp_path, published, expected):
     monkeypatch.setenv("JUDGE_ADMIN_PUBLISH_PORT", published)
     path = tmp_path / "node.toml"
-    save_config(path, JudgeNodeConfig())
+    cfg = JudgeNodeConfig()
+    cfg.paths.data_cache = str(tmp_path / "cache")
+    save_config(path, cfg)
     assert load_config(path).admin.port == expected
 
 
@@ -86,6 +88,7 @@ def test_save_and_load_config_roundtrip(tmp_path):
 def test_save_config_escapes_multiline_strings(tmp_path):
     """回归（配置写坏）：name/token 含换行与引号时仍能往返解析。"""
     cfg = JudgeNodeConfig()
+    cfg.paths.data_cache = str(tmp_path / "cache")
     cfg.server.token = 'tok\n[server]\naddress = "evil:1"'
     cfg.node.name = 'name\r\nwith"quote'
     path = tmp_path / "node.toml"
