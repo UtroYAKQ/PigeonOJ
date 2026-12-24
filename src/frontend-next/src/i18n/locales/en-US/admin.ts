@@ -154,6 +154,9 @@
       empty: 'No online users',
     },
     submissions: {
+      normalHomework: 'On time',
+      organizationTeam: 'Organization / Team',
+      phase: 'Phase',
       submissionId: 'Submission ID',
       contest: 'Contest',
       contestTitle: 'Contest title',

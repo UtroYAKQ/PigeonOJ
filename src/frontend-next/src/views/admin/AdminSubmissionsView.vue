@@ -272,26 +272,39 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     cell: (row) => {
       const scope = Object.hasOwn(SUBMISSION_CONTEXT_META, row.problem_scope) ? row.problem_scope : 'global'
       const meta = SUBMISSION_CONTEXT_META[scope]
-      const name = [row.org_name, row.team_name].filter(Boolean).join(' / ')
-      return h('div', [
-        h(ToneBadge, { tone: meta.tone, label: t(meta.labelKey) }),
-        name && h(OverflowText, { text: name, class: 'text-xs' }),
+      return h(ToneBadge, { tone: meta.tone, label: t(meta.labelKey) })
+    },
+  },
+  {
+    key: 'organization_team',
+    minWidth: 184,
+    title: t('admin.submissions.organizationTeam'),
+    cell: (row) => {
+      const org = row.org_name
+      const team = row.team_name
+      if (!org && !team) return '—'
+      return h('div', { class: 'grid min-w-0 gap-0.5' }, [
+        org ? h(OverflowText, { text: org }) : null,
+        team ? h(OverflowText, { text: team }) : null,
       ])
     },
   },
   {
+    key: 'contest_phase',
+    width: '112px',
+    title: t('admin.submissions.phase'),
+    cell: (row) => {
+      if (row.submit_type === 'homework') return t(row.is_late ? 'teams.hw.late' : 'admin.submissions.normalHomework')
+      return row.contest_phase ? t(`teams.hw.${row.contest_phase}`) : '—'
+    },
+  },
+  {
     key: 'contest_title',
-    minWidth: 184,
+    minWidth: 220,
     title: t('teams.hw.task'),
     cell: (row) => {
       const title = row.homework_title ?? row.contest_title
-      if (!title) return '—'
-      const info = [row.rule_type, row.contest_phase && t(`teams.hw.${row.contest_phase}`),
-        row.is_late && t('teams.hw.late')]
-      return h('div', [
-        h(OverflowText, { text: title }),
-        h(OverflowText, { text: info.filter(Boolean).join(' · '), class: 'text-xs text-muted-foreground' }),
-      ])
+      return title ? h(OverflowText, { text: title }) : '—'
     },
   },
   {
