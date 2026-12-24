@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref, type Component } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Archive, FileArchive, History, Pencil, Plus } from '@lucide/vue'
 
 import { archiveProblem, listProblems } from '@/api/problems'
+import CompactId from '@/components/common/CompactId.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -31,7 +31,6 @@ import FpsTransferDialog from '@/views/problems/components/FpsTransferDialog.vue
 
 type ProblemStatus = 'draft' | 'published' | 'archived'
 
-const narrow = useMediaQuery('(max-width: 639px)')
 const router = useRouter()
 const { t } = useI18n()
 
@@ -193,11 +192,9 @@ function rowAction(icon: Component, label: string, run: () => void) {
 const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
     key: 'id',
-    minWidth: narrow.value ? 132 : 196,
-    maxWidth: 300,
+    width: '104px',
     title: t('problems.list.id'),
-    cell: (row) => row.id,
-    cellClass: 'font-mono text-[11.5px] text-muted-foreground',
+    cell: (row) => h(CompactId, { value: row.id, class: 'text-muted-foreground' }),
   },
   {
     key: 'title',

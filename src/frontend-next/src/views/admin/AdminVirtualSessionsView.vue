@@ -10,6 +10,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
+import CompactId from '@/components/common/CompactId.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import ContestStatusBadge from '@/components/contests/ContestStatusBadge.vue'
@@ -105,10 +106,9 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
   },
   {
     key: 'id',
-    width: '138px',
+    width: '104px',
     title: t('admin.virtual.session'),
-    cell: (row) => row.id,
-    cellClass: 'font-mono text-muted-foreground',
+    cell: (row) => h(CompactId, { value: row.id, class: 'text-muted-foreground' }),
   },
   { key: 'creator_nickname', minWidth: 112, title: t('admin.teams.creator')},
   {
