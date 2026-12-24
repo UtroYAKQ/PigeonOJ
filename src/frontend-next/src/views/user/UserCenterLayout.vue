@@ -233,7 +233,7 @@ function go(value: string | number): void {
 </script>
 
 <template>
-  <RouterView v-if="isContextPage" />
+  <RouterView v-if="isContextPage" :key="route.path" />
   <WorkbenchShell v-else>
     <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside class="min-h-0">

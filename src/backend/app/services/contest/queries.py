@@ -255,7 +255,8 @@ class ContestQueryCases:
         keyword: str | None = None,
     ) -> tuple[list[MyContestItem], int]:
         rows, total = await self.repo.list_user_registrations(
-            user.id, page=page, page_size=page_size, status=status, keyword=keyword
+            user.id, page=page, page_size=page_size, status=status, keyword=keyword,
+            site_admin=await self._is_site_admin(user),
         )
         summaries = await self._to_summaries(self.repo, [contest for _, contest in rows], now=_now())
         teams = await self.role_service.active_team_ids(user.id, {c.team_id for _, c in rows if c.team_id})

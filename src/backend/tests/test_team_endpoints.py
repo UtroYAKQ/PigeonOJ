@@ -155,14 +155,14 @@ async def test_team_problem_reference_and_isolation(
     mentor, org_id = await _org_admin_headers(client)
     team_id = await _create_team(client, mentor, org_id, "题库队")
 
-    # 引用 admin 私有题（非公开、非本组织题库）→ 403（来源池外）
+    # 引用不可见的 admin 私有题 → 3001，与未知题号一致。
     admin_problem = await _seed_problem("他人私有题", visibility="private")
     resp = await client.post(
         f"/api/v1/teams/{team_id}/problems/references",
         json={"problem_id": admin_problem, "visibility": "team_visible"},
         headers=mentor,
     )
-    assert resp.json()["code"] == 2003, resp.text
+    assert resp.json()["code"] == 3001, resp.text
 
     # 组织题库题目（mentor 创建，published + org_visible）→ 引用成功
     org_problem_id = await _seed_org_problem("组织题甲", org_id=org_id, owner_email="mentor@pigeonoj.dev")

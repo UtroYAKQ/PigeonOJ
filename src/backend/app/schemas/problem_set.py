@@ -132,6 +132,10 @@ class ProblemSetItemOut(BaseModel):
     memory_limit_mb: int
     # 当前用户作答状态（登录请求回填）：True=已通过 / False=已尝试未通过 / None=未提交过或未登录
     solved: bool | None = None
+    # 历史条目保留；不可用题目不再表现为普通可交题项。
+    unavailable: bool = False
+    # 当前上下文能否打开题面（管理员仍可读取有管理权限的历史归档题）。
+    can_open: bool = True
     sort_order: int
 
 

@@ -242,7 +242,7 @@ class ProblemRepository:
                 conditions.append(
                     or_(
                         Problem.org_id.in_(visible.org_ids),
-                        Problem.owner_id == visible.viewer_id,
+                        and_(Problem.org_id.is_(None), Problem.owner_id == visible.viewer_id),
                     )
                 )
             if query.status:

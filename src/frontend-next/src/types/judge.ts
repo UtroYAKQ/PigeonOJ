@@ -75,12 +75,11 @@ export interface ProblemSubmissionItem {
   created_at: string
 }
 
-/** 创建提交载荷（POST /submissions）；携带 invite_token 时为验题提交（submit_type=verify） */
+/** 创建练习提交载荷（POST /submissions）。验题使用专用提交端点。 */
 export interface SubmissionCreatePayload {
   problem_id: string
   language: ProblemLanguage
   code: string
-  invite_token?: string
 }
 
 /** 用户自测载荷（POST /problems/{id}/run-code）：单次运行，无测试点、不计分、不落库 */

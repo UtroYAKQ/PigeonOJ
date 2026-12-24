@@ -53,6 +53,7 @@
       title: 'Add problems from the pool',
     },
     detail: {
+      unavailable: 'Unavailable',
       title: 'Problem set detail',
       sourceOrg: 'Source: {name}',
       problems: 'Problems',

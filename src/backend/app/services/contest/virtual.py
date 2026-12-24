@@ -141,7 +141,9 @@ class VirtualCases:
         return [ContestSubmissionItem.model_validate(row) for row in rows], total
 
     async def virtual_history(self, user, page, size, keyword):
-        rows, total = await self.virtual.history(user.id, page, size, keyword)
+        rows, total = await self.virtual.history(
+            user.id, page, size, keyword, site_admin=await self._is_site_admin(user),
+        )
         now = utcnow()
         teams = await self.role_service.active_team_ids(user.id, {tid for _, _, tid, _ in rows if tid})
         items = []

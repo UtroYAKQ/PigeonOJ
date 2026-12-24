@@ -19,6 +19,9 @@ export interface ProblemSetItem {
   memory_limit_mb?: number
   /** 当前用户作答状态（登录请求回填）：true=已通过 / false=已尝试未通过 / null|缺省=未提交过（未登录恒缺省） */
   solved?: boolean | null
+  /** 历史题目不可作答，但保留排序、进度；can_open 独立表达当前题面访问权。 */
+  unavailable?: boolean
+  can_open?: boolean
   sort_order: number
 }
 

@@ -489,7 +489,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | /teams/{tid}/problems | team 角色 | 团队题库（该团队引用的真实题，已发布；带 `needs_reverification` / 计数） |
-| POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（来源池外 2003、二次引用 3003） |
+| POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（不可见题目与不存在统一 3001、可见但不符资格时按原因拒绝、二次引用 3003） |
 | POST | /teams/{tid}/problems/references/batch | 管理者 | 批量引用（1~50 题；部分成功，返回 `referenced` + `failed`） |
 | GET | /teams/{tid}/problems/referenceable | 管理者 | 引用候选搜索（已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）+ 未被本团队引用） |
 | GET | /teams/{tid}/problems/arrangeable | 管理者 | 编排候选（见 §3.3） |
@@ -655,7 +655,7 @@ C++17 单文件 checker，存 S3，`problems` 只存 key，与测试点共用「
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | /problems | public / auth | 题库列表。默认仅 published+public；`scope=mine` 管理视图（admin 全量 / 其余见所在组织题聚合 ∪ 本人创建）；`mine=true` 仅本人已发布全站题；可叠加 `status` / `ownership`（`solo`/`org`，其它值 1001）/ 难度闭区间；`tag` 支持重复传参（如 `tag=图论&tag=入门`，至多 20 项，匹配全部所选标签，旧单标签保持兼容）；列表项带 `needs_reverification`、`difficulty`、计数；登录带 `solved`（true/false/null） |
+| GET | /problems | public / auth | 题库列表。默认仅 published+public；`scope=mine` 管理视图（admin 全量 / 其余见当前所在组织题聚合 ∪ 本人创建的全站题（组织题原作者退出后不再有可见性））；`mine=true` 仅本人已发布全站题；可叠加 `status` / `ownership`（`solo`/`org`，其它值 1001）/ 难度闭区间；`tag` 支持重复传参（如 `tag=图论&tag=入门`，至多 20 项，匹配全部所选标签，旧单标签保持兼容）；列表项带 `needs_reverification`、`difficulty`、计数；登录带 `solved`（true/false/null） |
 | GET | /problems/tags | public | 激活标签列表 |
 | GET | /admin/tags | admin | 全量标签（含归档） |
 | POST/PUT | /admin/tags、/admin/tags/{id} | admin | 新增 / 改名改色 |
@@ -740,7 +740,7 @@ CHECK (source_org_id IS NULL OR team_id IS NOT NULL)
 | --- | --- | --- | --- |
 | GET | /problem-sets | public / auth | 题单中心：仅公开且未下线的全站题单；`mine=true` 为本人题单 |
 | POST | /problem-sets | admin | 创建全站题单（`team_id` 为空） |
-| GET | /problem-sets/{id} | public / owner | 题单详情（条目按 sort_order **分页**：`page/page_size`；返回当前页 `items` + 全量 `item_ids` / `items_total` / `solved_count`；`can_manage` 标记） |
+| GET | /problem-sets/{id} | public / owner | 题单详情（条目按 sort_order **分页**：`page/page_size`；返回当前页 `items` + 全量 `item_ids` / `items_total` / `solved_count`；`can_manage` 标记；条目 `unavailable` 表示不可作答、`can_open` 表示当前入口可读，历史条目和进度保留） |
 | GET | /admin/problem-sets | admin | 管理视图（全量；`ownership` 过滤 solo/team/org） |
 | GET | /orgs/{id}/problem-sets | org 角色 | 预设题单列表（成员可见；已下线仅 org_admin 视图） |
 | POST | /orgs/{id}/problem-sets | org_admin | 创建预设题单（恒 `org_visible`） |
@@ -858,7 +858,7 @@ CHECK (register_end_time <= end_time)
 **比赛阶段与时钟**：访问授权、普通比赛列表及详情统一以服务器 UTC 时间为准：赛前为 `now < start_time`，赛中为 `start_time <= now < end_time`，赛后为 `now >= end_time`。详情 `server_now` 与窗口判定同一时刻；正式提交的阶段与创建时间使用同一请求快照（虚拟赛以场次时间窗为准）。存储状态供状态机、管理列表及封榜处理，不参与普通看题窗口判断。
 
 **比赛用题**：正式赛的列表、题面和提交统一校验比赛窗口、题目归属及发布状态。团队赛中有完整看题资格的参赛者可读写已由当前团队引用的同组织题，无须额外的组织角色。缺失引用、跨组织或归档的题目不进入比赛可做列表，详情与交题返回 3001。虚拟赛要求全部题目满足同一条件，任一不可用返回 3002。赛中隐藏标签和题解入口的规则保持不变。
-**比赛可见性与邀请**（`visibility`，独立于 `contest_type`）：`listed` 为原行为（迁移默认值），`unlisted` 只允许本场管理者、当前链接已兑换者或已正式报名者进入。公开比赛中心、团队普通列表不展示隐藏场次，团队管理者可使用 `GET /teams/{team_id}/contests?manage=true`；站点后台管理列表仍可见。本人已报名或参加过的列表可见团队赛，退队后仍保留正式赛和虚拟赛的锁定历史（隐藏徽标和说明，不能从该记录进入比赛）。隐藏场次则额外要求当前仍有入场资格，不向已失去资格者返回摘要。
+**比赛可见性与邀请**（`visibility`，独立于 `contest_type`）：`listed` 为原行为（迁移默认值），`unlisted` 只允许本场管理者、当前链接已兑换者或已正式报名者进入。公开比赛中心、团队普通列表不展示隐藏场次，团队管理者可使用 `GET /teams/{team_id}/contests?manage=true`；站点后台管理列表仍可见。本人已报名或参加过的列表可见团队赛，退队后仍保留正式赛和虚拟赛的锁定历史（隐藏徽标和说明，不能从该记录进入比赛）。隐藏场次历史仅包含本人实际报名或参加过的记录，额外要求当前有效的比赛管理权、报名资格或邀请授权；团队赛还须具备当前有效的团队成员角色。不向已失去资格者返回摘要。
 
 | 层次 | 规则 |
 | --- | --- |

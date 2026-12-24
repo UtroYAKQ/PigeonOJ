@@ -49,6 +49,7 @@
       title: '从题库添加题目',
     },
     detail: {
+      unavailable: '暂不可作答',
       title: '题单详情',
       sourceOrg: '来源：{name}',
       problems: '题目列表',

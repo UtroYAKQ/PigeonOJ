@@ -780,14 +780,14 @@ class SubmissionService(ActorScope):
         return {cid: idx for idx, cid in enumerate(ids)}
 
     async def create_verify_submission(self, user: object, problem_id: uuid.UUID, body: object) -> Submission:
-        await self._validate_language(getattr(body, "language", "") or "")
-        verification = await get_pending_verification(self.db, problem_id)
-        if verification is None:
-            raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)
         # 邀请链接是 bearer 凭证（不绑定具体验题人）；无链接时仅题目管理角色可自行验题
         await self._require_verification().authorize_verify_submission(
             user, problem_id, getattr(body, "invite_token", None)
         )
+        await self._validate_language(getattr(body, "language", "") or "")
+        verification = await get_pending_verification(self.db, problem_id)
+        if verification is None:
+            raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)
         problem = await get_problem(self.db, problem_id)
         scope = problem.pending_languages or problem.allowed_languages
         _check_language(scope, body.language)
@@ -800,11 +800,16 @@ class SubmissionService(ActorScope):
                 raise APIError(PARAM_FORMAT_INVALID, "SQLite 题不支持特判程序", 400)
         elif "sqlite" in languages:
             raise APIError(PARAM_FORMAT_INVALID, "本题须使用 SQLite 提交以比较最终库", 400)
-        return await attach_verification_code(
-            self.db,
-            verification.id,
-            user.id,
-            body.code,
-            body.language,
-            sqlite_revision=problem.cases_revision if body.language == "sqlite" else None,
-        )
+        slot = await self._acquire_slot(user, problem_id)
+        try:
+            return await attach_verification_code(
+                self.db,
+                verification.id,
+                user.id,
+                body.code,
+                body.language,
+                sqlite_revision=problem.cases_revision if body.language == "sqlite" else None,
+            )
+        except Exception:
+            await self._release_slot(slot)
+            raise

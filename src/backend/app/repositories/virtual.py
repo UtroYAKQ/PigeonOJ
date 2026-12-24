@@ -64,10 +64,10 @@ class VirtualRepository:
         await self.db.flush()
         await self.enroll(session, session.user_id, session.created_at)
 
-    async def history(self, uid, page, size, keyword):
+    async def history(self, uid, page, size, keyword, *, site_admin: bool):
         query = self._mine(uid).add_columns(Contest.title, Contest.team_id, Contest.logo).join(
             Contest, Contest.id == VirtualSession.contest_id
-        ).where(participant_history_visible(uid))
+        ).where(participant_history_visible(uid, site_admin=site_admin))
         if keyword:
             query = query.where(Contest.title.ilike(f"%{keyword}%"))
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))

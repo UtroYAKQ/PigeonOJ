@@ -192,9 +192,23 @@ class TeamProblemCases(TeamScopedCases):
         source = await self.problem_repo.get_by_id(source_problem_id)
         if source is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+        actor = await self._actor_for(user)
+        direct = await PolicySet(ProblemPolicy()).decide(
+            AccessRequest(actor=actor, resource=source, action=Action.VIEW)
+        )
+        existing = await self.problem_repo.get_team_source(team.id, source.id)
+        # A current reference is itself a valid way to know a published source,
+        # even if the caller has no independent source-library access.
+        referenced_visible = (
+            existing is not None
+            and source.status == ProblemStatus.PUBLISHED
+            and (source.org_id is None or source.org_id == team.org_id)
+        )
+        if not direct.allowed and not referenced_visible:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         if source.status != ProblemStatus.PUBLISHED:
             raise APIError(RESOURCE_STATE_CONFLICT, "仅可引用已发布题目", 409)
-        if await self.problem_repo.get_team_source(team.id, source.id):
+        if existing is not None:
             raise APIError(RESOURCE_DUPLICATE, "该题目已引用进团队", 409)
 
         include_org = team.org_id is not None and await self.problems.can_manage_org(
@@ -207,7 +221,7 @@ class TeamProblemCases(TeamScopedCases):
             await require(
                 PolicySet(ProblemPolicy()),
                 AccessRequest(
-                    actor=await self._actor_for(user),
+                    actor=actor,
                     resource=source,
                     action=Action.REFERENCE,
                     environment=Environment(

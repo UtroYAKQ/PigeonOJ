@@ -4,8 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, LogIn } from '@lucide/vue'
 
-import { createSubmission, runProblemCode, listMyVerificationSubmissions } from '@/api/judge'
-import { resolveVerifyInvite } from '@/api/problems'
+import { runProblemCode, listMyVerificationSubmissions } from '@/api/judge'
+import { resolveVerifyInvite, submitVerifyCode } from '@/api/problems'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import BrandMark from '@/layout/BrandMark.vue'
 import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
@@ -92,8 +92,7 @@ async function submit(): Promise<void> {
   if (!ok) return
   submitting.value = true
   try {
-    const result = await createSubmission({
-      problem_id: invite.value.problem_id,
+    const result = await submitVerifyCode(invite.value.problem_id, {
       language: language.value,
       code: code.value,
       invite_token: token.value,
