@@ -98,7 +98,6 @@ async function openRow(row: BookmarkItem): Promise<void> {
       positiveText: t('wrongBook.remove'),
       negativeText: t('action.cancel'),
       danger: true,
-      centerInContent: true,
     })
     if (!ok || !active) return
     await removeBookmark(row.id)

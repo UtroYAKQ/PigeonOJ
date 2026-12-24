@@ -91,7 +91,7 @@ it('shows locked historical titles, opens confirmation on row/title/keyboard and
     expect(confirmDialog).toHaveBeenCalledTimes(1)
     expect(confirmDialog).toHaveBeenCalledWith({
       title: legacy, content: translate('wrongBook.lockedHint'),
-      positiveText: translate('wrongBook.remove'), negativeText: translate('action.cancel'), danger: true, centerInContent: true,
+      positiveText: translate('wrongBook.remove'), negativeText: translate('action.cancel'), danger: true,
     })
     expect(removeBookmark).not.toHaveBeenCalled()
     cancel(false)

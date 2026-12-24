@@ -7,8 +7,6 @@ export interface ConfirmOptions {
   positiveText?: string
   negativeText?: string
   danger?: boolean
-  /** 在应用主内容区域居中（不含桌面常驻侧栏）；默认保持视口居中。 */
-  centerInContent?: boolean
   onPositiveClick?: () => void | Promise<void>
 }
 
