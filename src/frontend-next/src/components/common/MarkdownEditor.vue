@@ -20,6 +20,7 @@ import {
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { TooltipHint } from '@/components/ui/tooltip'
 import { uploadImage } from '@/api/files'
 import { message } from '@/utils/feedback'
 
@@ -86,7 +87,13 @@ function prefixLines(prefix: string): void {
 }
 
 function insertImageMarkup(name: string, url: string): void {
-  surround(`![${name}](${url})`, '', name || 'image')
+  const el = textarea.value
+  const text = value.value
+  const start = el?.selectionStart ?? text.length
+  const end = el?.selectionEnd ?? text.length
+  const alt = (name || 'image').replace(/([\\[\]])/g, '\\$1')
+  const markup = '![' + alt + '](' + url + ')'
+  commit(text.slice(0, start) + markup + text.slice(end), start + markup.length)
 }
 
 async function uploadFiles(files: File[]): Promise<void> {
@@ -140,119 +147,141 @@ function withSelectionLink(): void {
 <template>
   <Card class="overflow-hidden" :class="fill ? 'flex min-h-0 flex-1 flex-col' : ''">
     <div class="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border bg-muted/40 p-1">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.bold')"
-        @click="surround('**', '**', t('editor.bold'))"
-      >
-        <Bold class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.italic')"
-        @click="surround('*', '*', t('editor.italic'))"
-      >
-        <Italic class="size-3.5" />
-      </Button>
-      <Button
-        v-if="!compact"
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.heading')"
-        @click="prefixLines('## ')"
-      >
-        <Heading2 class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.quote')"
-        @click="prefixLines('> ')"
-      >
-        <Quote class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.unorderedList')"
-        @click="prefixLines('- ')"
-      >
-        <List class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.orderedList')"
-        @click="prefixLines('1. ')"
-      >
-        <ListOrdered class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.inlineCode')"
-        @click="surround('`', '`', 'code')"
-      >
-        <Code class="size-3.5" />
-      </Button>
-      <Button
-        v-if="!compact"
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.codeBlock')"
-        @click="surround('\n```\n', '\n```\n', 'code')"
-      >
-        <Code2 class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.link')"
-        @click="withSelectionLink"
-      >
-        <LinkIcon class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.image')"
-        @click="pickImage"
-      >
-        <ImagePlus class="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('editor.formula')"
-        @click="surround('$', '$', 'x^2')"
-      >
-        <Sigma class="size-3.5" />
-      </Button>
-
-      <div class="ml-auto flex items-center gap-0.5">
+      <TooltipHint :text="t('editor.bold')">
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
-          :aria-label="tab === 'write' ? t('editor.preview') : t('editor.edit')"
-          @click="tab = tab === 'write' ? 'preview' : 'write'"
+          :aria-label="t('editor.bold')"
+          @click="surround('**', '**', t('editor.bold'))"
         >
-          <Eye v-if="tab === 'write'" class="size-3.5" />
-          <Pencil v-else class="size-3.5" />
+          <Bold class="size-3.5" />
         </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.italic')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.italic')"
+          @click="surround('*', '*', t('editor.italic'))"
+        >
+          <Italic class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint v-if="!compact" :text="t('editor.heading')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.heading')"
+          @click="prefixLines('## ')"
+        >
+          <Heading2 class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.quote')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.quote')"
+          @click="prefixLines('> ')"
+        >
+          <Quote class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.unorderedList')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.unorderedList')"
+          @click="prefixLines('- ')"
+        >
+          <List class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.orderedList')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.orderedList')"
+          @click="prefixLines('1. ')"
+        >
+          <ListOrdered class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.inlineCode')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.inlineCode')"
+          @click="surround('`', '`', 'code')"
+        >
+          <Code class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint v-if="!compact" :text="t('editor.codeBlock')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.codeBlock')"
+          @click="surround('\n```\n', '\n```\n', 'code')"
+        >
+          <Code2 class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.link')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.link')"
+          @click="withSelectionLink"
+        >
+          <LinkIcon class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.image')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.image')"
+          @click="pickImage"
+        >
+          <ImagePlus class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.formula')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.formula')"
+          @click="surround('$', '$', 'x^2')"
+        >
+          <Sigma class="size-3.5" />
+        </Button>
+      </TooltipHint>
+
+      <div class="ml-auto flex items-center gap-0.5">
+        <TooltipHint :text="tab === 'write' ? t('editor.preview') : t('editor.edit')">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            :aria-label="tab === 'write' ? t('editor.preview') : t('editor.edit')"
+            @click="tab = tab === 'write' ? 'preview' : 'write'"
+          >
+            <Eye v-if="tab === 'write'" class="size-3.5" />
+            <Pencil v-else class="size-3.5" />
+          </Button>
+        </TooltipHint>
       </div>
     </div>
 
@@ -269,7 +298,7 @@ function withSelectionLink(): void {
       @paste="onPaste"
     />
     <div
-      v-show="tab === 'preview'"
+      v-if="tab === 'preview'"
       :style="fill ? undefined : { minHeight }"
       class="overflow-auto p-4"
       :class="fill ? 'min-h-0 flex-1 [scrollbar-width:none]' : ''"

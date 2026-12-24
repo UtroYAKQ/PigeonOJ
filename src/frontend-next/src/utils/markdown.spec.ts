@@ -133,3 +133,62 @@ it('私信图片只能由当前消息的附件索引生成，不加载用户提�
  expect(html).not.toContain('data-attachment="1"')
  expect(html).not.toContain('src=')
 })
+
+
+describe('math rendering regressions', () => {
+  for (const render of [renderMarkdown, renderStatementMarkdown]) {
+    it('renders a display formula followed by spaces and preserves following text', () => {
+      const html = render('$$x^2$$  \n\nAfter')
+      expect(html).toContain('katex-display')
+      expect(html).not.toContain('katex-error')
+      expect(html).toContain('<p>After</p>')
+    })
+    it('keeps the original inline dollar delimiter protocol', () => {
+      for (const source of ['$$x^2$$', '$$ x^2 $$', '$x^2$', '$ x^2 $', 'before $x^2$ after']) {
+        const html = render(source)
+        expect(html).toContain('<msup>')
+        expect(html).not.toContain('katex-error')
+      }
+      for (const source of ['before$x^2$after', '1$x^2$2', '$20 and $30']) {
+        expect(render(source)).not.toContain('class="katex"')
+      }
+    })
+    it('renders valid multiline formulas', () => {
+      const html = render('$$\n\\frac{a}{b}\n$$  ')
+      expect(html).toContain('<mfrac>')
+      expect(html).not.toContain('katex-error')
+    })
+    it('keeps generated roots, arrows, braces, accents, and cancel lines intact', () => {
+      const html = render('$\\sqrt{x}$ and $\\overrightarrow{AB}$ and $\\cancel{x}$ and $\\underbrace{abc}_{n}$ and $\\widehat{abc}$')
+      const dom = new DOMParser().parseFromString(html, 'text/html')
+      expect(dom.querySelectorAll('.katex')).toHaveLength(5)
+      expect(dom.querySelectorAll('.katex-html svg path')).toHaveLength(6)
+      expect(dom.querySelector('.katex-html svg line[stroke-width]')).toBeTruthy()
+      expect(dom.querySelector('.katex-html svg[viewBox][preserveAspectRatio]')).toBeTruthy()
+      expect(dom.querySelector('[data-oj-formula]')).toBeNull()
+    })
+    it('does not render literal dollar signs, code, or prices as math', () => {
+      const html = render('\\$x\\$ and $20 and $30\n\n\x60$x$\x60\n\n\x60\x60\x60bash\n$x$\n\x60\x60\x60')
+      expect(html).not.toContain('class="katex"')
+      expect(html).toContain('<code>$x$</code>')
+    })
+  }
+  it('rejects raw SVG even when it is beside a generated formula, and keeps trust disabled', () => {
+    const html = renderStatementMarkdown('<svg><path d="M123 456"/><foreignObject><iframe src="https://example.com"></iframe></foreignObject></svg>\n\n$\\sqrt{x}$ $\\href{https://example.com}{x}$')
+    const dom = new DOMParser().parseFromString(html, 'text/html')
+    expect(dom.querySelectorAll('svg')).toHaveLength(1)
+    expect(dom.querySelector('.katex-html svg path')).toBeTruthy()
+    expect(dom.querySelector('path[d="M123 456"]')).toBeNull()
+    expect(dom.querySelector('a,iframe,foreignObject')).toBeNull()
+  })
+  it('renders math inside HTML text but not in attributes or code', () => {
+    const html = renderStatementMarkdown('<div><p title="$a$">Value $x^2$</p><pre>$b$</pre><span class="note">$a_i$</span><script>alert(1)</script><svg><path d="M0 0"/></svg></div>')
+    expect(html).toContain('<msup>')
+    expect(html).toContain('<msub>')
+    expect(html).toContain('title="$a$"')
+    expect(html).toContain('<pre>$b$</pre>')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('<svg')
+    expect(html).not.toContain('<path')
+  })
+})

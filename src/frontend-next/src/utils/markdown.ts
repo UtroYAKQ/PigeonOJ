@@ -19,9 +19,114 @@ function createRenderer(allowHtml: boolean) {
   return new MarkdownIt({ html: allowHtml, linkify: true, breaks: false })
     .use(katexPlugin)
     .use(highlightjs, highlightOptions)
+    .use(installMathFixes)
 }
 
-type MarkdownRenderer = ReturnType<typeof createRenderer>
+type MarkdownRenderer = InstanceType<typeof MarkdownIt>
+
+/** Generated formula markup is kept separate from raw statement HTML.
+ * Only the KaTeX renderer can supply these fragments; the ordinary HTML
+ * sanitizer still forbids user-supplied SVG.
+ */
+interface FormulaEnv extends Record<string | symbol, unknown> {
+  formulas: Map<string, string>
+  nonce: string
+}
+
+function formulaEnv(): FormulaEnv {
+  return { formulas: new Map(), nonce: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') }
+}
+
+function formulaPlaceholder(latex: string, displayMode: boolean, env: FormulaEnv): string {
+  const id = env.nonce + '-' + env.formulas.size
+  // Deliberately use the installed KaTeX version that matches the CSS/fonts.
+  const html = katex.renderToString(latex, { displayMode, trust: false, throwOnError: false })
+  env.formulas.set(id, html)
+  return '<span data-oj-formula="' + id + '"></span>'
+}
+
+function escapedAt(source: string, pos: number): boolean {
+  let escapes = 0
+  while (source[--pos] === '\\') escapes += 1
+  return escapes % 2 === 1
+}
+
+function installMathFixes(renderer: MarkdownRenderer): void {
+  // Keep the upstream parser's dollar-boundary protocol. A display formula
+  // ending on its opening line with trailing spaces is an upstream bug:
+  // the closing $$ is otherwise passed to KaTeX as part of the formula.
+  renderer.block.ruler.before('math_block', 'math_block_trailing_space', (state, start, _end, silent) => {
+    const line = state.src.slice(state.bMarks[start]! + state.tShift[start]!, state.eMarks[start]!)
+    const trimmed = line.trimEnd()
+    if (line === trimmed || !trimmed.startsWith('$$') || trimmed.startsWith('$$$') || !trimmed.endsWith('$$')) return false
+    const latex = trimmed.slice(2, -2)
+    if (!latex.trim() || latex.includes('$$') || escapedAt(trimmed, trimmed.length - 2)) return false
+    if (silent) return true
+    const token = state.push('math_block', 'math', 0)
+    token.block = true
+    token.content = latex
+    token.markup = '$$'
+    token.map = [start, start + 1]
+    state.line = start + 1
+    return true
+  }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] })
+
+  renderer.renderer.rules.math_inline = (tokens, index, _options, env) => {
+    const source = tokens[index]!.content
+    const latex = source.length > 2 && source.startsWith('`') && source.endsWith('`') ? source.slice(1, -1) : source
+    return formulaPlaceholder(latex, /\\begin\{(align|equation|gather|cd|alignat)\}/i.test(latex), env as FormulaEnv)
+  }
+  const block: NonNullable<MarkdownRenderer['renderer']['rules']['math_block']> =
+    (tokens, index, _options, env) =>
+      '<p class="katex-block">' + formulaPlaceholder(tokens[index]!.content, true, env as FormulaEnv) + '</p>\n'
+  renderer.renderer.rules.math_block = block
+  renderer.renderer.rules.math_inline_block = block
+}
+
+/** Imported HTML text nodes may contain valid formulas. Apply the same
+ * delimiter boundaries as the upstream plugin and leave attributes, code,
+ * existing KaTeX and other literal content alone.
+ */
+function renderHtmlBlockMath(source: string, env: FormulaEnv): string {
+  if (!source.includes('$')) return source
+  const template = document.createElement('template')
+  template.innerHTML = source
+  const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+  let changed = false
+  for (const node of nodes) {
+    if (node.parentElement?.closest('pre, code, kbd, samp, script, style, textarea, math, svg, .katex, .katex-display')) continue
+    const value = node.data
+    const fragment = document.createDocumentFragment()
+    let offset = 0
+    for (let pos = 0; pos < value.length; pos += 1) {
+      if (value[pos] !== '$' || escapedAt(value, pos) || value[pos - 1] === '$' || value[pos - 1] === '\\') continue
+      const display = value[pos + 1] === '$'
+      if (!display && /[\w\d]/.test(value[pos - 1] ?? '')) continue
+      if (display && value[pos + 2] === '$') continue
+      const width = display ? 2 : 1
+      const delim = display ? '$$' : '$'
+      let end = value.indexOf(delim, pos + width)
+      while (end >= 0 && escapedAt(value, end)) end = value.indexOf(delim, end + width)
+      if (end < 0 || end === pos + width || value[end + width] === '$' || (display && value[end - 1] === '$')) continue
+      if (!display && /[\w\d]/.test(value[end + width] ?? '')) continue
+      const latex = value.slice(pos + width, end)
+      if (!latex.trim()) continue
+      fragment.append(document.createTextNode(value.slice(offset, pos)))
+      const formula = document.createElement('template')
+      formula.innerHTML = formulaPlaceholder(latex, display, env)
+      fragment.append(formula.content)
+      offset = end + width
+      pos = offset - 1
+    }
+    if (!offset) continue
+    fragment.append(document.createTextNode(value.slice(offset)))
+    node.replaceWith(fragment)
+    changed = true
+  }
+  return changed ? template.innerHTML : source
+}
 
 const SAFE_STYLE_PROPERTIES = new Set([
   'height', 'width', 'min-width', 'max-width',
@@ -82,7 +187,7 @@ function sanitizeRawStylePlugin(renderer: MarkdownRenderer): void {
   renderer.core.ruler.push('sanitize_raw_style', (state) => {
     for (const token of state.tokens) {
       if (token.type === 'html_block') {
-        token.content = sanitizeRawStyleAttrs(token.content)
+        token.content = renderHtmlBlockMath(sanitizeRawStyleAttrs(token.content), state.env as FormulaEnv)
       }
       for (const child of token.children ?? []) {
         if (child.type === 'html_inline') {
@@ -95,7 +200,7 @@ function sanitizeRawStylePlugin(renderer: MarkdownRenderer): void {
 }
 
 /** Extract LaTeX source from a legacy KaTeX mathml text and re-render with current KaTeX. */
-function upgradeLegacyKatex(source: string): string {
+function upgradeLegacyKatex(source: string, env: FormulaEnv): string {
   if (!source.includes('class="katex"')) return source
   const container = document.createElement('div')
   container.innerHTML = source
@@ -144,7 +249,7 @@ function upgradeLegacyKatex(source: string): string {
     }
     if (!latex) continue
     try {
-      const rendered = katex.renderToString(latex, { displayMode, throwOnError: true })
+      const rendered = formulaPlaceholder(latex, displayMode, env)
       const target = display ?? formula
       if (replaced.has(target)) continue
       replaced.add(target)
@@ -234,6 +339,32 @@ const STATEMENT_TAGS = [
 
 const SAFE_URI = /^(?:(?:https?|mailto):|\/(?!\/)|#)/i
 
+/** KaTeX-generated vector glyphs are safe only within this separate pass.
+ * No links, foreign objects, events, arbitrary elements or raw author SVG
+ * are admitted. Regular statement/Markdown sanitization is unchanged.
+ */
+function hydrateFormulas(html: string, env: FormulaEnv): string {
+  if (!env.formulas.size) return html
+  const template = document.createElement('template')
+  template.innerHTML = html
+  for (const node of template.content.querySelectorAll('span[data-oj-formula]')) {
+    const formula = env.formulas.get(node.getAttribute('data-oj-formula') ?? '')
+    if (!formula) continue
+    const fragment = DOMPurify.sanitize(formula, {
+      RETURN_DOM_FRAGMENT: true,
+      ALLOWED_TAGS: ['span', ...STATEMENT_TAGS.slice(STATEMENT_TAGS.indexOf('math')), 'svg', 'path', 'line', 'mspace', 'menclose'],
+      ALLOWED_ATTR: ['class', 'style', 'title', 'aria-hidden', 'encoding', 'xmlns', 'viewBox', 'preserveAspectRatio', 'height', 'width', 'd',
+        'x1', 'y1', 'x2', 'y2', 'stroke-width', 'stretchy', 'accent', 'accentunder',
+        'mathvariant', 'displaystyle', 'scriptlevel', 'columnalign', 'columnspacing',
+        'rowspacing', 'rowalign', 'lspace', 'rspace', 'notation'],
+      ALLOW_DATA_ATTR: false,
+      FORBID_TAGS: ['style', 'form', 'input', 'iframe', 'script', 'object', 'embed', 'foreignObject', 'use'],
+    })
+    node.replaceWith(fragment)
+  }
+  return template.innerHTML
+}
+
 function sanitize(html: string, allowHtml: boolean): string {
   if (!allowHtml) {
     return DOMPurify.sanitize(html, {
@@ -252,13 +383,15 @@ function sanitize(html: string, allowHtml: boolean): string {
 
 export function renderMarkdown(source: string | null | undefined): string {
   if (!source) return ''
-  return sanitize(md.render(source), false)
+  const env = formulaEnv()
+  return hydrateFormulas(sanitize(md.render(source, env), false), env)
 }
 
 /** Trusted statement/editorial renderer: sanitized inline HTML is allowed. */
 export function renderStatementMarkdown(source: string | null | undefined): string {
   if (!source) return ''
-  return sanitize(statementMd.render(normalizeStatementHtmlSource(upgradeLegacyKatex(source))), true)
+  const env = formulaEnv()
+  return hydrateFormulas(sanitize(statementMd.render(normalizeStatementHtmlSource(upgradeLegacyKatex(source, env)), env), true), env)
 }
 /**
  * 评论内容渲染：完整 Markdown（与所见即所得编辑器一致），但图片只允许本站上传地址，
