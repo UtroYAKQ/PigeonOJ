@@ -93,7 +93,7 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
         'button',
         {
           type: 'button',
-          class: 'max-w-full whitespace-normal text-left font-medium hover:underline',
+          class: 'max-w-full whitespace-normal text-left font-medium',
           onKeydown: (event: KeyboardEvent) => event.stopPropagation(),
           onClick: (event: MouseEvent) => {
             event.stopPropagation()

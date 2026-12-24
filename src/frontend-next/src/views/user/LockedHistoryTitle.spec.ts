@@ -155,7 +155,9 @@ it('shows historic submission names and keeps only the own-result row navigation
 
     await router.push('/user/submissions')
     await nextTick()
-    accessible!.querySelector('td button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const problemTitle = accessible!.querySelector('td button')!
+    expect(problemTitle.classList.contains('hover:underline')).toBe(false)
+    problemTitle.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/user/problems/p-s3'))
   } finally {
     cleanup()
