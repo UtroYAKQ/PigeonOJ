@@ -197,16 +197,30 @@ class VirtualRepository:
         ).where(*self._standing_filters(sid, uid, cutoff)))
         return [ContestSubmissionRow(*row) for row in rows]
 
-    async def records(self, uid, sid):
+    @staticmethod
+    def _record_filters(sid, uid):
+        # A session ID is always required; uid=None means the authorized room scope.
+        filters = [Submission.virtual_session_id == sid]
+        if uid is not None:
+            filters.append(Submission.user_id == uid)
+        return filters
+
+    async def records(self, sid, *, uid):
         rows = await self.db.execute(select(
-            Submission.id, Submission.user_id, Submission.problem_id, Submission.status,
+            Submission.id, Submission.user_id, User.nickname, Submission.problem_id,
+            ContestProblem.letter, Problem.title.label("problem_title"), Submission.status,
             Submission.score, Submission.created_at, Submission.language, Submission.rule_type,
             Submission.time_used_ms, Submission.memory_used_kb, Submission.contest_phase,
-        ).where(Submission.user_id == uid, Submission.virtual_session_id == sid)
-          .order_by(Submission.created_at.desc()))
+        ).select_from(Submission)
+          .join(User, User.id == Submission.user_id)
+          .join(Problem, Problem.id == Submission.problem_id)
+          .outerjoin(ContestProblem, (ContestProblem.contest_id == Submission.contest_id)
+                     & (ContestProblem.problem_id == Submission.problem_id))
+          .where(*self._record_filters(sid, uid))
+          .order_by(Submission.created_at.desc(), Submission.id))
         return rows.all()
 
-    async def detail(self, uid, sid, record_id):
+    async def detail(self, sid, record_id, *, uid):
         return await self.db.scalar(select(Submission).where(
-            Submission.user_id == uid, Submission.virtual_session_id == sid, Submission.id == record_id,
+            *self._record_filters(sid, uid), Submission.id == record_id,
         ))

@@ -41,7 +41,7 @@ const props = defineProps<{
   teamId: string | null
   contextBase: string
   active: boolean
-  personalRecords?: ContestSubmissionItem[]
+  virtualRecords?: ContestSubmissionItem[]
   now?: number
   refreshScope?: () => Promise<void>
 }>()
@@ -65,11 +65,12 @@ const query = reactive({
 
 /** 展示口径跟随比赛时钟；真正的可见记录范围由接口校验。 */
 const currentTime = computed(() => props.now ?? Date.now())
-const subsScope = computed<'own' | 'all' | 'personal' | null>(() => {
-  if (props.personalRecords !== undefined) return 'personal'
+const subsScope = computed<'own' | 'all' | null>(() => {
   if (!userStore.isLoggedIn) return null
   const scope = props.detail.submissions_scope
   if (scope) return scope === 'denied' ? null : scope
+  // Legacy virtual responses must never infer all from the browser clock.
+  if (props.virtualRecords !== undefined) return 'own'
   // Compatibility with an API version that has no explicit scope.
   if (props.detail.can_manage || props.detail.status === 'finished') return 'all'
   if (props.detail.status === 'running' && props.detail.my_registration === 'registered') {
@@ -167,8 +168,10 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
 })
 
 async function load(silent = false, retryDenied = true): Promise<void> {
-  if (props.personalRecords !== undefined) {
-    const items = props.personalRecords.filter(item =>
+  if (props.virtualRecords !== undefined) {
+    const keyword = subsScope.value === 'all' ? query.keyword.trim().toLowerCase() : ''
+    const items = (subsScope.value ? props.virtualRecords : []).filter(item =>
+      (!keyword || item.nickname.toLowerCase().includes(keyword)) &&
       (query.problemId === 'all' || item.problem_id === query.problemId) &&
       (query.status === 'all' || item.status === query.status) &&
       (query.language === 'all' || item.language === query.language))
@@ -210,7 +213,7 @@ async function load(silent = false, retryDenied = true): Promise<void> {
   }
 }
 
-watch(() => props.personalRecords, records => {
+watch(() => props.virtualRecords, records => {
   if (records !== undefined) void load()
 })
 
@@ -226,7 +229,7 @@ function onSearch(): void {
 }
 
 function openSubmission(row: ContestSubmissionItem): void {
-  if (props.personalRecords !== undefined) return emit('record', row.id)
+  if (props.virtualRecords !== undefined) return emit('record', row.id)
   void router.push(props.recordPath?.(row) ?? `${props.contextBase}/submissions/${row.id}`)
 }
 
@@ -313,7 +316,7 @@ watch(
         </Select>
 
         <template #actions>
-          <RefreshButton :loading="subsLoading" :label="t('action.refresh')" @click="personalRecords ? emit('refresh') : refreshList()" />
+          <RefreshButton :loading="subsLoading" :label="t('action.refresh')" @click="virtualRecords ? emit('refresh') : refreshList()" />
         </template>
       </SearchFilterBar>
 

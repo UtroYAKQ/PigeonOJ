@@ -103,9 +103,10 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
   }
 })
 
-it('keeps an empty virtual record list local and emits the virtual detail action', async () => {
+it('applies server scope to virtual records, reveals search after finish, and emits the virtual detail action', async () => {
   vi.clearAllMocks()
   const records = ref<ContestSubmissionItem[]>([])
+  const snapshot = ref<ContestDetail>(detail)
   const openRecord = vi.fn()
   const router = createRouter({
     history: createMemoryHistory(),
@@ -119,11 +120,11 @@ it('keeps an empty virtual record list local and emits the virtual detail action
       h(TooltipProvider, null, {
         default: () =>
           h(SubmissionsPanel, {
-            detail,
+            detail: snapshot.value,
             teamId: null,
             contextBase: '/contests/c1',
             active: true,
-            personalRecords: records.value,
+            virtualRecords: records.value,
             onRecord: openRecord,
           }),
       }),
@@ -132,16 +133,28 @@ it('keeps an empty virtual record list local and emits the virtual detail action
     .use(i18n)
   try {
     app.mount(host)
-    expect(host.textContent).not.toContain('仅显示你的提交')
+    expect(host.textContent).toContain('仅显示你的提交')
     expect(host.querySelector('input')).toBeNull()
     expect(listContestSubmissions).not.toHaveBeenCalled()
     expect(listTeamContestSubmissions).not.toHaveBeenCalled()
 
     records.value = [row('virtual-record', '虚拟参赛者')]
     await vi.waitFor(() => expect(host.textContent).toContain('虚拟参赛者'))
+    snapshot.value = { ...detail, submissions_scope: 'all', status: 'finished' }
+    records.value = [row('peer-record', '其他虚拟选手'), ...records.value]
+    await vi.waitFor(() => expect(host.textContent).toContain('其他虚拟选手'))
+    expect(host.textContent).not.toContain('仅显示你的提交')
+    const input = host.querySelector<HTMLInputElement>('input')!
+    expect(input).not.toBeNull()
+    input.value = '其他虚拟选手'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('tbody tr')).toHaveLength(1))
     host.querySelector<HTMLElement>('tbody tr')?.click()
-    expect(openRecord).toHaveBeenCalledWith('virtual-record')
+    expect(openRecord).toHaveBeenCalledWith('peer-record')
     expect(router.currentRoute.value.fullPath).toBe('/contests/c1?virtual=v1')
+    snapshot.value = { ...snapshot.value, submissions_scope: 'denied' }
+    await vi.waitFor(() => expect(host.textContent).not.toContain('其他虚拟选手'))
     expect(listContestSubmissions).not.toHaveBeenCalled()
     expect(listTeamContestSubmissions).not.toHaveBeenCalled()
   } finally {
