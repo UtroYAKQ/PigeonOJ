@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from app.core.database import SessionLocal
 from app.core.exceptions import APIError, RATE_LIMITED, RATE_SEND_TOO_FREQUENT, RESOURCE_STATE_CONFLICT
 from app.models.judge import Submission
+from app.models.problem import Problem
 from app.services import judge
 from app.services.system_config import ConfigService
 
@@ -39,6 +40,7 @@ async def test_invite_submission_uses_verification_context(
     async with SessionLocal() as db:
         row = await db.get(Submission, sid)
         assert row.submit_type == "verify" and row.verification_id == verification_id
+        assert row.problem_title_snapshot == (await db.get(Problem, UUID(pid))).title
     own = await client.get(path + "/submissions", headers=user_headers, params={"invite_token": token})
     assert own.status_code == 200
     assert [row["id"] for row in own.json()["data"]["items"]] == [str(sid)]

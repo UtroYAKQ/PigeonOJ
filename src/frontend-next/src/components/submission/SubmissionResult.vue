@@ -99,13 +99,15 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
 <template>
   <div class="space-y-8">
     <section>
-      <h2 v-if="submission.problem_title" class="mb-3 text-lg font-medium">{{ submission.problem_title }}</h2>
+      <h2 class="mb-3 min-w-0 text-lg font-medium [overflow-wrap:anywhere]">
+        {{ submission.problem_title || t('wrongBook.locked') }}
+      </h2>
       <div class="flex flex-wrap items-center gap-2.5">
-        <ToneBadge v-if="submission.context_type === 'personal'" :tone="SUBMISSION_CONTEXT_META.personal.tone" :label="t(SUBMISSION_CONTEXT_META.personal.labelKey)" />
         <span class="text-xl font-semibold tracking-tight" :class="statusTone">
           {{ statusLabel }}
         </span>
-        <ToneBadge v-if="submission.language" tone="info" :label="submission.language" />
+        <ToneBadge v-if="submission.language" tone="default" :label="submission.language" />
+        <ToneBadge v-if="submission.context_type === 'personal'" :tone="SUBMISSION_CONTEXT_META.personal.tone" :label="t(SUBMISSION_CONTEXT_META.personal.labelKey)" />
         <ToneBadge
           v-if="submission.submit_type === 'verify'"
           tone="warning"

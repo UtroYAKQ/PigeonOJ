@@ -190,6 +190,7 @@ class SubmissionDetail(BaseModel):
     id: uuid.UUID
     problem_id: uuid.UUID
     problem_title: str | None = None
+    locked: bool = False
     user_id: uuid.UUID
     nickname: str | None = None
     language: str

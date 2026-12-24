@@ -47,10 +47,10 @@ async def test_finished_contest_only_private_source(client, admin_headers, user_
     assert (await client.get(entry,headers=user_headers)).json()['code']==3001
     assert (await client.post(entry+'/submissions',headers=user_headers,json=body)).json()['code']==3001
     saved=(await client.get('/api/v1/problems/bookmarks',headers=user_headers)).json()['data']['items'][0]
-    assert saved['locked'] and saved['title'] is None
+    assert saved['locked'] and saved['title'] == '赛后私有题'
     assert (await client.get('/api/v1/problems/bookmarks?keyword=赛后私有题',headers=user_headers)).json()['data']['total']==0
     own=(await client.get('/api/v1/submissions/'+sid,headers=user_headers)).json()['data']
-    assert own['code']==body['code'] and own['problem_title'] is None
+    assert own['locked'] and own['code']==body['code'] and own['problem_title'] == '赛后私有题'
 
 
 async def test_existing_team_ref_keeps_arrangement_when_private(client):

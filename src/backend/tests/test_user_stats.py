@@ -220,12 +220,12 @@ async def test_team_practice_history_tracks_current_access(client, user_headers,
     for path in ("problems/bookmarks", "users/me/submissions"):
         item = (await get(path))["data"]["items"][0]
         assert item["locked"] is True
-        assert not item.get("problem_title") and not item.get("title")
+        assert (item.get("problem_title") or item.get("title")) == record["problem_title"]
     for action in ("submissions", "run-code"):
         response = await client.post(f"/api/v1/{entry}/{action}", headers=user_headers, json=payload)
         assert response.json()["code"] == 3001
     own = (await get("submissions/" + item["id"]))["data"]
-    assert own["code"] == "print(1)" and own["problem_title"] is None
+    assert own["locked"] and own["code"] == "print(1)" and own["problem_title"] == record["problem_title"]
     async with SessionLocal() as db:
         await db.execute(text("UPDATE problems SET title='AfterExit' WHERE id=:pid"), {"pid": uuid.UUID(pid)})
         await db.commit()

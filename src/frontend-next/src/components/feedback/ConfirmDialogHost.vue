@@ -21,7 +21,10 @@ function onOpenChange(open: boolean): void {
 
 <template>
   <AlertDialog :open="confirmState.open" @update:open="onOpenChange">
-    <AlertDialogContent size="sm">
+    <AlertDialogContent
+      size="sm"
+      :style="options?.centerInContent ? { left: 'calc(50% + var(--app-sidebar-width, 0px) / 2)' } : undefined"
+    >
       <AlertDialogHeader>
         <AlertDialogTitle>{{ options?.title }}</AlertDialogTitle>
         <AlertDialogDescription v-if="options?.content" class="whitespace-pre-line">

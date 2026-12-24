@@ -1,7 +1,7 @@
 """个人错题本仓储。"""
 from __future__ import annotations
 import uuid
-from sqlalchemy import delete, func, select, true
+from sqlalchemy import case, delete, func, select, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +31,10 @@ class BookmarkRepository:
         """收藏（幂等）：唯一约束冲突时忽略，保证重复收藏不报错。"""
         stmt = (
             pg_insert(UserProblemBookmark)
-            .values(user_id=user_id, problem_id=problem_id)
+            .values(
+                user_id=user_id, problem_id=problem_id,
+                problem_title_snapshot=select(Problem.title).where(Problem.id == problem_id).scalar_subquery(),
+            )
             .on_conflict_do_nothing(index_elements=["user_id", "problem_id"])
         )
         await self.db.execute(stmt)
@@ -72,9 +75,16 @@ class BookmarkRepository:
                 .where(*conditions)
             )
         ) or 0
+        practicable = true() if escaped else predicates.eligible
+        # 锁定行只投影收藏时题名快照；搜索仍使用既有当前授权条件。
+        columns = [
+            case((practicable, Problem.title), else_=UserProblemBookmark.problem_title_snapshot).label("title")
+            if column is Problem.title else column
+            for column in PROBLEM_LIST_COLUMNS
+        ]
         rows = (
             await self.db.execute(
-                select(*PROBLEM_LIST_COLUMNS, (true() if escaped else predicates.eligible).label("practicable"))
+                select(*columns, practicable.label("practicable"))
                 .join(UserProblemBookmark, UserProblemBookmark.problem_id == Problem.id)
                 .where(*conditions)
                 .order_by(UserProblemBookmark.created_at.desc(), UserProblemBookmark.id.desc())

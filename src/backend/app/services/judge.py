@@ -447,6 +447,7 @@ class SubmissionService(ActorScope):
             submission = Submission(
                 user_id=user.id,
                 problem_id=body.problem_id,
+                problem_title_snapshot=problem.title,
                 language=body.language,
                 code=body.code,
                 submit_type=SubmitType.HOMEWORK if homework_id else SubmitType.PRACTICE,
@@ -519,6 +520,7 @@ class SubmissionService(ActorScope):
             submission = Submission(
                 user_id=user.id,
                 problem_id=problem_id,
+                problem_title_snapshot=problem.title,
                 language=language,
                 code=code,
                 submit_type=SubmitType.CONTEST,
@@ -706,9 +708,11 @@ class SubmissionService(ActorScope):
         if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         readable = await self._owned_title_visible(user, submission, problems, contests, invite_token)
-        return await self.build_detail(submission, show_title=readable)
+        return await self.build_detail(submission, show_title=readable, allow_locked_snapshot=True)
 
-    async def build_detail(self, submission: Submission, *, show_title: bool = True) -> SubmissionDetailOut:
+    async def build_detail(
+        self, submission: Submission, *, show_title: bool = True, allow_locked_snapshot: bool = False,
+    ) -> SubmissionDetailOut:
         """装配提交详情（含代码、逐测试点明细；访问控制由调用方完成）。
 
         测试点按判定集（active_case_ids；验题提交优先暂存集）列表顺序展示，
@@ -719,10 +723,11 @@ class SubmissionService(ActorScope):
         results = await self.submissions.list_case_results(submission.id)
         detail = SubmissionDetailOut.model_validate(submission)
         detail.nickname = (await self.users.get_nicknames([submission.user_id])).get(submission.user_id)
-        if show_title:
-            detail.problem_title = await self.db.scalar(
-                select(Problem.title).where(Problem.id == submission.problem_id)
-            )
+        detail.locked = not show_title
+        # 所有经授权的详情使用同一历史题名；失权快照仅限已确认本人归属的入口。
+        if (show_title or allow_locked_snapshot) and submission.problem_title_snapshot is not None:
+            detail.problem_title = submission.problem_title_snapshot
+        # 未能安全迁移的旧行保持 NULL，永不回源当前题名。
         if not results:
             return detail
         position_by_case = await self._judged_case_position(submission)
@@ -808,6 +813,7 @@ class SubmissionService(ActorScope):
                 user.id,
                 body.code,
                 body.language,
+                problem_title_snapshot=problem.title,
                 sqlite_revision=problem.cases_revision if body.language == "sqlite" else None,
             )
         except Exception:

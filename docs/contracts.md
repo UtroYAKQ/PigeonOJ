@@ -947,6 +947,7 @@ CHECK (register_end_time <= end_time)
 | id | UUID | PK |
 | user_id | UUID | NOT NULL, FK |
 | problem_id | UUID | NOT NULL, FK |
+| problem_title_snapshot | VARCHAR(255) | 创建提交时服务端快照；0083 一次性补当时合法可读的旧记录，无法恢复为 NULL；仅供授权详情和本人历史，不参与权限判断 |
 | contest_id | UUID | NULL, FK（`submit_type='contest'`） |
 | sqlite_revision | INT | SQLite 验题记录派发前的测试集版本，其余为 NULL |
 | verification_id | UUID | NULL, FK（`submit_type='verify'`） |
@@ -1064,7 +1065,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 **提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。练习 / 比赛 / 题单 / 团队提交统一在 `SubmissionService` 前置校验。
 **提交详情响应**：上述提交详情端点（`/submissions/{id}`、`/problems/{id}/submissions/{sid}`、比赛 / 团队 / 团队题单提交详情）统一返回提交人 `user_id` 与 `nickname`（用户记录缺失时 `nickname` 为 `null`），前端评测结果页据此展示提交人主页链接。
 
-本人提交详情先确认提交归属，再按当前个人练习资格裁剪 `problem_title`；本人验题记录在当前题目管理或有效验题邀请权限下也可显示题名，本人比赛记录复用该提交所属比赛的当前题面与提交记录权限。失去资格时题名返回 `null`，代码与评测结果仍归本人可读。邀请凭证只由验题结果入口当次提供，不保存至提交记录；这些读取资格不赋予个人练习、收藏或其他用户提交的访问权。
+本人提交详情先确认提交归属，再按当前个人练习资格判断实时题名访问权与锁定状态；本人验题记录在当前题目管理或有效验题邀请权限下也可显示题名，本人比赛记录复用该提交所属比赛的当前题面与提交记录权限。所有已授权的评测详情统一读取 `problem_title_snapshot`；新记录由服务端在创建时保存，旧记录由 0083 迁移一次性按迁移时可证明的题名读取资格补全（迁移时题名并非原始题名）。无法安全确定的旧记录保持 NULL，所有评测详情均不回源实时题名。失去资格时详情返回 `locked=true`，旧记录无快照则题名返回 `null`。代码与评测结果仍归本人可读。快照不刷新、不授权；仅本人通用详情可在当前题名失权后读取自身快照，其他详情仍须通过原有归属及上下文门控。邀请凭证只由验题结果入口当次提供，不保存至提交记录；这些读取资格不赋予个人练习、收藏或其他用户提交的访问权。
 **越权**：`submit_type=contest` 的 `contest_id` 由服务端推导；`submit_type=verify` 校验 `verification.verifier_id` 与当前用户一致。
 
 ### 10.8 用户自测
@@ -1177,11 +1178,11 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 - `GET /submissions` 是个人学习历史，排除验题与赛前测试。`GET /problems/{problem_id}/verify/submissions` 是本题本人全部验题记录，校验管理权限或有效 `invite_token`；`GET /contests/{contest_id}/problems/{problem_id}/my-submissions` 是本场该题本人正式赛提交记录，复用比赛题面及比赛记录门控，仅当前有管理权时含本人赛前测试，不含虚拟赛。两个入口沿用 `page`、`page_size` 与提交摘要响应。
 - 收藏、个人题面、自测和重新提交统一检查当前练习资格。仅已发布题可练习，允许全站公开题、独立管理权、有效团队引用或当前有权补题的已结束比赛。私有全站赛题须有有效报名或比赛管理权，团队赛仍校验当前有效团队角色；仅邀请链接不授予私有题个人练习权。团队须启用，用户须同时在册且有团队角色，组织题还须同组织。已引用的全站公开题改为私有后保留团队引用授权，可继续编入本团队比赛、题单和作业，不开放其他团队新增引用。收藏幂等，添加失权返回 3001，删除仅校验本人收藏。
 - 个人题面、自测与提交还须有本人收藏或有效学习提交。仅凭引用练习时不开放源题题解。每次请求独立检查，个人提交固定为 practice + personal，仅计入个人和题目统计。团队、作业、比赛统计和提交记录不接收个人练习。旧提交保留原来源。
-- `GET /problems/bookmarks` 和 `GET /users/me/submissions` 返回 locked，最近提交附 context_type、submit_type、contest_phase。锁定记录保留在无关键词列表和总数中，title 或 problem_title 为 null，不能按现题名搜索。本人仍可查看自己的代码和评测结果，失权时详情同样隐藏题名。无题名快照。恢复授权后重新读取可解锁。
+- `GET /problems/bookmarks` 和 `GET /users/me/submissions` 返回 locked，最近提交附 context_type、submit_type、contest_phase。锁定记录保留在无关键词列表和总数中，title 或 problem_title 只返回收藏或提交创建时由服务端保存的 `problem_title_snapshot`；迁移时无法安全补全的旧记录快照为 NULL，运行时不回填；不允许按当前题名搜索锁定项。重复收藏不刷新快照。本人仍可查看自己的代码和评测结果，失权时详情同样锁定并仅使用快照。恢复授权后解锁：收藏读取当前题名，提交继续只显示快照，缺失快照统一显示占位。快照不变。
 - 标签统计只聚合当前可练习题目。收藏数和可见标签每次读取重新计算，其他统计沿用 30 秒缓存。
 - `GET /contests/me` 与 `GET /contests/me/virtual-sessions` 保留本人报名或参加过的记录。原团队成员资格失效时返回 `locked=true`，正式赛不返回介绍和徽标内容。其他团队对同一题的授权不会解锁原比赛。详情与比赛操作仍须独立通过原比赛权限检查。
 
-**错题本收藏**：收藏接口本身不设比赛期门禁；比赛页面的收藏入口在比赛未结束时隐藏（纯前端）。
+**错题本收藏**：`user_problem_bookmarks.problem_title_snapshot` 是可空 VARCHAR(255)，新收藏由服务端写入；0083 一次性补全迁移时可证明合法可读的记录，其余保持 NULL。收藏接口本身不设比赛期门禁；比赛页面的收藏入口在比赛未结束时隐藏（纯前端）。
 
 **题目标签**：比赛未结束时，比赛内题目详情不返回标签（`tags=[]`），避免标签泄漏解法方向；其他入口不受影响。
 

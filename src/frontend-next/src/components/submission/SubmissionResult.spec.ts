@@ -3,7 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/i18n'
-import type { Submission } from '@/types'
+import type { Submission, SubmissionStatus } from '@/types'
 import SubmissionResult from './SubmissionResult.vue'
 
 const translate = (key: string) => (i18n.global as unknown as { t: (key: string) => string }).t(key)
@@ -100,6 +100,34 @@ describe('SubmissionResult score display', () => {
 
 
 describe('submission context', () => {
+  const verdicts: SubmissionStatus[] = [
+    'pending', 'judging', 'accepted', 'wrong_answer', 'time_limit_exceeded',
+    'memory_limit_exceeded', 'output_limit_exceeded', 'runtime_error',
+    'compile_error', 'system_error',
+  ]
+
+  it.each(verdicts)('keeps the %s verdict first with language and personal practice badges on the metadata row', async (status) => {
+    const { host, unmount } = await mount({
+      ...submissionWith('IOI'), status, context_type: 'personal', problem_title: '练习标题',
+    })
+    try {
+      const verdict = Array.from(host.querySelectorAll('span')).find((node) =>
+        node.classList.contains('tracking-tight') && node.textContent?.trim() === translate(`problems.status.${status}`),
+      )
+      expect(verdict?.parentElement?.firstElementChild).toBe(verdict)
+      const language = verdict?.nextElementSibling
+      const context = language?.nextElementSibling
+      expect(host.querySelector('h2')?.textContent?.trim()).toBe('练习标题')
+      expect(context?.textContent?.trim()).toBe(translate('admin.submissions.scopePersonal'))
+      expect(context?.classList.contains('bg-sky-500/10')).toBe(true)
+      expect(language?.textContent?.trim()).toBe('python3.12')
+      expect(language?.classList.contains('bg-muted')).toBe(true)
+      expect(language?.classList.contains('bg-sky-500/10')).toBe(false)
+    } finally {
+      unmount()
+    }
+  })
+
   it('marks pre-contest tests separately from official results', async () => {
     const { host, unmount } = await mount({ ...submissionWith('ACM'), contest_phase: 'pre' })
     expect(host.textContent).toContain(translate('teams.hw.pre'))
@@ -116,4 +144,50 @@ describe('submission context', () => {
     expect(host.textContent).toContain(scoreLabel)
     unmount()
   })
+})
+
+it.each(['记录时的题目标题', null])('shows the plain own-result title or safe placeholder without a lock decoration: %s', async (title) => {
+  const { host, unmount } = await mount({
+    ...submissionWith('IOI'), locked: true, problem_title: title,
+  })
+  try {
+    const heading = host.querySelector('h2')
+    expect(heading?.textContent?.trim()).toBe(title ?? translate('wrongBook.locked'))
+    expect(heading?.querySelector('svg, [data-state], [aria-label]')).toBeNull()
+    expect(heading?.classList.contains('font-medium')).toBe(true)
+    expect(heading?.classList.contains('text-muted-foreground')).toBe(false)
+    expect(heading?.querySelector('a,button')).toBeNull()
+    expect(host.textContent).toContain(translate('problems.submission.submittedCode'))
+  } finally {
+    unmount()
+  }
+})
+
+
+it.each(['global', 'team', 'org', 'personal'] as const)('renders the authorized %s title from the response', async (context_type) => {
+  const { host, unmount } = await mount({
+    ...submissionWith('ACM'), context_type, locked: false, problem_title: '题目标题',
+  })
+  try {
+    const heading = host.querySelector('h2')
+    expect(heading?.textContent?.trim()).toBe('题目标题')
+    expect(heading?.querySelector('[aria-label="' + translate('wrongBook.locked') + '"]')).toBeNull()
+    expect(heading?.querySelector('a,button')).toBeNull()
+  } finally {
+    unmount()
+  }
+})
+
+it.each([null, undefined])('uses the safe placeholder for an absent title even if an older response omitted locked: %s', async (problem_title) => {
+  const { host, unmount } = await mount({ ...submissionWith('ACM'), problem_title })
+  try {
+    const heading = host.querySelector('h2')
+    expect(heading?.textContent?.trim()).toBe(translate('wrongBook.locked'))
+    expect(heading?.querySelector('svg, [data-state], [aria-label]')).toBeNull()
+    expect(heading?.classList.contains('font-medium')).toBe(true)
+    expect(heading?.classList.contains('text-muted-foreground')).toBe(false)
+    expect(host.textContent).toContain(translate('problems.submission.submittedCode'))
+  } finally {
+    unmount()
+  }
 })

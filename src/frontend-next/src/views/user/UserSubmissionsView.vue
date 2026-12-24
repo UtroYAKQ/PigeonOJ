@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 
 import { getMySubmissions } from '@/api/users'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
+import LockedProblemTitle from '@/components/problem/LockedProblemTitle.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { submissionStatusTagType } from '@/constants/submissionStatus'
@@ -88,11 +89,7 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
     minWidth: 248,
     title: t('userStats.problem'),
     cell: (row) =>
-      row.locked ? h('span', {
-        class: 'text-muted-foreground',
-        title: t('wrongBook.lockedHint'),
-        onClick: (event: MouseEvent) => event.stopPropagation(),
-      }, [t('wrongBook.locked')]) : h(
+      row.locked ? h(LockedProblemTitle, { title: row.problem_title }) : h(
         'button',
         {
           type: 'button',

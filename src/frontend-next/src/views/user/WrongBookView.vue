@@ -1,24 +1,23 @@
 <script setup lang="ts">
 /**
  * 错题本（/user/wrong-book）：个人中心子页，展示当前用户收藏的题目和锁定记录。
- * 列表展示（沿用题库列表的列驱动表格范式），名称搜索，点击行进入题目详情。
+ * 列表展示（沿用题库列表的列驱动表格范式），名称搜索，点击行进入题目详情或查看锁定提示。
  */
-import { computed, h, inject, onMounted, ref } from 'vue'
+import { computed, h, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { LockKeyhole, Trash2 } from '@lucide/vue'
-import { Button } from '@/components/ui/button'
-import { TooltipHint } from '@/components/ui/tooltip'
+import { LockKeyhole } from '@lucide/vue'
 import { listBookmarks, removeBookmark } from '@/api/problems'
 
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
+import LockedProblemTitle from '@/components/problem/LockedProblemTitle.vue'
 import ProblemTagBadge from '@/components/problem/ProblemTagBadge.vue'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
-import { message } from '@/utils/feedback'
+import { confirmDialog, message } from '@/utils/feedback'
 import { renderSolveMark } from '@/utils/solveMark'
 import type { BookmarkItem } from '@/types'
 
@@ -81,17 +80,39 @@ function onPageSizeChange(value: number): void {
   void load()
 }
 
-async function removeLocked(row: BookmarkItem): Promise<void> {
+let active = true
+let lockedActionPending = false
+onBeforeUnmount(() => { active = false })
+
+async function openRow(row: BookmarkItem): Promise<void> {
+  if (!row.locked) {
+    void router.push(`/user/wrong-book/${row.id}`)
+    return
+  }
+  if (lockedActionPending) return
+  lockedActionPending = true
   try {
+    const ok = await confirmDialog({
+      title: t('wrongBook.locked'),
+      content: t('wrongBook.lockedHint'),
+      positiveText: t('wrongBook.remove'),
+      negativeText: t('action.cancel'),
+      danger: true,
+      centerInContent: true,
+    })
+    if (!ok || !active) return
     await removeBookmark(row.id)
+    if (!active) return
     void refreshStats?.()
-    if (rows.value.length === 1 && page.value > 1) {
+    if (rows.value.length === 1 && rows.value[0]?.id === row.id && page.value > 1) {
       changePage(page.value - 1)
       sync()
     }
     await load()
   } catch (error) {
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (active) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+  } finally {
+    lockedActionPending = false
   }
 }
 
@@ -116,9 +137,7 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     minWidth: 260,
     title: t('problems.list.name'),
     cell: (row) => row.locked
-      ? h(TooltipHint, { text: t('wrongBook.lockedHint') }, () =>
-          h('span', { class: 'text-muted-foreground font-normal' }, t('wrongBook.locked')),
-        )
+      ? h(LockedProblemTitle, { title: row.title, showLock: false, allowRowClick: true })
       : row.title,
     cellClass: 'font-medium text-[13.5px] whitespace-normal break-words',
   },
@@ -151,21 +170,6 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     cell: (row) => passRate(row),
     cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
   },
-  {
-    key: 'actions',
-    width: '48px',
-    title: '',
-    cellClass: 'text-muted-foreground',
-    cell: (row) => row.locked
-      ? h(TooltipHint, { text: t('wrongBook.remove') }, () => h(Button, {
-          variant: 'ghost', size: 'icon-xs', 'aria-label': t('wrongBook.remove'),
-          onClick: (event: MouseEvent) => {
-            event.stopPropagation()
-            void removeLocked(row)
-          },
-        }, () => h(Trash2, { class: 'size-3.5' })))
-      : null,
-  },
 ])
 
 onMounted(load)
@@ -191,8 +195,8 @@ onMounted(load)
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
       :empty-text="t('wrongBook.empty')"
-      :row-disabled="(row: BookmarkItem) => row.locked"
-      :row-click="(row: BookmarkItem) => router.push(`/user/wrong-book/${row.id}`)"
+      :row-key="(row: BookmarkItem) => row.id"
+      :row-click="openRow"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     >

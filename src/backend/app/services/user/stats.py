@@ -276,13 +276,12 @@ class UserSubmissionCases:
                 select(
                     Submission.id,
                     Submission.problem_id,
-                    Problem.title,
+                    Submission.problem_title_snapshot,
                     Submission.status,
                     Submission.language,
                     Submission.context_type, Submission.submit_type, Submission.contest_phase,
                     Submission.created_at,
                 )
-                .join(Problem, Problem.id == Submission.problem_id)
                 .where(*base)
                 .order_by(Submission.created_at.desc(), Submission.id.desc())
                 .offset((page - 1) * page_size)
@@ -295,7 +294,7 @@ class UserSubmissionCases:
                 locked=row.problem_id not in routes,
                 id=str(row.id),
                 problem_id=str(row.problem_id),
-                problem_title=row.title if row.problem_id in routes else None,
+                problem_title=row.problem_title_snapshot,
                 context_type=row.context_type, submit_type=row.submit_type, contest_phase=row.contest_phase,
                 status=row.status,
                 language=row.language,

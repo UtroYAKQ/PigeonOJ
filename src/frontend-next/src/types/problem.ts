@@ -38,7 +38,7 @@ export interface ProblemSummary {
 
 export type BookmarkItem =
   | (ProblemSummary & { locked: false })
-  | (Pick<ProblemSummary, 'id'> & { locked: true; title: null })
+  | (Pick<ProblemSummary, 'id'> & { locked: true; title: string | null })
 
 export interface ProblemSample {
   name: string
