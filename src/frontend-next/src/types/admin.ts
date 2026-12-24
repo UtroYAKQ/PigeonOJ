@@ -194,7 +194,7 @@ export interface SystemProcessMetrics {
 export interface SystemServicesMetrics {
   database: SystemDependency
   redis: SystemDependency
-  minio: SystemDependency
+  storage: SystemDependency
 }
 
 export interface SystemJudgeMetrics {

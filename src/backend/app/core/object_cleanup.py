@@ -1,4 +1,4 @@
-"""请求级对象清理：业务事务内登记，commit 成功后再删除 MinIO 旧对象。
+"""请求级对象清理：业务事务内登记，commit 成功后再删除 S3 旧对象。
 
 背景（docs/architecture.md §5.7）：头像 / SPJ / 测试点替换会失效旧对象。
 若在事务提交前删除，commit 失败回滚后 DB 仍引用旧 key，对象却已消失；
@@ -54,4 +54,4 @@ async def flush_object_cleanup() -> None:
         try:
             await storage.delete(key)
         except Exception:
-            logger.exception("MinIO object cleanup failed: key=%s", key)
+            logger.exception("S3 object cleanup failed: key=%s", key)

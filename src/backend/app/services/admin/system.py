@@ -3,12 +3,12 @@
 数据源：
 - 宿主机 CPU / 内存 / 负载：`/proc`（容器共享宿主视角）
 - 后端容器 CPU / 内存：cgroup v2
-- 依赖健康：PostgreSQL `SELECT 1` / Redis `PING` / MinIO TCP，统一 2s 超时
+- 依赖健康：PostgreSQL `SELECT 1` / Redis `PING` / S3 TCP，统一 2s 超时
 - 判题节点：gRPC 网关实时注册表
 - 提交队列：`submissions` 按 status 单条聚合
 - 请求窗口：中间件进程内滑动计数（`app.core.metrics`）
 
-采样在调度器或本地 all 模式的独立协程中执行；接口绝不现场探测——MinIO SDK 是同步实现，
+采样在调度器或本地 all 模式的独立协程中执行；接口绝不现场探测——S3 SDK 是同步实现，
 放在请求路径会阻塞事件循环。
 """
 from __future__ import annotations
@@ -97,7 +97,7 @@ class SystemStatusService:
         # 在采样查询签出连接之前记录当前进程占用。网络探测不占用数据库连接。
         settings = get_settings()
         checked_out = db.get_bind().pool.checkedout()
-        redis_status, minio = await asyncio.gather(self._probe_redis(), self._probe_minio())
+        redis_status, storage = await asyncio.gather(self._probe_redis(), self._probe_storage())
         nodes_online, capacity, running_tasks, free_slots = await self._judge_counters(degraded)
         requests_total, server_errors = request_window()
         avg_ms, p95_ms, p99_ms = latency_window()
@@ -113,7 +113,7 @@ class SystemStatusService:
         for name, dependency in (
             ("database", database),
             ("redis", redis_status),
-            ("minio", minio),
+            ("storage", storage),
         ):
             if dependency.status != "up":
                 degraded.append(name)
@@ -180,7 +180,7 @@ class SystemStatusService:
             services=SystemServicesOut(
                 database=database,
                 redis=redis_status,
-                minio=minio,
+                storage=storage,
             ),
             judge=SystemJudgeOut(
                 nodes_online=nodes_online,
@@ -241,36 +241,20 @@ class SystemStatusService:
             status="up", latency_ms=round((time.perf_counter() - started) * 1000, 1)
         )
 
-    async def _probe_minio(self) -> SystemDependencyOut:
+    async def _probe_storage(self) -> SystemDependencyOut:
         started = time.perf_counter()
 
-        def _tcp_reachable() -> bool:
-            """TCP 探活而非 SDK 调用：bucket_exists 的 urllib3 超时不可控，
-            服务不可达时会在 asyncio.to_thread 线程池里长期挂住（每轮采样累积）。
-            socket 自带超时，线程必然在探测窗口内退出。"""
-            endpoint = (
-                get_settings()
-                .minio_endpoint.removeprefix("http://")
-                .removeprefix("https://")
-            )
-            host, separator, port_text = endpoint.rpartition(":")
-            if not separator:
-                host, port = endpoint, 9000
-            else:
-                try:
-                    port = int(port_text)
-                except ValueError:
-                    return False
+        def _tcp_reachable() -> None:
+            # 限时 TCP 探测，避免在采样线程里等待 SDK 重试。
+            host, port = get_settings().s3_address
             with socket.create_connection((host, port), timeout=_PROBE_TIMEOUT_SECONDS):
-                return True
+                pass
 
         try:
-            reachable = await asyncio.wait_for(
+            await asyncio.wait_for(
                 asyncio.to_thread(_tcp_reachable), timeout=_PROBE_TIMEOUT_SECONDS
             )
         except Exception:  # noqa: BLE001 - 网络不可达 / 地址非法均视为不可用
-            return SystemDependencyOut(status="down")
-        if not reachable:
             return SystemDependencyOut(status="down")
         return SystemDependencyOut(
             status="up", latency_ms=round((time.perf_counter() - started) * 1000, 1)
@@ -380,7 +364,7 @@ class SystemStatusService:
             services=SystemServicesOut(
                 database=unavailable,
                 redis=unavailable,
-                minio=unavailable,
+                storage=unavailable,
             ),
             judge=SystemJudgeOut(
                 nodes_online=0,

@@ -5,7 +5,7 @@
 - `scripts/import_fps_problems.py`（CLI，支持 URL / 目录 / dry-run）
 
 入库语义：
-- 解析 fps XML → 逐题建题（题面 / 样例 / 标程留档 → 测试点上传 MinIO → active_case_ids）
+- 解析 fps XML → 逐题建题（题面 / 样例 / 标程留档 → 测试点上传 S3 → active_case_ids）
 - 有测试点 → published（回填 verified_at，种子语义；同标题且同题面 sha256 才跳过）
 - 无测试点 → draft
 - `<spj>` 携带源码 → 随题写生效集（spj_oss_id），有测试点即 published，无需重新验题
@@ -31,7 +31,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND
-from app.core.storage import S3Error, get_storage
+from app.core.storage import get_storage
 from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility, TagStatus
 from app.models.problem import Problem, ProblemCounter, ProblemTag, TestCase
 from app.repositories.problem import ProblemRepository
@@ -74,7 +74,7 @@ MAX_EXPORT_TOTAL_BYTES = 256 * 1024 * 1024
 # 平台只认 Markdown 生态（Hydro 系 fps 导出同款）——图片是题面字段里的
 # ![](data:image/...;base64,...)。HTML <img> 形态不识别（原样保留；前端
 # markdown-it html:false 下本就不渲染）。
-# 导入：解出 base64 → 落 MinIO 导入人 images 空间（files 公开读白名单内，
+# 导入：解出 base64 → 落 S3 导入人 images 空间（files 公开读白名单内，
 #       与手工插图同读链路 /api/v1/files/{key}）→ 题面替换为 ![](站内 URL)；
 #       单张 >5MB / 非 JPG/PNG/WEBP/GIF / 解码失败 → 占位文本（不保留 base64 噪音）
 # 导出：站内插图 URL → 拉回对象存储 → ![](data:image/...;base64,...)（自包含，
@@ -295,7 +295,7 @@ def parse_fps(data: bytes) -> list[FpsItem]:
 
 
 async def _ensure_storage_for(items: list[FpsItem | ParsedProblem]) -> None:
-    """Fail fast with an actionable error when test data needs MinIO."""
+    """Fail fast with an actionable error when test data needs S3."""
     if not any(
         getattr(item, "tests", None)
         or getattr(item, "spj_code", "")
@@ -452,7 +452,7 @@ async def embed_export_images(
     async def _data_uri(key: str) -> str | None:
         try:
             content, content_type = await storage.get_bytes(key)
-        except (OSError, S3Error):
+        except OSError:
             return None
         if not content or not (content_type or "").startswith("image/"):
             return None
@@ -992,7 +992,7 @@ async def load_export_items(
     case_rows: dict[uuid_mod.UUID, dict[uuid_mod.UUID, TestCase]] = {}
     for row in await TestCaseRepository(db).list_by_problem_ids(list(problems)):
         case_rows.setdefault(row.problem_id, {})[row.id] = row
-    # 对象存储并发拉取上限（与提交详情输出拉取同量级：压平延迟、避免瞬时打满 MinIO）
+    # 对象存储并发拉取上限（与提交详情输出拉取同量级：压平延迟、避免瞬时打满 S3）
     semaphore = asyncio.Semaphore(8)
 
     async def _fetch(oss_id: str) -> bytes:
@@ -1061,7 +1061,7 @@ async def load_export_items(
                         continue
                     try:
                         content, content_type = await storage.get_bytes(key)
-                    except (OSError, S3Error):
+                    except OSError:
                         continue
                     if content and (content_type or "").startswith("image/"):
                         images[url] = (content, content_type)

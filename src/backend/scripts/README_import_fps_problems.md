@@ -1,6 +1,6 @@
 # 题目包导入（`import_fps_problems.py`）
 
-支持 FPS / Polygon / Kattis-ICPC 题目包导入，**直写 DB + MinIO**，不走 API 验题流程。
+支持 FPS / Polygon / Kattis-ICPC 题目包导入，**直写 DB + S3**，不走 API 验题流程。
 解析 / 入库核心在 `app/services/problem/`，与 `POST /admin/problems/import`
 管理端点（题目管理页「导入」按钮）共用同一实现。格式总览见 `docs/problem-formats.md`。
 
@@ -42,7 +42,7 @@ python -m scripts.import_fps_problems --format auto --include-samples --limit 50
 - Kattis `scoring` / `interactive` / custom output validator 与 Polygon interactive
   标记为 `unsupported`；测试分组拍平
 - 同标题且题面相同时跳过（幂等，可重跑）；同标题但题面不同则导入；标签自动创建 / 恢复；每 item ≤8 个
-- 需本地 PG / MinIO 已启动且迁移已执行；MinIO 不可用时导入会在预检阶段返回 1001（带测试点的题无法落测试数据）；ZIP ≤64MB、解压累计 ≤256MB、
+- 需本地 PG / S3 已启动且迁移已执行；S3 不可用时导入会在预检阶段返回 1001（带测试点的题无法落测试数据）；ZIP ≤64MB、解压累计 ≤256MB、
   单测试点 >8MB / 样例 >64KB 按契约上限丢弃
 - 包内 `build` / `run` / 输入校验器 / 输出校验器不执行；ZIP 路径穿越 / 符号链接 /
   DTD / 自定义 YAML 标签拒绝

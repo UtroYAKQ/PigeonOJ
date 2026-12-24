@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, computed_field, field_validator
 
 from app.enums import LogLevel, LoginAction, ReportAction, ReportStatus, ReportTargetType
 from app.utils.request_meta import UAInfo
@@ -214,7 +214,13 @@ class SystemServicesOut(BaseModel):
 
     database: SystemDependencyOut
     redis: SystemDependencyOut
-    minio: SystemDependencyOut
+    storage: SystemDependencyOut = Field(validation_alias=AliasChoices("storage", "minio"))
+
+    @computed_field
+    @property
+    def minio(self) -> SystemDependencyOut:
+        """兼容升级期间仍在使用旧字段的前端。"""
+        return self.storage
 
 
 class SystemJudgeOut(BaseModel):

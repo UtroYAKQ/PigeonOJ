@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFi
 
 from app.api.deps import FileServiceDep, get_current_admin, get_current_user
 from app.core.exceptions import RESOURCE_NOT_FOUND, APIError
-from app.core.storage import S3Error
 from app.models.user import User
 from app.schemas.file import AvatarUploadResult, ImageUploadResult
 from app.utils.response import ApiResponse, ok
@@ -57,7 +56,7 @@ async def read_file(
     """读取用户头像等公开展示文件；判题测试点不使用此接口。
 
     对象 key 含 uuid 且内容不可变，返回长缓存头（immutable）+ ETag；
-    命中 If-None-Match 时回 304，避免重复回源 MinIO 拉整图。
+    命中 If-None-Match 时回 304，避免重复回源 S3 拉整图。
     `?w=` 命中固定档位（THUMB_WIDTHS）时返回 WebP 缩略图：首次生成后写入对象存储，
     后续请求直接命中缩略图；GIF 与无法转码的图片回退原图。
     """
@@ -65,7 +64,7 @@ async def read_file(
         raise APIError(RESOURCE_NOT_FOUND, "文件不存在", 404)
     try:
         content, content_type, etag = await service.read_public_file(object_key, w)
-    except (OSError, S3Error) as exc:
+    except OSError as exc:
         raise APIError(RESOURCE_NOT_FOUND, "文件不存在", 404) from exc
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": _CACHE_CONTROL})

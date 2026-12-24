@@ -61,7 +61,7 @@ const snapshot: SystemStatus = {
   services: {
     database: { status: 'up', latency_ms: 1.2 },
     redis: { status: 'up', latency_ms: 0.6 },
-    minio: { status: 'down', latency_ms: null },
+    storage: { status: 'down', latency_ms: null },
   },
   judge: {
     nodes_online: 1,
@@ -79,7 +79,7 @@ const snapshot: SystemStatus = {
     sampler_ok: true,
     environment: 'production',
     app_version: '0.1.0',
-    degraded_sources: ['minio'],
+    degraded_sources: ['storage'],
   },
 }
 
@@ -101,6 +101,7 @@ describe('AdminServerStatusView', () => {
     await vi.waitFor(() =>
       expect(host.textContent).toContain('admin.serverStatus.dependencies'),
     )
+    expect(host.textContent).toContain('admin.serverStatus.storage')
     expect(host.textContent).toContain('admin.serverStatus.judge')
     expect(host.textContent).toContain('admin.serverStatus.pending')
     expect(host.textContent).toContain('13%')

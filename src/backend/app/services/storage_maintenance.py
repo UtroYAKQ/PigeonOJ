@@ -43,7 +43,7 @@ _TEXT_COLUMNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("solutions", ("content",)),
     ("plaza_posts", ("description",)),
     ("comments", ("content",)),
-    ("contests", ("description", "announcement")),
+    ("contests", ("description", "announcement", "logo")),
     ("organizations", ("description",)),
     ("teams", ("description",)),
     ("problem_sets", ("description",)),
@@ -70,7 +70,7 @@ def _add_reference(refs: set[str], value: str | None) -> None:
         refs.add(key)
 
 
-async def scan_referenced_keys(db: AsyncSession) -> set[str]:
+async def scan_referenced_keys(db: AsyncSession, *, strict: bool = False) -> set[str]:
     """收集当前仍被数据库引用的全部 blob key（本文不包含缩略图派生 key）。"""
     refs: set[str] = set()
 
@@ -116,6 +116,8 @@ async def scan_referenced_keys(db: AsyncSession) -> set[str]:
                     )
                 )
             except Exception:  # noqa: BLE001 —— 列缺失 / 类型差异不应中断整轮 GC
+                if strict:
+                    raise
                 await db.rollback()
                 logger.warning("storage gc 跳过 %s.%s", table, column)
                 continue
@@ -176,30 +178,6 @@ async def prune_test_cases(
     return len(ids)
 
 
-def _list_blobs(storage: Any) -> list[tuple[str, datetime | None]]:
-    rows: list[tuple[str, datetime | None]] = []
-    for obj in storage.client.list_objects(
-        storage.bucket, prefix=_BLOB_PREFIX, recursive=True
-    ):
-        rows.append((obj.object_name, obj.last_modified))
-    return rows
-
-
-def _remove_blobs(storage: Any, keys: list[str]) -> int:
-    from minio.deleteobjects import DeleteObject
-
-    removed = 0
-    for idx in range(0, len(keys), 500):
-        batch = keys[idx : idx + 500]
-        errors = storage.client.remove_objects(
-            storage.bucket, [DeleteObject(key) for key in batch]
-        )
-        for error in errors:
-            logger.warning("storage gc 删除失败: %s", error)
-        removed += len(batch)
-    return removed
-
-
 async def gc_blobs(
     db: AsyncSession, *, retention_days: int = 30, apply: bool = False
 ) -> dict[str, int]:
@@ -214,7 +192,7 @@ async def gc_blobs(
         return {"referenced": len(refs), "scanned": 0, "deleted": 0}
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
-    objects = await asyncio.to_thread(_list_blobs, storage)
+    objects = await asyncio.to_thread(storage.list_blobs)
     candidates: list[str] = []
     for name, last_modified in objects:
         base = name.split("@w", 1)[0]
@@ -234,7 +212,7 @@ async def gc_blobs(
             "candidates": len(candidates),
             "deleted": 0,
         }
-    deleted = await asyncio.to_thread(_remove_blobs, storage, candidates)
+    deleted = await asyncio.to_thread(storage.remove_blobs, candidates)
     return {
         "referenced": len(refs),
         "scanned": len(objects),

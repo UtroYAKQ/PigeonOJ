@@ -42,10 +42,10 @@ FPS 是 XML 形式的题库交换格式。PigeonOJ 只把它作为**导入 / 导
 | `<source>` | — | `problems.background` | `problem.background` | 题目来源 / 背景 |
 | `<sample_input>` | `name?` | `problems.samples[].input` | 同左 | 与 `<sample_output>` 按顺序配对 |
 | `<sample_output>` | `name?` | `problems.samples[].output` | 同左 | 展示样例，不参与判题 |
-| `<test_input>` | `name?` | 测试点输入（MinIO） | 生效测试点输入 | 每对生成一条 `test_cases` |
-| `<test_output>` | `name?` | 测试点期望输出（MinIO） | 生效测试点期望输出 | 与 `<test_input>` 按顺序配对 |
+| `<test_input>` | `name?` | 测试点输入（S3） | 生效测试点输入 | 每对生成一条 `test_cases` |
+| `<test_output>` | `name?` | 测试点期望输出（S3） | 生效测试点期望输出 | 与 `<test_input>` 按顺序配对 |
 | `<solution>` | `language?` | `problems.solution`（官方题解 Markdown） | `problem.solution` | 可多个，拼成代码块 |
-| `<spj>` | — | 暂存特判程序（MinIO） | 生效特判程序源码 | 文本为 C++17 checker 源码 |
+| `<spj>` | — | 暂存特判程序（S3） | 生效特判程序源码 | 文本为 C++17 checker 源码 |
 | `<difficulty>` | — | `problems.difficulty` | 同左 | 非负整数（CF 难度分）；无效 / 负值 → 未评分 |
 | `<tag>` | — | `problem_tags` 关联 | 题目标签 | **PigeonOJ 扩展**，见 §4 |
 | `<tags>` | — | 同上 | 不生成 | **PigeonOJ 扩展**容器，见 §4 |
@@ -159,7 +159,7 @@ print("hello")
 ### 5.2 样例与测试点
 
 - 展示样例写入 `problems.samples`（`input` / `output`），最多 10 组，单侧 ≤64KB。
-- 测试点内容由后端生成对象 key 上传 MinIO，逐条写 `test_cases` 行，并回填 `active_case_ids`。
+- 测试点内容由后端生成对象 key 上传 S3，逐条写 `test_cases` 行，并回填 `active_case_ids`。
 - 测试点单侧 ≤8MB；无显式条数上限。
 
 ### 5.3 图床转换
@@ -259,5 +259,5 @@ int main() { int a, b; std::cin >> a >> b; std::cout << a + b; }
 
 - XML 非 `<fps>`、ZIP 内无 XML、压缩包为空等格式错误：API `1001`，CLI 打印错误。
 - 单题入库失败：计入 `failed`，不阻断同批其余题目。
-- 单题失败时回滚该题事务，并尽力清理已上传的 MinIO 对象。
+- 单题失败时回滚该题事务，并尽力清理已上传的 S3 对象。
 - 同标题题目跳过（幂等），重复导入不产生新题。

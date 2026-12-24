@@ -516,7 +516,7 @@ async def _persist_result(
     storage,
     defer_frozen_rebuild: bool = False,
 ) -> None:
-    """持久化与副作用：结果输出并行上传 MinIO → 结果行批量 upsert → 提交收口落库
+    """持久化与副作用：结果行批量 upsert → 提交收口落库
     → 终态回写（题目 / 比赛双上下文，同事务内顺序执行，任一失败整体回滚）→ 提交
     → 榜单缓存失效。"""
     from app.services.contest import ContestService  # 局部导入：打破 services 启动环（见文件头注释）
@@ -525,7 +525,7 @@ async def _persist_result(
     problem_service = ProblemService(db)
     result_rows: list[CaseResultRow] = []
     for case, test_case, score in scored:
-        # 运行输出不落 MinIO、不在详情回传（详见 docs/contracts.md §10.2）：
+        # 运行输出不落对象存储、不在详情回传（详见 docs/contracts.md §10.2）：
         # 生产单点上限 5MB，20 点即 100MB，上传/读取都是纯内存放大；保留列兼容历史数据。
         # SPJ 判定信息（特判程序 stdout ≤2KB；非 SPJ 提交为空）
         message = (case.message or b"").decode("utf-8", errors="replace")[:2000].strip() or None
@@ -669,7 +669,7 @@ async def apply_job_result(
     """节点回传结果落库；返回是否成功应用（提交不存在/非 judging 返回 False）。
 
     编排：赛制满分基准 → 计分推导（纯函数 _derive_scores）→ 持久化与副作用
-    （_persist_result，含 MinIO 上传 / 落库 / 双上下文回调 / 缓存失效）。
+    （_persist_result，含落库 / 双上下文回调 / 缓存失效）。
     """
     repository = SubmissionRepository(db)
     sid = uuid.UUID(outcome.submission_id)
@@ -754,7 +754,7 @@ class ProblemDataPlan:
 async def build_problem_data_plan(
     db, problem_id: uuid.UUID, requested_version: str | None = None
 ) -> ProblemDataPlan | None:
-    """只读库：选出判定集与对象 key。MinIO 不在此会话内访问。"""
+    """只读库：选出判定集与对象 key。S3 不在此会话内访问。"""
     problem = await problems.get_problem(db, problem_id)
     if problem is None:
         return None

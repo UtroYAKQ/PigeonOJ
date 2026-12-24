@@ -23,7 +23,7 @@
 | 判题节点网关 | gRPC（双向流） | - | 节点注册 / 心跳 / 派题 / 回传结果 |
 | 数据库 | PostgreSQL | 16 | 业务实体存储 |
 | 缓存 | Redis | 7 | 会话热点、邀请链接、限流、节点心跳（Key 见 `operations.md`） |
-| 对象存储 | MinIO | - | 测试点、头像、图片 |
+| 对象存储 | S3 API（boto3，默认 RustFS） | RustFS 1.1.0 | 测试点、SPJ、图片、附件 |
 | 代码沙箱 | isolate（IOI 官方） | 2.1 | cgroup v2 记账 + namespace 隔离 |
 | 前端 | Vue 3 + Pinia + **shadcn-vue** + Tailwind CSS v4 | - | reka-ui 无头组件（**非 Naive UI**） |
 | 代码编辑器 | CodeMirror 6 | - | Lezer 增量高亮 / 语法诊断；展示侧只读代码用 highlight.js 同步高亮 |
@@ -293,7 +293,7 @@ src/backend/
 
 ### 5.7 上传与文件
 
-- 文件统一按内容 sha256 寻址写入 MinIO（`blobs/public|private/{sha256}`），上传先 `stat` 命中即复用（秒传 / 去重），不信任客户端路径
+- 文件统一按内容 sha256 寻址通过 `app/core/storage.py` 的 S3 适配器写入对象存储（`blobs/{public|private|inbox}/{sha256}`），上传先 `stat` 命中即复用（秒传 / 去重），不信任客户端路径
 - 类型白名单 + 大小上限（头像 ≤2MB、测试点 ≤8MB、插图 ≤5MB、题目包导入 ZIP ≤256MB 仅 admin）
 - 题目包（FPS / Polygon / Kattis-ICPC）统一经安全 ZIP 读取：拒绝路径穿越 / 符号链接 / DTD 与实体 / 自定义 YAML 标签；解压总量 ≤256MB、文件数 ≤10000；包内 build / run / validator 一律不执行，SPJ 仅落库由判题节点在 isolate 内编译执行
 - Polygon HTML 题面在导入侧经 nh3 白名单净化；Markdown 题面保留代码块原样，由渲染侧 DOMPurify 净化。用户内容仍保持 markdown-it `html:false`，仅题面 / 官方题解等受管内容启用 HTML

@@ -7,7 +7,7 @@
 
 ### 1.1 一键启动（Windows）
 
-双击 `run-local.bat`：自动启动 PostgreSQL / MinIO / Redis 容器，检测并安装缺失依赖（`pip install -r requirements.txt` / `npm install`），判题节点镜像缺失时才构建（已有则复用），在独立窗口启动 1 个本地节点（`compose up`，日志可见，无需手工 `--env-file`），执行数据库迁移与演示账号引导，随后弹出后端与前端（5173）窗口。
+双击 `run-local.bat`：自动启动 PostgreSQL / S3 / Redis 容器，检测并安装缺失依赖（`pip install -r requirements.txt` / `npm install`），判题节点镜像缺失时才构建（已有则复用），在独立窗口启动 1 个本地节点（`compose up`，日志可见，无需手工 `--env-file`），执行数据库迁移与演示账号引导，随后弹出后端与前端（5173）窗口。
 
 后端端口取配置链（进程环境变量 > `.env` 的 `SERVER_PORT` > `backend.toml` `[server] port`，默认 8000），脚本据此导出供 vite 代理联动。
 
@@ -17,39 +17,15 @@
 
 **停止服务**：双击 `stop-local.bat`——按端口结束后端与前端、`docker compose down` 判题节点容器（镜像保留）。关窗口可能留下孤儿 reload worker，不是可靠停止手段。
 
-### 1.1.1 题目导入失败与对象存储（MinIO）
+### 1.1.1 本地对象存储与导入排查
 
-症状：管理页导入任何带测试点的题目包时，单题状态全部是“失败”，后端日志反复出现：
+`run-local.bat` 安装后端依赖后运行 `python -m scripts.start_local_storage`。默认使用回环地址 9000，优先复用原 `pigeonoj-minio`，其次复用 `pigeonoj-rustfs`。全新环境启动 RustFS，卷名 `rustfsdata`。仅剩原 MinIO 卷时先恢复旧容器，脚本会停止以免连到空桶。指定 `S3_PROVIDER=external` 或非默认主机、端口时，仅检查已有端点。旧服务与演练实例并行时请指定 external 和实际端口。
 
-```text
-HTTPConnection(host='localhost', port=9000): Failed to establish a new connection:
-[WinError 10061] 由于目标计算机积极拒绝，无法连接
-```
-
-原因：**MinIO 容器没有启动**。FPS / Polygon / Kattis-ICPC 的测试点、SPJ 与题面图片都写入对象存储；
-测试点写入失败时整题回退，所以 CSV/XML 解析成功但导入仍全部失败。`fps-loj-small-pics.zip`
-本身解析正常（219 题、3480 测试点），不是格式问题。
-
-自检：
-
-```bash
-curl -s -o /dev/null -w "%{http_code}
-" http://localhost:9000
-docker ps --format "{{.Names}}	{{.Status}}" | grep pigeonoj-minio
-```
-
-处理：
-1. 启动任何可达的 S3 兼容服务（生产使用 MinIO / 对象存储网关），确保 9000 端口可连；或把
-   `MINIO_ENDPOINT` 改为实际 S3 端点。
-2. 本地没有 MinIO 镜像时，可用临时 S3 兼容服务（如 `s3rver`）做开发验证，并把
-   `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` 设为该服务凭证；这不是生产方案。
-3. `run-local.bat` 现在会等待 9000 端口，未就绪直接报错退出，不再静默继续启动后端。
-4. 后端在导入前会对需要对象存储的题目包做 2 秒预检；不可用时返回 1001
-   “对象存储不可用（MinIO 未启动或地址不可达）”，不再让每道题逐条超时失败。
+FPS / Polygon / Kattis-ICPC 的测试点、SPJ 和图片依赖 S3。导入前预检端点（TCP 超时 2 秒）和桶，失败返回 1001。遇到连接拒绝，先用 `docker ps` 确认服务与端口，再检查凭证、区域、HTTPS 和桶名。在 `src/backend` 目录用根虚拟环境执行 `python -m scripts.check_storage` 可重试预检。只读排查时设置 `S3_AUTO_CREATE_BUCKET=false`，避免创建新桶。
 
 ### 1.2 手动运行
 
-依赖：Python 3.12+、Node 20+、本地 PostgreSQL / Redis / MinIO。
+依赖：Python 3.12+、Node 20+、本地 PostgreSQL / Redis / S3。
 
 **后端虚拟环境（必须）**：统一使用**仓库根目录 `.venv`**（已入 `.gitignore`）。不存在就创建，存在就直接用；所有后端命令（运行 / alembic / pytest / 脚本）一律走该解释器，**不装进全局 Python**。
 
@@ -78,9 +54,9 @@ cd src/frontend-next && npm install && npm run dev
 
 ## 2. Docker 部署
 
-首次部署复制 `.env.example` 为 `.env`。已有部署保留原配置，新增 `JUDGE_INTERNAL_TOKEN`，可在仓库根目录执行 `.venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"` 生成。三个服务共享此值，与节点令牌和主密钥各自独立。生产设置 `ENVIRONMENT=production`、随机 `SECRET_KEY`、明确的 CORS 来源、数据库和对象存储凭证、`JUDGE_GATEWAY_TOKENS`。不要提交实际凭证。
+使用支持 `include` 的 Docker Compose。首次部署复制 `.env.example` 为 `.env`，填写 `S3_ACCESS_KEY` 和 `S3_SECRET_KEY`。已有部署保留原配置，新增 `JUDGE_INTERNAL_TOKEN`，可在仓库根目录执行 `.venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"` 生成。三个服务共享此值，与节点令牌和主密钥各自独立。生产设置 `ENVIRONMENT=production`、随机 `SECRET_KEY`、明确的 CORS 来源、数据库和对象存储凭证、`JUDGE_GATEWAY_TOKENS`。不要提交实际凭证。
 
-- Compose 由 migrate 构建共用后端镜像，先执行一次 `alembic upgrade head`，成功后启动 backend、gateway、scheduler。旧版升级时先停止旧一体化 backend，释放 50051，再启动全套服务。保留数据库卷。
+- Compose 由 migrate 构建共用后端镜像，先运行 `python -m scripts.check_storage` 检查 S3 端点和桶，再执行一次 `alembic upgrade head`，成功后启动 backend、gateway、scheduler。旧版升级时先停止旧一体化 backend，释放 50051，再启动全套服务。保留数据库卷。
 - backend 默认 4 个 Uvicorn Worker。调整 `API_WORKERS` 后重新执行下方 up 命令。gateway、scheduler 均保持 1 个实例。分进程手动启动时分别设置 `BACKEND_ROLE`，api 使用 `uvicorn app:app --workers 4`，其余两者使用 `python run_background.py`。本地 `run.py` 默认 all，保持单进程热重载。
 - 网关 50051 供判题节点，50052 只在 Compose 内网提供明文内部 RPC，禁止向宿主发布或转发公网。后台健康检查每 10 秒检查各自事件循环心跳（20 秒过期），API 检查 HTTP 和依赖 TCP；用 `docker compose --env-file .env -f docker/docker-compose.yml ps -a` 检查 migrate 退出码 0 和常驻服务健康状态。
 - 默认数据库连接上限合计 4 × (5 + 5) + (10 + 10) + (3 + 2) = 65。扩容时按实际进程数重算，给迁移和管理会话预留余量。已有环境若显式设置了 20 + 30 的单进程连接池，升级前调低。
@@ -100,7 +76,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 ### 最低资源要求
 
 - compose 顶层 `name: pigeonoj`，卷名 `pigeonoj_pgdata` 等
-- 各服务 `mem_limit`：db 1g / redis 256m / minio 384m / backend 2g / gateway 1g / scheduler 512m / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 6g）
+- 各服务 `mem_limit`：db 1g / redis 256m / RustFS 1g（旧 MinIO 384m） / backend 2g / gateway 1g / scheduler 512m / frontend 64m / 节点 `JUDGE_NODE_MEM_LIMIT`（默认 6g）
 - PostgreSQL 启动参数随容器内存调整：`shared_buffers=256MB`、`effective_cache_size=768MB`、`work_mem=8MB`、`maintenance_work_mem=64MB`；内存更小时按比例下调，不要超过容器 `mem_limit` 的 25%（`shared_buffers`）
 - 前端构建（vue-tsc + vite）建议 ≥2GB 内存 + ≥1GB swap；小内存注入：`docker compose build --build-arg NODE_OPTIONS=--max-old-space-size=1536 frontend`
 - Docker Hub 不可达时配置 `/etc/docker/daemon.json` 镜像加速器
@@ -157,7 +133,7 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 
 ## 4. 后端配置
 
-配置主文件 `src/backend/backend.toml`，`app/settings/config.py` 只负责加载。优先级：进程环境变量 → `.env` → `backend.toml`。TOML 分段拍平为下划线字段（`[minio] endpoint` → `MINIO_ENDPOINT`）；`.env` 仅放需要覆盖的项。
+配置主文件 `src/backend/backend.toml`，`app/settings/config.py` 只负责加载。优先级：进程环境变量 → `.env` → `backend.toml`。TOML 分段拍平为下划线字段（`[s3] endpoint` → `S3_ENDPOINT`）；`.env` 仅放需要覆盖的项。
 
 ### 环境变量
 
@@ -177,10 +153,14 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 | `JUDGE_INTERNAL_TOKEN` | 分进程必填，独立随机令牌，至少 32 位可打印 ASCII | 无默认值 |
 | `JUDGE_INTERNAL_BIND` / `JUDGE_INTERNAL_TARGET` | 内部 RPC 监听地址 / 客户端目标 | Compose 自动注入 `0.0.0.0:50052` / `gateway:50052` |
 | `REDIS_URL` | Redis 连接串 | `redis://localhost:6379/0` |
-| `MINIO_ENDPOINT` | MinIO 端点 | `localhost:9000` |
-| `MINIO_ACCESS_KEY/SECRET_KEY` | MinIO 密钥 | `pigeonoj` |
-| `MINIO_BUCKET` | 存储桶 | `pigeonoj` |
-| `MINIO_SECURE` | HTTPS（生产置 true） | `false` |
+| `S3_PROVIDER` | Compose 服务选择，取 rustfs、minio 或 external | 新模板 rustfs，未设置时 Compose 沿用 minio |
+| `S3_ENDPOINT` | 主机名或 IP，可带端口，不含协议和路径。内置 Compose 服务保持注释 | 本机 localhost:9000，Compose 内置服务名:9000 |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | 服务访问凭证，内置 RustFS 必填 | 仅本机开发使用 TOML 占位值 |
+| `S3_BUCKET` | PigeonOJ 独占的私有桶 | pigeonoj |
+| `S3_SECURE` | HTTPS，外部端点建议开启，省略端口时 HTTPS 用 443、HTTP 用 80 | false |
+| `S3_REGION` | SigV4 签名区域 | us-east-1 |
+| `S3_ADDRESSING_STYLE` | path、virtual 或 auto | path |
+| `S3_AUTO_CREATE_BUCKET` | 首次预检或写入时允许创建不存在的桶。生产建议预建后关闭 | true |
 | `JUDGE_GATEWAY_TOKENS` | 节点注册令牌（逗号分隔）；为空网关不启动 | — |
 | `JUDGE_GRPC_HOST/PORT` | 网关进程监听地址 / 端口 | `0.0.0.0` / `50051` |
 | `JUDGE_GRPC_PUBLISH_HOST` | Compose 将节点 gRPC 端口发布到的宿主机地址，不改变容器内监听，映射两端均使用 JUDGE_GRPC_PORT，修改后同步节点与反代，避开 50052 | `127.0.0.1` |
@@ -243,7 +223,35 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 | 比赛状态推进 | `contest_transition`：开赛 / 自动封榜（写只读快照）/ 结束（不自动解冻）；封榜前迟到终态在结果 commit 后异步重建快照（30s 去抖） |
 | 存储维护 | 每 6h 修剪超过保留期的历史测试点行并回收无 DB 引用的 blob；首轮启动 60s 后执行，单轮失败不影响后续 |
 
-## 7. MinIO 存储规范
+## 7. S3 对象存储
+
+### 7.1 新装与兼容升级
+
+- 新安装使用 `.env.example` 的 `S3_PROVIDER=rustfs`。Compose 只启动被选中的存储服务，RustFS 使用独立卷 `rustfsdata`，不向宿主机发布端口。应用经内网 `rustfs:9000` 访问。内置服务与应用共用凭证，仅在受信任的私有网络运行。
+- **已有部署保留原 `.env`、项目名和卷**。未设置 `S3_PROVIDER` 时 Compose 仍使用 `minio:9000` 和 `miniodata`，忽略旧模板中的宿主 `MINIO_ENDPOINT`。切勿将原卷直接挂载给 RustFS，或用新模板覆盖线上配置。使用 `docker compose --env-file .env -f docker/docker-compose.yml config --services` 核对服务名。避免输出含凭证的完整配置。
+- 手动启动后端沿用配置优先级，兼容旧 `[minio]` 和 `MINIO_ENDPOINT/ACCESS_KEY/SECRET_KEY/BUCKET/SECURE`。同一来源的同名项优先 `S3_*`，跨来源仍以进程环境为先。Python 依赖改为 boto3，部署前重新安装依赖或重建后端镜像。
+- 外部服务设置 `S3_PROVIDER=external`、`S3_ENDPOINT`、凭证、桶、区域、寻址方式和 HTTPS。Compose 不启动本地存储。应用需要桶探测、列举、读写和删除权限，自动建桶时还需建桶权限。不开放匿名访问。管理页的 TCP 探测仅表示端点可达。
+
+### 7.2 迁移已有桶
+
+**升级应用和迁移数据分开执行**。先保留旧服务并验证应用能访问原桶。备份数据库与对象存储，确认源桶、容量和目标卷。迁移工具面向 PigeonOJ 独占桶的当前对象，不复制历史版本、删除标记、策略、ACL、标签、加密设置和生命周期规则。先确认目标为私有桶并按需单独配置这些策略。单对象使用一次 PutObject，大文件超过服务单次上传限制时需另行处理。
+
+1. 在原 Compose 项目下并行启动独立的 RustFS，例如使用同一个项目名和 `docker/storage-rustfs.yml` 单独启动 `rustfs`，使用独立凭证。核实目标卷就是切换后要用的 `<项目名>_rustfsdata`。不停止源端，不使用 `--remove-orphans` 或 `down -v`。在能访问两端的私网内预建目标桶，后续切换前关闭自动建桶。
+2. 从安全的进程环境分别注入 `SOURCE_S3_`、`TARGET_S3_` 前缀的 `URL`（含 http:// 或 https://）、`ACCESS_KEY`、`SECRET_KEY`、`BUCKET`，可选 `REGION`、`ADDRESSING_STYLE`。源凭证只需列举与读取，目标需要列举、读取和写入。不要把凭证写入命令参数、日志或版本库。使用 `--check-db` 时确认应用 `DATABASE_URL` 指向对应数据库。
+3. 在 `src/backend` 目录使用仓库虚拟环境。先在线运行前两条，检查桶清单并复制缺失对象。失败可重复运行。排空判题与上传任务，暂停 API、网关、调度器（含 GC）及其他写入者后运行后两条。**任一步失败都不要切换**。
+
+```bash
+python -m scripts.migrate_object_storage check
+python -m scripts.migrate_object_storage copy
+python -m scripts.migrate_object_storage sync
+python -m scripts.migrate_object_storage verify --check-db
+```
+
+- 默认 4 个并发线程，`--workers` 可设 1–32。清单内存随对象数增长，单对象超过 8 MiB 时缓冲到临时文件。`sync` 会读取两端全部对象，仅写缺失或不同的对象，预留读流量与维护时间。所有命令均不删除对象。目标存在多余对象时需单独核查，`verify` 会失败。
+- `verify` 检查 key 集合、逐对象 SHA-256、普通 blob 的 key 摘要、Content-Type、Cache-Control、Content-Disposition、Content-Encoding、Content-Language、Expires 和用户元数据。`--check-db` 使用只读事务核对 GC 扫描的 blob 引用，不覆盖历史任意格式 URL。文件 ETag 和修改时间可随服务而变化。
+- 校验成功后再更新 `S3_PROVIDER=rustfs`、凭证、桶和区域，移除手动端点覆盖，设置 `S3_AUTO_CREATE_BUCKET=false`，重启各角色。检查旧题评测、SPJ、图片、私信附件、新上传与导题。保留原服务配置和备份至回滚窗口结束。尚无新写入时可恢复旧配置；已有新写入时先停写、备份两端并反向核对增量和删除差异，确认旧桶完整后再回切。
+
+### 7.3 对象布局与回收
 
 SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_id} 逻辑键。GC 同时保留生效和暂存引用。标准库缺失或不匹配须重新验题并显式生效。
 
@@ -261,7 +269,7 @@ SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_i
 - 手动执行：`python -m scripts.storage_gc`（试运行）/ `python -m scripts.storage_gc --apply`（实际删除）；`--retention-days N` 调整保留期。
 - 引用来源包括 `spj_oss_id`、`test_cases.*_oss_id`、`avatar_url`，以及题面 / 题解 / 广场 / 评论 / 比赛公告 / 站点配置等 Markdown 中的站内图片 URL；缩略图随其原图存活。
 
-上传经 `POST /files/upload` 校验后转存 MinIO，key 由服务端生成（插图解码预算 40MP、2 路并发）。**判题节点不访问 MinIO**：经网关按 `data_version` 流式拉取（1MB 分块、服务端并发 ≤4）到本地缓存；同题同版本并发拉取合并为一次，缓存大小增量维护、LRU 回收不再全树扫描。测试点不向前端签发预签名 URL。
+上传经 `POST /files/upload` 校验后转存 S3，key 由服务端生成（插图解码预算 40MP、2 路并发）。**判题节点不访问 S3**：经网关按 `data_version` 流式拉取（1MB 分块、服务端并发 ≤4）到本地缓存；同题同版本并发拉取合并为一次，缓存大小增量维护、LRU 回收不再全树扫描。测试点不向前端签发预签名 URL。
 
 ## 8. 可观测性
 
@@ -270,7 +278,7 @@ SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_i
 - `exception_logs`：level（`error` / `warning` / `fatal`）+ traceback + request_id
 - 服务器状态每 15s 后台采样，依赖探测限时 2s。分进程由 scheduler 发布 `system:status`（TTL 60s），进程、连接池和容器资源对应 scheduler，请求量为 API 汇总。快照缺失时返回 sampler_ok=false。开发 all 只读进程内快照。
 
-- 请求按秒聚合，耗时仅保留近 5 分钟内最新 10000 条毫秒样本，采样时计算平均值、P95、P99（最近秩法）。数据库连接占用在探测前读取，是瞬时值。Redis 与 MinIO 并行探测，完成网络探测后再查询数据库。调整连接池前应结合比赛高峰期占用、请求延迟和连接超时记录，保留判题回写余量。
+- 请求按秒聚合，耗时仅保留近 5 分钟内最新 10000 条毫秒样本，采样时计算平均值、P95、P99（最近秩法）。数据库连接占用在探测前读取，是瞬时值。Redis 与 S3 并行探测，完成网络探测后再查询数据库。调整连接池前应结合比赛高峰期占用、请求延迟和连接超时记录，保留判题回写余量。
 - 实时榜重建只读计分行，缓存中不含昵称或个人行。读取时按用户批量补齐最新昵称，封榜仍走独立快照。
 
 ## 9. 测试
@@ -313,8 +321,8 @@ docker run --rm --privileged --cgroupns=host -e ISOLATE_INTEGRATION=1 judge-test
 - `tests/conftest.py` 默认连 `pigeonoj_test` 库（自动 `drop_all` / `create_all`）+ Redis db 15
 - 通过进程环境变量 TEST_DATABASE_URL 和 TEST_REDIS_URL 指定独立可清空实例，不接受查询参数。Redis 限 DB 15，业务不得使用 DB 15。每次会话首次使用时重建表，每例重新清空表并播种，结束清空测试 Redis。不要并行共享测试库。
 - pytest async 测试共享会话级事件循环与数据库连接池，会话结束删除测试表并释放连接池
-- 业务测试默认 FakeStorage；真实对象存储冒烟默认跳过，启动本地 rustfs/MinIO 后执行：
-  `STORAGE_SMOKE=1 MINIO_ACCESS_KEY=<key> MINIO_SECRET_KEY=<secret> .venv/Scripts/python -m pytest src/backend/tests/test_storage_smoke.py`
+- 业务测试默认 FakeStorage；真实对象存储冒烟默认跳过，启动本地 RustFS 或旧服务，配置测试端点和凭证后使用独立的 `-smoke` 后缀桶执行：
+  `STORAGE_SMOKE=1 S3_BUCKET=pigeonoj-smoke .venv/Scripts/python -m pytest src/backend/tests/test_storage_smoke.py`
 
 ### 判题节点测试覆盖
 
@@ -377,7 +385,7 @@ python -m scripts.crawl_loj --begin 100 --end 199         # LibreOJ 题目爬取
 - [ ] 初始管理员已创建（勿用演示账号当生产管理员）
 - [ ] HTTPS 已启用，HTTP 仅 301 跳转 HTTPS（`/.well-known/` ACME 校验除外）
 - [ ] `.env` 未提交版本控制
-- [ ] MinIO bucket 已创建且后端具备读写权限
+- [ ] S3 私有桶已创建，后端具备读写、列举和删除权限，旧部署已核对源卷和端点
 - [ ] 沙箱节点已注册且健康
 - [ ] SMTP 已配置（否则生产环境验证码发信返回 5001）
 

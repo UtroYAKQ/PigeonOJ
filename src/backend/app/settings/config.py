@@ -2,15 +2,16 @@
 
 优先级（高 → 低）：进程环境变量 > .env > backend.toml。
 本类只做映射，不建立任何外部连接
-（数据库 / Redis / MinIO 的连接在后端业务模块中按需初始化）。
+（数据库 / Redis / S3 的连接在后端业务模块中按需初始化）。
 """
 from functools import lru_cache
 from pathlib import Path
 
 import tomllib
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -27,7 +28,7 @@ _REPO_ROOT = _BACKEND_ROOT.parent.parent
 class FlatTomlSource(TomlConfigSettingsSource):
     """读取 backend.toml 并把 [section] key 拍平为扁平字段名。
 
-    规则：section_key 是字段则加前缀（[minio] endpoint → minio_endpoint），
+    规则：section_key 是字段则加前缀（[s3] endpoint → s3_endpoint），
     否则用裸键名（[app] environment → environment）。
     """
 
@@ -39,6 +40,9 @@ class FlatTomlSource(TomlConfigSettingsSource):
     def _read_file(self, file_path: Path) -> dict:
         with open(file_path, "rb") as fh:
             data = tomllib.load(fh)
+        # 旧配置必须先映射整个段，避免 secret_key 被拍平成应用主密钥。
+        if "minio" in data:
+            data["s3"] = {**data.pop("minio"), **data.get("s3", {})}
         flat: dict = {}
         for section, value in data.items():
             if isinstance(value, dict):
@@ -84,12 +88,45 @@ class Settings(BaseSettings):
     # ---- Redis ----
     redis_url: str
 
-    # ---- MinIO ----
-    minio_endpoint: str
-    minio_access_key: str
-    minio_secret_key: str
-    minio_bucket: str
-    minio_secure: bool
+    # ---- S3 ----
+    s3_endpoint: str = Field(validation_alias=AliasChoices("s3_endpoint", "minio_endpoint"))
+    s3_access_key: str = Field(validation_alias=AliasChoices("s3_access_key", "minio_access_key"))
+    s3_secret_key: str = Field(validation_alias=AliasChoices("s3_secret_key", "minio_secret_key"))
+    s3_bucket: str = Field(validation_alias=AliasChoices("s3_bucket", "minio_bucket"))
+    s3_secure: bool = Field(validation_alias=AliasChoices("s3_secure", "minio_secure"))
+
+    s3_provider: Literal["rustfs", "minio", "external"] | None = None
+    s3_region: str = "us-east-1"
+    s3_addressing_style: Literal["path", "virtual", "auto"] = "path"
+    s3_auto_create_bucket: bool = True
+
+    @property
+    def s3_url(self) -> str:
+        scheme = "https" if self.s3_secure else "http"
+        return f"{scheme}://{self.s3_endpoint}"
+
+    @property
+    def s3_address(self) -> tuple[str, int]:
+        parsed = urlsplit(self.s3_url)
+        return parsed.hostname or "", parsed.port or (443 if self.s3_secure else 80)
+
+    @field_validator("s3_endpoint")
+    @classmethod
+    def _validate_s3_endpoint(cls, value: str) -> str:
+        parsed = urlsplit(f"//{value}")
+        if (
+            not parsed.hostname or parsed.username is not None or parsed.port == 0
+            or any(c.isspace() or c in "/?#@\\" for c in value) or value.endswith(":")
+        ):
+            raise ValueError("S3_ENDPOINT 请填写主机名和可选端口，协议由 S3_SECURE 指定")
+        return value
+
+    @field_validator("s3_bucket", "s3_region", "s3_access_key", "s3_secret_key")
+    @classmethod
+    def _nonempty_s3_setting(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("S3 配置不能为空")
+        return value
 
     # ---- 判题节点网关（docs/contracts.md §10.10）----
     # 注册令牌（逗号分隔多个）；为空则网关不启动。判题节点凭其一完成注册。
@@ -106,7 +143,7 @@ class Settings(BaseSettings):
         return [item.strip() for item in self.judge_gateway_tokens.split(",") if item.strip()]
 
     @field_validator(
-        "database_url", "redis_url", "minio_endpoint", mode="before"
+        "database_url", "redis_url", "s3_endpoint", mode="before"
     )
     @classmethod
     def _strip_url_whitespace(cls, v: object) -> object:
@@ -122,8 +159,10 @@ class Settings(BaseSettings):
             raise ValueError("生产环境 secret_key 必须为至少 32 位随机字符串")
         if "*" in self.cors_origins:
             raise ValueError("生产环境 cors_origins 不能为 *")
-        if self.minio_access_key == "pigeonoj" or self.minio_secret_key == "pigeonoj-minio-secret":
-            raise ValueError("生产环境 MinIO 凭证必须覆盖默认值")
+        if self.s3_access_key in {"pigeonoj", "rustfsadmin", "minioadmin"} or self.s3_secret_key in {
+            "pigeonoj-minio-secret", "rustfsadmin", "minioadmin"
+        }:
+            raise ValueError("生产环境 S3 凭证必须覆盖默认值")
         return self
 
     model_config = SettingsConfigDict(

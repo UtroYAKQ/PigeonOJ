@@ -849,11 +849,11 @@ async def test_admin_system_status(
     from app.schemas.admin import SystemDependencyOut
     from app.services.admin import SandboxService, SystemStatusService
 
-    async def _fake_minio(self) -> SystemDependencyOut:
+    async def _fake_storage(self) -> SystemDependencyOut:
         return SystemDependencyOut(status="up", latency_ms=1.0)
 
-    # 单测不依赖本机 MinIO；其余依赖（PG / Redis）走真实探测
-    monkeypatch.setattr(SystemStatusService, "_probe_minio", _fake_minio)
+    # 单测不依赖本机 S3；其余依赖（PG / Redis）走真实探测
+    monkeypatch.setattr(SystemStatusService, "_probe_storage", _fake_storage)
 
     resp = await client.get("/api/v1/admin/system/status", headers=user_headers)
     assert resp.json()["code"] == 2003
@@ -870,7 +870,8 @@ async def test_admin_system_status(
     assert data["meta"]["app_version"] == "0.1.0"
     assert data["services"]["database"]["status"] == "up"
     assert data["services"]["redis"]["status"] == "up"
-    assert data["services"]["minio"]["status"] == "up"
+    assert data["services"]["storage"]["status"] == "up"
+    assert data["services"]["minio"] == data["services"]["storage"]
     assert data["judge"]["pending"] == 0
     assert data["judge"]["judging"] == 0
 

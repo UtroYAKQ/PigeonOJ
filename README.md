@@ -57,7 +57,9 @@ AI 辅助编程、编译纠错与出题功能仍在规划中。
 
 ### 1. 配置并启动平台
 
-首次部署时，将 [`.env.example`](.env.example) 复制为 `.env`。将 `ENVIRONMENT` 设为 `production`，配置主密钥、允许访问的前端来源、数据库及对象存储凭证。上线前请核对[生产检查清单](docs/operations.md#10-生产检查清单)。
+首次部署使用 RustFS。已有 MinIO 部署请保留原 `.env` 和 Compose 项目名，切换前按[对象存储迁移指南](docs/operations.md#7-s3-对象存储)完成复制和校验。
+
+首次部署时，将 [`.env.example`](.env.example) 复制为 `.env`。将 `ENVIRONMENT` 设为 `production`，配置主密钥、允许访问的前端来源、数据库凭证以及 `S3_ACCESS_KEY`、`S3_SECRET_KEY`。上线前请核对[生产检查清单](docs/operations.md#10-生产检查清单)。
 
 | 变量 | 用途 |
 | --- | --- |
@@ -93,7 +95,7 @@ docker compose --env-file .env.node --project-directory . -f docker/docker-compo
 | 后台调度器 | 1 个实例 | 推进比赛状态、维护对象存储、汇总各 Worker 的请求指标 |
 | 判题节点 | 按需部署 | 在 isolate 沙箱中编译和运行用户代码 |
 
-PostgreSQL 保存提交及评测结果，Redis 负责缓存与派发通知，MinIO 存储测试数据和上传文件。正式提交先写入数据库，网关收到通知后认领任务。即使通知丢失，网关也会定期扫描待评测的提交。
+PostgreSQL 保存提交及评测结果，Redis 负责缓存与派发通知，S3 兼容对象存储保存测试数据和上传文件。正式提交先写入数据库，网关收到通知后认领任务。即使通知丢失，网关也会定期扫描待评测的提交。
 
 **用户代码仅在判题节点的 isolate 沙箱内执行。** 增加 API Worker 可以扩展 HTTP 请求处理能力。需要同时评测更多提交时，应根据 CPU 和内存余量调整节点容量或增加判题节点。
 

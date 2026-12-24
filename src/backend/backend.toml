@@ -16,11 +16,14 @@ url = "postgresql+asyncpg://pigeonoj:pigeonoj@localhost:5432/pigeonoj"
 [redis]
 url = "redis://localhost:6379/0"
 
-[minio]
+[s3]
 endpoint = "localhost:9000"
 access_key = "pigeonoj"
 secret_key = "pigeonoj-minio-secret"
 bucket = "pigeonoj"
+region = "us-east-1"
+addressing_style = "path"
+auto_create_bucket = true
 secure = false                                 # 生产（HTTPS）环境置 true
 
 [judge]

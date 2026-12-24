@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * site.logo 编辑器：左侧预览 + 外链 URL 输入 + 站内 Logo 上传（存 MinIO site/logo/）。
+ * site.logo 编辑器：左侧预览 + 外链 URL 输入 + 站内 Logo 上传（存 S3 site/logo/）。
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

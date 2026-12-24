@@ -105,10 +105,10 @@ const dependencies = computed<DependencyEntry[]>(() => {
       data: current.services.redis,
     },
     {
-      key: 'minio',
-      label: t('admin.serverStatus.minio'),
+      key: 'storage',
+      label: t('admin.serverStatus.storage'),
       icon: Server,
-      data: current.services.minio,
+      data: current.services.storage,
     },
   ]
 })
@@ -121,7 +121,7 @@ const samplerLabel = computed(() => {
 
 const degradedLabel = computed(() => {
   const sources = status.value?.meta.degraded_sources ?? []
-  return sources.length ? t('admin.serverStatus.degraded', { sources: sources.join(', ') }) : ''
+  return sources.length ? t('admin.serverStatus.degraded', { sources: sources.map((name) => name === 'storage' || name === 'minio' ? t('admin.serverStatus.storage') : name).join(', ') }) : ''
 })
 
 function dependencyTone(data: SystemDependency): 'success' | 'danger' {

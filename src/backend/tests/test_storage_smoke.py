@@ -17,18 +17,26 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.mark.no_db
 async def test_storage_roundtrip() -> None:
     from app.core.storage import get_storage
 
     storage = get_storage()
-    key = f"tests/smoke/{uuid.uuid4().hex}"
-    payload = b"pigeonoj-storage-smoke"
-    stored = await storage.put_bytes(key, payload, "text/plain; charset=utf-8")
+    assert storage.bucket.endswith("-smoke"), "请设置专用 S3_BUCKET，名称以 -smoke 结尾"
+    await storage.ensure_ready()
+    payload = uuid.uuid4().bytes
+    stored = await storage.put_bytes("problems/smoke", payload, "application/octet-stream")
+    key = stored.object_key
+    thumb = key + "@w96.webp"
     try:
-        data, content_type = await storage.get_bytes(stored.object_key)
-        assert data == payload
-        assert content_type.startswith("text/plain")
+        assert key.startswith("blobs/private/")
+        assert await storage.put_bytes("problems/other", payload, "text/plain") == stored
+        await storage.delete(key)
+        assert await storage.get_bytes(key) == (payload, stored.content_type)
+        assert b"".join([part async for part in storage.iter_object(key, 3)]) == payload
+        await storage.put_derived(thumb, payload, "image/webp")
+        assert {key, thumb} <= dict(await asyncio.to_thread(storage.list_blobs)).keys()
     finally:
-        await asyncio.to_thread(
-            storage.client.remove_object, storage.bucket, stored.object_key
-        )
+        assert await asyncio.to_thread(storage.remove_blobs, [key, thumb]) == 2
+    with pytest.raises(OSError):
+        await storage.get_bytes(key)

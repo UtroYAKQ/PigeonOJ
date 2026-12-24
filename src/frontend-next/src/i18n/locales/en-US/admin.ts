@@ -111,7 +111,7 @@
       dependencies: 'Service dependencies',
       database: 'PostgreSQL',
       redis: 'Redis',
-      minio: 'MinIO',
+      storage: 'Object storage',
       up: 'Up',
       down: 'Down',
       latency: 'Round-trip {ms} ms',

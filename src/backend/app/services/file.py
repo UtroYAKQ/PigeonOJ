@@ -1,4 +1,4 @@
-"""文件模块 Service：校验、转码、缩略图与写入 MinIO。"""
+"""文件模块 Service：校验、转码、缩略图与写入 S3。"""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +13,7 @@ from PIL import Image
 
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, PARAM_FORMAT_INVALID, RATE_LIMITED, SYSTEM_UPSTREAM_FAILURE
 from app.core.redis import UPLOAD_RATE_KEY_PREFIX, redis_incr
-from app.core.storage import S3Error, get_storage
+from app.core.storage import get_storage
 from app.schemas.file import AvatarUploadResult, ImageUploadResult
 
 # 上传侧像素上限：5MB 扁平 PNG 可伪造数亿像素（解码即数百 MB~GB 内存）。
@@ -104,14 +104,14 @@ class FileService:
         content_type, content = await self._prepare_image(user_id, file)
         try:
             stored = await get_storage().put_bytes(f"inbox/{uuid.uuid4().hex}", content, content_type)
-        except (OSError, S3Error) as exc:
+        except OSError as exc:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "文件存储失败，请稍后重试", 502) from exc
         return stored.object_key
 
     async def private_image(self, key: str) -> tuple[bytes, str]:
         try:
             return await get_storage().get_bytes(key)
-        except (OSError, S3Error) as exc:
+        except OSError as exc:
             raise APIError(RESOURCE_NOT_FOUND, "文件不存在", 404) from exc
 
     async def upload_site_logo(self, user_id: uuid.UUID, file: UploadFile) -> ImageUploadResult:
@@ -226,7 +226,7 @@ async def _read_public_file(object_key: str, width: int | None) -> tuple[bytes, 
         thumb_key = thumb_object_key(object_key, width)
         try:
             thumb, thumb_type = await get_storage().get_bytes(thumb_key)
-        except (OSError, S3Error):
+        except OSError:
             pass
         else:
             return thumb, thumb_type, _etag(thumb_key, len(thumb))
@@ -245,7 +245,7 @@ async def _read_public_file(object_key: str, width: int | None) -> tuple[bytes, 
     try:
         stored = await get_storage().put_derived(thumb_key, encoded, _WEBP_TYPE)
         etag_key = stored.object_key
-    except (OSError, S3Error):
+    except OSError:
         pass
     return encoded, _WEBP_TYPE, _etag(etag_key, len(encoded))
 
@@ -253,7 +253,7 @@ async def _read_public_file(object_key: str, width: int | None) -> tuple[bytes, 
 async def _store_image(object_key: str, content_type: str, content: bytes, result_cls: type[R]) -> R:
     try:
         stored = await get_storage().put_bytes(object_key, content, content_type)
-    except (OSError, S3Error) as exc:
+    except OSError as exc:
         raise APIError(SYSTEM_UPSTREAM_FAILURE, "文件存储失败，请稍后重试", 502) from exc
     return result_cls(
         url=f"/api/v1/files/{stored.object_key}",

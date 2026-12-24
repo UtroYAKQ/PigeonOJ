@@ -25,7 +25,7 @@ FPS 的字段细节仍以 `docs/fps-format.md` 为准。
 - 有可重建 checker → 随题写生效 SPJ（`spj_oss_id`），不再走暂存 / 验题晋升；仅标记无源码 → 跳过
 - 同标题且题面 sha256 相同 → `duplicate`；同标题不同题面正常导入
 - 包格式识别成功但含平台不支持能力 → `unsupported`（逐题不阻断其他题）
-- 测试点内容落 MinIO（原样字节，不经过 UTF-8 转换）；展示样例存 `problems.samples`
+- 测试点内容落 S3（原样字节，不经过 UTF-8 转换）；展示样例存 `problems.samples`
 - 包内图片会重新上传到导入人的 `users/{owner}/images/` 空间并改写题面引用
 - 导入人即 owner；API 导入使用所选可见性，包括仍为草稿的题；CLI 默认 `public`。不会更改已有重复题的可见性。
 

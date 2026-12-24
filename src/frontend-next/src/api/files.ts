@@ -15,7 +15,7 @@ export function uploadImage(file: File) {
   return requestUpload<UploadResult>('/files/upload/image', data)
 }
 
-/** 站点 Logo 上传（仅 admin）：存 MinIO site/logo/，返回站内 URL 供 site.logo 引用。 */
+/** 站点 Logo 上传（仅 admin）：存 S3 site/logo/，返回站内 URL 供 site.logo 引用。 */
 export function uploadSiteLogo(file: File) {
   const data = new FormData()
   data.append('file', file)

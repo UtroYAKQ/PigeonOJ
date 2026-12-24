@@ -1,0 +1,21 @@
+# 仅供原部署原地升级。保持服务名和卷名，迁移完成前不要更换。
+services:
+  minio:
+    # 钉住版本：MinIO 存储格式有破坏性变更历史，floating latest 拉新即可能不兼容旧数据卷
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    restart: unless-stopped
+    mem_limit: 384m
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-${MINIO_ACCESS_KEY:-pigeonoj}}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-${MINIO_SECRET_KEY:-pigeonoj-minio-secret}}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  miniodata:

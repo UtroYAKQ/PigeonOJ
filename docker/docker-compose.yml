@@ -1,8 +1,12 @@
 # 生产编排：API 多进程，判题网关与后台调度各一个实例。
 # 服务端口见 .env.example 与 docs/operations.md
-# ⚠️ 必须从仓库根目录加 --env-file 启动，否则 ${MINIO_ACCESS_KEY} 等插值回落到弱默认值，
+# ⚠️ 必须从仓库根目录加 --env-file 启动，否则 ${S3_ACCESS_KEY} 等插值回落到弱默认值，
 #    与后端 env_file 注入的真实密钥不一致（表现为对象存储全部 503 InvalidAccessKeyId）：
 #    docker compose --env-file .env -f docker/docker-compose.yml up -d --build
+# 新 .env.example 指定 rustfs。旧 .env 缺少选择项时继续使用原 miniodata。
+include:
+  - ./storage-${S3_PROVIDER:-minio}.yml
+
 x-python: &python
   image: pigeonoj/backend:local
   pull_policy: never
@@ -12,7 +16,7 @@ x-python: &python
 x-env: &env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pigeonoj}:${POSTGRES_PASSWORD:-pigeonoj}@db:5432/${POSTGRES_DB:-pigeonoj}
   REDIS_URL: redis://redis:6379/0
-  MINIO_ENDPOINT: minio:9000
+  S3_ENDPOINT: ${S3_ENDPOINT:-${S3_PROVIDER:-minio}:9000}
   RUN_MIGRATIONS: "0"
   JUDGE_INTERNAL_TARGET: gateway:50052
 
@@ -20,8 +24,6 @@ x-ready: &ready
   migrate:
     condition: service_completed_successfully
   redis:
-    condition: service_healthy
-  minio:
     condition: service_healthy
 
 x-background: &background
@@ -79,23 +81,6 @@ services:
       timeout: 5s
       retries: 5
 
-  minio:
-    # 钉住版本：MinIO 存储格式有破坏性变更历史，floating latest 拉新即可能不兼容旧数据卷
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-    restart: unless-stopped
-    mem_limit: 384m
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-pigeonoj}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-pigeonoj-minio-secret}
-    volumes:
-      - miniodata:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   migrate:
     <<: *python
     pull_policy: build
@@ -109,7 +94,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-ec", "python -m scripts.check_storage && exec alembic upgrade head"]
     healthcheck:
       disable: true
 
@@ -156,7 +141,7 @@ services:
     healthcheck:
       # 深度健康：自身 /health + TCP 探测三个依赖（静态 /health 不反映依赖可用性，
       # 曾出现依赖挂掉仍显示 healthy 误导排障）。slim 镜像无 curl，用 python 标准库。
-      test: ["CMD-SHELL", "python -c \"import socket,urllib.request; [socket.create_connection((h,p),3).close() for h,p in (('db',5432),('redis',6379),('minio',9000))]; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      test: ["CMD", "python", "-m", "scripts.check_storage", "--health"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -180,4 +165,3 @@ services:
 volumes:
   pgdata:
   redisdata:
-  miniodata:

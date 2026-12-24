@@ -1,4 +1,4 @@
-"""通用 MinIO 对象存储工具。
+"""通用 S3 对象存储工具。
 
 对象按内容寻址（sha256）存储，天然支持秒传与跨业务去重：
 - 同一内容只落一个 blob，上传时先 stat，命中即直接复用；
@@ -11,17 +11,17 @@ import asyncio
 import hashlib
 import logging
 import socket
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from io import BytesIO
-from typing import Any
+from datetime import datetime
+from threading import Lock
 from urllib.parse import urlsplit
 
-from app.settings.config import get_settings
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
-try:
-    from minio.error import S3Error
-except ModuleNotFoundError:  # 测试 / 最小 API 环境不要求安装 MinIO SDK
-    S3Error = OSError
+from app.settings.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -56,154 +56,174 @@ def normalize_key(object_key: str) -> str:
     return object_key.strip("/")
 
 
-class MinioStorage:
-    """仅由服务端使用的 MinIO 适配器；不签发测试点公开 URL。"""
+@contextmanager
+def _s3_errors():
+    """业务层只处理 I/O 异常，不依赖 SDK 的异常类型和响应结构。"""
+    try:
+        yield
+    except ClientError as exc:
+        raise OSError(f"S3 {exc.operation_name}: {exc.response['Error']['Code']}") from exc
+    except BotoCoreError as exc:
+        raise OSError("S3 请求失败") from exc
+
+
+class S3Storage:
+    """仅由服务端使用的 S3 适配器；不签发测试点公开 URL。"""
 
     def __init__(self) -> None:
-        try:
-            from minio import Minio
-        except ModuleNotFoundError as exc:
-            raise OSError("MinIO SDK is not installed") from exc
         settings = get_settings()
-        self.bucket = settings.minio_bucket
-        self.endpoint = settings.minio_endpoint
-        self.secure = settings.minio_secure
+        self.bucket = settings.s3_bucket
+        self._address = settings.s3_address
+        self._region = settings.s3_region
+        self._auto_create = settings.s3_auto_create_bucket
         self._bucket_ready = False
-        self.client: Any = Minio(
-            settings.minio_endpoint,
-            access_key=settings.minio_access_key,
-            secret_key=settings.minio_secret_key,
-            secure=settings.minio_secure,
-        )
+        self._bucket_lock = Lock()
+        with _s3_errors():
+            self._client = boto3.session.Session().client(
+                "s3",
+                endpoint_url=settings.s3_url,
+                aws_access_key_id=settings.s3_access_key,
+                aws_secret_access_key=settings.s3_secret_key,
+                region_name=self._region,
+                config=Config(
+                    signature_version="s3v4",
+                    s3={"addressing_style": settings.s3_addressing_style},
+                    connect_timeout=3,
+                    read_timeout=30,
+                    retries={"mode": "standard", "total_max_attempts": 3},
+                ),
+            )
 
     def _ensure_bucket(self) -> None:
-        """桶存在性只探查一次（进程内缓存）。"""
-        if self._bucket_ready:
-            return
-        if not self.client.bucket_exists(self.bucket):
-            self.client.make_bucket(self.bucket)
-        self._bucket_ready = True
+        """只在桶确实不存在且允许自动创建时建桶，权限失败直接上报。"""
+        with self._bucket_lock:
+            if self._bucket_ready:
+                return
+            try:
+                self._client.head_bucket(Bucket=self.bucket)
+            except ClientError as exc:
+                if not self._auto_create or exc.response["Error"]["Code"] not in (
+                    "404", "NoSuchBucket", "NotFound"
+                ):
+                    raise
+                options = {}
+                if self._region != "us-east-1":
+                    options["CreateBucketConfiguration"] = {"LocationConstraint": self._region}
+                try:
+                    self._client.create_bucket(Bucket=self.bucket, **options)
+                except ClientError as conflict:
+                    if conflict.response["Error"]["Code"] != "BucketAlreadyOwnedByYou":
+                        raise
+                    self._client.head_bucket(Bucket=self.bucket)
+            self._bucket_ready = True
 
     async def ensure_ready(self) -> None:
-        """Preflight object storage with a short TCP probe and bucket check."""
         await asyncio.to_thread(self._ensure_ready)
 
     def _ensure_ready(self) -> None:
-        endpoint = self.endpoint
-        parsed = urlsplit(endpoint if "://" in endpoint else f"//{endpoint}")
-        host = parsed.hostname or "localhost"
-        port = parsed.port or (443 if self.secure else 9000)
         try:
-            with socket.create_connection((host, port), timeout=2):
+            with socket.create_connection(self._address, timeout=2):
                 pass
         except OSError as exc:
-            raise OSError("对象存储不可用（MinIO 未启动或地址不可达）") from exc
+            raise OSError("对象存储不可用（S3 端点不可达）") from exc
         try:
-            self._ensure_bucket()
-        except Exception as exc:
+            with _s3_errors():
+                self._ensure_bucket()
+        except OSError as exc:
             raise OSError("对象存储不可用（无法访问桶）") from exc
 
     async def put_bytes(
         self, object_key: str, content: bytes, content_type: str
     ) -> StoredObject:
-        return await asyncio.to_thread(
-            self._put_bytes, object_key, content, content_type
-        )
-
-    def _put_bytes(
-        self, object_key: str, content: bytes, content_type: str
-    ) -> StoredObject:
-        self._ensure_bucket()
-        digest = hashlib.sha256(content).hexdigest()
-        key = f"{_BLOB_PREFIX}/{_realm_of(object_key)}/{digest}"
-        try:
-            stat = self.client.stat_object(self.bucket, key)
-        except S3Error as exc:
-            if exc.code not in ("NoSuchKey", "NoSuchObject", "NoSuchBucket"):
-                raise
-            stat = None
-        if stat is not None:
-            return StoredObject(key, stat.content_type or content_type, stat.size)
-        self.client.put_object(
-            self.bucket,
-            key,
-            BytesIO(content),
-            len(content),
-            content_type=content_type,
-        )
-        return StoredObject(key, content_type, len(content))
+        return await asyncio.to_thread(self._put, object_key, content, content_type, True)
 
     async def put_derived(
         self, object_key: str, content: bytes, content_type: str
     ) -> StoredObject:
-        return await asyncio.to_thread(
-            self._put_derived, object_key, content, content_type
-        )
+        """缩略图等派生对象保持固定 key，随原图引用一起被 GC。"""
+        return await asyncio.to_thread(self._put, normalize_key(object_key), content, content_type, False)
 
-    def _put_derived(
-        self, object_key: str, content: bytes, content_type: str
-    ) -> StoredObject:
-        """派生对象（缩略图）保持固定 key，不做内容寻址；随原图引用一起被 GC。"""
-        self._ensure_bucket()
-        key = normalize_key(object_key)
-        self.client.put_object(
-            self.bucket,
-            key,
-            BytesIO(content),
-            len(content),
-            content_type=content_type,
-        )
-        return StoredObject(key, content_type, len(content))
+    def _put(self, key: str, content: bytes, content_type: str, deduplicate: bool) -> StoredObject:
+        with _s3_errors():
+            self._ensure_bucket()
+            if deduplicate:
+                digest = hashlib.sha256(content).hexdigest()
+                key = f"{_BLOB_PREFIX}/{_realm_of(key)}/{digest}"
+                try:
+                    stat = self._client.head_object(Bucket=self.bucket, Key=key)
+                except ClientError as exc:
+                    if exc.response["Error"]["Code"] not in ("404", "NoSuchKey", "NotFound"):
+                        raise
+                else:
+                    return StoredObject(key, stat.get("ContentType") or content_type, stat["ContentLength"])
+            self._client.put_object(Bucket=self.bucket, Key=key, Body=content, ContentType=content_type)
+            return StoredObject(key, content_type, len(content))
 
     async def get_bytes(self, object_key: str) -> tuple[bytes, str]:
-        return await asyncio.to_thread(self._get_bytes, object_key)
+        return await asyncio.to_thread(self._get_bytes, normalize_key(object_key))
 
-    def _get_bytes(self, object_key: str) -> tuple[bytes, str]:
-        key = normalize_key(object_key)
-        response = self.client.get_object(self.bucket, key)
-        try:
-            return response.read(), response.headers.get(
-                "Content-Type", "application/octet-stream"
-            )
-        finally:
-            response.close()
-            response.release_conn()
+    def _get_bytes(self, key: str) -> tuple[bytes, str]:
+        with _s3_errors():
+            response = self._client.get_object(Bucket=self.bucket, Key=key)
+            with closing(response["Body"]) as body:
+                return body.read(), response.get("ContentType") or "application/octet-stream"
 
     async def iter_object(self, object_key: str, chunk_size: int = 1024 * 1024):
-        """按块读取对象；用于大对象下发，峰值内存约一个 chunk。"""
-        key = normalize_key(object_key)
-        response = await asyncio.to_thread(self.client.get_object, self.bucket, key)
-        try:
-            while True:
-                chunk = await asyncio.to_thread(response.read, chunk_size)
-                if not chunk:
-                    break
-                yield chunk
-        finally:
-            response.close()
-            response.release_conn()
+        """按块读取测试数据，提前退出也关闭流。"""
+        with _s3_errors():
+            response = await asyncio.to_thread(
+                self._client.get_object, Bucket=self.bucket, Key=normalize_key(object_key)
+            )
+            with closing(response["Body"]) as body:
+                while chunk := await asyncio.to_thread(body.read, chunk_size):
+                    yield chunk
 
     async def delete(self, object_key: str) -> None:
-        """删除旧对象：内容寻址 blob 不直删，交给 storage_gc 统一回收。"""
+        """内容寻址 blob 不直删，交给 storage_gc 统一回收。"""
         key = normalize_key(object_key)
-        if key.startswith(f"{_BLOB_PREFIX}/"):
-            return
-        await asyncio.to_thread(self.client.remove_object, self.bucket, key)
+        if not key.startswith(f"{_BLOB_PREFIX}/"):
+            with _s3_errors():
+                await asyncio.to_thread(self._client.delete_object, Bucket=self.bucket, Key=key)
+
+    def list_blobs(self) -> list[tuple[str, datetime]]:
+        with _s3_errors():
+            pages = self._client.get_paginator("list_objects_v2").paginate(
+                Bucket=self.bucket, Prefix=f"{_BLOB_PREFIX}/"
+            )
+            return [
+                (obj["Key"], obj["LastModified"])
+                for page in pages for obj in page.get("Contents", [])
+            ]
+
+    def remove_blobs(self, keys: list[str]) -> int:
+        """只供 GC 删除确认无引用的 blob，部分失败不计入成功数。"""
+        if any(not key.startswith(f"{_BLOB_PREFIX}/") for key in keys):
+            raise ValueError("GC 只能删除 blobs/ 下的对象")
+        removed = 0
+        with _s3_errors():
+            for idx in range(0, len(keys), 500):
+                batch = keys[idx : idx + 500]
+                result = self._client.delete_objects(
+                    Bucket=self.bucket, Delete={"Objects": [{"Key": key} for key in batch]}
+                )
+                for error in result.get("Errors", []):
+                    logger.warning("storage gc 删除失败: %s %s", error.get("Key"), error.get("Code"))
+                removed += len(result.get("Deleted", []))
+        return removed
 
 
-_storage: MinioStorage | None = None
+_storage: S3Storage | None = None
 
 
-def get_storage() -> MinioStorage:
+def get_storage() -> S3Storage:
     global _storage
     if _storage is None:
-        _storage = MinioStorage()
+        _storage = S3Storage()
     return _storage
 
 
 __all__ = [
-    "MinioStorage",
-    "S3Error",
+    "S3Storage",
     "StoredObject",
     "get_storage",
     "normalize_key",

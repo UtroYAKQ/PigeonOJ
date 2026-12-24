@@ -1,7 +1,7 @@
 @echo off
 rem ============================================================
 rem  PigeonOJ local one-click startup script for Windows
-rem  - Starts PostgreSQL / MinIO / Redis infra containers (no pull)
+rem  - Starts PostgreSQL / S3 / Redis infra containers
 rem  - Backend always runs in the repo-root .venv (created if missing, reused if present)
 rem  - Auto-installs missing backend (pip) / frontend (npm) dependencies
 rem  - Builds the judge-node image only when missing (isolate sandbox), runs 1 judge node in its own window
@@ -41,37 +41,6 @@ if errorlevel 1 (
     echo PostgreSQL is already running
 )
 
-rem ---------- MinIO ----------
-docker ps --format "{{.Names}}" | findstr /x "pigeonoj-minio" >nul 2>&1
-if errorlevel 1 (
-    echo Starting MinIO container...
-    docker start pigeonoj-minio >nul 2>&1
-    if errorlevel 1 (
-        docker run -d --name pigeonoj-minio -e MINIO_ROOT_USER=pigeonoj -e MINIO_ROOT_PASSWORD=pigeonoj-minio-secret -p 9000:9000 -p 9001:9001 -v miniodata:/data docker.m.daocloud.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data --console-address ":9001"
-        if errorlevel 1 docker run -d --name pigeonoj-minio -e MINIO_ROOT_USER=pigeonoj -e MINIO_ROOT_PASSWORD=pigeonoj-minio-secret -p 9000:9000 -p 9001:9001 -v miniodata:/data minio/minio:RELEASE.2025-09-07T16-13-09Z server /data --console-address ":9001"
-    )
-) else (
-    echo MinIO is already running
-)
-
-rem ---------- Wait for MinIO ----------
-set /a mi=0
-:wait_minio
-set /a mi+=1
-if !mi! gtr 30 (
-    echo [ERROR] MinIO is not ready after 30 attempts. Importing problems with test cases requires object storage.
-    echo [HINT] Start MinIO yourself, or point MINIO_ENDPOINT to a reachable S3-compatible service.
-    docker logs --tail 30 pigeonoj-minio
-    pause
-    exit /b 1
-)
-powershell -NoProfile -Command "$c=New-Object Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',9000);$c.Close();exit 0}catch{exit 1}" >nul 2>&1
-if errorlevel 1 (
-    timeout /t 1 /nobreak >nul
-    goto wait_minio
-)
-echo MinIO is ready
-
 rem ---------- Redis (only start if port 6379 is free) ----------
 netstat -ano | findstr /c:":6379 " | findstr /c:"LISTENING" >nul 2>&1
 if errorlevel 1 (
@@ -100,7 +69,7 @@ if not exist "%PY%" (
     if errorlevel 1 ( echo [ERROR] venv creation failed & pause & exit /b 1 )
 )
 cd /d "%~dp0src\backend"
-"%PY%" -c "import fastapi,uvicorn,alembic,sqlalchemy,redis,asyncpg,pydantic_settings,bcrypt,grpc,multipart,google.protobuf,ip2region,minio" >nul 2>&1
+"%PY%" -c "import fastapi,uvicorn,alembic,sqlalchemy,redis,asyncpg,pydantic_settings,bcrypt,grpc,multipart,google.protobuf,ip2region,boto3" >nul 2>&1
 if errorlevel 1 (
     echo Backend python dependencies missing, running "pip install -r requirements.txt"...
     "%PY%" -m pip install -r requirements.txt
@@ -108,6 +77,9 @@ if errorlevel 1 (
 ) else (
     echo Backend python dependencies already installed
 )
+rem Keep existing local storage; install RustFS only for a fresh setup.
+"%PY%" -m scripts.start_local_storage
+if errorlevel 1 ( echo [ERROR] S3 storage startup failed. Check S3_ENDPOINT and credentials. & pause & exit /b 1 )
 where npm >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] npm not found. Please install Node.js 18+ before running this script.
@@ -155,7 +127,7 @@ rem ---------- 5. Migrate DB + init demo users + prepare backend ----------
 echo [5/8] Running DB migration and demo user init...
 cd /d "%~dp0src\backend"
 rem Variables set via "set K=V" so values carry into the started child consoles
-rem (trailing spaces on values would break DB/MinIO connection strings, so no trailing spaces).
+rem (trailing spaces on values would break DB/S3 connection strings, so no trailing spaces).
 set "DATABASE_URL=postgresql+asyncpg://pigeonoj:pigeonoj@localhost:5432/pigeonoj"
 set "REDIS_URL=redis://localhost:6379/0"
 set "JUDGE_GATEWAY_TOKENS=dev-token"

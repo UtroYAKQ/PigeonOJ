@@ -31,7 +31,7 @@ nh3==0.3.8              # Polygon HTML 白名单净化（Rust wheel）
 beautifulsoup4==4.15.0  # LibreOJ FPS 题面 / 样例区块解析
 
 # ============ 对象存储 ============
-minio==7.2.20          # MinIO SDK（生产部署）
+boto3==1.45.7          # S3 兼容对象存储
 python-multipart==0.0.32   # FastAPI multipart/form-data 上传
 pillow==12.1.1         # 上传图片降采样（超大图整图解码是前端卡顿主因）
 

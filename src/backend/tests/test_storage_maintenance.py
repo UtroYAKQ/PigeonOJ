@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
+from unittest.mock import Mock
+
+from botocore.exceptions import ClientError
 
 import pytest
 from sqlalchemy import delete, select
@@ -26,40 +28,62 @@ def test_extract_blob_keys() -> None:
 
 @pytest.mark.no_db
 async def test_put_bytes_content_addressed_dedup() -> None:
-    from app.core.storage import MinioStorage
+    from app.core.storage import S3Storage
 
-    class FakeClient:
-        def __init__(self) -> None:
-            self.objects: dict[str, tuple[bytes, str]] = {}
-            self.puts = 0
-
-        def bucket_exists(self, bucket: str) -> bool:
-            return True
-
-        def make_bucket(self, bucket: str) -> None:
-            pass
-
-        def stat_object(self, bucket: str, key: str):
-            if key not in self.objects:
-                return None
-            content, content_type = self.objects[key]
-            return SimpleNamespace(content_type=content_type, size=len(content))
-
-        def put_object(self, bucket, key, data, size, content_type):
-            self.puts += 1
-            self.objects[key] = (data.read(), content_type)
-
-    storage = MinioStorage.__new__(MinioStorage)
-    storage.bucket = "bucket"
-    storage._bucket_ready = True
-    storage.client = FakeClient()
-
+    storage = S3Storage()
+    storage._client = client = Mock()
+    client.head_object.side_effect = [
+        ClientError({"Error": {"Code": "404"}}, "HeadObject"),
+        {"ContentType": "image/png", "ContentLength": 10},
+    ]
     first = await storage.put_bytes("users/1/avatar/a", b"same-bytes", "image/png")
     second = await storage.put_bytes("users/2/avatar/b", b"same-bytes", "image/png")
 
     assert first.object_key.startswith("blobs/public/")
     assert first.object_key == second.object_key
-    assert storage.client.puts == 1
+    client.head_bucket.assert_called_once()
+    client.put_object.assert_called_once_with(
+        Bucket=storage.bucket, Key=first.object_key, Body=b"same-bytes", ContentType="image/png"
+    )
+
+
+@pytest.mark.no_db
+async def test_permission_denied_is_not_a_miss() -> None:
+    from app.core.storage import S3Storage
+
+    storage = S3Storage()
+    storage._client = client = Mock()
+    denied = ClientError({"Error": {"Code": "403"}}, "HeadBucket")
+    client.head_bucket.side_effect = denied
+    with pytest.raises(OSError):
+        await storage.put_bytes("a", b"x", "text/plain")
+    client.create_bucket.assert_not_called()
+    client.head_bucket.side_effect = None
+    client.head_object.side_effect = denied
+    with pytest.raises(OSError):
+        await storage.put_bytes("a", b"x", "text/plain")
+    client.put_object.assert_not_called()
+
+
+@pytest.mark.no_db
+def test_gc_pagination_and_partial_delete() -> None:
+    from app.core.storage import S3Storage
+
+    storage = S3Storage()
+    storage._client = client = Mock()
+    now = datetime.now(timezone.utc)
+    client.get_paginator.return_value.paginate.return_value = [
+        {"Contents": [{"Key": "blobs/a", "LastModified": now}]},
+        {"Contents": [{"Key": "blobs/b", "LastModified": now}]},
+    ]
+    assert storage.list_blobs() == [("blobs/a", now), ("blobs/b", now)]
+    client.get_paginator.return_value.paginate.assert_called_once_with(Bucket=storage.bucket, Prefix="blobs/")
+    client.delete_objects.return_value = {
+        "Deleted": [{"Key": "blobs/a"}], "Errors": [{"Key": "blobs/b", "Code": "AccessDenied"}]
+    }
+    assert storage.remove_blobs(["blobs/a", "blobs/b"]) == 1
+    with pytest.raises(ValueError):
+        storage.remove_blobs(["foreign/a"])
 
 
 @pytest.mark.no_db
@@ -67,21 +91,16 @@ async def test_gc_blobs_keeps_referenced_and_deletes_orphan(monkeypatch) -> None
     old = datetime.now(timezone.utc) - timedelta(days=40)
     new = datetime.now(timezone.utc) - timedelta(days=1)
 
-    class FakeClient:
-        def list_objects(self, bucket, prefix, recursive):
-            yield SimpleNamespace(object_name="blobs/public/keep", last_modified=old)
-            yield SimpleNamespace(object_name="blobs/public/orphan", last_modified=old)
-            yield SimpleNamespace(
-                object_name="blobs/public/orphan@w96.webp", last_modified=old
-            )
-            yield SimpleNamespace(object_name="blobs/public/fresh", last_modified=new)
-
-        def remove_objects(self, bucket, delete_objects):
-            return []
-
     class FakeStorage:
-        bucket = "bucket"
-        client = FakeClient()
+        def list_blobs(self):
+            return [
+                ("blobs/public/keep", old), ("blobs/public/orphan", old),
+                ("blobs/public/orphan@w96.webp", old), ("blobs/public/fresh", new),
+            ]
+
+        def remove_blobs(self, keys):
+            assert keys == ["blobs/public/orphan", "blobs/public/orphan@w96.webp"]
+            return len(keys)
 
     async def fake_scan(db):
         return {"blobs/public/keep"}

@@ -634,7 +634,7 @@ CHECK (status <> 'published' OR verified_at IS NOT NULL)
 
 ### 7.5 SPJ 特判程序
 
-C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用「暂存 → 验题 → 晋升」语义：
+C++17 单文件 checker，存 S3，`problems` 只存 key，与测试点共用「暂存 → 验题 → 晋升」语义：
 
 - 生效 `spj_oss_id`；暂存 `pending_spj_oss_id`（NULL / key / `''`）
 - `PUT /problems/{id}/spj`（≤256KB UTF-8）、`DELETE`（写暂存移除）、`GET`（回读目标状态，暂存优先）
@@ -677,7 +677,7 @@ C++17 单文件 checker，存 MinIO，`problems` 只存 key，与测试点共用
 | GET | /admin/problems/{id}/export | admin | 单题导出（`format=fps` XML / `polygon` / `icpc` ZIP） |
 | GET | /admin/problems/export | admin | 批量导出 ZIP（`ids` ≤20；`format=fps/polygon/icpc`） |
 
-> 测试点 / 样例不走独立上传：`input` / `expected_output` 内容（各 ≤8MB）由后端生成 key 并上传 MinIO；样例直接存库（≤64KB）。不生成测试点归档 ZIP，前端 ZIP 只在浏览器内解压。
+> 测试点 / 样例不走独立上传：`input` / `expected_output` 内容（各 ≤8MB）由后端生成 key 并上传 S3；样例直接存库（≤64KB）。不生成测试点归档 ZIP，前端 ZIP 只在浏览器内解压。
 
 ### 7.8 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC）
 
@@ -984,7 +984,7 @@ CHECK (
 
 ### 10.2 `submission_test_case_results`
 
-`submission_id` / `test_case_id`（ON DELETE SET NULL，历史结果保留）/ `status` / `time_used_ms` / `memory_used_kb` / `score` / `output`（兼容列，新结果写空串；历史数据为 MinIO key，不再读取）/ `message`（SPJ stdout ≤2KB 或 SQLite 固定类别，其他为 NULL）/ `created_at`。
+`submission_id` / `test_case_id`（ON DELETE SET NULL，历史结果保留）/ `status` / `time_used_ms` / `memory_used_kb` / `score` / `output`（兼容列，新结果写空串；历史数据为 S3 key，不再读取）/ `message`（SPJ stdout ≤2KB 或 SQLite 固定类别，其他为 NULL）/ `created_at`。
 
 UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(`test_case_id`)。
 
@@ -1287,7 +1287,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /files/{object_key} | 公开文件读取（仅 `blobs/public/`、`users/`、`site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
-| GET | /admin/system/status | 服务器状态采样快照（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；15s 采样。分进程时 requests 汇总所有 API Worker，process 为调度器及其容器和连接池，端点只读 Redis 快照，过期或不可读时 sampler_ok=false。本地 all 只读内存快照） |
+| GET | /admin/system/status | 服务器状态采样快照。`services.storage` 表示 S3 端点 TCP 状态，`services.minio` 为旧前端保留相同值。新快照的 `meta.degraded_sources` 使用 `storage` 标识对象存储异常。（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；15s 采样。分进程时 requests 汇总所有 API Worker，process 为调度器及其容器和连接池，端点只读 Redis 快照，过期或不可读时 sampler_ok=false。本地 all 只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情（含 `reporter_id` 和 `reporter_nickname`，仅管理员可见） / 处理（`handled` / `ignored`） |
 | GET / PUT | /admin/solutions*、/admin/plaza*；GET /admin/comments/{id} + PUT /admin/comments/{id}/status | 社区内容治理（下架 / 恢复、软删 / 恢复；评论无独立列表页） |
 | 见 §7.7 | /admin/problems/import、/export | 题目包导入 / 导出（FPS / Polygon / Kattis-ICPC） |

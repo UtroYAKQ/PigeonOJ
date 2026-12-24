@@ -105,7 +105,7 @@
       dependencies: '服务依赖',
       database: 'PostgreSQL',
       redis: 'Redis',
-      minio: 'MinIO',
+      storage: '对象存储',
       up: '正常',
       down: '不可用',
       latency: '往返延迟 {ms} ms',

@@ -1,0 +1,3 @@
+# 外部 S3 由运维管理，不启动本地对象存储。
+x-endpoint: ${S3_ENDPOINT:?set S3_ENDPOINT in .env}
+services: {}

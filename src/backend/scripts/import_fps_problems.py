@@ -9,7 +9,7 @@ POST /admin/problems/import 管理端点共用，docs/contracts.md §7.8）。
 - 带 spj：默认跳过；--include-spj 时 checker 源码写生效集并随题发布
   （不再走暂存 / 验题晋升；仅标记无源码仍跳过）
 
-用法（src/backend 目录，需本地 PG / MinIO 已启动、迁移已执行）：
+用法（src/backend 目录，需本地 PG / S3 已启动、迁移已执行）：
   python -m scripts.import_fps_problems <fps.xml | fps.zip | URL> ...
   python -m scripts.import_fps_problems --dry-run <url>
   python -m scripts.import_fps_problems --include-spj --owner-email a@b.c <path>
