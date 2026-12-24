@@ -17,6 +17,13 @@ from app.access.decision import AccessDecision
 from app.utils.datetime import ensure_utc as _aware
 
 
+def contest_phase(contest, now):
+    """访问时刻的正式比赛阶段：赛中为半开区间 [start_time, end_time)。"""
+    if now < _aware(contest.start_time):
+        return ContestStatus.SCHEDULED
+    return ContestStatus.FINISHED if now >= _aware(contest.end_time) else ContestStatus.RUNNING
+
+
 class ContestPolicy:
     """比赛资源策略：管理权、团队封闭、看题/提交/提交记录时间窗口的唯一实现。"""
 
@@ -128,7 +135,7 @@ class ContestPolicy:
                 )
             if now is not None and now < start:
                 return AccessDecision.deny(message="比赛尚未开始，题目不可见")
-            if now is not None and now <= end and not registered:
+            if now is not None and now < end and not registered:
                 return AccessDecision.deny(
                     message="未报名该比赛，比赛结束后可查看题目并补题"
                 )
@@ -199,7 +206,7 @@ class ContestPolicy:
                 if await self.can_manage(actor, contest):
                     return AccessDecision(capabilities=frozenset({Capability.SUBMIT, Capability.PRE_TEST}))
                 return AccessDecision.deny(message="比赛尚未开始，不可提交")
-            if now is not None and now <= end and not registered:
+            if now is not None and now < end and not registered:
                 return AccessDecision.deny(
                     message="未报名该比赛，比赛结束后开放补题"
                 )
@@ -212,7 +219,7 @@ class ContestPolicy:
                 return AccessDecision.deny(
                     message="未报名该比赛，比赛结束后开放补题"
                 )
-            if now is not None and now > end:
+            if now is not None and now >= end:
                 return AccessDecision(capabilities=frozenset({Capability.SUBMIT, Capability.UPSOLVE}))
             return AccessDecision(capabilities=frozenset({Capability.SUBMIT}))
 

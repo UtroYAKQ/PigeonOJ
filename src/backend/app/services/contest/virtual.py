@@ -152,15 +152,16 @@ class VirtualCases:
             items.append(item)
         return items, total
 
-    async def _virtual_context(self, user, cid):
+    async def _virtual_context(self, user, cid, *, now=None):
         contest = await self._get_contest(cid)
-        await self._contest_decision(user, contest, Action.VIEW)
+        environment = await self._contest_environment(contest, user, now=now or utcnow())
+        await self._contest_decision(user, contest, Action.VIEW, environment=environment)
         if contest.team_id:
             await require_team_role(await self._actor_for(user), contest.team_id)
-        await self._contest_decision(user, contest, Action.SUBMIT)
-        if utcnow() <= contest.end_time or contest.board_frozen:
+        await self._contest_decision(user, contest, Action.SUBMIT, environment=environment)
+        if environment.now < contest.end_time or contest.board_frozen:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛结束且解冻后可虚拟参赛", 409)
-        decision = await self._ensure_problems_visible(contest, user)
+        decision = await self._ensure_problems_visible(contest, user, environment=environment)
         problems = await self.repo.list_contest_problems(cid, team_id=contest.team_id)
         full = decision.can(Capability.VIEW_ALL_PROBLEMS)
         if not problems or any(
@@ -171,9 +172,10 @@ class VirtualCases:
         return contest, problems
 
     async def virtual_preview(self, user, cid):
-        _, problems = await self._virtual_context(user, cid)
+        now = utcnow()
+        _, problems = await self._virtual_context(user, cid, now=now)
         repo = self.virtual
-        active = await repo.resumable(user.id, cid, utcnow())
+        active = await repo.resumable(user.id, cid, now)
         return VirtualPreview(
             active=active.id if active else None,
             solved=await repo.solved(user.id, [p.id for _, p in problems]),
@@ -228,18 +230,26 @@ class VirtualCases:
 
     async def virtual_problem(self, user, cid, sid, pid):
         session = await self._session(cid, sid, participant=user.id)
-        await self._virtual_context(user, cid)
-        _check_running(session, utcnow())
+        now = utcnow()
+        await self._virtual_context(user, cid, now=now)
+        _check_running(session, now)
         detail = await self.get_problem_detail(user, cid, pid)
         return detail.model_copy(update=dict(tags=[], solution=None, can_view_editorial=False,
                                              can_manage=False, difficulty=None))
 
+    async def virtual_run_problem_code(self, user, cid, sid, pid, body):
+        session = await self._session(cid, sid, participant=user.id)
+        now = utcnow()
+        await self._virtual_context(user, cid, now=now)
+        _check_running(session, now)
+        return await self.run_problem_code(user, cid, pid, body)
+
     async def virtual_submit(self, user, cid, sid, pid, body):
-        contest, problems = await self._virtual_context(user, cid)
+        submitted_at = utcnow()
+        contest, problems = await self._virtual_context(user, cid, now=submitted_at)
         if not any(p.id == pid for _, p in problems):
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
         session = await self._session(cid, sid, participant=user.id)
-        submitted_at = utcnow()
         _check_running(session, submitted_at)
         submission = await self._require_submitter().create_contest_submission(
             user, contest_id=cid, virtual_session_id=sid, problem_id=pid,
@@ -252,9 +262,10 @@ class VirtualCases:
         return SubmissionCreatedResponse(submission_id=str(submission.id), status=submission.status)
 
     async def virtual_result(self, user, cid, sid, record_id):
+        now = utcnow()
         session = await self._session(cid, sid, participant=user.id)
-        await self._virtual_context(user, cid)
-        scope = _submission_scope(_status(session, utcnow()), True)
+        await self._virtual_context(user, cid, now=now)
+        scope = _submission_scope(_status(session, now), True)
         if scope == "denied":
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         record = await self.virtual.detail(sid, record_id, uid=user.id if scope == "own" else None)
@@ -279,11 +290,11 @@ class VirtualCases:
     async def virtual_state(
         self, user, cid, sid, board_mode="auto", *, include_records=True, include_board=True,
     ):
-        contest, problems = await self._virtual_context(user, cid)
+        now = utcnow()
+        contest, problems = await self._virtual_context(user, cid, now=now)
         session = await self._session(cid, sid)
         members = set(await self.virtual.participants(sid))
         joined = user.id in members
-        now = utcnow()
         summary = _summary(session, contest.title, contest.team_id, now, logo=contest.logo)
         freeze_time = (session.start_time + (contest.freeze_time - contest.start_time)
                        if contest.freeze_time else None)

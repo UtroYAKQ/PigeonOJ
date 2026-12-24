@@ -82,7 +82,7 @@ async def list_all_submissions(
     source_name: str | None = Query(None, max_length=64),
     status: str | None = Query(default=None),
     language: str | None = Query(default=None, max_length=32),
-    problem_scope: Literal["global", "team", "org"] | None = Query(default=None),
+    problem_scope: Literal["global", "team", "org", "personal"] | None = Query(default=None),
     keyword: str | None = Query(default=None, max_length=64),
 ) -> ApiResponse[PaginatedResponse[AdminSubmissionItem]]:
     """problem_scope 按提交入口过滤，source_name 匹配来源团队或组织名称。"""

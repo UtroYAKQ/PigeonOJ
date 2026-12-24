@@ -29,7 +29,7 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'end_time' | 'status' | 'board_frozen' | 'identifier_prompt'>
+    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'end_time' | 'status' | 'board_frozen' | 'identifier_prompt' | 'submissions_scope'>
     teamId: string | null
     contextBase: string
     active: boolean
@@ -145,8 +145,9 @@ interface BoardRowView {
 const canViewSubmissions = computed(() => {
   if (props.virtualBoard) return false
   const detail = props.detail
-  if (detail.can_manage) return true
-  return userStore.isLoggedIn && Date.now() >= new Date(detail.end_time).getTime()
+  if (!userStore.isLoggedIn) return false
+  if (detail.submissions_scope) return detail.submissions_scope === 'all'
+  return detail.can_manage || detail.status === 'finished'
 })
 
 const rows = computed<BoardRowView[]>(() => {

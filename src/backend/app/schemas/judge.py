@@ -143,6 +143,7 @@ class TeamSetSubmissionRow:
 class ProblemSubmissionItem(BaseModel):
     """题目管理视角的提交列表项（题目管理角色可见全员提交，含提交人昵称）。"""
 
+    can_view_code: bool = False
     id: uuid.UUID
     user_id: uuid.UUID
     nickname: str
@@ -167,7 +168,7 @@ class AdminSubmissionItem(BaseModel):
     homework_title: str | None
     is_late: bool
     # 历史字段名，实际表示提交来源
-    problem_scope: Literal["global", "team", "org"] = "global"
+    problem_scope: Literal["global", "team", "org", "personal"] = "global"
     team_name: str | None = None
     org_name: str | None = None
     user_id: uuid.UUID

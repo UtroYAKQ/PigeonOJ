@@ -36,12 +36,26 @@ class AdminSubmissionRow:
 
 
 
+def learning_history(user_id: uuid.UUID):
+    """本人学习记录，排除验题与赛前测试。"""
+    return (
+        Submission.user_id == user_id,
+        Submission.contest_phase.is_distinct_from("pre"),
+        Submission.submit_type != SubmitType.VERIFY,
+    )
+
+
 class SubmissionRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
     async def get_by_id(self, submission_id: uuid.UUID) -> Submission | None:
         return await self.db.get(Submission, submission_id)
+
+    async def owned(self, submission_id: uuid.UUID, user_id: uuid.UUID) -> Submission | None:
+        return await self.db.scalar(select(Submission).where(
+            Submission.id == submission_id, Submission.user_id == user_id
+        ))
 
     async def owned_status(self, submission_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
         return await self.db.scalar(
@@ -116,7 +130,36 @@ class SubmissionRepository:
         self, user_id: uuid.UUID, problem_id: uuid.UUID | None, status: str | None,
         page: int, page_size: int,
     ) -> tuple[list[Submission], int]:
-        conditions = [Submission.user_id == user_id]
+        return await self._list_owner_page(
+            list(learning_history(user_id)), problem_id, status, page, page_size
+        )
+
+    async def list_for_verification(
+        self, user_id: uuid.UUID, problem_id: uuid.UUID, page: int, page_size: int,
+    ) -> tuple[list[Submission], int]:
+        return await self._list_owner_page(
+            [Submission.user_id == user_id, Submission.submit_type == SubmitType.VERIFY],
+            problem_id, None, page, page_size,
+        )
+
+    async def list_for_contest(
+        self, user_id: uuid.UUID, contest_id: uuid.UUID, problem_id: uuid.UUID,
+        page: int, page_size: int, *, include_pre: bool,
+    ) -> tuple[list[Submission], int]:
+        conditions = [
+            Submission.user_id == user_id,
+            Submission.contest_id == contest_id,
+            Submission.submit_type == SubmitType.CONTEST,
+            Submission.virtual_session_id.is_(None),
+        ]
+        if not include_pre:
+            conditions.append(Submission.contest_phase.is_distinct_from("pre"))
+        return await self._list_owner_page(conditions, problem_id, None, page, page_size)
+
+    async def _list_owner_page(
+        self, conditions: list, problem_id: uuid.UUID | None, status: str | None,
+        page: int, page_size: int,
+    ) -> tuple[list[Submission], int]:
         if problem_id:
             conditions.append(Submission.problem_id == problem_id)
         if status:
@@ -129,7 +172,7 @@ class SubmissionRepository:
                     # 列表摘要不读 code / error_message，避免大字段进入会话与响应装配
                     .options(defer(Submission.code), defer(Submission.error_message))
                     .where(*conditions)
-                    .order_by(Submission.created_at.desc())
+                    .order_by(Submission.created_at.desc(), Submission.id.desc())
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
@@ -189,7 +232,7 @@ class SubmissionRepository:
                 .options(defer(Submission.code), defer(Submission.error_message))
                 .join(User, User.id == Submission.user_id)
                 .where(*conditions)
-                .order_by(Submission.created_at.desc())
+                .order_by(Submission.created_at.desc(), Submission.id.desc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )
@@ -238,6 +281,7 @@ class SubmissionRepository:
         if site_admin:
             return ()
         return (
+            Submission.context_type != SubmissionContextType.PERSONAL,
             Submission.contest_phase.is_distinct_from("pre"),
             Submission.contest_phase.is_distinct_from("virtual"),
             Submission.virtual_session_id.is_(None),
@@ -253,13 +297,16 @@ class SubmissionRepository:
         )
 
     async def get_problem_management_submission(
-        self, problem_id: uuid.UUID, submission_id: uuid.UUID, *, site_admin: bool,
+        self, problem_id: uuid.UUID, submission_id: uuid.UUID, *, site_admin: bool, viewer_id: uuid.UUID,
     ) -> Submission | None:
-        return await self.db.scalar(select(Submission).where(
+        stmt = select(Submission).where(
             Submission.id == submission_id,
             Submission.problem_id == problem_id,
             *self._problem_management_scope(site_admin=site_admin),
-        ))
+        )
+        if not site_admin:
+            stmt = stmt.where(Submission.user_id == viewer_id)
+        return await self.db.scalar(stmt)
 
     async def list_for_problem(
         self, problem_id: uuid.UUID, status: str | None, keyword: str | None,
@@ -295,7 +342,7 @@ class SubmissionRepository:
                 .options(defer(Submission.code), defer(Submission.error_message))
                 .join(User, User.id == Submission.user_id)
                 .where(*conditions)
-                .order_by(Submission.created_at.desc())
+                .order_by(Submission.created_at.desc(), Submission.id.desc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )
@@ -359,7 +406,7 @@ class SubmissionRepository:
         rows = (
             await self.db.execute(
                 rows_stmt.options(defer(Submission.code), defer(Submission.error_message))
-                .order_by(Submission.created_at.desc())
+                .order_by(Submission.created_at.desc(), Submission.id.desc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )

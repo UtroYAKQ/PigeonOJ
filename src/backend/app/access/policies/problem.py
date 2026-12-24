@@ -67,24 +67,20 @@ class ProblemPolicy:
         return frozenset({GATE_VISIBILITY})
 
     @staticmethod
-    def practice_routes(
-        visible: ProblemVisibilityFilter, problems, teams: dict[uuid.UUID, uuid.UUID]
-    ) -> dict[uuid.UUID, uuid.UUID | None]:
-        """个人练习优先使用独立权限，否则选择仍有授权的团队。缺失键表示锁定。"""
+    def practice_routes(visible: ProblemVisibilityFilter, available) -> dict[uuid.UUID, frozenset[str]]:
+        """仅处理通过 practice_condition 的题。团队授权不决定新提交归属。"""
         routes = {}
-        for problem in problems:
-            if problem.status != ProblemStatus.PUBLISHED:
-                continue
-            if visible.see_all:
-                routes[problem.id] = None
-            elif problem.org_id is not None:
-                if problem.org_id in visible.org_ids:
-                    routes[problem.id] = None
-                elif problem.id in teams:
-                    routes[problem.id] = teams[problem.id]
-            elif problem.visibility == ProblemVisibility.PUBLIC or problem.owner_id == visible.viewer_id:
-                routes[problem.id] = None
+        for p in available:
+            direct = visible.see_all or (
+                p.org_id in visible.org_ids if p.org_id is not None
+                else p.visibility == ProblemVisibility.PUBLIC or p.owner_id == visible.viewer_id
+            )
+            routes[p.id] = frozenset() if direct else ProblemPolicy.distribution(p.org_id is not None)
         return routes
+
+    @staticmethod
+    def distribution(organization: bool = False) -> frozenset[str]:
+        return frozenset({GATE_VISIBILITY, GATE_ORG}) if organization else frozenset({GATE_VISIBILITY})
 
     async def authorize(self, request: AccessRequest) -> AccessDecision:
         actor = request.actor

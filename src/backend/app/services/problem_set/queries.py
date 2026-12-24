@@ -1,7 +1,7 @@
 """题单域查询：题单中心、管理列表、详情与团队详情。"""
 from __future__ import annotations
 import uuid
-from app.access import GATE_VISIBILITY
+from app.access import AccessRequest, Action, ProblemGrant, require
 from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN, RESOURCE_NOT_FOUND
 from app.models.problem_set import ProblemSet
 from app.models.user import User
@@ -91,6 +91,9 @@ class ProblemSetQueryCases:
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None or problem_set.org_id != org_id:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
+        await require(self._access, AccessRequest(
+            actor=await self._actor_for(viewer), resource=problem_set, action=Action.VIEW,
+        ))
         return await self.get_detail_for_team(
             problem_set, viewer, page=page, page_size=page_size
         )
@@ -156,6 +159,6 @@ class ProblemSetQueryCases:
         await self.ensure_set_problem(set_id, problem_id, viewer)
         # 私有题豁免：题单可见 + 归属校验即题目访问门（Environment.gates）
         detail = await self._require_problem_detail().get_detail(
-            problem_id, viewer, gates=frozenset({GATE_VISIBILITY})
+            problem_id, viewer, grant=ProblemGrant.global_set(viewer, problem_id, Action.VIEW)
         )
         return to_problem_detail(detail)

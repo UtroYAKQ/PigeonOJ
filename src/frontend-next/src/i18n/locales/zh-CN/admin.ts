@@ -158,6 +158,7 @@
       problem: '题目',
       problemSource: '提交来源',
       allSources: '全部来源',
+      scopePersonal: '个人练习',
       scopeGlobal: '全站',
       scopeTeam: '团队',
       scopeOrg: '组织',

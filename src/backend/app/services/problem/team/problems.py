@@ -16,11 +16,11 @@ from app.models.user import User
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
 from app.access import (
     GATE_ORG,
-    GATE_VISIBILITY,
     AccessRequest,
     Action,
     Environment,
     PolicySet,
+    ProblemGrant,
     ProblemPolicy,
     require,
 )
@@ -240,9 +240,7 @@ class TeamProblemCases(TeamScopedCases):
         problem = await self.problem_repo.team_problem_access(team_id, problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
-        referenced = (problem.referenced if problem.org_id is not None
-                      else await self.problem_repo.get_team_source(team_id, problem_id))
-        if not referenced:
+        if not problem.referenced:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
         return problem
 
@@ -257,8 +255,9 @@ class TeamProblemCases(TeamScopedCases):
             raise APIError(AUTH_FORBIDDEN, "题目未发布", 403)
         return to_problem_detail(
             await self.problems.get_detail(
-                problem_id, user, gates=frozenset({GATE_VISIBILITY, GATE_ORG})
-            )
+                problem_id, user, grant=ProblemGrant.team_reference(user, team_id, problem_id, Action.VIEW, problem)
+            ),
+            direct_editorial_only=True,
         )
 
     async def create_problem_submission(
@@ -280,7 +279,7 @@ class TeamProblemCases(TeamScopedCases):
         submission = await self.submissions.create(
             user,
             SubmissionCreate(problem_id=problem_id, language=language, code=code),
-            gates=frozenset({GATE_VISIBILITY, GATE_ORG}),  # 团队题目豁免题库可见性：团队门控（成员 + 归属）已通过
+            grant=ProblemGrant.team_reference(user, team_id, problem_id, Action.SUBMIT, problem),  # 团队题目豁免题库可见性：团队门控（成员 + 归属）已通过
             context_type=SubmissionContextType.TEAM,
             context_org_id=team.org_id,
             context_team_id=team_id,
@@ -295,9 +294,11 @@ class TeamProblemCases(TeamScopedCases):
     ) -> object:
         """团队题库内自测（统一入口）：团队门控 + 题目归属校验后复用判题自测链路。"""
         await self.require_member(user, team_id)
-        await self.get_problem_detail(user, team_id, problem_id)
+        problem = await self._team_problem_or_404(team_id, problem_id)
+        if problem.status != ProblemStatus.PUBLISHED:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         service = self._require_self_test()
-        order = await service.create_order(user, problem_id, body, gates=frozenset({GATE_VISIBILITY, GATE_ORG}))
+        order = await service.create_order(user, problem_id, body, grant=ProblemGrant.team_reference(user, team_id, problem_id, Action.RUN, problem))
         return await service.run_once(order, user.id)
 
 

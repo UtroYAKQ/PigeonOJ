@@ -5,12 +5,12 @@ import { useI18n } from 'vue-i18n'
 
 import { virtualApi } from '@/api/virtual'
 import { homeworkApi } from '@/api/homework'
-import { createSubmission, runProblemCode } from '@/api/judge'
+import { createSubmission, listMyContestProblemSubmissions, runProblemCode, runPersonal, submitPersonal } from '@/api/judge'
 import { getOrgProblem } from '@/api/orgs'
 import { getUserEnteredProblem } from '@/api/users'
 import { getProblem } from '@/api/problems'
 import { createProblemSetSubmission, getProblemSetProblem } from '@/api/problemSets'
-import { createContestSubmission, getContest, getContestProblem } from '@/api/contests'
+import { createContestSubmission, getContest, getContestProblem, runContestProblemCode } from '@/api/contests'
 import {
   createTeamContestSubmission,
   createTeamProblemSubmission,
@@ -19,6 +19,7 @@ import {
   getTeamContestProblem,
   getTeamProblem,
   getTeamSetProblem,
+  runTeamContestProblemCode,
   runTeamProblemCode,
   runTeamSetProblemCode,
 } from '@/api/teams'
@@ -47,6 +48,7 @@ const subsVisible = ref(false)
 const language = ref<ProblemLanguage>('cpp17')
 
 const problemId = computed(() => attempt?.pid ?? String(route.params.problemId ?? route.params.id))
+const personal = computed(() => route.path.startsWith('/user/problems/') || route.path.startsWith('/user/wrong-book/'))
 const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
 const homework = route.params.homeworkId
   ? homeworkApi(String(route.params.teamId), String(route.params.homeworkId))
@@ -54,9 +56,13 @@ const homework = route.params.homeworkId
 const homeworkOpen = ref(false)
 const contestTest = ref(false)
 const contestReady = ref(false)
-const submitLabel = computed(() =>
-  virtual ? t('problems.detail.submit') : contestTest.value ? t('teams.hw.test') : homework ? t('teams.hw.submit') : t('problems.detail.submit'),
-)
+const submitLabel = computed(() => {
+  if (personal.value) return t('problems.detail.submitPersonal')
+  if (virtual) return t('problems.detail.submit')
+  if (contestTest.value) return t('teams.hw.test')
+  if (homework) return t('teams.hw.submit')
+  return t('problems.detail.submit')
+})
 const context = computed<
   | 'problems'
   | 'problem-sets'
@@ -99,6 +105,7 @@ const teamContextId = computed(() =>
 const submissionsBase = computed(() => route.path.replace(/\/$/, ''))
 
 const contestEnded = ref(false)
+let contestPhase: ContestDetail['status'] | undefined
 
 const isContestContext = computed(
   () => context.value === 'contests' || context.value === 'team-contests',
@@ -120,11 +127,31 @@ function fetchContestDetail(): Promise<ContestDetail> {
     context.value === 'team-contests'
       ? getTeamContest(String(route.params.teamId), contextId.value)
       : getContest(contextId.value)
-  entry.promise = request.finally(() => {
+  entry.promise = request.then((contest) => {
+    if (key !== `${context.value}:${contextId.value}`) return contest
+    const changed = contestPhase !== undefined && contestPhase !== contest.status
+    contestPhase = contest.status
+    contestReady.value = contest.can_submit
+    contestTest.value = !!contest.can_test
+    contestEnded.value = contest.status === 'finished'
+    // 公告轮询发现阶段变化时只刷新题面权限/元数据，保留正在输入的代码和语言。
+    if (changed && problem.value) {
+      void getCurrentContestProblem().then((item) => {
+        if (key === `${context.value}:${contextId.value}` && item.id === problemId.value) problem.value = item
+      }).catch(() => { /* 保留旧题面，实际操作仍由服务器鉴权 */ })
+    }
+    return contest
+  }).finally(() => {
     if (contestInflight === entry) contestInflight = null
   })
   contestInflight = entry
   return entry.promise
+}
+
+function getCurrentContestProblem() {
+  return context.value === 'team-contests'
+    ? getTeamContestProblem(String(route.params.teamId), contextId.value, problemId.value)
+    : getContestProblem(contextId.value, problemId.value)
 }
 
 const {
@@ -160,7 +187,7 @@ const {
   selfTestResult,
   runSelfTest: doSelfTest,
 } = useSelfTest(() => problemId.value, {
-  runner: homework
+  runner: personal.value ? runPersonal : homework
     ? (payload) => homework.run(payload.problem_id, {
         language: payload.language, code: payload.code, input: payload.input,
       })
@@ -179,13 +206,12 @@ const {
               input: payload.input,
             })
         : ({ problem_id, ...body }) => {
-            // 团队赛与虚拟赛的组织题使用当前团队授权，不改变正式交题入口。
-            const team = problem.value?.practice_team_id ??
-              (route.params.teamId && (virtual || context.value === 'team-contests') &&
-              problem.value?.visibility === 'org_visible' ? String(route.params.teamId) : null)
-            return team
-              ? runTeamProblemCode(team, problem_id, body)
-              : runProblemCode({ problem_id, ...body })
+            if (virtual) return virtual.run(problem_id, body)
+            if (context.value === 'team-contests')
+              return runTeamContestProblemCode(String(route.params.teamId), contextId.value, problem_id, body)
+            if (context.value === 'contests')
+              return runContestProblemCode(contextId.value, problem_id, body)
+            return runProblemCode({ problem_id, ...body })
           },
 })
 
@@ -204,14 +230,12 @@ async function load(): Promise<void> {
       return
     }
     problem.value =
-      route.path.startsWith('/user/problems/') || context.value === 'wrong-book'
+      personal.value
         ? await getUserEnteredProblem(problemId.value)
         : context.value === 'orgs'
         ? await getOrgProblem(orgId.value!, problemId.value)
-        : context.value === 'team-contests'
-        ? await getTeamContestProblem(String(route.params.teamId), contextId.value, problemId.value)
-        : context.value === 'contests'
-          ? await getContestProblem(contextId.value, problemId.value)
+        : isContestContext.value
+          ? await getCurrentContestProblem()
           : context.value === 'team-sets'
             ? await getTeamSetProblem(teamContextId.value, contextId.value, problemId.value)
             : context.value === 'problem-sets'
@@ -230,10 +254,7 @@ async function load(): Promise<void> {
 async function loadContestWindow(): Promise<void> {
   if (context.value !== 'contests' && context.value !== 'team-contests') return
   try {
-    const contest = await fetchContestDetail()
-    contestTest.value = !!contest.can_test
-    contestReady.value = contest.can_submit
-    contestEnded.value = Date.parse(contest.end_time) <= Date.now()
+    await fetchContestDetail()
   } catch {
     contestEnded.value = false
   }
@@ -295,8 +316,10 @@ async function submit(): Promise<void> {
         language: language.value,
         code: code.value,
       })
-    } else if (context.value === 'teams' || current.practice_team_id) {
-      result = await createTeamProblemSubmission(current.practice_team_id ?? contextId.value, current.id, {
+    } else if (personal.value) {
+      result = await submitPersonal(current.id, { language: language.value, code: code.value })
+    } else if (context.value === 'teams') {
+      result = await createTeamProblemSubmission(contextId.value, current.id, {
         language: language.value,
         code: code.value,
       })
@@ -397,6 +420,7 @@ onMounted(() => {
       v-model:open="subsVisible"
       :problem-id="problemId"
       :submissions-base="submissionsBase"
+      :load-page="isContestContext ? (query) => listMyContestProblemSubmissions(contextId, problemId, query) : undefined"
     />
 
     <ContestNoticeDialog

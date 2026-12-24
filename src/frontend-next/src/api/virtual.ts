@@ -124,6 +124,8 @@ export function virtualApi(cid: string, sid = '') {
     join: () => apiRequest<Attempt>('POST', path + '/join'),
     problem: (id: string) =>
       apiRequest<ProblemDetail>('GET', path + '/problems/' + encodeURIComponent(id)),
+    run: (id: string, body: Pick<import('@/types').SelfTestPayload, 'language' | 'code' | 'input'>) =>
+      apiRequest<import('@/types').SelfTestResult>('POST', path + '/problems/' + id + '/run-code', body),
     submit: (id: string, body: { language: string; code: string }) =>
       apiRequest<{ submission_id: string; status: string }>(
         'POST',

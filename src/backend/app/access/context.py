@@ -72,6 +72,7 @@ class Action(StrEnum):
     APPLY = "apply"
     REFERENCE = "reference"
     SUBMIT = "submit"
+    RUN = "run"
     REGISTER = "register"
     EDIT_REGISTRATION = "edit_registration"
     VIEW_EDITORIAL = "view_editorial"

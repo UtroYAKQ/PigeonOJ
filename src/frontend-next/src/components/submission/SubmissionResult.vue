@@ -98,7 +98,9 @@ const caseColumns = computed<AppTableColumn<any>[]>(() => {
 <template>
   <div class="space-y-8">
     <section>
+      <h2 v-if="submission.problem_title" class="mb-3 text-lg font-medium">{{ submission.problem_title }}</h2>
       <div class="flex flex-wrap items-center gap-2.5">
+        <ToneBadge v-if="submission.context_type === 'personal'" tone="info" :label="t('admin.submissions.scopePersonal')" />
         <span class="text-xl font-semibold tracking-tight" :class="statusTone">
           {{ statusLabel }}
         </span>

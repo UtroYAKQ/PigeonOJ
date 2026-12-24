@@ -435,6 +435,15 @@ export function getTeamContestProblem(
   return apiRequest('GET', `/teams/${teamId}/contests/${contestId}/problems/${problemId}`)
 }
 
+export function runTeamContestProblemCode(
+  teamId: string,
+  contestId: string,
+  problemId: string,
+  body: Pick<import('@/types').SelfTestPayload, 'language' | 'code' | 'input'>,
+): Promise<import('@/types').SelfTestResult> {
+  return apiRequest('POST', `/teams/${teamId}/contests/${contestId}/problems/${problemId}/run-code`, body)
+}
+
 export function createTeamContestSubmission(
   teamId: string,
   contestId: string,

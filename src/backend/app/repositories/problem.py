@@ -45,12 +45,12 @@ _PROBLEM_LIST_COLUMNS = PROBLEM_LIST_COLUMNS
 
 
 def same_org_reference(team_id: uuid.UUID):
-    """外层 Problem 在指定团队具备同组织引用。"""
+    """外层 Problem 已在指定团队引用；组织题必须同组织。"""
     return (
         select(TeamProblemRef.id)
         .join(Team, Team.id == TeamProblemRef.team_id)
         .where(TeamProblemRef.team_id == team_id, TeamProblemRef.problem_id == Problem.id,
-               Team.org_id == Problem.org_id)
+               or_(Problem.org_id.is_(None), Team.org_id == Problem.org_id))
         .correlate(Problem)
         .exists()
     )

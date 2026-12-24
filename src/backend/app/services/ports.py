@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Protocol
 
+from app.access import Action, ProblemGrant, ProblemVisibilityFilter
 from app.enums import RuleType, SubmissionContextType
 from app.schemas.problem import ProblemDetail
 
@@ -24,7 +25,7 @@ class SubmissionCreatePort(Protocol):
     """判题提交创建端口（仅创建待派发提交，不提交事务）。"""
 
     async def create(
-        self, user: object, body: object, *, gates: frozenset[str] = frozenset()
+        self, user: object, body: object, *, grant: ProblemGrant | None = None
     ) -> object: ...
 
 
@@ -37,9 +38,9 @@ class SubmissionDetailPort(Protocol):
 class ContestAccessPort(Protocol):
     """比赛上下文授权端口：题解入口在未结束比赛中关闭。"""
 
-    async def assert_can_view_editorial(
+    async def editorial_grant(
         self, user: object | None, contest_id: uuid.UUID, problem_id: uuid.UUID
-    ) -> None: ...
+    ) -> ProblemGrant: ...
 
 
 class ContestSubmissionPort(Protocol):
@@ -68,7 +69,11 @@ class ProblemDetailPort(Protocol):
 
     async def practice_routes(
         self, user: object, ids: set[uuid.UUID]
-    ) -> dict[uuid.UUID, uuid.UUID | None]: ...
+    ) -> dict[uuid.UUID, frozenset[str]]: ...
+
+    async def practice_filter(self, user: object) -> ProblemVisibilityFilter: ...
+
+    async def practice_grant(self, user: object, problem_id: uuid.UUID, action: Action) -> ProblemGrant: ...
 
     async def practice_detail(self, user: object, problem_id: uuid.UUID) -> ProblemDetail: ...
 
@@ -77,11 +82,11 @@ class ProblemDetailPort(Protocol):
     ) -> object: ...
 
     async def get_detail(
-        self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
+        self, problem_id: uuid.UUID, viewer: object | None, *, grant: ProblemGrant | None = None
     ) -> object: ...
 
     async def get_detail_view(
-        self, problem_id: uuid.UUID, viewer: object | None, *, gates: frozenset[str] = frozenset()
+        self, problem_id: uuid.UUID, viewer: object | None, *, grant: ProblemGrant | None = None
     ) -> ProblemDetail: ...
 
     async def get_org_problem_detail(
@@ -141,7 +146,7 @@ class SelfTestPort(Protocol):
         problem_id: uuid.UUID,
         body: object,
         *,
-        gates: frozenset[str] = frozenset(),
+        grant: ProblemGrant | None = None,
     ) -> object: ...
 
     async def run_once(self, order: object, user_id: uuid.UUID) -> object: ...

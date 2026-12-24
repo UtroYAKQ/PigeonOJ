@@ -63,8 +63,7 @@ const query = reactive({
   status: 'all',
 })
 
-/** 展示口径跟随比赛时钟；真正的可见记录范围由接口校验。 */
-const currentTime = computed(() => props.now ?? Date.now())
+/** 展示口径跟随服务器权限快照；真正的可见记录范围由接口校验。 */
 const subsScope = computed<'own' | 'all' | null>(() => {
   if (!userStore.isLoggedIn) return null
   const scope = props.detail.submissions_scope
@@ -78,7 +77,7 @@ const subsScope = computed<'own' | 'all' | null>(() => {
   }
   return null
 })
-const subsLocked = computed(() => !subsScope.value && currentTime.value < new Date(props.detail.end_time).getTime())
+const subsLocked = computed(() => !subsScope.value && props.detail.status !== 'finished')
 
 const problemOptions = computed(() =>
   props.detail.problems.map((problem) => ({

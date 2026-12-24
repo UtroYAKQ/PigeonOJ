@@ -5,7 +5,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import ProblemPolicy, require_team_role
+from app.access import Action, ProblemGrant, ProblemPolicy, require_team_role
 from app.access.ports import OrgRolePort, TeamRolePort
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.enums import RoleLevel
@@ -42,12 +42,15 @@ class TeamScopedCases(ActorScope):
             org_roles=org_roles or RoleService(db),
         )
 
-    async def distributed_problem_gates(self, team_id: uuid.UUID, problem_id: uuid.UUID) -> frozenset[str]:
+    async def distributed_problem_grant(
+        self, user: User, team_id: uuid.UUID, problem_id: uuid.UUID, action: Action,
+        *, homework_id: uuid.UUID | None = None,
+    ) -> ProblemGrant:
         problem = await self._team_problems.team_problem_access(team_id, problem_id)
         gates = ProblemPolicy.distributed_gates(problem)
         if gates is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        return gates
+        return ProblemGrant(user.id, problem_id, action, gates, team_id, homework_id)
 
     async def require_member(self, user: User, team_id: uuid.UUID) -> None:
         await require_team_role(

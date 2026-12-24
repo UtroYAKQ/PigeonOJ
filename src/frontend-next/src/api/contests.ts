@@ -85,6 +85,14 @@ export function getContestProblem(
   return apiRequest('GET', `/contests/${contestId}/problems/${problemId}`)
 }
 
+export function runContestProblemCode(
+  contestId: string,
+  problemId: string,
+  body: Pick<import('@/types').SelfTestPayload, 'language' | 'code' | 'input'>,
+): Promise<import('@/types').SelfTestResult> {
+  return apiRequest('POST', `/contests/${contestId}/problems/${problemId}/run-code`, body)
+}
+
 /** 比赛交题（统一入口）：窗口校验后落 contest 提交；赛后自动补题标记 */
 export function createContestSubmission(
   contestId: string,

@@ -38,7 +38,7 @@ export interface ProblemSummary {
 
 export type BookmarkItem =
   | (ProblemSummary & { locked: false })
-  | (Pick<ProblemSummary, 'id' | 'title'> & { locked: true })
+  | (Pick<ProblemSummary, 'id'> & { locked: true; title: null })
 
 export interface ProblemSample {
   name: string
@@ -62,7 +62,6 @@ export interface ProblemDetail extends ProblemSummary {
   allowed_languages?: LanguageScope
   pending_languages?: LanguageScope | null
   has_sqlite_standard?: boolean
-  practice_team_id?: string | null
   /** 题目背景（必填；存量数据为「无」） */
   background: string
   description: string

@@ -46,8 +46,17 @@ class ProblemSetPolicy:
             return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
         if request.action is not Action.VIEW:
             return AccessDecision.deny(message="未定义的操作")
+        # 团队上下文归档题单仅保留当前团队管理者的访问资格；站点管理权
+        # 不替代团队管理角色（后台独立管理路径仍可使用 MANAGE）。
+        if problem_set.status == ProblemSetStatus.ARCHIVED and problem_set.team_id is not None:
+            if await actor.has_team_roles(problem_set.team_id, level=RoleLevel.ADMIN):
+                return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+            return AccessDecision.deny(message="无权限：题单不可见")
         if manage:
             return AccessDecision(capabilities=frozenset({Capability.MANAGE}))
+
+        if problem_set.status == ProblemSetStatus.ARCHIVED:
+            return AccessDecision.deny(message="无权限：题单不可见")
 
         is_owner = actor.user is not None and actor.user.id == problem_set.owner_id
         if problem_set.team_id is not None:

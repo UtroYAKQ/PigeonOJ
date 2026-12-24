@@ -21,6 +21,7 @@ from app.access.context import (
     team_level,
     team_role_allows,
 )
+from app.access.grant import ProblemGrant
 from app.access.decision import AccessDecision
 from app.access.filters import ProblemVisibilityFilter
 from app.access.policies import (
@@ -34,6 +35,7 @@ from app.access.policies import (
     SolutionPolicy,
     TeamPolicy,
 )
+from app.access.policies.contest import contest_phase
 from app.access.policy import (
     PolicySet,
     ResourcePolicy,
@@ -45,6 +47,7 @@ from app.access.policy import (
 )
 
 __all__ = [
+    "ProblemGrant",
     "AccessDecision",
     "AccessField",
     "AccessRequest",
@@ -71,6 +74,7 @@ __all__ = [
     "ScopePolicy",
     "SolutionPolicy",
     "TeamPolicy",
+    "contest_phase",
     "org_level",
     "org_role_allows",
     "require",

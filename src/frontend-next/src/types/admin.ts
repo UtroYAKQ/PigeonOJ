@@ -28,7 +28,7 @@ export interface AdminSubmission {
   homework_title: string | null
   is_late: boolean
   /** 提交入口，沿用历史字段名 */
-  problem_scope: 'global' | 'team' | 'org'
+  problem_scope: 'global' | 'team' | 'org' | 'personal'
   team_name: string | null
   org_name: string | null
   user_id: string

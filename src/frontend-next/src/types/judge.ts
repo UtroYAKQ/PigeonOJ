@@ -19,6 +19,7 @@ export interface Submission {
   id: string
   problem_id?: string
   problem_title?: string | null
+  context_type?: string
   user_id?: string | null
   nickname?: string | null
   language?: string
@@ -59,6 +60,7 @@ export interface SubmissionListQuery {
 
 /** 题目管理视角的提交列表项（题目管理角色可见全员提交，含提交人昵称） */
 export interface ProblemSubmissionItem {
+  can_view_code: boolean
   id: string
   user_id: string
   nickname: string

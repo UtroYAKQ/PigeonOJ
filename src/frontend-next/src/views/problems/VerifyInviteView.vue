@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, LogIn } from '@lucide/vue'
 
-import { createSubmission, runProblemCode } from '@/api/judge'
+import { createSubmission, runProblemCode, listMyVerificationSubmissions } from '@/api/judge'
 import { resolveVerifyInvite } from '@/api/problems'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import BrandMark from '@/layout/BrandMark.vue'
@@ -19,7 +19,7 @@ import { useSelfTest } from '@/composables/useSelfTest'
 import { readPreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
-import type { ProblemLanguage } from '@/types'
+import type { ProblemLanguage, SubmissionListQuery } from '@/types'
 
 type InviteResolution = Awaited<ReturnType<typeof resolveVerifyInvite>>
 
@@ -48,6 +48,13 @@ const problem = computed(() =>
   invite.value ? { ...invite.value, id: invite.value.problem_id, title: invite.value.problem_title } : null,
 )
 const submissionsOpen = ref(false)
+
+async function loadMySubmissions(query: SubmissionListQuery) {
+  const resolved = invite.value
+  if (!resolved) throw new Error(t('problems.detail.loadFailed'))
+  return listMyVerificationSubmissions(resolved.problem_id, query, token.value)
+}
+
 const { selfTestInput, selfTesting, selfTestResult, runSelfTest } = useSelfTest(
   () => invite.value?.problem_id ?? '',
   { runner: (payload) => runProblemCode({ ...payload, invite_token: token.value }) },
@@ -166,6 +173,7 @@ async function submit(): Promise<void> {
         v-model:open="submissionsOpen"
         :problem-id="problem.id"
         :submissions-base="`/problems/${problem.id}`"
+        :load-page="loadMySubmissions"
       />
     </template>
   </div>

@@ -63,6 +63,7 @@ const statusOptions = computed(() =>
 
 const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: string; tone: TagType }> =
   {
+    personal: { labelKey: 'admin.submissions.scopePersonal', tone: 'info' },
     global: { labelKey: 'admin.submissions.scopeGlobal', tone: 'info' },
     team: { labelKey: 'admin.submissions.scopeTeam', tone: 'primary' },
     org: { labelKey: 'admin.submissions.scopeOrg', tone: 'warning' },
@@ -70,7 +71,7 @@ const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: str
 
 /** 提交来源筛选项（与行内来源徽标同一套文案） */
 const problemScopeOptions = (
-  ['global', 'team', 'org'] as Array<AdminSubmission['problem_scope']>
+  ['global', 'team', 'org', 'personal'] as Array<AdminSubmission['problem_scope']>
 ).map((value) => ({ value, label: t(problemScopeMeta[value].labelKey) }))
 
 const submitTypes = [

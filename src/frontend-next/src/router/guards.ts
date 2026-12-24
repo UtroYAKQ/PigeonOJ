@@ -11,22 +11,14 @@ function translate(key: string): string {
   return (i18n as unknown as { global: { t: (key: string) => string } }).global.t(key)
 }
 
-const contestGateCache = new Map<string, { until: number; locked: boolean }>()
-
 async function isContestSolutionLocked(to: RouteLocationNormalized): Promise<boolean> {
   if (!to.meta.contestGate) return false
   const contestId = String(to.params.cid ?? '')
   if (!contestId) return false
   const teamId = to.params.teamId ? String(to.params.teamId) : ''
-  const key = `${teamId}:${contestId}`
-  const now = Date.now()
-  const cached = contestGateCache.get(key)
-  if (cached && cached.until > now) return cached.locked
   try {
     const contest = teamId ? await getTeamContest(teamId, contestId) : await getContest(contestId)
-    const locked = contest.status !== 'finished' && Date.parse(contest.end_time) > now
-    contestGateCache.set(key, { until: now + (locked ? 15000 : 60000), locked })
-    return locked
+    return contest.status !== 'finished'
   } catch {
     return false
   }

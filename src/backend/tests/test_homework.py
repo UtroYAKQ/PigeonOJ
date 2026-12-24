@@ -4,6 +4,7 @@ from uuid import UUID
 from app.core.database import SessionLocal
 from app.models.judge import Submission
 from app.models.team import Homework
+from .test_team_endpoints import _seed_org_problem
 from .test_org_problem_set import _create_org_set, _put_items
 from .test_team_problem_set_board import (
     _approve_all, _create_team, _org_admin_headers, _seed_problem, _user_headers,
@@ -260,3 +261,21 @@ async def test_admin_homeworks(client, admin_headers):
     assert (await client.post(f"/api/v1/admin/teams/{team}/disband", headers=admin_headers)).json()["code"] == 0
     assert (await client.patch(detail, headers=admin_headers, json={"allow_late": True})).json()["code"] == 3002
     assert (await client.get(detail, headers=admin_headers)).json()["data"]["team_status"] == "disbanded"
+
+
+async def test_homework_template_needs_team_reference(client):
+    email = "template-hw@pigeonoj.dev"
+    owner, org = await _org_admin_headers(client, email, "教练")
+    team = await _create_team(client, owner, org, "练习")
+    root = f"/api/v1/teams/{team}"
+    pid = await _seed_org_problem("组织题", org_id=org, owner_email=email)
+    source = await _create_org_set(client, owner, org, "预设")
+    assert (await _put_items(client, owner, org, source, [pid]))["code"] == 0
+    body = {"title": "作业", "org_set_id": source,
+            "due_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}
+    tasks = root + "/homeworks"
+    assert (await client.post(tasks, headers=owner, json=body)).json()["code"] == 3002
+    assert (await client.get(tasks, headers=owner)).json()["data"]["total"] == 0
+    ref = await client.post(root + "/problems/references", headers=owner, json={"problem_id": pid})
+    assert ref.json()["code"] == 0
+    assert (await client.post(tasks, headers=owner, json=body)).json()["code"] == 0

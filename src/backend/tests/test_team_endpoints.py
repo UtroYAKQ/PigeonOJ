@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid as uuid_mod
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
 
 import httpx
 from sqlalchemy import func, select
@@ -17,8 +18,11 @@ from app.core.database import SessionLocal
 from app.models.contest import Contest
 from app.models.judge import Submission
 from app.models.problem import Problem, TestCase
+from app.models.problem_set import ProblemSet
 from app.models.team import Team, TeamProblemRef
 from app.models.user import User
+from app.schemas.judge import SelfTestResultOut
+from app.services.judge import GatewaySubmissionDispatcher, SelfTestService
 
 from .conftest import api_login, create_org, register_user
 
@@ -502,7 +506,7 @@ async def test_team_problem_list_publish_states_without_draft_box(
 
 
 async def test_team_problem_set_lifecycle(
-    client: httpx.AsyncClient, admin_headers: dict[str, str]
+    client: httpx.AsyncClient, admin_headers: dict[str, str], monkeypatch
 ) -> None:
     """团队题单：成员创建 2003；管理员创建 / 编排 / 下线；编排候选 = 本团队题 ∪ 全站公开
     （组织题须先引用；本人私有分支随个人出题取消移除）；团队题单不进题单中心；成员可见详情。"""
@@ -596,6 +600,43 @@ async def test_team_problem_set_lifecycle(
     resp = await client.get(f"/api/v1/teams/{team_id}/problem-sets", headers=member)
     assert resp.json()["code"] == 0
     assert resp.json()["data"]["total"] == 1
+
+    # 归档不会撤销其他合法题目来源，但题单上下文只能由当前团队管理者访问。
+    root = f"/api/v1/teams/{team_id}/problem-sets"
+    archived_root = f"{root}/{team_set_id}"
+    for path in (archived_root, f"{archived_root}/problems/{pub}", f"{archived_root}/board",
+                 f"{archived_root}/submissions", f"{archived_root}/submissions/{uuid_mod.uuid4()}"):
+        assert (await client.get(path, headers=member)).json()["code"] == 2003
+    for suffix in ("run-code", "submissions"):
+        denied = await client.post(f"{archived_root}/problems/{pub}/{suffix}",
+                                   json={"language": "cpp17", "code": "int main(){}"}, headers=member)
+        assert denied.json()["code"] == 2003, denied.text
+    hidden = await client.get(f"{root}?status=archived", headers=member)
+    assert all(row["id"] != team_set_id for row in hidden.json()["data"]["items"])
+    visible = await client.get(f"{root}?status=archived", headers=mentor)
+    assert any(row["id"] == team_set_id for row in visible.json()["data"]["items"])
+    for path in (archived_root, f"{archived_root}/problems/{pub}", f"{archived_root}/board",
+                 f"{archived_root}/submissions"):
+        assert (await client.get(path, headers=mentor)).json()["code"] == 0
+    assert (await client.get(archived_root, headers=admin_headers)).json()["code"] == 2003
+    assert (await client.get(f"{root}/{active_set_id}/problems/{pub}", headers=member)).json()["code"] == 0
+    assert (await client.get(f"/api/v1/problems/{pub}", headers=member)).json()["code"] == 0
+
+    run_once = AsyncMock(return_value=SelfTestResultOut(status="accepted", output="", time_used_ms=1))
+    monkeypatch.setattr(SelfTestService, "run_once", run_once)
+    async def commit_only(self, submission):
+        await self.db.commit()
+    monkeypatch.setattr(GatewaySubmissionDispatcher, "dispatch", commit_only)
+    payload = {"language": "cpp17", "code": "int main(){}"}
+    for suffix in ("run-code", "submissions"):
+        reply = await client.post(f"{archived_root}/problems/{pub}/{suffix}", json=payload, headers=mentor)
+        assert reply.json()["code"] == 0, reply.text
+    run_once.assert_awaited_once()
+    async with SessionLocal() as db:
+        row = await db.get(ProblemSet, uuid_mod.UUID(team_set_id))
+        row.status = "active"
+        await db.commit()
+    assert (await client.get(archived_root, headers=member)).json()["code"] == 0
 
 
 async def test_team_problem_set_always_team_visible(client: httpx.AsyncClient) -> None:
@@ -941,6 +982,19 @@ async def test_registered_member_org_problem_across_team_contexts(client):
         record = await db.get(Submission, uuid_mod.UUID(result.json()["data"]["submission_id"]))
         assert record.context_type == "team" and str(record.context_team_id) == tid
         assert str(record.context_org_id) == org
+
+    # 题目管理权仅允许查看摘要。团队管理者只能在本团队题单内查阅团队练习。
+    sid = result.json()["data"]["submission_id"]
+    management = f"/api/v1/problems/{pid}/submissions"
+    assert (await client.get(management + "/" + sid, headers=mentor)).json()["code"] == 3001
+    assert (await client.get(training + "/submissions/" + sid, headers=mentor)).json()["code"] == 0
+    personal = f"/api/v1/users/me/problems/{pid}/submissions"
+    retry = await client.post(personal, headers=member, json=body)
+    personal_id = retry.json()["data"]["submission_id"]
+    for base in (management, training + "/submissions"):
+        rows = (await client.get(base, headers=mentor)).json()["data"]["items"]
+        assert [row["id"] for row in rows] == [sid]
+        assert (await client.get(base + "/" + personal_id, headers=mentor)).json()["code"] == 3001
 
     result = await client.post(team + "/contests", headers=mentor, json=_future_contest_body(pid))
     cid = result.json()["data"]["id"]

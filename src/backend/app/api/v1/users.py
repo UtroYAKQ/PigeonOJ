@@ -14,6 +14,7 @@ from app.api.deps import (
     CommunityServiceDep,
     UserEntryServiceDep,
     UserServiceDep,
+    ProblemServiceDep,
     get_bearer_token,
     get_current_token_hash,
     get_current_user,
@@ -148,11 +149,12 @@ async def get_me(
 
 @_users.get("/me/stats", response_model=ApiResponse[UserStatsOut])
 async def get_my_stats(
+    problems: ProblemServiceDep,
     service: UserServiceDep,
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[UserStatsOut]:
     """个人做题统计：汇总 + 近一年每日活跃（热力图）。"""
-    return ok(await service.get_stats(current_user))
+    return ok(await service.get_stats(current_user, problems))
 
 
 @_users.get("/me/problems/{problem_id}", response_model=ApiResponse[ProblemDetail])

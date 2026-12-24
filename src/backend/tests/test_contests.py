@@ -1726,6 +1726,14 @@ async def test_contest_problem_hides_tags_until_finished(admin_headers, client: 
         row.status = "finished"
         await db.commit()
     resp = await client.get(f"/api/v1/contests/{cid}/problems/{p1}", headers=user_headers)
+    assert resp.json()["data"]["tags"] == []  # 持久状态提前更新不能开放标签
+
+    async with SessionLocal() as db:
+        row = await db.get(Contest, uuid_mod.UUID(cid))
+        row.status = "running"  # 巡检还没更新，但服务器时间已进入赛后
+        row.end_time = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await db.commit()
+    resp = await client.get(f"/api/v1/contests/{cid}/problems/{p1}", headers=user_headers)
     assert resp.json()["code"] == 0, resp.text
     assert [t["name"] for t in resp.json()["data"]["tags"]] == ["动态规划"]
 

@@ -5,8 +5,9 @@ import uuid
 
 from sqlalchemy import select
 
+from app.access import Action, ProblemGrant
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
-from app.enums import SubmitType
+from app.repositories.submission import learning_history
 from app.models.judge import Submission
 from app.models.problem import UserProblemBookmark
 from app.models.user import User
@@ -18,13 +19,19 @@ class UserProblemEntryCases:
         self, user: User, problem_id: uuid.UUID
     ) -> ProblemDetail:
         """本人提交过或收藏过的题目详情（错题本 / 最近提交的个人入口）。"""
+        await self.require_interaction(user, problem_id)
+        return await self._require_problem_detail().practice_detail(user, problem_id)
+
+    async def practice_grant(self, user: User, problem_id: uuid.UUID, action: Action) -> ProblemGrant:
+        await self.require_interaction(user, problem_id)
+        return await self._require_problem_detail().practice_grant(user, problem_id, action)
+
+    async def require_interaction(self, user: User, problem_id: uuid.UUID) -> None:
         owned_submission = await self.db.scalar(
             select(Submission.id)
             .where(
-                Submission.user_id == user.id,
+                *learning_history(user.id),
                 Submission.problem_id == problem_id,
-                Submission.contest_phase.is_distinct_from("pre"),
-                Submission.submit_type != SubmitType.VERIFY,
             )
             .limit(1)
         )
@@ -39,5 +46,3 @@ class UserProblemEntryCases:
             )
             if bookmarked is None:
                 raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-
-        return await self._require_problem_detail().practice_detail(user, problem_id)

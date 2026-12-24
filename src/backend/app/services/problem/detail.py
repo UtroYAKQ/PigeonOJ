@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
+from app.enums import ProblemStatus, ProblemVisibility
 from app.models.problem import Problem
 from app.repositories.problem import ProblemRepository
 from app.schemas.problem import ProblemDetail, SampleOut, TagPublic
@@ -31,7 +32,9 @@ class ProblemDetailData:
     decision: AccessDecision | None = None
 
 
-def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
+def to_problem_detail(
+    detail: ProblemDetailData, *, direct_editorial_only: bool = False,
+) -> ProblemDetail:
     """题目详情装配：ProblemDetailData → 响应契约（测试点 / 题解仅管理角色可见）。
 
     题库路由（GET /problems/{id}）与题单路由（GET /problem-sets/{id}/problems/{pid}）共用，
@@ -42,6 +45,13 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
     """
     problem = detail.problem
     content = detail.content or problem
+    # 团队的题库引用并不赋予裸路径读取题解权限。管理者与公开题仍可查看，
+    # 其余仅依赖团队引用的成员不显示无法使用的源题解入口。
+    can_view_editorial = not direct_editorial_only or detail.can_manage or (
+        problem.status == ProblemStatus.PUBLISHED
+        and problem.org_id is None
+        and problem.visibility == ProblemVisibility.PUBLIC
+    )
     return ProblemDetail(
         id=problem.id,
         title=content.title,
@@ -76,9 +86,8 @@ def to_problem_detail(detail: ProblemDetailData) -> ProblemDetail:
         ),
         can_manage=detail.can_manage,
         can_view_editorial=(
-            detail.decision.entry_visible(Action.VIEW_EDITORIAL)
-            if detail.decision is not None
-            else True
+            can_view_editorial
+            and (detail.decision is None or detail.decision.entry_visible(Action.VIEW_EDITORIAL))
         ),
         needs_reverification=bool(detail.needs_reverification),
         case_status=content.case_status,

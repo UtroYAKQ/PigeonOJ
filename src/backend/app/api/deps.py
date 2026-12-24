@@ -232,6 +232,7 @@ def get_contest_service(
     problems: ProblemServiceDep,
     roles: RoleServiceDep,
     dispatcher: SubmissionDispatcherDep,
+    self_test: SelfTestServiceDep,
 ) -> ContestService:
     """比赛服务：判题上下文端口（ContestSubmissionPort）、题库详情 / 角色端口 / 派发端口装配。"""
     return ContestService(
@@ -242,6 +243,7 @@ def get_contest_service(
         submission_detail=submissions,
         team_roles=roles,
         config=config,
+        self_test=self_test,
     )
 
 

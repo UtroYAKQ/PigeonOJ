@@ -79,6 +79,7 @@
       ownerLabel: 'Created by {name}',
       ownerLabelPlain: 'Created by',
       progressTitle: 'My progress',
+      allSourceProgressTitle: 'My progress (all sources)',
       progressText: '{done} / {total} solved',
       unsaved: 'Unsaved changes',
       discard: 'Discard changes',
@@ -90,7 +91,7 @@
       leave: 'Leave',
     },
     board: {
-      tab: 'Leaderboard',
+      tab: 'Team leaderboard',
       rank: 'Rank',
       user: 'User',
       totalScore: 'Total',

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { KeyRound, Loader2 } from '@lucide/vue'
 
 import { getOrgProblem } from '@/api/orgs'
+import { listMyVerificationSubmissions } from '@/api/judge'
 import {
   applyTestCases,
   getProblem,
@@ -315,6 +316,7 @@ onMounted(() => {
       v-model:open="subsOpen"
       :problem-id="problemId"
       :submissions-base="problemBase"
+      :load-page="(query) => listMyVerificationSubmissions(problemId, query)"
     />
 
     <VerifyInviteDialog v-model:open="inviteOpen" :problem-id="problemId" />

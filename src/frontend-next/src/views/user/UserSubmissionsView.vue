@@ -91,7 +91,7 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
         class: 'text-muted-foreground',
         title: t('wrongBook.lockedHint'),
         onClick: (event: MouseEvent) => event.stopPropagation(),
-      }, [row.problem_title, ' · ', t('wrongBook.locked')]) : h(
+      }, [t('wrongBook.locked')]) : h(
         'button',
         {
           type: 'button',
@@ -102,8 +102,19 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
             openProblem(row)
           },
         },
-        [h(OverflowText, { text: row.problem_title, focusable: false })],
+        [h(OverflowText, { text: row.problem_title ?? '', focusable: false })],
       ),
+  },
+  {
+    key: 'context_type',
+    title: t('admin.submissions.problemSource'),
+    width: '120px',
+    cell: (row) => {
+      if (row.submit_type === 'homework') return t('teams.hw.title')
+      if (row.contest_phase) return t(`teams.hw.${row.contest_phase}`)
+      const label = { personal: 'scopePersonal', global: 'scopeGlobal', team: 'scopeTeam', org: 'scopeOrg' }
+      return t(`admin.submissions.${label[row.context_type]}`)
+    },
   },
   {
     key: 'status',

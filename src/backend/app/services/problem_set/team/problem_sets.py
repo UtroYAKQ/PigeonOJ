@@ -37,7 +37,7 @@ from app.schemas.problem_set import (
     TeamSetSubmissionItem,
 )
 from app.schemas.team import TeamProblemSetCreate, TeamProblemSetImport
-from app.access import require_org_role
+from app.access import AccessRequest, Action, PolicySet, ProblemGrant, ProblemSetPolicy, require, require_org_role
 from app.services.problem import to_problem_detail
 from app.services.problem_set.arrange import apply_page_arrange
 from app.services.team.scope import TeamScopedCases
@@ -65,10 +65,9 @@ class TeamProblemSetCases(TeamScopedCases):
         problem_id: uuid.UUID, body: object,
     ) -> object:
         """团队题单内自测：团队门控 + 题单归属校验后复用判题自测链路。"""
-        await self.require_member(user, team_id)
-        gates = await self._set_problem_gates(team_id, set_id, problem_id)
+        grant = await self._set_problem_grant(user, team_id, set_id, problem_id, Action.RUN)
         service = self._require_self_test()
-        order = await service.create_order(user, problem_id, body, gates=gates)
+        order = await service.create_order(user, problem_id, body, grant=grant)
         return await service.run_once(order, user.id)
 
     # ---------------- 团队题单 ----------------
@@ -86,6 +85,8 @@ class TeamProblemSetCases(TeamScopedCases):
         """团队题单列表：成员可见全部 team_visible 题单（团队题单恒 team_visible）；
         默认仅未下线；status 显式传入时按值过滤（团队管理视图）。"""
         await self.require_member(user, team_id)
+        if status not in (None, ProblemSetStatus.ACTIVE) and not await self.is_manager(user, team_id):
+            status = None
         rows, total = await self.set_repo.list_team(
             team_id,
             keyword=keyword,
@@ -265,6 +266,14 @@ class TeamProblemSetCases(TeamScopedCases):
             raise APIError(RESOURCE_NOT_FOUND, "题单不在该团队中", 404)
         return problem_set
 
+    async def _visible_team_set(self, user: User, team_id: uuid.UUID, set_id: uuid.UUID) -> ProblemSet:
+        await self.require_member(user, team_id)
+        problem_set = await self._team_set_or_404(team_id, set_id)
+        await require(PolicySet(ProblemSetPolicy()), AccessRequest(
+            actor=await self._actor_for(user), resource=problem_set, action=Action.VIEW,
+        ))
+        return problem_set
+
     async def get_set_detail(
         self,
         user: User,
@@ -277,31 +286,29 @@ class TeamProblemSetCases(TeamScopedCases):
         """团队题单详情（团队上下文统一入口）：成员门 + 归属校验后
         复用题单详情装配（条目按 sort_order 分页、作答状态、owner_name）；
         不再走 /problem-sets/{id} 统一端点。"""
-        await self.require_member(user, team_id)
-        problem_set = await self._team_set_or_404(team_id, set_id)
+        problem_set = await self._visible_team_set(user, team_id, set_id)
         return await self.problem_sets.get_detail_for_team(
             problem_set, user, page=page, page_size=page_size
         )
 
-    async def _set_problem_gates(
-        self, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
-    ) -> frozenset[str]:
-        problem_set = await self._team_set_or_404(team_id, set_id)
+    async def _set_problem_grant(
+        self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID, action: Action
+    ) -> ProblemGrant:
+        problem_set = await self._visible_team_set(user, team_id, set_id)
         if await self.set_repo.get_item(problem_set.id, problem_id) is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该题单中", 404)
-        return await self.distributed_problem_gates(team_id, problem_id)
+        return await self.distributed_problem_grant(user, team_id, problem_id, action)
 
     async def get_set_problem_detail(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
     ) -> ProblemDetail:
         """团队题单内题目详情（团队上下文统一入口）：成员门 + 归属校验
         （题目属于该题单）后复用题库详情装配（私有题豁免同题单统一端点口径）。"""
-        await self.require_member(user, team_id)
-        gates = await self._set_problem_gates(team_id, set_id, problem_id)
+        grant = await self._set_problem_grant(user, team_id, set_id, problem_id, Action.VIEW)
         detail = await self.problems.get_detail(
-            problem_id, user, gates=gates
+            problem_id, user, grant=grant
         )
-        return to_problem_detail(detail)
+        return to_problem_detail(detail, direct_editorial_only=True)
 
     async def create_set_submission(
         self,
@@ -314,8 +321,7 @@ class TeamProblemSetCases(TeamScopedCases):
         code: str,
     ) -> SubmissionCreatedResponse:
         """团队题单内交题（团队上下文统一入口）：成员门 + 归属校验 → 创建提交 → commit → 派发。"""
-        await self.require_member(user, team_id)
-        gates = await self._set_problem_gates(team_id, set_id, problem_id)
+        grant = await self._set_problem_grant(user, team_id, set_id, problem_id, Action.SUBMIT)
         team = await self.teams.get_team_or_404(team_id)
         submission = await self.submissions.create(
             user=user,
@@ -323,7 +329,7 @@ class TeamProblemSetCases(TeamScopedCases):
             context_type=SubmissionContextType.TEAM,
             context_org_id=team.org_id,
             context_team_id=team_id,
-            gates=gates,  # 团队门控（成员 + 归属）已通过，豁免题库可见性
+            grant=grant,  # 团队门控（成员 + 归属）已通过，豁免题库可见性
         )
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(
@@ -428,8 +434,7 @@ class TeamProblemSetCases(TeamScopedCases):
         成员单题取最高分，总分 = 各题最高分之和；未提交的题分数为 None。
         只装配当前页成员，避免全量矩阵响应。
         """
-        await self.require_member(user, team_id)
-        problem_set = await self._team_set_or_404(team_id, set_id)
+        problem_set = await self._visible_team_set(user, team_id, set_id)
         items = await self.set_repo.list_items_with_problem(problem_set.id)
         problems = [
             TeamSetBoardProblem(

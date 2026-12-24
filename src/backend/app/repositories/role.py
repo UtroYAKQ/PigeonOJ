@@ -86,6 +86,22 @@ class RoleRepository:
 
     # ---- 团队作用域授权（scope='team'、object_id=team_id，docs/contracts.md §6） ----
 
+    @staticmethod
+    def active_team_roles(user_id: uuid.UUID):
+        return (
+            select(UserRole.object_id, Role.code)
+            .join(Role, Role.id == UserRole.role_id)
+            .join(Team, Team.id == UserRole.object_id)
+            .join(TeamMember, TeamMember.team_id == Team.id)
+            .where(
+                Team.status == TeamStatus.ACTIVE,
+                TeamMember.user_id == user_id,
+                TeamMember.status == TeamMemberStatus.ACTIVE,
+                UserRole.user_id == user_id,
+                UserRole.scope == UserRoleScope.TEAM,
+            )
+        )
+
     async def get_team_role_codes(self, user_id: uuid.UUID, team_id: uuid.UUID) -> list[str]:
         """单团队和批量授权共用有效成员判定。"""
         roles = await self.get_team_roles_for_teams(user_id, [team_id])
@@ -97,20 +113,7 @@ class RoleRepository:
         """批量读取用户在多个团队的角色（我的团队列表一次查询，避免 N+1）。"""
         if not team_ids:
             return {}
-        stmt = (
-            select(UserRole.object_id, Role.code)
-            .join(Role, Role.id == UserRole.role_id)
-            .join(Team, Team.id == UserRole.object_id)
-            .join(TeamMember, TeamMember.team_id == Team.id)
-            .where(
-                Team.status == TeamStatus.ACTIVE,
-                TeamMember.user_id == user_id,
-                TeamMember.status == TeamMemberStatus.ACTIVE,
-                UserRole.user_id == user_id,
-                UserRole.scope == UserRoleScope.TEAM,
-                UserRole.object_id.in_(team_ids),
-            )
-        )
+        stmt = self.active_team_roles(user_id).where(UserRole.object_id.in_(team_ids))
         result: dict[uuid.UUID, set[str]] = {tid: set() for tid in team_ids}
         for team_id, code in (await self.db.execute(stmt)).all():
             if team_id in result:

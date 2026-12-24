@@ -18,6 +18,7 @@ class SubmissionContextType(StrEnum):
     题目自身归属（全站/组织）由 problems.org_id 表达，不由此字段重复。
     """
 
+    PERSONAL = "personal"
     GLOBAL = "global"
     ORG = "org"
     TEAM = "team"

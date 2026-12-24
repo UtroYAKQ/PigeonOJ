@@ -218,6 +218,7 @@ export default {
       loadFailed: '加载题目失败',
       submitFailed: '提交失败',
       submit: '提交代码',
+      submitPersonal: '提交为个人练习',
       bookmark: '加入错题本',
       bookmarked: '已在错题本',
       bookmarkAdded: '已加入错题本',

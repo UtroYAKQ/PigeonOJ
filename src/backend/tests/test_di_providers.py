@@ -55,8 +55,8 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
         submissions = get_submission_service(db, problems, dispatcher, config)
         teams = get_team_service(db, config)
         problem_sets = get_problem_set_service(db, problems, roles, submissions, dispatcher)
-        contests = get_contest_service(db, config, submissions, problems, roles, dispatcher)
         self_test = get_self_test_service(db, config)
+        contests = get_contest_service(db, config, submissions, problems, roles, dispatcher, self_test)
         problem_team = get_problem_team_cases(
             db, problems, teams, submissions, roles, self_test, dispatcher
         )
@@ -78,6 +78,7 @@ async def test_provider_factories_wire_collaborators_on_shared_session() -> None
 
         assert contests._submitter is submissions
         assert contests._dispatcher is dispatcher
+        assert contests._self_test is self_test
         assert contests._problem_detail is problems
         assert contests._submission_detail is submissions
         assert contests._team_roles is roles

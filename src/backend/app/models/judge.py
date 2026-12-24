@@ -119,6 +119,7 @@ AND contest_id IS NULL AND verification_id IS NULL) OR
             name="ck_submissions_verify_has_verification",
         ),
         CheckConstraint(
+            "(context_type = 'personal' AND submit_type = 'practice' AND context_team_id IS NULL AND context_org_id IS NULL AND contest_id IS NULL AND homework_id IS NULL AND verification_id IS NULL) OR "
             "(context_type = 'global' AND context_org_id IS NULL AND context_team_id IS NULL) OR "
             "(context_type = 'org' AND context_org_id IS NOT NULL AND context_team_id IS NULL) OR "
             "(context_type = 'team' AND context_team_id IS NOT NULL)",

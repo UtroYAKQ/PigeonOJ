@@ -9,6 +9,7 @@ from sqlalchemy import Row, and_, case, delete, distinct, false, func, or_, sele
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.enums import (
+    ContestStatus,
     ContestType,
     ContestVisibility,
     ProblemStatus,
@@ -28,6 +29,17 @@ from app.models.problem import Problem
 from app.models.team import TeamMember
 from app.models.user import User
 from app.repositories.problem import same_org_reference, team_arrangeable
+from app.utils.datetime import utcnow
+
+
+def _phase_filter(status: str, now: datetime):
+    if status == ContestStatus.SCHEDULED:
+        return Contest.start_time > now
+    if status == ContestStatus.RUNNING:
+        return and_(Contest.start_time <= now, Contest.end_time > now)
+    if status == ContestStatus.FINISHED:
+        return Contest.end_time <= now
+    return false()
 
 
 def _has_current_invite_grant(user_id: uuid.UUID):
@@ -121,12 +133,12 @@ class ContestRepository:
 
 
     async def list_public(
-        self, *, page: int, page_size: int, status: str | None, keyword: str | None = None
+        self, *, page: int, page_size: int, status: str | None, keyword: str | None = None, now: datetime | None = None
     ) -> tuple[list[Contest], int]:
         """比赛中心：仅公开比赛，可按状态过滤与名称关键字搜索，开赛时间倒序。"""
         conditions = [Contest.contest_type == ContestType.PUBLIC, Contest.visibility == ContestVisibility.LISTED]
         if status:
-            conditions.append(Contest.status == status)
+            conditions.append(_phase_filter(status, now or utcnow()))
         if keyword:
             conditions.append(Contest.title.ilike(f"%{keyword}%"))
         total = (
@@ -189,13 +201,14 @@ class ContestRepository:
         status: str | None,
         keyword: str | None = None,
         include_unlisted: bool = False,
+        now: datetime | None = None,
     ) -> tuple[list[Contest], int]:
         """团队比赛列表（docs/contracts.md §6.4）：本团队全部状态比赛，开赛时间倒序。"""
         conditions: list = [Contest.contest_type == ContestType.TEAM, Contest.team_id == team_id]
         if not include_unlisted:
             conditions.append(Contest.visibility == ContestVisibility.LISTED)
         if status:
-            conditions.append(Contest.status == status)
+            conditions.append(_phase_filter(status, now) if now is not None else Contest.status == status)
         if keyword:
             conditions.append(Contest.title.ilike(f"%{keyword}%"))
         total = (

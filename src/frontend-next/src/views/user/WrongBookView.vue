@@ -3,12 +3,13 @@
  * 错题本（/user/wrong-book）：个人中心子页，展示当前用户收藏的题目和锁定记录。
  * 列表展示（沿用题库列表的列驱动表格范式），名称搜索，点击行进入题目详情。
  */
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { LockKeyhole } from '@lucide/vue'
+import { LockKeyhole, Trash2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import { TooltipHint } from '@/components/ui/tooltip'
 import { listBookmarks, removeBookmark } from '@/api/problems'
 
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
@@ -22,6 +23,7 @@ import { renderSolveMark } from '@/utils/solveMark'
 import type { BookmarkItem } from '@/types'
 
 const router = useRouter()
+const refreshStats = inject<() => Promise<void>>('refreshStats')
 const { t } = useI18n()
 
 const loading = ref(false)
@@ -82,6 +84,7 @@ function onPageSizeChange(value: number): void {
 async function removeLocked(row: BookmarkItem): Promise<void> {
   try {
     await removeBookmark(row.id)
+    void refreshStats?.()
     if (rows.value.length === 1 && page.value > 1) {
       changePage(page.value - 1)
       sync()
@@ -105,7 +108,7 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     width: '60px',
     title: t('action.status'),
     cell: (row) => row.locked
-      ? h(LockKeyhole, { class: 'mx-auto size-4 text-muted-foreground', 'aria-label': t('wrongBook.locked') })
+      ? h(LockKeyhole, { class: 'size-3.5 text-muted-foreground', 'aria-label': t('wrongBook.locked') })
       : renderSolveMark(t, row.solved),
   },
   {
@@ -113,10 +116,9 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     minWidth: 260,
     title: t('problems.list.name'),
     cell: (row) => row.locked
-      ? h('div', { class: 'py-1 text-muted-foreground' }, [
-          row.title,
-          h('p', { class: 'text-xs font-normal' }, t('wrongBook.lockedHint')),
-        ])
+      ? h(TooltipHint, { text: t('wrongBook.lockedHint') }, () =>
+          h('span', { class: 'text-muted-foreground font-normal' }, t('wrongBook.locked')),
+        )
       : row.title,
     cellClass: 'font-medium text-[13.5px] whitespace-normal break-words',
   },
@@ -125,15 +127,7 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     width: '176px',
     title: t('problems.list.tags'),
     cell: (row) => {
-      if (row.locked) {
-        return h(Button, {
-          variant: 'outline', size: 'sm',
-          onClick: (event: MouseEvent) => {
-            event.stopPropagation()
-            void removeLocked(row)
-          },
-        }, () => t('wrongBook.remove'))
-      }
+      if (row.locked) return '--'
       const items = row.tags ?? []
       if (!items.length) return '--'
       return h(
@@ -156,6 +150,21 @@ const columns = computed<AppTableColumn<BookmarkItem>[]>(() => [
     title: t('problems.list.passRate'),
     cell: (row) => passRate(row),
     cellClass: 'tabular-nums text-[12.5px] text-muted-foreground',
+  },
+  {
+    key: 'actions',
+    width: '48px',
+    title: '',
+    cellClass: 'text-muted-foreground',
+    cell: (row) => row.locked
+      ? h(TooltipHint, { text: t('wrongBook.remove') }, () => h(Button, {
+          variant: 'ghost', size: 'icon-xs', 'aria-label': t('wrongBook.remove'),
+          onClick: (event: MouseEvent) => {
+            event.stopPropagation()
+            void removeLocked(row)
+          },
+        }, () => h(Trash2, { class: 'size-3.5' })))
+      : null,
   },
 ])
 

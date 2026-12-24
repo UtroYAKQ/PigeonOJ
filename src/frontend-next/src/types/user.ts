@@ -94,7 +94,10 @@ export interface UserRecentSubmission {
   locked?: boolean
   id: string
   problem_id: string
-  problem_title: string
+  problem_title: string | null
+  context_type: 'personal' | 'global' | 'team' | 'org'
+  submit_type: string
+  contest_phase: string | null
   status: string
   language: string
   created_at: string

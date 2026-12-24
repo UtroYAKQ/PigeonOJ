@@ -170,7 +170,10 @@ class RecentSubmissionOut(BaseModel):
 
     id: str
     problem_id: str
-    problem_title: str
+    problem_title: str | None
+    context_type: str
+    submit_type: str
+    contest_phase: str | None
     status: str
     language: str
     created_at: str

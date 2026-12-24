@@ -5,7 +5,7 @@ import OverflowText from '@/components/common/OverflowText.vue'
  * 左右布局，左栏资料卡随高度撑满，右栏顶部 Tabs、下面 RouterView 内容。
  * 头像在左栏，点击换头像；不重复显示页面标题。
  */
-import { computed, onActivated, onMounted, provide, ref, watch } from 'vue'
+import { computed, onActivated, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -74,16 +74,23 @@ function readCachedFollows(userId: string): FollowCounts | null {
 const stats = ref<UserStats | null>(readCachedStats(userStore.user?.id ?? ''))
 const follows = ref<FollowCounts | null>(readCachedFollows(userStore.user?.id ?? ''))
 provide('userStats', stats)
-onMounted(async () => {
+let statsRequest = 0
+async function refreshStats() {
+  const request = ++statsRequest
   const userId = userStore.user?.id
   if (!userId) return
   try {
     const data = await getMyStats()
+    if (request !== statsRequest || userId !== userStore.user?.id) return
     statsCache = { userId, data }
     stats.value = data
   } catch {
     // 统计接口失败时，左栏与主页热力图都降级为空态
   }
+}
+provide('refreshStats', refreshStats)
+watch(isContextPage, (fullScreen) => {
+  if (!fullScreen) void refreshStats()
 })
 
 async function loadFollowCounts(): Promise<void> {
@@ -104,6 +111,7 @@ async function loadFollowCounts(): Promise<void> {
 
 provide('refreshFollowCounts', loadFollowCounts)
 onActivated(() => {
+  void refreshStats()
   void loadFollowCounts()
 })
 
