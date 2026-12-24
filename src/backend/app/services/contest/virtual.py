@@ -1,8 +1,8 @@
-"""Scheduled virtual contests with shared timing and private submission details."""
+"""Scheduled virtual contests with shared timing and phase-scoped submission details."""
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
-from app.access import Action, Capability, ProblemPolicy, require_team_role
+from app.access import Action, Capability, ProblemPolicy, SubmissionScope, require_team_role
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ContestStatus, RegistrationStatus, SubmissionContextType,
@@ -27,6 +27,12 @@ def _status(session: VirtualSession, now: datetime) -> ContestStatus:
     if session.finished_at or now >= session.end_time:
         return ContestStatus.FINISHED
     return ContestStatus.SCHEDULED if now < session.start_time else ContestStatus.RUNNING
+
+
+def _submission_scope(status: ContestStatus, joined: bool) -> SubmissionScope:
+    if not joined or status == ContestStatus.SCHEDULED:
+        return "denied"
+    return "all" if status == ContestStatus.FINISHED else "own"
 
 
 def _summary(session, title, team_id, now, *, logo):
@@ -246,9 +252,12 @@ class VirtualCases:
         return SubmissionCreatedResponse(submission_id=str(submission.id), status=submission.status)
 
     async def virtual_result(self, user, cid, sid, record_id):
-        await self._session(cid, sid, participant=user.id)
+        session = await self._session(cid, sid, participant=user.id)
         await self._virtual_context(user, cid)
-        record = await self.virtual.detail(user.id, sid, record_id)
+        scope = _submission_scope(_status(session, utcnow()), True)
+        if scope == "denied":
+            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
+        record = await self.virtual.detail(sid, record_id, uid=user.id if scope == "own" else None)
         if not record:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return await self._require_submission_detail().build_detail(record)
@@ -279,7 +288,8 @@ class VirtualCases:
         freeze_time = (session.start_time + (contest.freeze_time - contest.start_time)
                        if contest.freeze_time else None)
         frozen = bool(summary.running and freeze_time and now >= freeze_time)
-        visible = joined and summary.status != ContestStatus.SCHEDULED
+        scope = _submission_scope(summary.status, joined)
+        visible = scope != "denied"
         detail = ContestDetail(
             id=cid, title=contest.title, description=contest.description, logo=contest.logo,
             contest_type=contest.contest_type, visibility=contest.visibility,
@@ -291,7 +301,7 @@ class VirtualCases:
             my_registration=RegistrationStatus.REGISTERED if joined else None,
             can_register=not joined and summary.status != ContestStatus.FINISHED,
             can_submit=joined and summary.running, can_view_problems=visible,
-            submissions_scope="own" if visible else "denied", server_now=now,
+            submissions_scope=scope, server_now=now,
         )
         if board_mode == "auto":
             board_mode = "room" if len(members) > 1 else "history"
@@ -311,16 +321,12 @@ class VirtualCases:
             detail.problems = _items_from_stats(problems, stats)
 
         if include_records:
-            items = {p.problem_id: p for p in detail.problems}
             state.records = [
-                ContestSubmissionItem(
-                    **record._mapping, nickname=user.nickname, letter=items[record.problem_id].letter,
-                    problem_title=items[record.problem_id].title,
-                )
-                for record in await self.virtual.records(user.id, sid)
+                ContestSubmissionItem.model_validate(record)
+                for record in await self.virtual.records(sid, uid=user.id if scope == "own" else None)
             ]
             state.pending = any(
-                record.status in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING)
+                record.user_id == user.id and record.status in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING)
                 for record in state.records
             )
         else:

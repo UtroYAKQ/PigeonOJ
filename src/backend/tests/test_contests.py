@@ -1886,7 +1886,13 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
         submission = await db.get(Submission, uuid_mod.UUID(response.json()["data"]["submission_id"]))
         assert str(submission.context_team_id) == tid and submission.context_type == "team"
         db.add(ContestRegistration(contest_id=uuid_mod.UUID(cid), user_id=uuid_mod.UUID(uid)))
+        session = await db.get(VirtualSession, uuid_mod.UUID(sid))
+        session.start_time -= timedelta(hours=3)
+        session.end_time -= timedelta(hours=3)
         await db.commit()
+    record_id = response.json()["data"]["submission_id"]
+    record_path = f"{root}/{sid}/submissions/{record_id}"
+    assert (await client.get(record_path, headers=user_headers)).json()["code"] == 0
 
     for locked in (False, True):
         if locked:
@@ -1896,6 +1902,7 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
             listing = await client.get("/api/v1/contests/me" + suffix, headers=user_headers)
             assert listing.json()["data"]["items"][0]["locked"] is locked
     assert (await client.get(f"{root}/{sid}", headers=user_headers)).json()["code"] == 2003
+    assert (await client.get(record_path, headers=user_headers)).json()["code"] == 2003
     detail = await client.get(f"/api/v1/teams/{tid}/contests/{cid}", headers=user_headers)
     assert detail.json()["code"] != 0
 
@@ -1993,7 +2000,33 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
         await db.commit()
     final = await state(user_headers)
     assert not final["frozen"] and final["rows"][0]["solved"] == 1
-    assert not final["records"] and final["detail"]["status"] == "finished"
-    assert final["detail"]["submissions_scope"] == "own"
+    assert final["detail"]["status"] == "finished"
+    assert final["detail"]["submissions_scope"] == "all"
+    assert final["records"] == own["records"]
+    assert final["records"][0]["nickname"] == own["me"]["nickname"]
     assert (await state(user_headers, **light))["detail"]["problems"] == final["detail"]["problems"]
+    shared = (await client.get(f"{path}/submissions/{record}", headers=user_headers)).json()
+    assert shared["code"] == 0 and shared["data"]["code"] == body["code"]
+    assert shared["data"]["user_id"] == own["me"]["user_id"]
     assert (await client.post(path + "/join", headers=admin_headers)).json()["code"] == 3002
+
+    # A user allowed to view the original contest is still not a room participant.
+    await register_user(client, "virtual-outsider@example.test", nickname="旁观者")
+    outsider = {"Authorization": f"Bearer {await api_login(client, 'virtual-outsider@example.test', 'Pass@123')}"}
+    outside = await state(outsider)
+    assert outside["detail"]["submissions_scope"] == "denied" and not outside["records"]
+    assert (await client.get(f"{path}/submissions/{record}", headers=outsider)).json()["code"] == 3001
+    assert (await client.post(path + "/join", headers=outsider)).json()["code"] == 3002
+
+    # A completed room grants no permission over records in another room, even for the same original.
+    other_session = (await create(start + timedelta(hours=4)))["data"]["id"]
+    other_path = f"{root}/{other_session}"
+    assert (await client.get(f"{other_path}/submissions/{record}", headers=user_headers)).json()["code"] == 3001
+    async with SessionLocal() as db:
+        session = await db.get(VirtualSession, uuid_mod.UUID(other_session))
+        session.start_time = now - timedelta(hours=4)
+        session.end_time = now - timedelta(hours=2)
+        await db.commit()
+    assert (await client.get(f"{other_path}/submissions/{record}", headers=user_headers)).json()["code"] == 3001
+    other_final = (await client.get(other_path, headers=user_headers)).json()["data"]
+    assert other_final["detail"]["submissions_scope"] == "all" and not other_final["records"]

@@ -136,7 +136,8 @@ async function refresh() {
     recordsReady.value = includeRecords
     state.value = data
     error.value = ''
-    nextPoll = pending.value
+    const recordsPending = includeRecords && data.records.some((r) => ['pending', 'judging'].includes(r.status))
+    nextPoll = pending.value || recordsPending
       ? Date.now() + JUDGING_POLL_MS
       : data.session.status === 'finished'
         ? Infinity
@@ -342,7 +343,7 @@ onBeforeUnmount(() => {
         :team-id="teamId"
         :context-base="route.path"
         active
-        :personal-records="state.records"
+        :virtual-records="state.records"
         @record="openRecords"
         @refresh="refresh"
       />
