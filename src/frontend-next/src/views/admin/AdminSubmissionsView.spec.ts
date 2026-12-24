@@ -10,7 +10,7 @@ vi.mock('@/api/admin', () => ({
   adminListSubmissions: async () => ({
     items: [
       {
-        id: 's1',
+        id: 'b1f01522-0000-4000-8000-000000000002',
         problem_id: 'd7ab5bb3-0000-4000-8000-000000000001',
         problem_title: 'A + B',
         problem_scope: 'global',
@@ -55,7 +55,10 @@ it('reserves space for the problem title before the source column on narrow scre
     expect(widths.map((w, index) => w.includes('cqi') ? index : -1).filter(i => i >= 0))
       .toEqual([2, 4, 5])
     const fixed = widths.filter(w => w.endsWith('px')).reduce((sum, w) => sum + parseFloat(w), 0)
+    expect(widths.slice(0, 2)).toEqual(['104px', '104px'])
     expect(parseFloat(table.style.minWidth) - fixed).toBe(548)
+    expect(table.querySelector('tbody td:nth-child(1)')?.textContent).toBe('#b1f01522')
+    expect(table.querySelector('tbody td:nth-child(2)')?.textContent).toBe('#d7ab5bb3')
   } finally {
     app.unmount()
     host.remove()

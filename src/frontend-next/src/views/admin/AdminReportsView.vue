@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CompactId from '@/components/common/CompactId.vue'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -125,10 +126,6 @@ function openTarget(report: Report): void {
 }
 
 
-function targetText(report: Report): string {
-  return report.target_summary ?? `#${report.target_id}`
-}
-
 const columns = computed<AppTableColumn<Report>[]>(() => [
   {
     key: 'target_type',
@@ -146,8 +143,8 @@ const columns = computed<AppTableColumn<Report>[]>(() => [
     title: t('admin.reports.target'),
     cell: (row) =>
       h('div', { class: 'min-w-0 space-y-0.5' }, [
-        h(OverflowText, { text: targetText(row), class: 'text-[13px]' }),
-        h(OverflowText, { text: row.target_id, class: 'font-mono text-[11px] text-muted-foreground' }),
+        row.target_summary ? h(OverflowText, { text: row.target_summary, class: 'text-[13px]' }) : null,
+        h(CompactId, { value: row.target_id, class: 'text-muted-foreground', prefix: row.target_summary ? '' : '#' }),
       ]),
   },
   {

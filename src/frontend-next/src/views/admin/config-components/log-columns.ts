@@ -2,6 +2,7 @@
  * 系统日志列定义：请求 / 登录 / 异常三类表格列，与 CSV 导出口径一致。
  * 从 AdminLogsView 拆出，避免单文件超长；异常列的「堆栈」动作由宿主注入。
  */
+import CompactId from '@/components/common/CompactId.vue'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { h } from 'vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
@@ -30,8 +31,8 @@ export function requestLogColumns(t: Translate): AppTableColumn<RequestLogRow>[]
     {
       key: 'request_id',
       title: t('admin.logs.requestId'),
-      width: '128px',
-      cell: (row) => h(OverflowText, { text: row.request_id, class: mono }),
+      width: '104px',
+      cell: (row) => h(CompactId, { value: row.request_id, placeholder: '--', class: 'text-muted-foreground' }),
     },
     {
       key: 'nickname',
@@ -170,8 +171,8 @@ export function exceptionLogColumns(
     {
       key: 'request_id',
       title: t('admin.logs.requestId'),
-      width: '128px',
-      cell: (row) => h(OverflowText, { text: row.request_id ?? '--', class: mono }),
+      width: '104px',
+      cell: (row) => h(CompactId, { value: row.request_id, placeholder: '--', class: 'text-muted-foreground' }),
     },
     {
       key: 'actions',

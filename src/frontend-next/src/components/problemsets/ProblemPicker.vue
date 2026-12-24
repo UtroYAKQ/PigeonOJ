@@ -11,6 +11,7 @@ import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { listProblems } from '@/api/problems'
+import CompactId from '@/components/common/CompactId.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
@@ -119,11 +120,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
     cell: (row) =>
       h('div', { class: 'grid gap-0.5 py-0.5' }, [
         h('span', { class: 'font-medium text-[13px]' }, row.title),
-        h(
-          'span',
-          { class: 'font-mono text-[11px] text-muted-foreground' },
-          `#${row.id || ''}`,
-        ),
+        h('div', [h(CompactId, { value: row.id, prefix: '#', class: 'text-muted-foreground' })]),
       ]),
   },
   {

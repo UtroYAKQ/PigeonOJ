@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { getProblem, listProblemSubmissions } from '@/api/problems'
+import CompactId from '@/components/common/CompactId.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -162,11 +163,7 @@ const columns = computed<AppTableColumn<ProblemSubmissionItem>[]>(() => [
     cell: (row) =>
       h('div', {}, [
         h(UserProfileLink, { userId: row.user_id, nickname: row.nickname, class: 'font-medium text-[13px]' }),
-        h(
-          'div',
-          { class: 'font-mono text-[11px] text-muted-foreground' },
-          `#${row.user_id}`,
-        ),
+        h('div', [h(CompactId, { value: row.user_id, prefix: '#', class: 'text-muted-foreground' })]),
       ]),
   },
   {

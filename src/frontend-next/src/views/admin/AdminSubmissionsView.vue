@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { Eye, X } from '@lucide/vue'
 
 import { adminListSubmissions } from '@/api/admin'
+import CompactId from '@/components/common/CompactId.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -248,16 +249,15 @@ function goProblem(row: AdminSubmission): void {
 const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
   {
     key: 'id',
-    width: '138px',
+    width: '104px',
     title: t('admin.submissions.submissionId'),
-    cell: (row) => h('code', { class: 'text-[12px]' }, `#${row.id}`),
+    cell: (row) => h(CompactId, { value: row.id, prefix: '#' }),
   },
   {
     key: 'problem_id',
-    width: '138px',
+    width: '104px',
     title: t('admin.submissions.problemId'),
-    cell: (row) =>
-      h('code', { class: 'text-[12px] text-muted-foreground' }, `#${row.problem_id}`),
+    cell: (row) => h(CompactId, { value: row.problem_id, prefix: '#', class: 'text-muted-foreground' }),
   },
   {
     key: 'problem_title',
