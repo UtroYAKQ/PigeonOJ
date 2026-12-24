@@ -21,6 +21,8 @@ export interface Submission {
   id: string
   problem_id?: string
   problem_title?: string | null
+  /** 本人历史题目当前无法访问；problem_title 可能是历史快照。 */
+  locked?: boolean
   context_type?: SubmissionContextType
   user_id?: string | null
   nickname?: string | null

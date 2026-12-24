@@ -63,6 +63,7 @@ async def test_team_homework(client):
     async with SessionLocal() as db:
         sub = await db.get(Submission, UUID(sid))
         assert sub.submit_type == "homework" and str(sub.context_team_id) == team
+        assert sub.problem_title_snapshot == "训练题"
         assert not sub.is_late and sub.contest_phase is None
         sub.score, sub.status = 100, "accepted"
         hw = await db.get(Homework, UUID(hid))

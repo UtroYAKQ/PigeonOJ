@@ -29,7 +29,7 @@ class ProblemBookmarkCases:
         )
         items: list[BookmarkItem] = [
             AvailableBookmark.model_validate(row) if row.practicable
-            else LockedBookmark(id=row.id, title=None)
+            else LockedBookmark(id=row.id, title=row.title)
             for row in rows
         ]
         available = [item for item in items if isinstance(item, AvailableBookmark)]

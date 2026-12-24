@@ -352,6 +352,7 @@ async def test_register_window(client: httpx.AsyncClient, user_headers, admin_he
     async with SessionLocal() as db:
         contest = await db.get(Contest, uuid_mod.UUID(cid))
         sub = await db.get(Submission, uuid_mod.UUID(sid))
+        assert sub.problem_title_snapshot == (await db.get(Problem, uuid_mod.UUID(p1))).title
         sub.status = "accepted"
         contest.start_time = datetime.now(timezone.utc) - timedelta(hours=2)
         contest.end_time = datetime.now(timezone.utc) - timedelta(hours=1)
@@ -411,6 +412,7 @@ async def test_contest_access_and_submission_flow(admin_headers, client: httpx.A
         sub = (await db.execute(select(Submission).where(Submission.contest_id == row.id))).scalar_one()
         assert sub.submit_type == "contest"
         assert sub.contest_phase == "official"
+        assert sub.problem_title_snapshot == "赛内题"
 
 
 async def test_contest_detail_problem_solved(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
@@ -1786,6 +1788,7 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
         session.start_time -= timedelta(seconds=7000)
         session.end_time -= timedelta(seconds=7000)
         sub = await db.get(Submission, uuid_mod.UUID(record))
+        assert sub.problem_title_snapshot == "Virtual"
         sub.status = "accepted"
         sub.score = 100
         sub.created_at = session.start_time + timedelta(minutes=8)

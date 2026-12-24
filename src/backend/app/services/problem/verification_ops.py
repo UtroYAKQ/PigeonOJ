@@ -41,7 +41,7 @@ async def attach_verification_code(
     user_id: uuid.UUID,
     code: str,
     language: str,
-    *, sqlite_revision: int | None = None,
+    *, problem_title_snapshot: str, sqlite_revision: int | None = None,
 ) -> Submission:
     repo = VerificationRepository(db)
     verification = await repo.get_by_id(verification_id)
@@ -53,6 +53,7 @@ async def attach_verification_code(
     submission = Submission(
         user_id=user_id,
         problem_id=verification.problem_id,
+        problem_title_snapshot=problem_title_snapshot,
         verification_id=verification_id,
         sqlite_revision=sqlite_revision,
         language=language,

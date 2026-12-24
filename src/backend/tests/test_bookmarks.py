@@ -73,6 +73,7 @@ async def test_bookmark_list_locks_invisible_private_problem(
     assert data["total"] == 1
     assert data["items"][0]["id"] == pid
     assert data["items"][0]["locked"] is True
+    assert data["items"][0]["title"] is None
     assert set(data["items"][0]) == {"id", "title", "locked"}
     removed = await client.delete(f"/api/v1/problems/{pid}/bookmark", headers=user_headers)
     assert removed.json()["code"] == 0

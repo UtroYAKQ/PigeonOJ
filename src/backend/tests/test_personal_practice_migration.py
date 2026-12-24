@@ -1,4 +1,4 @@
-"""在独立 PostgreSQL 数据库验证真实 Alembic 0082 升级（不使用 ORM 建表）。"""
+"""在独立 PostgreSQL 数据库验证真实 Alembic 0082/0083 升级（不使用 ORM 建表）。"""
 from __future__ import annotations
 
 import os
@@ -21,6 +21,7 @@ pytestmark = pytest.mark.no_db
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "0081_contest_invites"
 TARGET_REVISION = "0082_personal_practice"
+TITLE_SNAPSHOT_REVISION = "0083_problem_title_snapshots"
 
 
 @pytest_asyncio.fixture
@@ -218,5 +219,72 @@ async def test_personal_practice_upgrade(migration_database):
             after = await _snapshot(conn)
             assert len(after) == len(before) + 1
             assert [r for r in after if r["context_type"] != "personal"] == before
+    finally:
+        await engine.dispose()
+
+
+async def test_problem_title_snapshot_upgrade(migration_database):
+    _upgrade(migration_database, TARGET_REVISION)
+    engine = create_async_engine(migration_database, poolclass=NullPool)
+    user, author, public, private = (uuid4() for _ in range(4))
+    params = {"user": user, "author": author, "public": public, "private": private}
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("""
+                INSERT INTO users (id, email, password, nickname)
+                VALUES (:user, 'history@example.invalid', 'fixture', '旧记录用户'),
+                       (:author, 'author@example.invalid', 'fixture', '作者')
+            """), params)
+            await conn.execute(text("""
+                INSERT INTO problems (id, title, description, owner_id, status, verified_at, visibility)
+                VALUES (:public, '公开旧题名', 'fixture', :author, 'published', now(), 'public'),
+                       (:private, '不可读私有题名', 'fixture', :author, 'published', now(), 'private')
+            """), params)
+            # 存在旧提交或收藏本身不能证明迁移时仍有读取私有题的权限。
+            cases = [(user, public, "公开旧题名"), (user, private, None),
+                     (author, private, "不可读私有题名")]
+            await conn.execute(_INSERT_SUBMISSION, [
+                _submission(uid, pid, code=f"legacy {n}", context_type="personal")
+                for n, (uid, pid, _) in enumerate(cases)
+            ])
+            await conn.execute(text("""
+                INSERT INTO user_problem_bookmarks (id, user_id, problem_id)
+                VALUES (:id, :user_id, :problem_id)
+            """), [
+                {"id": uuid4(), "user_id": uid, "problem_id": pid} for uid, pid, _ in cases
+            ])
+            old_submissions = await _snapshot(conn)
+            old_bookmarks = (await conn.scalars(
+                text("SELECT to_jsonb(b) FROM user_problem_bookmarks b ORDER BY id")
+            )).all()
+
+        _upgrade(migration_database, TITLE_SNAPSHOT_REVISION)
+        async with engine.begin() as conn:
+            assert (await conn.scalar(text("SELECT version_num FROM alembic_version"))) == TITLE_SNAPSHOT_REVISION
+            expected = {(uid, pid): title for uid, pid, title in cases}
+
+            async def titles(table):
+                # Both table names are fixed below; no external identifiers are interpolated.
+                rows = (await conn.execute(text(
+                    f"SELECT user_id, problem_id, problem_title_snapshot FROM {table}"
+                ))).all()
+                return {(uid, pid): title for uid, pid, title in rows}
+
+            assert await titles("submissions") == expected
+            assert await titles("user_problem_bookmarks") == expected
+            assert [dict((k, v) for k, v in row.items() if k != "problem_title_snapshot")
+                    for row in await _snapshot(conn)] == old_submissions
+            assert (await conn.scalars(text("""
+                SELECT to_jsonb(b) - 'problem_title_snapshot'
+                FROM user_problem_bookmarks b ORDER BY id
+            """))).all() == old_bookmarks
+
+            # 迁移后题名及可见性变化不应自动覆盖已保存值或补写原 NULL。
+            await conn.execute(text("""
+                UPDATE problems SET title = '迁移后新题名', visibility = 'public'
+                WHERE id IN (:public, :private)
+            """), params)
+            assert await titles("submissions") == expected
+            assert await titles("user_problem_bookmarks") == expected
     finally:
         await engine.dispose()
