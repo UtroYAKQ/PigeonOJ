@@ -38,9 +38,8 @@ class SolutionCases:
         contest_id: uuid.UUID | None = None,
     ) -> EditorialOut:
         detail = await self._require_problem_readable(problem_id, user, contest_id=contest_id)
-        content = detail.content or detail.problem
         return EditorialOut(
-            solution=content.solution,
+            solution=detail.problem.solution,
             can_manage=detail.can_manage,
             can_create_solution=(
                 user is not None

@@ -15,11 +15,13 @@ export type SubmissionStatus =
   | 'compile_error'
   | 'system_error'
 
+export type SubmissionContextType = 'global' | 'team' | 'org' | 'personal'
+
 export interface Submission {
   id: string
   problem_id?: string
   problem_title?: string | null
-  context_type?: string
+  context_type?: SubmissionContextType
   user_id?: string | null
   nickname?: string | null
   language?: string

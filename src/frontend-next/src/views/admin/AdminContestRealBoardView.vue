@@ -71,7 +71,6 @@ onMounted(load)
         :team-id="teamId"
         :context-base="contextBase"
         :active="true"
-        :page-active="true"
         :refresh-token="0"
         force-reveal
         :show-me="false"

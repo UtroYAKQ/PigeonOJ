@@ -29,11 +29,10 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'end_time' | 'status' | 'board_frozen' | 'identifier_prompt' | 'submissions_scope'>
+    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'status' | 'board_frozen' | 'identifier_prompt' | 'submissions_scope'>
     teamId: string | null
     contextBase: string
     active: boolean
-    pageActive: boolean
     /** 报名等操作后由父级自增，触发静默重拉榜单 */
     refreshToken: number
     /** 后台真实榜单页：强制 reveal，不依赖 URL query */
@@ -343,7 +342,7 @@ async function loadBoard(silent = false): Promise<void> {
 }
 
 function shouldPoll(): boolean {
-  if (props.virtualBoard || !props.active || !props.pageActive || !loaded.value) return false
+  if (props.virtualBoard || !props.active || !loaded.value) return false
   // 后台真实榜（reveal）看实时榜：进行中 / 封榜期都轮询（封榜期提交仍进实时榜）；
   // 普通榜封榜后读只读快照，不再轮询。
   if (reveal.value) return props.detail.status !== 'finished'
@@ -372,9 +371,9 @@ function onSearch(): void {
 }
 
 watch(
-  [() => props.active, () => props.pageActive],
+  () => props.active,
   () => {
-    if (!props.virtualBoard && props.active && props.pageActive && !loaded.value) {
+    if (!props.virtualBoard && props.active && !loaded.value) {
       void loadBoard()
       return
     }

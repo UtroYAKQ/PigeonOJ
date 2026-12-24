@@ -6,8 +6,6 @@ import type {
   PageResult,
   ProblemSetDetail,
   ProblemSetEditPayload,
-  ProblemSetItemAddPayload,
-  ProblemSetItemMovePayload,
   ProblemSetItemsArrangePayload,
   ProblemSetItemsPayload,
   ProblemSetSummary,
@@ -64,38 +62,6 @@ export function arrangeOrgProblemSetItems(
   body: ProblemSetItemsArrangePayload,
 ): Promise<null> {
   return apiRequest('PUT', `/orgs/${orgId}/problem-sets/${setId}/items/batch`, body)
-}
-
-/** 编排组织题单：向末尾添加单题（增量） */
-export function addOrgProblemSetItem(
-  orgId: string,
-  setId: string,
-  body: ProblemSetItemAddPayload,
-): Promise<null> {
-  return apiRequest('POST', `/orgs/${orgId}/problem-sets/${setId}/items`, body)
-}
-
-/** 编排组织题单：移除单题（增量） */
-export function removeOrgProblemSetItem(
-  orgId: string,
-  setId: string,
-  problemId: string,
-): Promise<null> {
-  return apiRequest('DELETE', `/orgs/${orgId}/problem-sets/${setId}/items/${problemId}`)
-}
-
-/** 编排组织题单：移动单题到指定位置（增量，服务端重排） */
-export function moveOrgProblemSetItem(
-  orgId: string,
-  setId: string,
-  problemId: string,
-  body: ProblemSetItemMovePayload,
-): Promise<null> {
-  return apiRequest(
-    'PUT',
-    `/orgs/${orgId}/problem-sets/${setId}/items/${problemId}/position`,
-    body,
-  )
 }
 
 /** 下线组织题单（软归档，不物理删除） */

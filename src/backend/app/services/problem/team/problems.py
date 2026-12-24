@@ -26,7 +26,6 @@ from app.access import (
 )
 from app.schemas.problem import (
     ProblemDetail,
-    ProblemUpdate,
     TeamProblemSummary,
 )
 from app.schemas.team import (
@@ -52,11 +51,10 @@ class TeamProblemCases(TeamScopedCases):
 
     async def admin_list_problems(
         self, team_id: uuid.UUID, *, keyword: str | None, status: str | None,
-        visibility: str | None, page: int, page_size: int,
+        page: int, page_size: int,
     ) -> tuple[list[TeamProblemSummary], int]:
         rows, total = await self.problem_repo.list_team_problems(
-            team_id, is_team_manager=False, admin_view=True,
-            keyword=keyword, status=status, visibility=visibility,
+            team_id, keyword=keyword, status=status,
             page=page, page_size=page_size,
         )
         items = [TeamProblemSummary.model_validate(row) for row in rows]
@@ -73,7 +71,6 @@ class TeamProblemCases(TeamScopedCases):
         *,
         keyword: str | None,
         status: str | None,
-        visibility: str | None,
         page: int,
         page_size: int,
     ) -> tuple[list[TeamProblemSummary], int]:
@@ -84,10 +81,8 @@ class TeamProblemCases(TeamScopedCases):
         is_manager = await self.is_manager(user, team_id)
         rows, total = await self.problem_repo.list_team_problems(
             team_id,
-            is_team_manager=is_manager,
             keyword=keyword,
             status=status,
-            visibility=visibility,
             page=page,
             page_size=page_size,
         )
@@ -114,7 +109,7 @@ class TeamProblemCases(TeamScopedCases):
         """团队编排候选搜索：已发布且（本团队题目 ∪ 全站公开），标题模糊；仅团队管理可调。"""
         await self.require_manager(user, team_id)
         rows, total = await self.problem_repo.list_team_arrangeable_search(
-            team_id, user.id, keyword=keyword, page=page, page_size=page_size
+            team_id, keyword=keyword, page=page, page_size=page_size
         )
         return [TeamProblemSummary.model_validate(row) for row in rows], total
 
@@ -153,13 +148,7 @@ class TeamProblemCases(TeamScopedCases):
     ) -> TeamProblemSummary:
         """引用题目进入团队题库（team_creator / team_admin）。
 
-        引用 = 薄引用壳行（docs/contracts.md §6.4）：
-        - 来源池 = 本组织组织题库（org_id = 团队归属组织）∪ 全站公开题，已发布；
-          不再要求本人创建（组织题库为组织所有，成员全员可引用）
-        - 壳行只落团队归属 / 可见性 / 引用时间 / 发布事实；题面镜像仅作 NOT NULL 占位，
-          读取、判题与自测一律实时回源（题面 / 样例 / 测试点 / 时限 / 难度 / 官方题解）
-        - 不复制测试点对象与标签关联，源题归档后团队题仍可读取作答
-        - 统计数据（problem_counters / submissions）按壳行 id 独立累计 → 团队通过率为纯团队口径
+        引用仅建立 team_problem_refs 关系，使用真实题 ID（docs/contracts.md §6.4）。
         """
         await self.require_manager(user, team_id)
         team = await self.teams.get_team_or_404(team_id)
@@ -307,7 +296,6 @@ class TeamProblemCases(TeamScopedCases):
         user: User,
         team_id: uuid.UUID,
         problem_id: uuid.UUID,
-        body: ProblemUpdate,
     ) -> TeamProblemSummary:
         """团队题只读：题目二元化后团队题库只是对真实题的引用，题面编辑走题库管理。"""
         await self.require_member(user, team_id)

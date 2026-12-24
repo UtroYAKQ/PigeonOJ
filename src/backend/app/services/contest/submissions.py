@@ -29,7 +29,7 @@ class ContestSubmissionCases:
         contest = await self._get_contest(contest_id)
         environment = await self._contest_environment(contest, user)
         decision = await self._contest_decision(user, contest, Action.SUBMIT, environment=environment)
-        await self._contest_problem_gates(contest, user, problem_id, environment=environment)
+        await self._contest_problem_access(contest, user, problem_id, environment=environment)
         pre = decision.can(Capability.PRE_TEST)
         if test_only and not pre:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛阶段已变化，请刷新页面", 400)

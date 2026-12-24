@@ -239,7 +239,7 @@ class ContestQueryCases:
         """
         contest = await self._get_contest(contest_id)
         environment = await self._contest_environment(contest, user)
-        gates = await self._contest_problem_gates(contest, user, problem_id, environment=environment)
+        gates, _ = await self._contest_problem_access(contest, user, problem_id, environment=environment)
         detail = await self._require_problem_detail().get_detail(
             problem_id,
             user,
@@ -341,7 +341,6 @@ class ContestQueryCases:
         """
         contest = await self.require_manage(user, contest_id)
         rows, total = await self.repo.search_arrangeable(
-            user.id,
             keyword=keyword,
             page=page,
             page_size=page_size,

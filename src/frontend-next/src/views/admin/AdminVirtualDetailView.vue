@@ -181,7 +181,6 @@ const panelDetail = computed(
             :team-id="session.team_id"
             :context-base="route.path"
             :active="tab === 'board'"
-            page-active
             :refresh-token="0"
             force-reveal
             :show-me="false"

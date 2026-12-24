@@ -58,16 +58,6 @@ export interface ProblemSetDetail extends ProblemSetSummary {
   owner_name: string
 }
 
-/** 编排增量：向题单末尾添加单题 */
-export interface ProblemSetItemAddPayload {
-  problem_id: string
-}
-
-/** 编排增量：移动单题到指定位置 */
-export interface ProblemSetItemMovePayload {
-  position: number
-}
-
 /** 编排题目：按页整页批量提交（统一保存：删除 / 本页重排 / 末尾追加） */
 export interface ProblemSetItemsArrangePayload {
   page: number

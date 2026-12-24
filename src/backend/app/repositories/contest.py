@@ -480,7 +480,7 @@ class ContestRepository:
         await self.db.flush()
 
     async def list_arrangeable(
-        self, user_id: uuid.UUID, problem_ids: list[uuid.UUID],
+        self, problem_ids: list[uuid.UUID],
         *, team_id: uuid.UUID | None = None,
     ) -> list[Problem]:
         """编排候选校验：已发布且（全站公开）题目（docs/contracts.md §9）。
@@ -507,7 +507,6 @@ class ContestRepository:
 
     async def search_arrangeable(
         self,
-        user_id: uuid.UUID,
         *,
         keyword: str | None,
         page: int,

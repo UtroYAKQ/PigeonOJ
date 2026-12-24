@@ -8,7 +8,7 @@ export interface CrumbItem {
 /**
  * 面包屑构建：只反映真实层级（如 管理后台/用户管理、题库/题目详情）；
  * 首页与顶级区块互相平级，不作为面包屑起点。
- * TheBreadcrumb（展示）与 AppLayout（面包屑链式缓存）共用，保证两处层级解析永远一致。
+ * 当前界面由浏览器承担导航回退；保留此解析规则供路由层级与上下文隔离契约测试复用。
  */
 export function buildCrumbs(
   route: RouteLocationNormalizedLoaded,

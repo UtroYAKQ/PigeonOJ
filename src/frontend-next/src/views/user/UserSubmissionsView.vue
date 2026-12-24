@@ -10,6 +10,7 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { submissionStatusTagType } from '@/constants/submissionStatus'
+import { SUBMISSION_CONTEXT_META } from '@/constants/submissionContext'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
@@ -112,8 +113,8 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
     cell: (row) => {
       if (row.submit_type === 'homework') return t('teams.hw.title')
       if (row.contest_phase) return t(`teams.hw.${row.contest_phase}`)
-      const label = { personal: 'scopePersonal', global: 'scopeGlobal', team: 'scopeTeam', org: 'scopeOrg' }
-      return t(`admin.submissions.${label[row.context_type]}`)
+      const meta = SUBMISSION_CONTEXT_META[row.context_type]
+      return meta ? t(meta.labelKey) : '—'
     },
   },
   {

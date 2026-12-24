@@ -82,7 +82,7 @@ async def admin_list_team_problems(
 ) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
     """团队题库列表（admin 管理视图：全部状态 / 可见性，含草稿与归档）。"""
     items, total = await problem_team.admin_list_problems(
-        team_id, keyword=keyword, status=status, visibility=visibility,
+        team_id, keyword=keyword, status=status,
         page=page, page_size=page_size,
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))

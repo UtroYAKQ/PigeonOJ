@@ -165,7 +165,7 @@ class ProblemTestCases:
         """管理角色编辑用：目标状态（暂存优先）回读内容，附 staged 标记。"""
         ids, staged = staged_target(problem)
         rows = await self.test_cases.list_by_ids(problem.id, ids)
-        return await self._cases_out(problem.id, rows, staged=staged)
+        return await self._cases_out(rows, staged=staged)
 
     async def patch_cases(self, user: object, problem_id: uuid.UUID, body: TestCasesPatch) -> None:
         """增量更新**暂存集**（PATCH /problems/{id}/test-cases）：只改动提交的行。

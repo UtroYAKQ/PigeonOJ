@@ -2,16 +2,12 @@
  * 用户模块类型（docs/contracts.md §4）。
  */
 
+import type { SubmissionContextType } from './judge'
+
 export type UserStatus = 'active' | 'frozen' | 'banned' | 'deleted'
 
 /** 全局角色 code（docs/architecture.md §5；tutor 已随组织化改造下线） */
 export type GlobalRoleCode = 'admin' | 'user'
-
-export interface RoleInfo {
-  code: GlobalRoleCode
-  name: string
-  description: string
-}
 
 export interface User {
   id: string
@@ -95,7 +91,7 @@ export interface UserRecentSubmission {
   id: string
   problem_id: string
   problem_title: string | null
-  context_type: 'personal' | 'global' | 'team' | 'org'
+  context_type: SubmissionContextType
   submit_type: string
   contest_phase: string | null
   status: string

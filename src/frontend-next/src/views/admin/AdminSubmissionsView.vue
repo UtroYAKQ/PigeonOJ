@@ -27,6 +27,7 @@ import {
 import { languageOptions } from '@/constants/languages'
 import type { TagType } from '@/constants/dict'
 import { SUBMISSION_STATUS_VALUES } from '@/constants/submissionStatus'
+import { SUBMISSION_CONTEXT_META, SUBMISSION_CONTEXT_VALUES } from '@/constants/submissionContext'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
@@ -61,18 +62,10 @@ const statusOptions = computed(() =>
   })),
 )
 
-const problemScopeMeta: Record<AdminSubmission['problem_scope'], { labelKey: string; tone: TagType }> =
-  {
-    personal: { labelKey: 'admin.submissions.scopePersonal', tone: 'info' },
-    global: { labelKey: 'admin.submissions.scopeGlobal', tone: 'info' },
-    team: { labelKey: 'admin.submissions.scopeTeam', tone: 'primary' },
-    org: { labelKey: 'admin.submissions.scopeOrg', tone: 'warning' },
-  }
-
 /** 提交来源筛选项（与行内来源徽标同一套文案） */
-const problemScopeOptions = (
-  ['global', 'team', 'org', 'personal'] as Array<AdminSubmission['problem_scope']>
-).map((value) => ({ value, label: t(problemScopeMeta[value].labelKey) }))
+const problemScopeOptions = computed(() => SUBMISSION_CONTEXT_VALUES.map((value) => ({
+  value, label: t(SUBMISSION_CONTEXT_META[value].labelKey),
+})))
 
 const submitTypes = [
   { value: 'homework', labelKey: 'teams.hw.title' },
@@ -277,8 +270,8 @@ const columns = computed<AppTableColumn<AdminSubmission>[]>(() => [
     width: '92px',
     title: t('admin.submissions.problemSource'),
     cell: (row) => {
-      const scope = row.problem_scope in problemScopeMeta ? row.problem_scope : 'global'
-      const meta = problemScopeMeta[scope]
+      const scope = Object.hasOwn(SUBMISSION_CONTEXT_META, row.problem_scope) ? row.problem_scope : 'global'
+      const meta = SUBMISSION_CONTEXT_META[scope]
       const name = [row.org_name, row.team_name].filter(Boolean).join(' / ')
       return h('div', [
         h(ToneBadge, { tone: meta.tone, label: t(meta.labelKey) }),

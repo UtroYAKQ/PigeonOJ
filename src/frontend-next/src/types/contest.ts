@@ -139,35 +139,6 @@ export interface Board {
   me: BoardRow | null
 }
 
-/** 滚榜单步：揭晓一条封榜期提交（队伍行随之重排动画） */
-export interface RevealStep {
-  user_id: string
-  nickname: string
-  problem_id: string
-  letter?: string | null
-  submission_id: string
-  created_at: string
-  accepted: boolean
-  /** IOI：该步后该格分数（ACM 恒 0） */
-  score: number
-  /** ACM：该步后该格罚时（分钟） */
-  penalty: number
-  attempts: number
-}
-
-/** 滚榜数据包（赛后大屏工具，管理角色专用；只读不解冻） */
-export interface ScoreboardShow {
-  contest_id: string
-  title: string
-  rule_type: ContestRuleType
-  board_frozen: boolean
-  frozen_at?: string | null
-  problems: ContestProblemItem[]
-  base_rows: BoardRow[]
-  final_rows: BoardRow[]
-  steps: RevealStep[]
-}
-
 export interface MyContestItem extends ContestSummary {
   locked?: boolean
   my_registration: RegistrationStatusType

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { requestUpload } from './http'
-import { importFpsProblems, importProblems } from './problems'
+import { importProblems } from './problems'
 
 vi.mock('./http', () => ({ requestUpload: vi.fn() }))
 
@@ -14,8 +14,8 @@ describe('problem package import', () => {
     expect(form.get('file')).toBe(file)
   })
 
-  it('preserves the public default for the FPS helper', () => {
-    importFpsProblems(new File(['fixture'], 'fps.xml'))
+  it('preserves automatic detection and public visibility by default', () => {
+    importProblems(new File(['fixture'], 'fps.xml'))
 
     expect(requestUpload).toHaveBeenLastCalledWith(
       '/admin/problems/import?format=auto&visibility=public',

@@ -167,7 +167,7 @@ class HomeworkCases(TeamScopedCases):
 
     async def _problem_ids(self, user, team_id, body) -> list[UUID]:
         if body.problem_ids is not None:
-            found = await self.problem_repo.list_team_arrangeable(team_id, user.id, body.problem_ids)
+            found = await self.problem_repo.list_team_arrangeable(team_id, body.problem_ids)
             if len(found) != len(body.problem_ids):
                 raise APIError(RESOURCE_STATE_CONFLICT, "作业包含未发布或不可用的题目", 400)
             return body.problem_ids
@@ -181,7 +181,7 @@ class HomeworkCases(TeamScopedCases):
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
         items = await self.set_repo.list_items_with_problem(source.id)
         ids = [p.id for _, p in items]
-        if not ids or len(await self.problem_repo.list_team_arrangeable(team_id, user.id, ids)) != len(ids):
+        if not ids or len(await self.problem_repo.list_team_arrangeable(team_id, ids)) != len(ids):
             raise APIError(RESOURCE_STATE_CONFLICT, "请选择非空且题目均可用的组织题单", 400)
         return ids
 

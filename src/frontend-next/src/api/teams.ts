@@ -15,11 +15,8 @@ import type {
   ContestSummary,
   PageResult,
   ProblemDetail,
-  ScoreboardShow,
   Submission,
   ProblemSetDetail,
-  ProblemSetItemAddPayload,
-  ProblemSetItemMovePayload,
   ProblemSetItemsArrangePayload,
   ProblemSetItemsPayload,
   ProblemSetSummary,
@@ -32,7 +29,6 @@ import type {
   TeamProblemListQuery,
   TeamProblemReferenceBatchPayload,
   TeamProblemReferenceBatchResult,
-  TeamProblemReferencePayload,
   TeamProblemSetImportPayload,
   TeamProblemSummary,
   TeamSetCreatePayload,
@@ -144,14 +140,6 @@ export function listTeamProblems(
   return apiRequest('GET', `/teams/${teamId}/problems${buildQuery(query)}`)
 }
 
-/** 引用本人全站题目进入团队题库（team_creator / team_admin；单向，无移出通道） */
-export function referenceTeamProblem(
-  teamId: string,
-  body: TeamProblemReferencePayload,
-): Promise<TeamProblemSummary> {
-  return apiRequest('POST', `/teams/${teamId}/problems/references`, body)
-}
-
 /** 批量引用（一次 1~50 题，部分成功逐题返回失败项） */
 export function referenceTeamProblemsBatch(
   teamId: string,
@@ -180,15 +168,6 @@ export function searchTeamReferenceableProblems(
 /** 团队题库内题目详情（统一入口）：团队可见 + 归属校验后与题库详情装配一致 */
 export function getTeamProblem(teamId: string, problemId: string): Promise<ProblemDetail> {
   return apiRequest('GET', `/teams/${teamId}/problems/${problemId}`)
-}
-
-/** 团队上下文编辑题面（编辑向导第一步）：成员门 + 归属校验后复用题库 update */
-export function updateTeamProblemStatement(
-  teamId: string,
-  problemId: string,
-  body: import('@/types').ProblemEditPayload,
-): Promise<TeamProblemSummary> {
-  return apiRequest('PUT', `/teams/${teamId}/problems/${problemId}/statement`, body)
 }
 
 /** 团队题库内交题（统一入口）：团队门控通过后走统一判题链路 */
@@ -320,38 +299,6 @@ export function arrangeTeamProblemSetItems(
   body: ProblemSetItemsArrangePayload,
 ): Promise<null> {
   return apiRequest('PUT', `/teams/${teamId}/problem-sets/${setId}/items/batch`, body)
-}
-
-/** 编排团队题单：向末尾添加单题（增量） */
-export function addTeamProblemSetItem(
-  teamId: string,
-  setId: string,
-  body: ProblemSetItemAddPayload,
-): Promise<null> {
-  return apiRequest('POST', `/teams/${teamId}/problem-sets/${setId}/items`, body)
-}
-
-/** 编排团队题单：移除单题（增量） */
-export function removeTeamProblemSetItem(
-  teamId: string,
-  setId: string,
-  problemId: string,
-): Promise<null> {
-  return apiRequest('DELETE', `/teams/${teamId}/problem-sets/${setId}/items/${problemId}`)
-}
-
-/** 编排团队题单：移动单题到指定位置（增量，服务端重排） */
-export function moveTeamProblemSetItem(
-  teamId: string,
-  setId: string,
-  problemId: string,
-  body: ProblemSetItemMovePayload,
-): Promise<null> {
-  return apiRequest(
-    'PUT',
-    `/teams/${teamId}/problem-sets/${setId}/items/${problemId}/position`,
-    body,
-  )
 }
 
 /** 下线团队题单（team_creator / team_admin；不做物理删除） */
@@ -545,11 +492,4 @@ export function updateTeamContestFreezeTime(
   return apiRequest('PUT', `/teams/${teamId}/contests/${contestId}/freeze-time`, {
     freeze_time: freezeTime,
   })
-}
-
-export function getTeamContestScoreboardShow(
-  teamId: string,
-  contestId: string,
-): Promise<ScoreboardShow> {
-  return apiRequest('GET', `/teams/${teamId}/contests/${contestId}/scoreboard-show`)
 }

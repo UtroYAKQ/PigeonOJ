@@ -11,7 +11,6 @@ import type {
   ContestSummary,
   MyContestItem,
   PageResult,
-  ScoreboardShow,
   Submission,
 } from '@/types'
 
@@ -167,9 +166,4 @@ export function updateContestFreezeTime(
   freezeTime: string | null,
 ): Promise<ContestSummary> {
   return apiRequest('PUT', `/contests/${id}/freeze-time`, { freeze_time: freezeTime })
-}
-
-/** 滚榜数据（管理角色专用，只读不解冻）：快照榜 + 最终榜 + 封榜期揭晓序列 */
-export function getScoreboardShow(id: string): Promise<ScoreboardShow> {
-  return apiRequest('GET', `/contests/${id}/scoreboard-show`)
 }

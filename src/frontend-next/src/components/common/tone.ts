@@ -20,17 +20,6 @@ export const TONE_NOTICE_CLASSES: Record<Tone, string> = {
   default: 'border-border bg-surface text-muted-foreground',
 }
 
-export const TONE_DOT_CLASSES: Record<Tone, string> = {
-  primary: 'bg-brand',
-  success: 'bg-emerald-500',
-  warning: 'bg-amber-500',
-  danger: 'bg-destructive',
-  error: 'bg-destructive',
-  info: 'bg-sky-500',
-  violet: 'bg-violet-500',
-  default: 'bg-muted-foreground/50',
-}
-
 export const TONE_TEXT_CLASSES: Record<Tone, string> = {
   primary: 'text-brand',
   success: 'text-emerald-600 dark:text-emerald-400',

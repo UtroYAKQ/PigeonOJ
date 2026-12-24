@@ -126,10 +126,6 @@ export interface ProblemImportResult {
   results: ProblemImportItem[]
 }
 
-/** Backward-compatible FPS aliases */
-export type FpsImportItem = ProblemImportItem
-export type FpsImportResult = ProblemImportResult
-
 /** 测试点列表（独立管理端点 GET /problems/:id/test-cases；仅题目管理者可读） */
 export interface ProblemTestCaseList {
   cases: ProblemTestCase[]

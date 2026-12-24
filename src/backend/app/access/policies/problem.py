@@ -61,10 +61,10 @@ class ProblemPolicy:
         if problem.org_id is not None:
             if not full_access or not problem.referenced:
                 return None
-            return frozenset({GATE_VISIBILITY, GATE_ORG})
+            return ProblemPolicy.distribution(organization=True)
         if not full_access and problem.visibility != ProblemVisibility.PUBLIC:
             return None
-        return frozenset({GATE_VISIBILITY})
+        return ProblemPolicy.distribution()
 
     @staticmethod
     def practice_routes(available: list[PracticeCandidate]) -> dict[uuid.UUID, frozenset[str]]:
@@ -83,7 +83,6 @@ class ProblemPolicy:
     async def authorize(self, request: AccessRequest) -> AccessDecision:
         actor = request.actor
         problem = request.resource
-        manage = await self.can_manage(actor, problem)
         if request.action is Action.REFERENCE:
             # 团队题库引用来源池：全站公开题，或本组织组织题
             # （GATE_ORG 由调用方确认组织成员资格后置位）。
@@ -95,6 +94,7 @@ class ProblemPolicy:
             return AccessDecision.deny(
                 message="仅可引用本组织题库或全站公开题目"
             )
+        manage = await self.can_manage(actor, problem)
         if request.action is Action.MANAGE:
             if not manage:
                 return AccessDecision.deny(message="无权限管理该题目")

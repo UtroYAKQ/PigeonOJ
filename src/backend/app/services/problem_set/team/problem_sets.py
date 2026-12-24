@@ -26,7 +26,7 @@ from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.user import User
 from app.repositories.problem_set import to_summary as set_to_summary
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse, SubmissionDetailOut
-from app.schemas.problem import ProblemDetail, TeamProblemSummary
+from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import (
     ProblemSetItemsArrange,
     ProblemSetSummary,
@@ -489,52 +489,6 @@ class TeamProblemSetCases(TeamScopedCases):
             page_size=page_size,
         )
 
-    async def list_arrangeable_problems(
-        self,
-        user: User,
-        team_id: uuid.UUID,
-        *,
-        keyword: str | None,
-        page: int,
-        page_size: int,
-    ) -> tuple[list[TeamProblemSummary], int]:
-        """团队编排候选搜索（团队题单编排挑题用）：已发布且
-        （本团队题目 ∪ 全站公开），标题模糊；仅团队管理可调。"""
-        await self.require_manager(user, team_id)
-        rows, total = await self.problem_repo.list_team_arrangeable_search(
-            team_id, user.id, keyword=keyword, page=page, page_size=page_size
-        )
-        items = [TeamProblemSummary.model_validate(row) for row in rows]
-
-        return items, total
-
-    async def list_referenceable_problems(
-        self,
-        user: User,
-        team_id: uuid.UUID,
-        *,
-        keyword: str | None,
-        page: int,
-        page_size: int,
-    ) -> tuple[list[TeamProblemSummary], int]:
-        """团队题目引用候选搜索（引用页列表用）：已发布 + 非团队题 +
-        （本组织组织题 ∪ 全站公开）+ 未被该团队引用过（同团队同源仅一份快照）；
-        仅团队管理可调；组织题候选只对同时具备该组织成员资格的管理者返回
-        （团队管理者非组织成员不可见、不可引用，orgs.md）。"""
-        await self.require_manager(user, team_id)
-        team = await self.teams.get_team_or_404(team_id)
-        include_org = False
-        if team.org_id is not None:
-            include_org = await self.problems.can_manage_org(user, team.org_id)
-        rows, total = await self.problem_repo.list_referenceable(
-            team_id, team.org_id, include_org=include_org,
-            keyword=keyword, page=page, page_size=page_size
-        )
-        items = [TeamProblemSummary.model_validate(row) for row in rows]
-        await self.problems.attach_counters(items)
-        await self.problems.attach_tags(items)
-        return items, total
-
     async def add_set_item(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID
     ) -> None:
@@ -544,7 +498,7 @@ class TeamProblemSetCases(TeamScopedCases):
         if await self.set_repo.get_item(problem_set.id, problem_id) is not None:
             raise APIError(RESOURCE_DUPLICATE, "题目在题单中重复", 409)
         found = await self.problem_repo.list_team_arrangeable(
-            team_id, user.id, [problem_id]
+            team_id, [problem_id]
         )
         if not found:
             raise APIError(PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入题单", 400)
@@ -603,7 +557,7 @@ class TeamProblemSetCases(TeamScopedCases):
         problem_set = await self._team_set_or_404(team_id, set_id)
         if body.appended_problem_ids:
             found = await self.problem_repo.list_team_arrangeable(
-                team_id, user.id, list(body.appended_problem_ids)
+                team_id, list(body.appended_problem_ids)
             )
             if len(found) != len(body.appended_problem_ids):
                 raise APIError(
@@ -633,7 +587,7 @@ class TeamProblemSetCases(TeamScopedCases):
         found = {
             problem.id: problem
             for problem in await self.problem_repo.list_team_arrangeable(
-                team_id, user.id, list(seen)
+                team_id, list(seen)
             )
         }
         missing = seen - set(found)

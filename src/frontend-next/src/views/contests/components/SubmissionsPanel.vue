@@ -32,7 +32,7 @@ import type { ContestDetail, ContestSubmissionItem } from '@/types'
 const props = defineProps<{
   detail: Pick<
     ContestDetail,
-    'id' | 'can_manage' | 'end_time' | 'status' | 'submissions_scope' | 'my_registration' | 'problems' | 'rule_type'
+    'id' | 'can_manage' | 'status' | 'submissions_scope' | 'my_registration' | 'problems' | 'rule_type'
   >
   loadVirtualRecords?: (
     query: Parameters<typeof listContestSubmissions>[1],
@@ -42,7 +42,6 @@ const props = defineProps<{
   contextBase: string
   active: boolean
   virtualRecords?: ContestSubmissionItem[]
-  now?: number
   refreshScope?: () => Promise<void>
 }>()
 
@@ -166,7 +165,7 @@ const columns = computed<AppTableColumn<ContestSubmissionItem>[]>(() => {
   return props.loadVirtualRecords ? list.filter((col) => col.key !== 'contest_phase') : list
 })
 
-async function load(silent = false, retryDenied = true): Promise<void> {
+async function load(retryDenied = true): Promise<void> {
   if (props.virtualRecords !== undefined) {
     const keyword = subsScope.value === 'all' ? query.keyword.trim().toLowerCase() : ''
     const items = (subsScope.value ? props.virtualRecords : []).filter(item =>
@@ -180,7 +179,7 @@ async function load(silent = false, retryDenied = true): Promise<void> {
     return
   }
   const seq = beginLoad()
-  subsLoading.value = !silent
+  subsLoading.value = true
   try {
     const params = {
       page: page.value,
@@ -203,7 +202,7 @@ async function load(silent = false, retryDenied = true): Promise<void> {
     if (!isCurrent(seq)) return
     if (retryDenied && props.refreshScope && error instanceof ApiError && error.httpStatus === 403) {
       await props.refreshScope()
-      if (isCurrent(seq) && props.active && subsScope.value) await load(silent, false)
+      if (isCurrent(seq) && props.active && subsScope.value) await load(false)
       return
     }
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
@@ -219,7 +218,7 @@ watch(() => props.virtualRecords, records => {
 async function refreshList(): Promise<void> {
   const scope = subsScope.value
   await props.refreshScope?.()
-  if (subsScope.value === scope && scope) void load(false, false)
+  if (subsScope.value === scope && scope) void load(false)
 }
 
 function onSearch(): void {

@@ -199,7 +199,6 @@ async function register(value?: string): Promise<void> {
 // ---- 倒计时时钟 ----
 
 let clockTimer: number | null = null
-const pageActive = true
 let boundaryBusy = false
 function syncTimeBoundaries(): void {
   const current = detail.value
@@ -327,7 +326,6 @@ onBeforeUnmount(stopClock)
               :team-id="teamId"
               :context-base="contextBase"
               :active="activeTab === 'board'"
-              :page-active="pageActive"
               :refresh-token="boardRefreshToken"
             />
           </TabsContent>
@@ -342,7 +340,6 @@ onBeforeUnmount(stopClock)
               :team-id="teamId"
               :context-base="contextBase"
               :active="activeTab === 'submissions'"
-              :now="nowTick"
               :refresh-scope="() => load(true)"
             />
           </TabsContent>

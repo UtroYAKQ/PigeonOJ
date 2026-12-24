@@ -13,7 +13,6 @@ from app.access import (
     ProblemGrant,
     AccessRequest,
     Action,
-    Capability,
     Environment,
     PolicySet,
     Scope,
@@ -89,23 +88,19 @@ class ProblemQueryCases:
                 environment=environment,
             ),
         )
-        can_manage = decision.can(Capability.MANAGE)
-        content = problem
-        tags = await self.tags.tags_for(content.id)
+        tags = await self.tags.tags_for(problem.id)
         tag_list = [TagPublic.model_validate(t) for t in tags]
-        samples = self._samples_view(content)
+        samples = self._samples_view(problem)
         counter = await self.db.get(ProblemCounter, problem_id)
         return ProblemDetailData(
             problem=problem,
             samples=samples,
             tags=tag_list,
-            can_manage=can_manage,
             needs_reverification=(
-                needs_reverification(content) if content.verified_at and content.is_verified else False
+                needs_reverification(problem) if problem.is_verified else False
             ),
             submission_count=counter.submission_count if counter else 0,
             accepted_count=counter.accepted_count if counter else 0,
-            content=content,
             decision=decision,
         )
 

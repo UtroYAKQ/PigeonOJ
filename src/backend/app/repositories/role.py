@@ -120,20 +120,6 @@ class RoleRepository:
                 result[team_id].add(code)
         return result
 
-    async def has_team_manager_role(self, user_id: uuid.UUID) -> bool:
-        """用户是否持有任意团队的创建者 / 管理员授权（team_creator / team_admin）。"""
-        stmt = (
-            select(func.count())
-            .select_from(UserRole)
-            .join(Role, Role.id == UserRole.role_id)
-            .where(
-                UserRole.user_id == user_id,
-                UserRole.scope == UserRoleScope.TEAM,
-                Role.code.in_([RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN]),
-            )
-        )
-        return int(await self.db.scalar(stmt) or 0) > 0
-
     async def get_team_admin_ids(self, team_id: uuid.UUID) -> set[uuid.UUID]:
         """团队的管理员授权用户 id 集合（不含创建者，创建者由 team.creator_id 标识）。"""
         stmt = (
@@ -338,22 +324,3 @@ class RoleRepository:
             )
         )
         await self.db.flush()
-
-    async def has_team_roles_on_teams(
-        self, user_id: uuid.UUID, team_ids: list[uuid.UUID], codes: set[str]
-    ) -> bool:
-        """用户是否在指定团队集合中的任一团队持有指定角色（组织题目对团队管理者的只读门）。"""
-        if not team_ids or not codes:
-            return False
-        stmt = (
-            select(func.count())
-            .select_from(UserRole)
-            .join(Role, Role.id == UserRole.role_id)
-            .where(
-                UserRole.user_id == user_id,
-                UserRole.scope == UserRoleScope.TEAM,
-                UserRole.object_id.in_(team_ids),
-                Role.code.in_(codes),
-            )
-        )
-        return int(await self.db.scalar(stmt) or 0) > 0

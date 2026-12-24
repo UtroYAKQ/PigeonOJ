@@ -687,13 +687,11 @@ async def import_parsed_problems(
     spj_mode: str = "skip",
     visibility: ProblemVisibility = ProblemVisibility.PUBLIC,
     limit: int | None = None,
-    known_titles: set[str] | None = None,
     known_signatures: dict[str, set[str]] | None = None,
 ) -> tuple[list[ImportOutcome], bool]:
     """逐题导入（单题失败不阻断）；返回 (结果列表, 是否截断)。
 
     同名题不再无条件跳过：仅当标题相同且题面 sha256 也相同时判定 duplicate。
-    known_titles 仅为旧调用方兼容保留；新调用方应传 known_signatures。
     不设题目数上限：压缩包内题目全部处理；limit 仅供调用方显式限制（CLI --limit）。
     """
     storage = get_storage()

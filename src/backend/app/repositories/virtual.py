@@ -10,6 +10,7 @@ from app.models.team import Team
 from app.models.user import User
 from app.repositories.contest import participant_history_visible
 from app.repositories.contest_submission import ContestSubmissionRow
+from app.repositories.submission import learning_history
 
 
 class VirtualRepository:
@@ -158,8 +159,7 @@ class VirtualRepository:
 
     async def solved(self, uid, pids):
         return await self.db.scalar(select(func.count(Submission.problem_id.distinct())).where(
-            Submission.user_id == uid, Submission.problem_id.in_(pids), Submission.status == "accepted",
-            Submission.submit_type != "verify", Submission.contest_phase.is_distinct_from("pre"),
+            *learning_history(uid), Submission.problem_id.in_(pids), Submission.status == SubmissionStatus.ACCEPTED,
         ))
 
     @staticmethod
