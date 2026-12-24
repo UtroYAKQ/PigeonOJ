@@ -64,20 +64,8 @@ watch(activeTab, (tab) => {
   mountedTabs.value.add(tab)
 })
 
-/** 模块 tab 可见性：管理角色随时可见；赛前对非管理角色隐藏；
- *  比赛期间仅已报名者可见；赛后对所有用户开放。
- *  按开始 / 结束时刻实时判定（不只依赖后端 status 快照），倒计时归零当秒即开放。 */
-const moduleTabsVisible = computed(() => {
-  const current = detail.value
-  if (!current) return false
-  if (current.can_manage) return true
-  const now = nowTick.value
-  if (now < new Date(current.start_time).getTime()) return false
-  if (now < new Date(current.end_time).getTime()) {
-    return current.my_registration === 'registered'
-  }
-  return true
-})
+/** 权限展示使用服务器能力快照；倒计时仅触发边界刷新，不自行打开权限。 */
+const moduleTabsVisible = computed(() => Boolean(detail.value?.can_view_problems))
 
 /** 被赛前隐藏的模块 tab 一律回落主页 */
 function clampTab(tab: ContestTab): ContestTab {
@@ -211,7 +199,6 @@ async function register(value?: string): Promise<void> {
 // ---- 倒计时时钟 ----
 
 let clockTimer: number | null = null
-const pageActive = true
 let boundaryBusy = false
 function syncTimeBoundaries(): void {
   const current = detail.value
@@ -280,7 +267,7 @@ onBeforeUnmount(stopClock)
           @tools="goTools"
           @view-real-board="goRealBoard"
         >
-          <VirtualEntry v-if="userStore.isLoggedIn && detail.can_submit && !detail.board_frozen && nowTick > Date.parse(detail.end_time)" :detail="detail" />
+          <VirtualEntry v-if="userStore.isLoggedIn && detail.can_submit && !detail.board_frozen && detail.status === 'finished'" :detail="detail" />
         </ContestHeader>
 
         <Tabs
@@ -339,7 +326,6 @@ onBeforeUnmount(stopClock)
               :team-id="teamId"
               :context-base="contextBase"
               :active="activeTab === 'board'"
-              :page-active="pageActive"
               :refresh-token="boardRefreshToken"
             />
           </TabsContent>
@@ -354,7 +340,6 @@ onBeforeUnmount(stopClock)
               :team-id="teamId"
               :context-base="contextBase"
               :active="activeTab === 'submissions'"
-              :now="nowTick"
               :refresh-scope="() => load(true)"
             />
           </TabsContent>

@@ -42,7 +42,7 @@ from app.schemas.contest import (
     MyContestItem,
     ScoreboardShowOut,
 )
-from app.schemas.judge import SubmissionCreatedResponse, SubmissionDetailOut
+from app.schemas.judge import SelfTestRequest, SelfTestResultOut, SubmissionCreatedResponse, SubmissionDetailOut
 from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import ProblemSetSubmissionCreate as ContestSubmissionBody
 from app.utils.pagination import PaginatedResponse
@@ -110,6 +110,13 @@ async def virtual_problem(
     service: ContestServiceDep, cid: uuid.UUID, sid: uuid.UUID, pid: uuid.UUID, user: User = Depends(get_current_user),
 ) -> ApiResponse[ProblemDetail]:
     return ok(await service.virtual_problem(user, cid, sid, pid))
+
+
+@router.post("/{cid}/virtual-sessions/{sid}/problems/{pid}/run-code", response_model=ApiResponse[SelfTestResultOut])
+async def virtual_run_code(
+    service: ContestServiceDep, cid: uuid.UUID, sid: uuid.UUID, pid: uuid.UUID, body: SelfTestRequest, user: User = Depends(get_current_user),
+) -> ApiResponse[SelfTestResultOut]:
+    return ok(await service.virtual_run_problem_code(user, cid, sid, pid, body))
 
 
 @router.post("/{cid}/virtual-sessions/{sid}/problems/{pid}/submissions", response_model=ApiResponse[SubmissionCreatedResponse])
@@ -349,6 +356,17 @@ async def get_contest_problem(
 ) -> ApiResponse[ProblemDetail]:
     """比赛内题目详情（统一入口）：窗口校验后与题库详情装配一致。"""
     return ok(await service.get_problem_detail(user, contest_id, problem_id))
+
+
+@router.post("/{contest_id}/problems/{problem_id}/run-code", response_model=ApiResponse[SelfTestResultOut])
+async def run_contest_problem_code(
+    contest_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    body: SelfTestRequest,
+    service: ContestServiceDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[SelfTestResultOut]:
+    return ok(await service.run_problem_code(user, contest_id, problem_id, body))
 
 
 @router.post(

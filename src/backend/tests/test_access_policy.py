@@ -379,6 +379,16 @@ async def test_team_problem_set_requires_membership() -> None:
     assert (await _authorize_set(team_id=team_id, member=True)).allowed is True
 
 
+async def test_archived_scoped_problem_sets_require_current_context_manager() -> None:
+    team_id, org_id = uuid.uuid4(), uuid.uuid4()
+    assert not (await _authorize_set(team_id=team_id, member=True, status="archived")).allowed
+    assert (await _authorize_set(team_id=team_id, admin=True, status="archived")).allowed
+    site_admin_member = _actor(admin=True, team_roles=_TeamRoles(member=True))
+    assert not (await _authorize_set(team_id=team_id, actor=site_admin_member, status="archived")).allowed
+    assert not (await _authorize_set(org_id=org_id, actor=_actor(org_roles=_OrgRoles([org_id])), status="archived")).allowed
+    assert (await _authorize_set(org_id=org_id, actor=_actor(org_roles=_OrgRoles([org_id], admin=True)), status="archived")).allowed
+
+
 async def test_team_problem_set_owner_loses_access_without_membership() -> None:
     """团队题单是封闭空间：owner 身份不能绕过团队成员门（退队后即失去访问权）。"""
     owner_id = uuid.uuid4()
@@ -549,3 +559,20 @@ async def test_problem_reference_allows_public_and_org_member() -> None:
     assert not (
         await _decide(ProblemPolicy(), anon, private_problem, Action.REFERENCE)
     ).allowed
+
+def test_problem_grant_is_bound_to_actor_problem_action_and_submission_scope():
+    from app.access import ProblemGrant
+
+    actor = _actor()
+    pid, team, task = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    grant = ProblemGrant(actor.user.id, pid, Action.SUBMIT, frozenset({GATE_VISIBILITY}), team, task)
+    assert grant.environment(actor.user, pid, Action.SUBMIT, team_id=team, homework_id=task).gates
+    for viewer, problem, action, tid, hid in (
+        (_actor().user, pid, Action.SUBMIT, team, task),
+        (actor.user, uuid.uuid4(), Action.SUBMIT, team, task),
+        (actor.user, pid, Action.RUN, team, task),
+        (actor.user, pid, Action.SUBMIT, uuid.uuid4(), task),
+        (actor.user, pid, Action.SUBMIT, team, None),
+    ):
+        with pytest.raises(APIError):
+            grant.environment(viewer, problem, action, team_id=tid, homework_id=hid)

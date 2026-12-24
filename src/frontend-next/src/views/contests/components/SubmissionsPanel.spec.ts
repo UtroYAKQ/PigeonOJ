@@ -52,7 +52,6 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     )
     .mockResolvedValueOnce({ items: [row('s2', '其他选手')], total: 1, page: 1, page_size: 20 })
 
-  const now = ref(Date.parse(detail.start_time))
   const snapshot = ref<ContestDetail>(detail)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -66,11 +65,12 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     render: () =>
       h(TooltipProvider, null, {
         default: () =>
-          h(SubmissionsPanel, { detail: snapshot.value, teamId, contextBase, active: true, now: now.value }),
+          h(SubmissionsPanel, { detail: snapshot.value, teamId, contextBase, active: true }),
       }),
   })
     .use(router)
     .use(i18n)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(detail.start_time))
   try {
     app.mount(host)
     await vi.waitFor(() => expect(method).toHaveBeenCalledOnce())
@@ -78,13 +78,13 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     expect(host.querySelector('input')).toBeNull()
 
     // A fast browser clock alone must neither widen scope nor reload the list.
-    now.value = Date.parse(detail.end_time) + 60_000
+    clock.mockReturnValue(Date.parse(detail.end_time) + 60_000)
     await nextTick()
     expect(method).toHaveBeenCalledOnce()
     expect(host.textContent).toContain('仅显示你的提交')
 
     // A slow clock does not prevent applying the server’s intentional transition.
-    now.value = Date.parse(detail.end_time) - 60_000
+    clock.mockReturnValue(Date.parse(detail.end_time) - 60_000)
     snapshot.value = { ...detail, submissions_scope: 'all' }
     await vi.waitFor(() => expect(host.textContent).toContain('其他选手'))
     expect(method).toHaveBeenCalledTimes(2)
@@ -98,6 +98,7 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
     expect(host.textContent).not.toContain('旧响应')
     expect(host.textContent).toContain('其他选手')
   } finally {
+    clock.mockRestore()
     app.unmount()
     host.remove()
   }

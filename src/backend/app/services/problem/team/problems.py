@@ -16,17 +16,16 @@ from app.models.user import User
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse
 from app.access import (
     GATE_ORG,
-    GATE_VISIBILITY,
     AccessRequest,
     Action,
     Environment,
     PolicySet,
+    ProblemGrant,
     ProblemPolicy,
     require,
 )
 from app.schemas.problem import (
     ProblemDetail,
-    ProblemUpdate,
     TeamProblemSummary,
 )
 from app.schemas.team import (
@@ -52,11 +51,10 @@ class TeamProblemCases(TeamScopedCases):
 
     async def admin_list_problems(
         self, team_id: uuid.UUID, *, keyword: str | None, status: str | None,
-        visibility: str | None, page: int, page_size: int,
+        page: int, page_size: int,
     ) -> tuple[list[TeamProblemSummary], int]:
         rows, total = await self.problem_repo.list_team_problems(
-            team_id, is_team_manager=False, admin_view=True,
-            keyword=keyword, status=status, visibility=visibility,
+            team_id, keyword=keyword, status=status,
             page=page, page_size=page_size,
         )
         items = [TeamProblemSummary.model_validate(row) for row in rows]
@@ -73,7 +71,6 @@ class TeamProblemCases(TeamScopedCases):
         *,
         keyword: str | None,
         status: str | None,
-        visibility: str | None,
         page: int,
         page_size: int,
     ) -> tuple[list[TeamProblemSummary], int]:
@@ -84,10 +81,8 @@ class TeamProblemCases(TeamScopedCases):
         is_manager = await self.is_manager(user, team_id)
         rows, total = await self.problem_repo.list_team_problems(
             team_id,
-            is_team_manager=is_manager,
             keyword=keyword,
             status=status,
-            visibility=visibility,
             page=page,
             page_size=page_size,
         )
@@ -114,7 +109,7 @@ class TeamProblemCases(TeamScopedCases):
         """团队编排候选搜索：已发布且（本团队题目 ∪ 全站公开），标题模糊；仅团队管理可调。"""
         await self.require_manager(user, team_id)
         rows, total = await self.problem_repo.list_team_arrangeable_search(
-            team_id, user.id, keyword=keyword, page=page, page_size=page_size
+            team_id, keyword=keyword, page=page, page_size=page_size
         )
         return [TeamProblemSummary.model_validate(row) for row in rows], total
 
@@ -153,13 +148,7 @@ class TeamProblemCases(TeamScopedCases):
     ) -> TeamProblemSummary:
         """引用题目进入团队题库（team_creator / team_admin）。
 
-        引用 = 薄引用壳行（docs/contracts.md §6.4）：
-        - 来源池 = 本组织组织题库（org_id = 团队归属组织）∪ 全站公开题，已发布；
-          不再要求本人创建（组织题库为组织所有，成员全员可引用）
-        - 壳行只落团队归属 / 可见性 / 引用时间 / 发布事实；题面镜像仅作 NOT NULL 占位，
-          读取、判题与自测一律实时回源（题面 / 样例 / 测试点 / 时限 / 难度 / 官方题解）
-        - 不复制测试点对象与标签关联，源题归档后团队题仍可读取作答
-        - 统计数据（problem_counters / submissions）按壳行 id 独立累计 → 团队通过率为纯团队口径
+        引用仅建立 team_problem_refs 关系，使用真实题 ID（docs/contracts.md §6.4）。
         """
         await self.require_manager(user, team_id)
         team = await self.teams.get_team_or_404(team_id)
@@ -203,9 +192,23 @@ class TeamProblemCases(TeamScopedCases):
         source = await self.problem_repo.get_by_id(source_problem_id)
         if source is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+        actor = await self._actor_for(user)
+        direct = await PolicySet(ProblemPolicy()).decide(
+            AccessRequest(actor=actor, resource=source, action=Action.VIEW)
+        )
+        existing = await self.problem_repo.get_team_source(team.id, source.id)
+        # A current reference is itself a valid way to know a published source,
+        # even if the caller has no independent source-library access.
+        referenced_visible = (
+            existing is not None
+            and source.status == ProblemStatus.PUBLISHED
+            and (source.org_id is None or source.org_id == team.org_id)
+        )
+        if not direct.allowed and not referenced_visible:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         if source.status != ProblemStatus.PUBLISHED:
             raise APIError(RESOURCE_STATE_CONFLICT, "仅可引用已发布题目", 409)
-        if await self.problem_repo.get_team_source(team.id, source.id):
+        if existing is not None:
             raise APIError(RESOURCE_DUPLICATE, "该题目已引用进团队", 409)
 
         include_org = team.org_id is not None and await self.problems.can_manage_org(
@@ -218,7 +221,7 @@ class TeamProblemCases(TeamScopedCases):
             await require(
                 PolicySet(ProblemPolicy()),
                 AccessRequest(
-                    actor=await self._actor_for(user),
+                    actor=actor,
                     resource=source,
                     action=Action.REFERENCE,
                     environment=Environment(
@@ -240,9 +243,7 @@ class TeamProblemCases(TeamScopedCases):
         problem = await self.problem_repo.team_problem_access(team_id, problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
-        referenced = (problem.referenced if problem.org_id is not None
-                      else await self.problem_repo.get_team_source(team_id, problem_id))
-        if not referenced:
+        if not problem.referenced:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该团队题库中", 404)
         return problem
 
@@ -257,8 +258,9 @@ class TeamProblemCases(TeamScopedCases):
             raise APIError(AUTH_FORBIDDEN, "题目未发布", 403)
         return to_problem_detail(
             await self.problems.get_detail(
-                problem_id, user, gates=frozenset({GATE_VISIBILITY, GATE_ORG})
-            )
+                problem_id, user, grant=ProblemGrant.team_reference(user, team_id, problem_id, Action.VIEW, problem)
+            ),
+            direct_editorial_only=True,
         )
 
     async def create_problem_submission(
@@ -280,7 +282,7 @@ class TeamProblemCases(TeamScopedCases):
         submission = await self.submissions.create(
             user,
             SubmissionCreate(problem_id=problem_id, language=language, code=code),
-            gates=frozenset({GATE_VISIBILITY, GATE_ORG}),  # 团队题目豁免题库可见性：团队门控（成员 + 归属）已通过
+            grant=ProblemGrant.team_reference(user, team_id, problem_id, Action.SUBMIT, problem),  # 团队题目豁免题库可见性：团队门控（成员 + 归属）已通过
             context_type=SubmissionContextType.TEAM,
             context_org_id=team.org_id,
             context_team_id=team_id,
@@ -295,9 +297,11 @@ class TeamProblemCases(TeamScopedCases):
     ) -> object:
         """团队题库内自测（统一入口）：团队门控 + 题目归属校验后复用判题自测链路。"""
         await self.require_member(user, team_id)
-        await self.get_problem_detail(user, team_id, problem_id)
+        problem = await self._team_problem_or_404(team_id, problem_id)
+        if problem.status != ProblemStatus.PUBLISHED:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
         service = self._require_self_test()
-        order = await service.create_order(user, problem_id, body, gates=frozenset({GATE_VISIBILITY, GATE_ORG}))
+        order = await service.create_order(user, problem_id, body, grant=ProblemGrant.team_reference(user, team_id, problem_id, Action.RUN, problem))
         return await service.run_once(order, user.id)
 
 
@@ -306,7 +310,6 @@ class TeamProblemCases(TeamScopedCases):
         user: User,
         team_id: uuid.UUID,
         problem_id: uuid.UUID,
-        body: ProblemUpdate,
     ) -> TeamProblemSummary:
         """团队题只读：题目二元化后团队题库只是对真实题的引用，题面编辑走题库管理。"""
         await self.require_member(user, team_id)

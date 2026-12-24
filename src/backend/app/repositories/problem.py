@@ -12,7 +12,6 @@ from app.enums import (
     ProblemStatus,
     ProblemVisibility,
     SubmissionStatus,
-    SubmitType,
 )
 from app.models.judge import Submission
 from app.models.problem import (
@@ -24,6 +23,7 @@ from app.models.problem import (
 )
 from app.models.team import Team, TeamProblemRef
 from app.schemas.problem import ProblemQuery
+from app.repositories.submission import learning_history
 
 PROBLEM_LIST_COLUMNS = (
     Problem.id,
@@ -40,17 +40,15 @@ PROBLEM_LIST_COLUMNS = (
     Problem.difficulty,
     Problem.created_at,
 )
-# 兼容仓储内部既有引用；跨仓储请使用公开名 PROBLEM_LIST_COLUMNS
-_PROBLEM_LIST_COLUMNS = PROBLEM_LIST_COLUMNS
 
 
 def same_org_reference(team_id: uuid.UUID):
-    """外层 Problem 在指定团队具备同组织引用。"""
+    """外层 Problem 已在指定团队引用；组织题必须同组织。"""
     return (
         select(TeamProblemRef.id)
         .join(Team, Team.id == TeamProblemRef.team_id)
         .where(TeamProblemRef.team_id == team_id, TeamProblemRef.problem_id == Problem.id,
-               Team.org_id == Problem.org_id)
+               or_(Problem.org_id.is_(None), Team.org_id == Problem.org_id))
         .correlate(Problem)
         .exists()
     )
@@ -132,10 +130,6 @@ class ProblemRepository:
         )
         await self.db.flush()
 
-    async def get_existing_titles(self) -> set[str]:
-        """库内全部题目标题（保留给旧调用方；导入去重已改为标题+题面指纹）。"""
-        return set((await self.db.execute(select(Problem.title))).scalars().all())
-
     async def get_existing_title_signatures(self) -> dict[str, set[str]]:
         """标题 -> 题面 sha256 集合；同名但内容不同的题允许导入。"""
         rows = (await self.db.execute(select(Problem.title, Problem.description))).all()
@@ -207,10 +201,8 @@ class ProblemRepository:
                     func.bool_or(Submission.status == SubmissionStatus.ACCEPTED).label("solved"),
                 )
                 .where(
-                    Submission.user_id == user_id,
+                    *learning_history(user_id),
                     Submission.problem_id.in_(problem_ids),
-                    Submission.contest_phase.is_distinct_from("pre"),
-                    Submission.submit_type != SubmitType.VERIFY,
                 )
                 .group_by(Submission.problem_id)
             )
@@ -250,7 +242,7 @@ class ProblemRepository:
                 conditions.append(
                     or_(
                         Problem.org_id.in_(visible.org_ids),
-                        Problem.owner_id == visible.viewer_id,
+                        and_(Problem.org_id.is_(None), Problem.owner_id == visible.viewer_id),
                     )
                 )
             if query.status:
@@ -297,7 +289,7 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(*_PROBLEM_LIST_COLUMNS)
+                    select(*PROBLEM_LIST_COLUMNS)
                     .where(*conditions)
                     .order_by(Problem.created_at.desc())
                     .offset((query.page - 1) * query.page_size)
@@ -311,13 +303,10 @@ class ProblemRepository:
         self,
         team_id: uuid.UUID,
         *,
-        is_team_manager: bool,
         keyword: str | None = None,
         status: str | None = None,
-        visibility: str | None = None,
         page: int = 1,
         page_size: int = 20,
-        admin_view: bool = False,
     ) -> tuple[list[Row], int]:
         """团队题库列表（docs/contracts.md §6）：即该团队引用（team_problem_refs）的真实题
         （全站 / 组织），题目二元化后不再有团队壳行，成员与管理同看源题（已发布）。
@@ -342,7 +331,7 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(*_PROBLEM_LIST_COLUMNS)
+                    select(*PROBLEM_LIST_COLUMNS)
                     .join(TeamProblemRef, TeamProblemRef.problem_id == Problem.id)
                     .where(*conditions)
                     .order_by(TeamProblemRef.referenced_at.desc())
@@ -356,7 +345,6 @@ class ProblemRepository:
     async def list_team_arrangeable(
         self,
         team_id: uuid.UUID,
-        viewer_id: uuid.UUID,
         problem_ids: list[uuid.UUID],
     ) -> list[Row]:
         """团队上下文编排候选校验：已发布且（全站公开 或 已被本团队引用）。"""
@@ -377,7 +365,6 @@ class ProblemRepository:
     async def list_team_arrangeable_search(
         self,
         team_id: uuid.UUID,
-        viewer_id: uuid.UUID,
         *,
         keyword: str | None,
         page: int,
@@ -396,7 +383,7 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(*_PROBLEM_LIST_COLUMNS)
+                    select(*PROBLEM_LIST_COLUMNS)
                     .where(*conditions)
                     .order_by(Problem.created_at.desc())
                     .offset((page - 1) * page_size)
@@ -434,7 +421,7 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(*_PROBLEM_LIST_COLUMNS)
+                    select(*PROBLEM_LIST_COLUMNS)
                     .where(*conditions)
                     .order_by(Problem.created_at.desc())
                     .offset((page - 1) * page_size)
@@ -502,7 +489,7 @@ class ProblemRepository:
         rows = list(
             (
                 await self.db.execute(
-                    select(*_PROBLEM_LIST_COLUMNS)
+                    select(*PROBLEM_LIST_COLUMNS)
                     .where(*conditions)
                     .order_by(Problem.created_at.desc())
                     .offset((page - 1) * page_size)

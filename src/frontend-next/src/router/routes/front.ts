@@ -44,6 +44,21 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
     },
   },
   {
+    path: 'verify/:token/submissions/:id',
+    name: 'verify-invite-submission',
+    component: () => import('@/views/problems/SubmissionView.vue'),
+    meta: {
+      titleKey: 'problems.submission.title',
+      requiresAuth: true,
+      hidden: true,
+      contextPage: true,
+      breadcrumbParent: {
+        titleKey: 'problems.verify.title',
+        path: (route) => `/verify/${String(route.params.token)}`,
+      },
+    },
+  },
+  {
     path: 'problems',
     redirect: '/problems/list',
     meta: { title: '题库', titleKey: 'nav.problems', icon: 'Collection' },

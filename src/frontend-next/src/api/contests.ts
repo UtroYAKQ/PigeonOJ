@@ -11,7 +11,6 @@ import type {
   ContestSummary,
   MyContestItem,
   PageResult,
-  ScoreboardShow,
   Submission,
 } from '@/types'
 
@@ -83,6 +82,14 @@ export function getContestProblem(
   problemId: string,
 ): Promise<import('@/types').ProblemDetail> {
   return apiRequest('GET', `/contests/${contestId}/problems/${problemId}`)
+}
+
+export function runContestProblemCode(
+  contestId: string,
+  problemId: string,
+  body: Pick<import('@/types').SelfTestPayload, 'language' | 'code' | 'input'>,
+): Promise<import('@/types').SelfTestResult> {
+  return apiRequest('POST', `/contests/${contestId}/problems/${problemId}/run-code`, body)
 }
 
 /** 比赛交题（统一入口）：窗口校验后落 contest 提交；赛后自动补题标记 */
@@ -159,9 +166,4 @@ export function updateContestFreezeTime(
   freezeTime: string | null,
 ): Promise<ContestSummary> {
   return apiRequest('PUT', `/contests/${id}/freeze-time`, { freeze_time: freezeTime })
-}
-
-/** 滚榜数据（管理角色专用，只读不解冻）：快照榜 + 最终榜 + 封榜期揭晓序列 */
-export function getScoreboardShow(id: string): Promise<ScoreboardShow> {
-  return apiRequest('GET', `/contests/${id}/scoreboard-show`)
 }

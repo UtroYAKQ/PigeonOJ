@@ -164,6 +164,7 @@
       problem: 'Problem',
       problemSource: 'Submission source',
       allSources: 'All sources',
+      scopePersonal: 'Personal practice',
       scopeGlobal: 'Global',
       scopeTeam: 'Team',
       scopeOrg: 'Org',

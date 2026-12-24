@@ -19,6 +19,9 @@ export interface ProblemSetItem {
   memory_limit_mb?: number
   /** 当前用户作答状态（登录请求回填）：true=已通过 / false=已尝试未通过 / null|缺省=未提交过（未登录恒缺省） */
   solved?: boolean | null
+  /** 历史题目不可作答，但保留排序、进度；can_open 独立表达当前题面访问权。 */
+  unavailable?: boolean
+  can_open?: boolean
   sort_order: number
 }
 
@@ -56,16 +59,6 @@ export interface ProblemSetDetail extends ProblemSetSummary {
   can_manage: boolean
   /** 创建人昵称（详情页展示；列表不携带） */
   owner_name: string
-}
-
-/** 编排增量：向题单末尾添加单题 */
-export interface ProblemSetItemAddPayload {
-  problem_id: string
-}
-
-/** 编排增量：移动单题到指定位置 */
-export interface ProblemSetItemMovePayload {
-  position: number
 }
 
 /** 编排题目：按页整页批量提交（统一保存：删除 / 本页重排 / 末尾追加） */

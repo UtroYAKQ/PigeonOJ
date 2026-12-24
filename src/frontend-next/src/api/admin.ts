@@ -62,7 +62,7 @@ export interface AdminSubmissionQuery {
   contest_title?: string
   source_name?: string
   /** 提交入口 */
-  problem_scope?: 'global' | 'team' | 'org'
+  problem_scope?: AdminSubmission['problem_scope']
   keyword?: string
   problem_id?: string
 }

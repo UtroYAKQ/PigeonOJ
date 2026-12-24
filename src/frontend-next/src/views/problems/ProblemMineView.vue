@@ -22,11 +22,10 @@ import {
 } from '@/components/ui/select'
 
 import { TooltipHint } from '@/components/ui/tooltip'
-import { problemStatusLabelKey } from '@/constants/problemStatus'
+import { problemStatusLabelKey, problemStatusTone } from '@/constants/problemStatus'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { confirmAsyncDialog, message } from '@/utils/feedback'
-import type { TagType } from '@/constants/dict'
 import type { ProblemSummary } from '@/types'
 import FpsTransferDialog from '@/views/problems/components/FpsTransferDialog.vue'
 
@@ -53,12 +52,6 @@ const statusTabs = [
   { value: 'published', labelKey: 'problems.list.statusPublished' },
   { value: 'archived', labelKey: 'problems.list.statusArchived' },
 ] as const
-
-const statusTone: Record<string, TagType> = {
-  published: 'success',
-  archived: 'info',
-  draft: 'warning',
-}
 
 /** FPS 题库导入 / 导出：同一弹窗双 tab；导出按列表勾选（跨页保留选中） */
 const fpsOpen = ref(false)
@@ -226,7 +219,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
     title: t('problems.list.type'),
     cell: (row) =>
       h(ToneBadge, {
-        tone: statusTone[row.status] ?? 'info',
+        tone: problemStatusTone(row.status),
         label: t(problemStatusLabelKey[row.status] ?? row.status),
       }),
   },

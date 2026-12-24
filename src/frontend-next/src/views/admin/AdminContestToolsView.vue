@@ -444,7 +444,6 @@ watch([contestId, teamId], () => {
             :team-id="teamId"
             :context-base="adminContextBase"
             :active="tab === 'board'"
-            :page-active="tab === 'board'"
             :refresh-token="refreshToken"
             force-reveal
             :show-me="false"

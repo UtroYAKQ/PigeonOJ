@@ -35,6 +35,10 @@ const activeTab = ref<'official' | 'share'>('official')
 
 const editorial = ref<EditorialView | null>(null)
 const editorialLoading = ref(false)
+let editorialSequence = 0
+const canWriteSolution = computed(() =>
+  userStore.isLoggedIn && !isTeamContext.value && editorial.value?.can_create_solution === true,
+)
 
 const solutions = ref<SolutionSummary[]>([])
 const loading = ref(false)
@@ -44,13 +48,18 @@ const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = u
 
 async function loadEditorial(): Promise<void> {
   if (!problemId.value) return
+  const sequence = ++editorialSequence
+  editorial.value = null
   editorialLoading.value = true
   try {
-    editorial.value = await getEditorial(problemId.value, contestId.value)
+    const result = await getEditorial(problemId.value, contestId.value)
+    if (sequence === editorialSequence) editorial.value = result
   } catch (error) {
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (sequence === editorialSequence) {
+      message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    }
   } finally {
-    editorialLoading.value = false
+    if (sequence === editorialSequence) editorialLoading.value = false
   }
 }
 
@@ -109,6 +118,7 @@ function openSolution(solution: SolutionSummary): void {
 }
 
 function write(): void {
+  if (!canWriteSolution.value) return
   void router.push(`${solutionsBase.value}/new`)
 }
 
@@ -177,7 +187,7 @@ onMounted(() => {
               @update:model-value="onMineChange"
             />
             <Button
-              v-if="userStore.isLoggedIn && !isTeamContext"
+              v-if="canWriteSolution"
               size="toolbar"
               @click="write"
             >

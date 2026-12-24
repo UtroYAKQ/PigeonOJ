@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { problemSetVisibilityKey, problemSetVisibilityTagType } from './visibilityLabel'
+import { problemSetVisibilityKey, problemSetVisibilityTone } from './visibilityLabel'
 
 describe('problemSetVisibilityKey', () => {
   it('maps known visibilities to nested i18n keys', () => {
@@ -16,11 +16,11 @@ describe('problemSetVisibilityKey', () => {
   })
 })
 
-describe('problemSetVisibilityTagType', () => {
-  it('uses info for public / team-visible, primary for organization, error otherwise', () => {
-    expect(problemSetVisibilityTagType('public')).toBe('info')
-    expect(problemSetVisibilityTagType('team_visible')).toBe('info')
-    expect(problemSetVisibilityTagType('org_visible')).toBe('primary')
-    expect(problemSetVisibilityTagType('private')).toBe('error')
+describe('problemSetVisibilityTone', () => {
+  it('uses info for public / team-visible, primary for organization, danger otherwise', () => {
+    expect(problemSetVisibilityTone('public')).toBe('info')
+    expect(problemSetVisibilityTone('team_visible')).toBe('info')
+    expect(problemSetVisibilityTone('org_visible')).toBe('primary')
+    expect(problemSetVisibilityTone('private')).toBe('danger')
   })
 })

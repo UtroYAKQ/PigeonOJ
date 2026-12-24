@@ -8,6 +8,7 @@ type Detail = {
   announcement_updated_at: string | null
   start_time: string
   end_time: string
+  status: 'scheduled' | 'running' | 'finished'
 }
 
 const minute = (n: number): number => n * 60 * 1000
@@ -23,6 +24,7 @@ function detail(
     announcement_updated_at: updatedAt,
     start_time: new Date(Date.now() + startOffsetMs).toISOString(),
     end_time: new Date(Date.now() + endOffsetMs).toISOString(),
+    status: startOffsetMs > 0 ? 'scheduled' : endOffsetMs <= 0 ? 'finished' : 'running',
   }
 }
 
@@ -85,6 +87,14 @@ describe('useContestNotice', () => {
     await notify.check()
 
     expect(notify.open.value).toBe(false)
+    unmount()
+  })
+
+  it('设备时钟显示赛后，但服务器仍判定赛中时照常弹出', async () => {
+    const unmount = mount()
+    fetchDetail.mockResolvedValue({ ...detail('赛中公告', 'v1', -minute(3), -minute(2)), status: 'running' })
+    await notify.check()
+    expect(notify.open.value).toBe(true)
     unmount()
   })
 

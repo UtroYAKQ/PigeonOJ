@@ -1,17 +1,16 @@
 """个人错题本仓储。"""
 from __future__ import annotations
 import uuid
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.team import Team, TeamMember, TeamProblemRef
-from app.enums import TeamStatus, TeamMemberStatus
-from app.models.problem import (
-    Problem,
-    UserProblemBookmark,
-)
+
+from app.access.filters import PracticeEligibilityFilter
+from app.models.problem import Problem, UserProblemBookmark
 from app.repositories.problem import PROBLEM_LIST_COLUMNS
+from app.repositories.problem_access import practice_predicates
+
 
 class BookmarkRepository:
     """错题本收藏数据访问（user_problem_bookmarks）。"""
@@ -52,15 +51,18 @@ class BookmarkRepository:
         self,
         user_id: uuid.UUID,
         *,
+        criteria: PracticeEligibilityFilter,
         keyword: str | None,
         page: int,
         page_size: int,
     ) -> tuple[list[Row], int]:
         """保留失去权限的收藏，按收藏时间分页。"""
         conditions = [UserProblemBookmark.user_id == user_id]
+        predicates = practice_predicates(criteria)
         escaped = (keyword or "").strip()
         if escaped:
             escaped = escaped.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(predicates.eligible)
             conditions.append(Problem.title.ilike(f"%{escaped}%", escape="\\"))
         total = (
             await self.db.scalar(
@@ -72,33 +74,12 @@ class BookmarkRepository:
         ) or 0
         rows = (
             await self.db.execute(
-                select(*PROBLEM_LIST_COLUMNS)
+                select(*PROBLEM_LIST_COLUMNS, (true() if escaped else predicates.eligible).label("practicable"))
                 .join(UserProblemBookmark, UserProblemBookmark.problem_id == Problem.id)
                 .where(*conditions)
-                .order_by(UserProblemBookmark.created_at.desc())
+                .order_by(UserProblemBookmark.created_at.desc(), UserProblemBookmark.id.desc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )
         ).all()
         return list(rows), int(total)
-
-    async def practice_candidates(self, user_id: uuid.UUID, ids: set[uuid.UUID]):
-        """只读取授权字段和当前在册团队对这些题目的引用。"""
-        problems = (await self.db.execute(
-            select(Problem.id, Problem.status, Problem.visibility, Problem.owner_id, Problem.org_id)
-            .where(Problem.id.in_(ids))
-        )).all()
-        refs = (await self.db.execute(
-            select(TeamProblemRef.problem_id, Team.id)
-            .select_from(TeamProblemRef)
-            .join(Team, Team.id == TeamProblemRef.team_id)
-            .join(TeamMember, TeamMember.team_id == Team.id)
-            .join(Problem, Problem.id == TeamProblemRef.problem_id)
-            .where(
-                TeamProblemRef.problem_id.in_(ids), TeamMember.user_id == user_id,
-                Team.status == TeamStatus.ACTIVE, TeamMember.status == TeamMemberStatus.ACTIVE,
-                Team.org_id == Problem.org_id,
-            )
-            .order_by(TeamMember.joined_at, Team.id)
-        )).all()
-        return problems, refs

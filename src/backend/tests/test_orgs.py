@@ -428,7 +428,7 @@ async def test_org_problem_library(client: httpx.AsyncClient) -> None:
         json={"problem_id": pid2, "visibility": "team_visible"},
         headers=outsider,
     )
-    assert resp.json()["code"] == 2003
+    assert resp.json()["code"] == 3001
 
     # 组织上下文详情端点（成员门）：必须是完整 ProblemDetail（含 can_manage），
     # 否则前端编辑页会把可编辑的组织题误判为「无权限编辑」

@@ -76,49 +76,84 @@ const { editorTheme } = useEditorPreferences()
 
 const bookmarked = ref(false)
 const bookmarking = ref(false)
+const bookmarkKnown = ref(false)
+const bookmarkContext = computed(() => {
+  const problemId = props.problem?.id
+  const userId = userStore.user?.id
+  if (!userStore.isLoggedIn || !userId || props.bookmarkDisabled || !problemId) return null
+  return { problemId, userId }
+})
+type BookmarkContext = NonNullable<typeof bookmarkContext.value>
+let bookmarkSequence = 0
 
-async function loadBookmark(): Promise<void> {
-  if (!userStore.isLoggedIn || props.bookmarkDisabled || !props.problem?.id) {
-    bookmarked.value = false
-    return
-  }
+function isCurrentBookmark(context: BookmarkContext, sequence: number): boolean {
+  const current = bookmarkContext.value
+  return (
+    sequence === bookmarkSequence && current?.problemId === context.problemId &&
+    current.userId === context.userId
+  )
+}
+
+async function loadBookmark(context: BookmarkContext, sequence: number): Promise<void> {
+  if (!isCurrentBookmark(context, sequence)) return
+  bookmarking.value = true
   try {
-    bookmarked.value = (await getBookmarkStatus(props.problem.id)).bookmarked
+    const result = await getBookmarkStatus(context.problemId)
+    if (!isCurrentBookmark(context, sequence)) return
+    bookmarked.value = result.bookmarked
+    bookmarkKnown.value = true
   } catch {
-    bookmarked.value = false
+    if (isCurrentBookmark(context, sequence)) bookmarkKnown.value = false
+  } finally {
+    if (isCurrentBookmark(context, sequence)) bookmarking.value = false
   }
 }
 
 async function toggleBookmark(): Promise<void> {
-  if (!props.problem?.id || bookmarking.value) return
+  const context = bookmarkContext.value
+  if (!context || bookmarking.value) return
+  const sequence = bookmarkSequence
+  // 状态查询失败时先重试查询，不能将未知状态当作未收藏并直接写入。
+  if (!bookmarkKnown.value) {
+    await loadBookmark(context, sequence)
+    return
+  }
   bookmarking.value = true
   try {
     const result = bookmarked.value
-      ? await removeBookmark(props.problem.id)
-      : await addBookmark(props.problem.id)
+      ? await removeBookmark(context.problemId)
+      : await addBookmark(context.problemId)
+    if (!isCurrentBookmark(context, sequence)) return
     bookmarked.value = result.bookmarked
     message.success(
       result.bookmarked ? t('problems.detail.bookmarkAdded') : t('problems.detail.bookmarkRemoved'),
     )
   } catch (error) {
-    message.error(error instanceof Error ? error.message : t('common.operationFailed'))
+    if (isCurrentBookmark(context, sequence))
+      message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
-    bookmarking.value = false
+    if (isCurrentBookmark(context, sequence)) bookmarking.value = false
   }
 }
 
-// 书签状态不参与首屏渲染：延后到题面 / 编辑器开始稳定后再请求，
-// 避免和题目详情、CodeMirror chunk 抢带宽与连接。
+// 书签状态不参与首屏渲染：延后到题面 / 编辑器开始稳定后再请求。
+// 赛程开放收藏、切题或切换用户时，即使题目 id 没有变化也须重新查询。
 let bookmarkTimer: number | null = null
-function scheduleBookmarkLoad(): void {
+function scheduleBookmarkLoad(context: BookmarkContext | null): void {
+  const sequence = ++bookmarkSequence
   if (bookmarkTimer !== null) window.clearTimeout(bookmarkTimer)
+  bookmarkTimer = null
+  bookmarked.value = false
+  bookmarkKnown.value = false
+  bookmarking.value = context !== null
+  if (!context) return
   bookmarkTimer = window.setTimeout(() => {
     bookmarkTimer = null
-    void loadBookmark()
+    void loadBookmark(context, sequence)
   }, 400)
 }
 
-watch(() => props.problem?.id, scheduleBookmarkLoad, { immediate: true })
+watch(bookmarkContext, scheduleBookmarkLoad, { immediate: true, flush: 'sync' })
 
 const settingsOpen = ref(false)
 const persistedEditorPreferences = computed<EditorPreferences>(() => {
@@ -387,6 +422,7 @@ watch(consoleHeight, () => {
 
 onBeforeUnmount(() => {
   if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame)
+  ++bookmarkSequence
   if (bookmarkTimer !== null) window.clearTimeout(bookmarkTimer)
   document.body.classList.remove('is-console-resizing')
 })
@@ -431,7 +467,7 @@ function importSampleInput(input: string): void {
             :problem="problem"
             show-title
             :hide-published-status="hidePublishedStatus"
-            :bookmarkable="userStore.isLoggedIn && !bookmarkDisabled"
+            :bookmarkable="bookmarkContext !== null"
             :bookmarked="bookmarked"
             :bookmarking="bookmarking"
             @toggle-bookmark="toggleBookmark"

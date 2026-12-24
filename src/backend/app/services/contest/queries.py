@@ -2,6 +2,7 @@
 from __future__ import annotations
 import logging
 import uuid
+from datetime import datetime
 
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.enums import (
@@ -13,6 +14,7 @@ from app.access import (
     Action,
     Capability,
     PolicySet,
+    ProblemGrant,
     ProblemPolicy,
     Scope,
 )
@@ -32,6 +34,7 @@ from app.schemas.contest import (
 from app.schemas.problem import ProblemDetail
 from app.services.problem import to_problem_detail
 from app.utils.datetime import utcnow as _now
+from app.access import contest_phase
 from app.services.contest.scoring import (
     _freeze_moment,
 )
@@ -44,10 +47,11 @@ class ContestQueryCases:
     async def list_center(
         self, *, page: int, page_size: int, status: str | None, keyword: str | None = None
     ) -> tuple[list[ContestSummary], int]:
+        now = _now()
         rows, total = await self.repo.list_public(
-            page=page, page_size=page_size, status=status, keyword=keyword
+            page=page, page_size=page_size, status=status, keyword=keyword, now=now
         )
-        return await self._to_summaries(self.repo, rows), total
+        return await self._to_summaries(self.repo, rows, now=now), total
 
     async def list_admin_registrations(
         self,
@@ -77,6 +81,7 @@ class ContestQueryCases:
         # 不在入场授权前装配任何比赛摘要；同一请求内使用同一时间与资格快照。
         await self._contest_decision(viewer, contest, Action.VIEW, environment=environment)
         summary = await self._to_summary(self.repo, contest)
+        summary.status = contest_phase(contest, now)
         scope = Scope.contest(contest.id)
         manage_decision = await self._contest_access.decide(
             AccessRequest(
@@ -233,12 +238,13 @@ class ContestQueryCases:
         未报名者仅赛后可见，且限公开题（私有题编排不泄漏，按不存在处理 3001）。
         """
         contest = await self._get_contest(contest_id)
-        gates = await self._contest_problem_gates(contest, user, problem_id)
+        environment = await self._contest_environment(contest, user)
+        gates, _ = await self._contest_problem_access(contest, user, problem_id, environment=environment)
         detail = await self._require_problem_detail().get_detail(
             problem_id,
             user,
-            gates=gates,
-            environment=await self._contest_environment(contest, user),
+            grant=ProblemGrant(user.id, problem_id, Action.VIEW, gates, contest.team_id),
+            environment=environment,
             access=PolicySet(ProblemPolicy(), self._contest_scope),
             scope=Scope.contest(contest.id),
         )
@@ -249,9 +255,10 @@ class ContestQueryCases:
         keyword: str | None = None,
     ) -> tuple[list[MyContestItem], int]:
         rows, total = await self.repo.list_user_registrations(
-            user.id, page=page, page_size=page_size, status=status, keyword=keyword
+            user.id, page=page, page_size=page_size, status=status, keyword=keyword,
+            site_admin=await self._is_site_admin(user),
         )
-        summaries = await self._to_summaries(self.repo, [contest for _, contest in rows])
+        summaries = await self._to_summaries(self.repo, [contest for _, contest in rows], now=_now())
         teams = await self.role_service.active_team_ids(user.id, {c.team_id for _, c in rows if c.team_id})
         items = [
             MyContestItem(
@@ -302,12 +309,16 @@ class ContestQueryCases:
         )
 
     @staticmethod
-    async def _to_summaries(repo: ContestRepository, contests: list[Contest]) -> list[ContestSummary]:
+    async def _to_summaries(repo: ContestRepository, contests: list[Contest], *, now: datetime | None = None) -> list[ContestSummary]:
         """列表页批量装配：页内全部比赛共 2 条聚合查询（逐行调用 _to_summary 是 2N 条的 N+1）。"""
         ids = [c.id for c in contests]
         counts = await repo.count_registrations(ids)
         problems = await repo.count_problems(ids)
-        return [ContestQueryCases._build_summary(c, counts, problems) for c in contests]
+        summaries = [ContestQueryCases._build_summary(c, counts, problems) for c in contests]
+        if now is not None:
+            for contest, summary in zip(contests, summaries):
+                summary.status = contest_phase(contest, now)
+        return summaries
 
     @staticmethod
     async def _to_summary(repo: ContestRepository, contest: Contest) -> ContestSummary:
@@ -331,7 +342,6 @@ class ContestQueryCases:
         """
         contest = await self.require_manage(user, contest_id)
         rows, total = await self.repo.search_arrangeable(
-            user.id,
             keyword=keyword,
             page=page,
             page_size=page_size,
@@ -360,11 +370,12 @@ class ContestQueryCases:
         include_unlisted: bool = False,
     ) -> tuple[list[ContestSummary], int]:
         """团队比赛列表（团队空间端点用；成员校验由各域团队用例前置完成）。"""
+        now = None if include_unlisted else _now()
         rows, total = await self.repo.list_team(
             team_id, page=page, page_size=page_size, status=status, keyword=keyword,
-            include_unlisted=include_unlisted,
+            include_unlisted=include_unlisted, now=now,
         )
-        return await self._to_summaries(self.repo, rows), total
+        return await self._to_summaries(self.repo, rows, now=now), total
 
     async def list_manage(
         self,

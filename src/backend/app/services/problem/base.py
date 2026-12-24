@@ -19,6 +19,7 @@ from app.models.problem import Problem
 from app.models.user import User
 from app.repositories.bookmark import BookmarkRepository
 from app.repositories.problem import ProblemRepository
+from app.repositories.problem_access import ProblemAccessRepository
 from app.repositories.tag import TagRepository
 from app.repositories.test_case import TestCaseRepository
 from app.repositories.verification import VerificationRepository
@@ -38,6 +39,7 @@ class ProblemBase(ActorScope):
         self._policy = ProblemPolicy()
         self._access = PolicySet(self._policy)
         self.bookmarks = BookmarkRepository(db)
+        self.problem_access = ProblemAccessRepository(db)
         self._init_actor_scope(
             global_roles=self.role_service,
             org_roles=self._org_roles,

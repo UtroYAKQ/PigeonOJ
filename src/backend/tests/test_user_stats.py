@@ -198,12 +198,14 @@ async def test_team_practice_history_tracks_current_access(client, user_headers,
     assert (await get(entry))["code"] == 3001
     assert (await client.post(bookmark, headers=user_headers)).json()["code"] == 0
     payload = {"code": "print(1)", "language": "python3.12"}
-    team_id = (await get(entry))["data"]["practice_team_id"]
-    submitted = await client.post(f"/api/v1/teams/{team_id}/problems/{pid}/submissions",
+    assert (await get(entry))["data"]["can_view_editorial"] is False
+    submitted = await client.post(f"/api/v1/{entry}/submissions",
                                   headers=user_headers, json=payload)
     assert submitted.json()["code"] == 0, submitted.text
+    record = (await get("submissions/" + submitted.json()["data"]["submission_id"]))["data"]
+    assert record["context_type"] == "personal" and record["context_team_id"] is None
     for _ in range(2):
-        team_id = (await get(entry))["data"]["practice_team_id"]
+        team_id = ids[0]
         ids.remove(team_id)
         for path in ("problems/bookmarks", "users/me/submissions"):
             assert (await get(path))["data"]["items"][0]["locked"] is False
@@ -218,11 +220,20 @@ async def test_team_practice_history_tracks_current_access(client, user_headers,
     for path in ("problems/bookmarks", "users/me/submissions"):
         item = (await get(path))["data"]["items"][0]
         assert item["locked"] is True
-    assert (await get("submissions/" + item["id"]))["data"]["code"] == "print(1)"
+        assert not item.get("problem_title") and not item.get("title")
+    for action in ("submissions", "run-code"):
+        response = await client.post(f"/api/v1/{entry}/{action}", headers=user_headers, json=payload)
+        assert response.json()["code"] == 3001
+    own = (await get("submissions/" + item["id"]))["data"]
+    assert own["code"] == "print(1)" and own["problem_title"] is None
+    async with SessionLocal() as db:
+        await db.execute(text("UPDATE problems SET title='AfterExit' WHERE id=:pid"), {"pid": uuid.UUID(pid)})
+        await db.commit()
+    assert (await get("problems/bookmarks?keyword=AfterExit"))["data"]["total"] == 0
     async with SessionLocal() as db:
         db.add(UserRole(user_id=uid, role_id=ORG_MEMBER_ROLE_ID, scope="org", object_id=oid))
         await db.commit()
-    assert (await get(entry))["data"]["practice_team_id"] is None
+    assert (await get(entry))["code"] == 0
     assert (await get("problems/bookmarks"))["data"]["items"][0]["locked"] is False
     async with SessionLocal() as db:
         await db.execute(text("UPDATE problems SET status='archived' WHERE id=:pid"), {"pid": uuid.UUID(pid)})

@@ -150,7 +150,7 @@ watch(
 
 /** 题内跳转不跳出上下文：团队走团队题单，组织按题目归属走组织题库 / 题库 */
 function openProblem(item: ProblemSetItem): void {
-  if (!detail.value) return
+  if (!detail.value || item.can_open === false) return
   if (orgId.value) {
     const pid = item.problem_id
     router.push(

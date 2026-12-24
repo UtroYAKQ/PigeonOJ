@@ -1,8 +1,9 @@
 """题单域查询：题单中心、管理列表、详情与团队详情。"""
 from __future__ import annotations
 import uuid
-from app.access import GATE_VISIBILITY
+from app.access import AccessRequest, Action, Environment, PolicySet, ProblemGrant, ProblemPolicy, require
 from app.core.exceptions import APIError, AUTH_NOT_LOGGED_IN, RESOURCE_NOT_FOUND
+from app.enums import ProblemStatus
 from app.models.problem_set import ProblemSet
 from app.models.user import User
 from app.repositories.problem_set import to_summary
@@ -91,6 +92,9 @@ class ProblemSetQueryCases:
         problem_set = await self.repo.get_by_id(set_id)
         if problem_set is None or problem_set.org_id != org_id:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
+        await require(self._access, AccessRequest(
+            actor=await self._actor_for(viewer), resource=problem_set, action=Action.VIEW,
+        ))
         return await self.get_detail_for_team(
             problem_set, viewer, page=page, page_size=page_size
         )
@@ -111,7 +115,35 @@ class ProblemSetQueryCases:
             problem_set.id,
             offset=(page - 1) * page_size,
             limit=page_size,
+            team_id=problem_set.team_id,
         )
+        actor = await self._actor_for(viewer)
+        access = PolicySet(ProblemPolicy())
+        items: list[ProblemSetItemOut] = []
+        for item, problem in rows:
+            if problem_set.team_id is not None:
+                # 团队题单的单题详情先校验发布和当前组织引用。
+                can_open = ProblemPolicy.distributed_gates(problem) is not None
+            elif problem_set.org_id is not None and problem.org_id not in (None, problem_set.org_id):
+                can_open = False
+            else:
+                # 全站题单经其上下文分发；组织预设题单跳转裸题/组织题库。
+                environment = Environment(gates=ProblemPolicy.distribution()) if problem_set.org_id is None else Environment.empty()
+                can_open = (await access.decide(AccessRequest(
+                    actor=actor, resource=problem, action=Action.VIEW, environment=environment,
+                ))).allowed
+            items.append(ProblemSetItemOut(
+                problem_id=problem.id,
+                title=problem.title,
+                org_id=problem.org_id,
+                difficulty=problem.difficulty,
+                time_limit_ms=problem.time_limit_ms,
+                memory_limit_mb=problem.memory_limit_mb,
+                sort_order=item.sort_order,
+                solved=solved_map.get(problem.id),
+                unavailable=problem.status != ProblemStatus.PUBLISHED or not can_open,
+                can_open=can_open,
+            ))
         owner = await self.db.get(User, problem_set.owner_id)
         source_org_names = (
             await self.repo.org_names([problem_set.source_org_id])
@@ -128,19 +160,7 @@ class ProblemSetQueryCases:
                     else None
                 ),
             ).model_dump(),
-            items=[
-                ProblemSetItemOut(
-                    problem_id=problem.id,
-                    title=problem.title,
-                    org_id=problem.org_id,
-                    difficulty=problem.difficulty,
-                    time_limit_ms=problem.time_limit_ms,
-                    memory_limit_mb=problem.memory_limit_mb,
-                    sort_order=item.sort_order,
-                    solved=solved_map.get(problem.id),
-                )
-                for item, problem in rows
-            ],
+            items=items,
             item_ids=all_ids,
             items_total=len(all_ids),
             solved_count=sum(1 for pid in all_ids if solved_map.get(pid)),
@@ -156,6 +176,6 @@ class ProblemSetQueryCases:
         await self.ensure_set_problem(set_id, problem_id, viewer)
         # 私有题豁免：题单可见 + 归属校验即题目访问门（Environment.gates）
         detail = await self._require_problem_detail().get_detail(
-            problem_id, viewer, gates=frozenset({GATE_VISIBILITY})
+            problem_id, viewer, grant=ProblemGrant.global_set(viewer, problem_id, Action.VIEW)
         )
         return to_problem_detail(detail)

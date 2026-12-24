@@ -10,9 +10,9 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
 )
 from app.access import (
+    ProblemGrant,
     AccessRequest,
     Action,
-    Capability,
     Environment,
     PolicySet,
     Scope,
@@ -66,7 +66,7 @@ class ProblemQueryCases:
 
     async def get_detail(
         self, problem_id: uuid.UUID, user: object | None, *,
-        gates: frozenset[str] = frozenset(),
+        grant: ProblemGrant | None = None,
         environment: Environment | None = None,
         access: PolicySet | None = None,
         scope: Scope | None = None,
@@ -74,16 +74,10 @@ class ProblemQueryCases:
         problem = await self.problems.get_by_id(problem_id)
         if problem is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        # 私有题仅创建者 / admin 可见（docs/contracts.md §3.2）；题单 / 比赛等引用上下文
-        # 经各自门控后由 Environment.gates 放行，可见性规则统一走 ProblemPolicy。
-        if environment is None:
-            environment = Environment(gates=gates)
-        elif gates:
-            environment = Environment(
-                now=environment.now,
-                contest=environment.contest,
-                gates=environment.gates | gates,
-            )
+        if grant is not None:
+            environment = grant.environment(user, problem_id, Action.VIEW, environment)
+        else:
+            environment = environment or Environment.empty()
         decision = await require(
             access or self._access,
             AccessRequest(
@@ -94,29 +88,25 @@ class ProblemQueryCases:
                 environment=environment,
             ),
         )
-        can_manage = decision.can(Capability.MANAGE)
-        content = problem
-        tags = await self.tags.tags_for(content.id)
+        tags = await self.tags.tags_for(problem.id)
         tag_list = [TagPublic.model_validate(t) for t in tags]
-        samples = self._samples_view(content)
+        samples = self._samples_view(problem)
         counter = await self.db.get(ProblemCounter, problem_id)
         return ProblemDetailData(
             problem=problem,
             samples=samples,
             tags=tag_list,
-            can_manage=can_manage,
             needs_reverification=(
-                needs_reverification(content) if content.verified_at and content.is_verified else False
+                needs_reverification(problem) if problem.is_verified else False
             ),
             submission_count=counter.submission_count if counter else 0,
             accepted_count=counter.accepted_count if counter else 0,
-            content=content,
             decision=decision,
         )
 
     async def get_detail_view(
         self, problem_id: uuid.UUID, user: object | None, *,
-        gates: frozenset[str] = frozenset(),
+        grant: ProblemGrant | None = None,
         environment: Environment | None = None,
         access: PolicySet | None = None,
         scope: Scope | None = None,
@@ -129,7 +119,7 @@ class ProblemQueryCases:
             await self.get_detail(
                 problem_id,
                 user,
-                gates=gates,
+                grant=grant,
                 environment=environment,
                 access=access,
                 scope=scope,

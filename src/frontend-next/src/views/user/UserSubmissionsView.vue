@@ -10,6 +10,7 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { submissionStatusTagType } from '@/constants/submissionStatus'
+import { SUBMISSION_CONTEXT_META } from '@/constants/submissionContext'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
@@ -91,7 +92,7 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
         class: 'text-muted-foreground',
         title: t('wrongBook.lockedHint'),
         onClick: (event: MouseEvent) => event.stopPropagation(),
-      }, [row.problem_title, ' · ', t('wrongBook.locked')]) : h(
+      }, [t('wrongBook.locked')]) : h(
         'button',
         {
           type: 'button',
@@ -102,8 +103,19 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
             openProblem(row)
           },
         },
-        [h(OverflowText, { text: row.problem_title, focusable: false })],
+        [h(OverflowText, { text: row.problem_title ?? '', focusable: false })],
       ),
+  },
+  {
+    key: 'context_type',
+    title: t('admin.submissions.problemSource'),
+    width: '120px',
+    cell: (row) => {
+      if (row.submit_type === 'homework') return t('teams.hw.title')
+      if (row.contest_phase) return t(`teams.hw.${row.contest_phase}`)
+      const meta = SUBMISSION_CONTEXT_META[row.context_type]
+      return meta ? t(meta.labelKey) : '—'
+    },
   },
   {
     key: 'status',

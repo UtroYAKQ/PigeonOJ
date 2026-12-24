@@ -14,7 +14,7 @@ from app.access.context import (
     Environment,
 )
 from app.access.decision import AccessDecision
-from app.access.filters import ProblemVisibilityFilter
+from app.access.filters import PracticeCandidate, ProblemVisibilityFilter
 
 
 class ProblemPolicy:
@@ -61,35 +61,28 @@ class ProblemPolicy:
         if problem.org_id is not None:
             if not full_access or not problem.referenced:
                 return None
-            return frozenset({GATE_VISIBILITY, GATE_ORG})
+            return ProblemPolicy.distribution(organization=True)
         if not full_access and problem.visibility != ProblemVisibility.PUBLIC:
             return None
-        return frozenset({GATE_VISIBILITY})
+        return ProblemPolicy.distribution()
 
     @staticmethod
-    def practice_routes(
-        visible: ProblemVisibilityFilter, problems, teams: dict[uuid.UUID, uuid.UUID]
-    ) -> dict[uuid.UUID, uuid.UUID | None]:
-        """个人练习优先使用独立权限，否则选择仍有授权的团队。缺失键表示锁定。"""
-        routes = {}
-        for problem in problems:
-            if problem.status != ProblemStatus.PUBLISHED:
-                continue
-            if visible.see_all:
-                routes[problem.id] = None
-            elif problem.org_id is not None:
-                if problem.org_id in visible.org_ids:
-                    routes[problem.id] = None
-                elif problem.id in teams:
-                    routes[problem.id] = teams[problem.id]
-            elif problem.visibility == ProblemVisibility.PUBLIC or problem.owner_id == visible.viewer_id:
-                routes[problem.id] = None
-        return routes
+    def practice_routes(available: list[PracticeCandidate]) -> dict[uuid.UUID, frozenset[str]]:
+        """Translate already eligible candidates to gates, never to a unique source."""
+        return {
+            candidate.problem_id: (
+                frozenset() if candidate.direct else ProblemPolicy.distribution(candidate.org_id is not None)
+            )
+            for candidate in available
+        }
+
+    @staticmethod
+    def distribution(organization: bool = False) -> frozenset[str]:
+        return frozenset({GATE_VISIBILITY, GATE_ORG}) if organization else frozenset({GATE_VISIBILITY})
 
     async def authorize(self, request: AccessRequest) -> AccessDecision:
         actor = request.actor
         problem = request.resource
-        manage = await self.can_manage(actor, problem)
         if request.action is Action.REFERENCE:
             # 团队题库引用来源池：全站公开题，或本组织组织题
             # （GATE_ORG 由调用方确认组织成员资格后置位）。
@@ -101,6 +94,7 @@ class ProblemPolicy:
             return AccessDecision.deny(
                 message="仅可引用本组织题库或全站公开题目"
             )
+        manage = await self.can_manage(actor, problem)
         if request.action is Action.MANAGE:
             if not manage:
                 return AccessDecision.deny(message="无权限管理该题目")

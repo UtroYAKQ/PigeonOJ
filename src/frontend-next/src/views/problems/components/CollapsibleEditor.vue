@@ -21,6 +21,7 @@ const props = withDefaults(
     hideLabel: string
     modelValue: string
     minHeight?: string
+    fixedHeight?: string
     compact?: boolean
     defaultOpen?: boolean
     enableHtml?: boolean
@@ -65,6 +66,7 @@ watch(
           v-if="mounted"
           :model-value="props.modelValue"
           :min-height="props.minHeight"
+          :fixed-height="props.fixedHeight"
           :compact="props.compact"
           :enable-html="props.enableHtml"
           @update:model-value="emit('update:modelValue', $event)"

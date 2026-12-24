@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ColumnLineList from '@/components/common/ColumnLineList.vue'
+import ToneBadge from '@/components/common/ToneBadge.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { renderSolveMark } from '@/utils/solveMark'
 import type { ProblemSetItem } from '@/types'
@@ -53,7 +54,12 @@ const columns = computed<AppTableColumn<ProblemSetItem>[]>(() => [
     key: 'title',
     minWidth: 240,
     title: t('problemSets.list.titleLabel'),
-    cell: (item) => item.title,
+    cell: (item) => item.unavailable
+      ? h('span', { class: 'inline-flex flex-wrap items-center gap-2' }, [
+          h('span', { class: 'text-muted-foreground' }, item.title),
+          h(ToneBadge, { tone: 'warning', label: t('problemSets.detail.unavailable') }),
+        ])
+      : item.title,
     cellClass: 'font-medium',
   },
   {
@@ -83,6 +89,7 @@ const columns = computed<AppTableColumn<ProblemSetItem>[]>(() => [
     :show-pager="true"
     :loading="props.loading"
     :row-click="(item) => emit('open', item)"
+    :row-disabled="(item) => item.can_open === false"
     :empty-text="emptyText || t('problemSets.detail.empty')"
     @update:page="emit('update:page', $event)"
     @update:page-size="emit('update:pageSize', $event)"

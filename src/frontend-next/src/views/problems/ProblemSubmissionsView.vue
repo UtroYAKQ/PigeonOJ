@@ -293,6 +293,7 @@ onMounted(() => {
       :page-sizes="[20, 50, 100]"
       show-size-picker
       :empty-text="t('problems.submissionsManage.empty')"
+      :row-disabled="(row: ProblemSubmissionItem) => !row.can_view_code"
       :row-click="goDetail"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"

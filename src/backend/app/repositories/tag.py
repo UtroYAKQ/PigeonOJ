@@ -130,10 +130,6 @@ class TagRepository:
     async def delete_relations(self, problem_id: uuid.UUID) -> None:
         await self.db.execute(delete(ProblemTagRelation).where(ProblemTagRelation.problem_id == problem_id))
 
-    async def add_relation(self, problem_id: uuid.UUID, tag_id: uuid.UUID) -> None:
-        self.db.add(ProblemTagRelation(problem_id=problem_id, tag_id=tag_id))
-        await self.db.flush()
-
     async def add_relations(self, problem_id: uuid.UUID, tag_ids: list[uuid.UUID]) -> None:
         """批量建立题目-标签关系（单次 flush，替代逐标签往返）。"""
         for tag_id in tag_ids:

@@ -39,7 +39,7 @@ class ProblemViewCases:
         ]
 
     async def _cases_out(
-        self, problem_id: uuid.UUID, rows: list[TestCase], *, staged: bool,
+        self, rows: list[TestCase], *, staged: bool,
     ) -> list[TestCaseOut]:
         """回读测试点内容；对象存储往返并发化（每测试点 2 次，串行随点数线性恶化）。"""
         storage = get_storage()

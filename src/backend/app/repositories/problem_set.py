@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, false, func, or_, select, update
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +17,7 @@ from app.enums import (
 from app.models.problem import Problem
 from app.models.org import Organization
 from app.models.team import TeamProblemRef
-from app.repositories.problem import team_arrangeable
+from app.repositories.problem import same_org_reference, team_arrangeable
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.schemas.problem_set import ProblemSetSummary
 
@@ -270,7 +270,8 @@ class ProblemSetRepository:
         return {team_id: int(count) for team_id, count in rows.all()}
 
     async def list_items_with_problem(
-        self, set_id: uuid.UUID, *, offset: int | None = None, limit: int | None = None
+        self, set_id: uuid.UUID, *, offset: int | None = None, limit: int | None = None,
+        team_id: uuid.UUID | None = None,
     ) -> list[tuple[ProblemSetItem, SimpleNamespace]]:
         """题单内条目（仅列表所需元信息），按 sort_order、加入时间排序。
 
@@ -287,6 +288,8 @@ class ProblemSetRepository:
                 Problem.memory_limit_mb,
                 Problem.status,
                 Problem.visibility,
+                Problem.owner_id,
+                (same_org_reference(team_id) if team_id is not None else false()).label("referenced"),
             )
             .join(Problem, Problem.id == ProblemSetItem.problem_id)
             .where(ProblemSetItem.problem_set_id == set_id)
@@ -309,6 +312,8 @@ class ProblemSetRepository:
                     memory_limit_mb=memory_limit_mb,
                     status=status,
                     visibility=visibility,
+                    owner_id=owner_id,
+                    referenced=referenced,
                 ),
             )
             for (
@@ -321,6 +326,8 @@ class ProblemSetRepository:
                 memory_limit_mb,
                 status,
                 visibility,
+                owner_id,
+                referenced,
             ) in rows.all()
         ]
 

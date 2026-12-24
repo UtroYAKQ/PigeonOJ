@@ -4,10 +4,10 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 
-from app.access import SubmissionScope, require_org_role
+from app.access import Action, SubmissionScope, require_org_role
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import (
-    ProblemSetStatus, ProblemStatus, ProblemVisibility, RoleLevel, SubmissionContextType, TeamStatus,
+    ProblemSetStatus, RoleLevel, SubmissionContextType, TeamStatus,
 )
 from app.models.judge import Submission
 from app.models.problem import Problem
@@ -56,11 +56,6 @@ class HomeworkCases(TeamScopedCases):
 
     async def _scope(self, user, team_id: UUID) -> bool:
         await self.require_member(user, team_id)
-        team = await self.teams.get_team_or_404(team_id)
-        if team.status != TeamStatus.ACTIVE:
-            raise APIError(RESOURCE_STATE_CONFLICT, "团队已解散", 409)
-        if not await self.teams.is_active_member(team_id, user.id):
-            raise APIError(RESOURCE_NOT_FOUND, "团队不存在", 404)
         return await self.is_manager(user, team_id)
 
     async def _access(self, user, team_id, homework_id):
@@ -172,7 +167,7 @@ class HomeworkCases(TeamScopedCases):
 
     async def _problem_ids(self, user, team_id, body) -> list[UUID]:
         if body.problem_ids is not None:
-            found = await self.problem_repo.list_team_arrangeable(team_id, user.id, body.problem_ids)
+            found = await self.problem_repo.list_team_arrangeable(team_id, body.problem_ids)
             if len(found) != len(body.problem_ids):
                 raise APIError(RESOURCE_STATE_CONFLICT, "作业包含未发布或不可用的题目", 400)
             return body.problem_ids
@@ -185,17 +180,13 @@ class HomeworkCases(TeamScopedCases):
         if not source or source.org_id != team.org_id or source.status != ProblemSetStatus.ACTIVE:
             raise APIError(RESOURCE_NOT_FOUND, "题单不存在", 404)
         items = await self.set_repo.list_items_with_problem(source.id)
-        if not items or any(
-            p.status != ProblemStatus.PUBLISHED or not (
-                p.org_id == team.org_id or (p.org_id is None and p.visibility == ProblemVisibility.PUBLIC)
-            ) for _, p in items
-        ):
+        ids = [p.id for _, p in items]
+        if not ids or len(await self.problem_repo.list_team_arrangeable(team_id, ids)) != len(ids):
             raise APIError(RESOURCE_STATE_CONFLICT, "请选择非空且题目均可用的组织题单", 400)
-        return [p.id for _, p in items]
+        return ids
 
     async def create(self, user, team_id, body):
         await self.require_manager(user, team_id)
-        await self._scope(user, team_id)
         problem_ids = await self._problem_ids(user, team_id, body)
         now = utcnow()
         start = body.starts_at or now
@@ -249,29 +240,34 @@ class HomeworkCases(TeamScopedCases):
             if accepted:
                 row.solved.add(pid)
 
-    async def _problem(self, user, team_id, homework_id, problem_id):
+    async def _problem(self, user, team_id, homework_id, problem_id, action):
         task, manager, member = await self._access(user, team_id, homework_id)
         if (utcnow() < task.starts_at and not manager) or not await self.db.get(
             HomeworkProblem, (task.id, problem_id)
         ):
             raise APIError(RESOURCE_NOT_FOUND, "作业题目不存在", 404)
-        return task, manager, member, await self.distributed_problem_gates(team_id, problem_id)
+        return task, manager, member, await self.distributed_problem_grant(
+            user, team_id, problem_id, action, homework_id=task.id,
+        )
 
     async def problem(self, user, team_id, homework_id, problem_id):
-        task, manager, _, gates = await self._problem(user, team_id, homework_id, problem_id)
-        detail = to_problem_detail(await self.problems.get_detail(problem_id, user, gates=gates))
+        task, manager, _, grant = await self._problem(user, team_id, homework_id, problem_id, Action.VIEW)
+        detail = to_problem_detail(
+            await self.problems.get_detail(problem_id, user, grant=grant),
+            direct_editorial_only=True,
+        )
         if not manager and not task.show_editorial and utcnow() < task.due_at:
             detail.can_view_editorial = False
         return detail
 
     async def run(self, user, team_id, homework_id, problem_id, body):
-        _, _, _, gates = await self._problem(user, team_id, homework_id, problem_id)
+        _, _, _, grant = await self._problem(user, team_id, homework_id, problem_id, Action.RUN)
         service = self._require_self_test()
-        order = await service.create_order(user, problem_id, body, gates=gates)
+        order = await service.create_order(user, problem_id, body, grant=grant)
         return await service.run_once(order, user.id)
 
     async def submit(self, user, team_id, homework_id, problem_id, body):
-        task, _, member, gates = await self._problem(user, team_id, homework_id, problem_id)
+        task, _, member, grant = await self._problem(user, team_id, homework_id, problem_id, Action.SUBMIT)
         now = utcnow()
         late = now >= task.due_at
         if not member or now < task.starts_at or (late and not task.allow_late):
@@ -279,7 +275,7 @@ class HomeworkCases(TeamScopedCases):
         team = await self.db.get(Team, team_id)
         sub = await self.submissions.create(user, SubmissionCreate(
             problem_id=problem_id, language=body.language, code=body.code
-        ), gates=gates, homework_id=task.id, is_late=late, context_type=SubmissionContextType.TEAM,
+        ), grant=grant, homework_id=task.id, is_late=late, context_type=SubmissionContextType.TEAM,
             context_org_id=team.org_id, context_team_id=team_id)
         await self._require_dispatcher().dispatch(sub)
         return SubmissionCreatedResponse(submission_id=str(sub.id), status=sub.status)

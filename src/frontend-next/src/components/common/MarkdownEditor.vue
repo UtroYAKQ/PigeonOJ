@@ -29,6 +29,8 @@ const props = withDefaults(
     modelValue: string
     placeholder?: string
     minHeight?: string
+    /** 可选固定的内容区高度：编辑和预览均在区内滚动，fill 模式优先。 */
+    fixedHeight?: string
     compact?: boolean
     fill?: boolean
     ariaLabel?: string
@@ -46,6 +48,10 @@ const textarea = ref<HTMLTextAreaElement>()
 const fileInput = ref<HTMLInputElement>()
 
 const value = computed(() => props.modelValue ?? '')
+const bounded = computed(() => props.fill || Boolean(props.fixedHeight))
+const contentStyle = computed(() =>
+  props.fill ? undefined : props.fixedHeight ? { height: props.fixedHeight } : { minHeight: props.minHeight },
+)
 
 const IMAGE_ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -145,7 +151,7 @@ function withSelectionLink(): void {
 </script>
 
 <template>
-  <Card class="overflow-hidden" :class="fill ? 'flex min-h-0 flex-1 flex-col' : ''">
+  <Card class="overflow-hidden" :class="fill ? 'flex min-h-0 flex-1 flex-col' : fixedHeight ? 'min-w-0' : ''">
     <div class="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border bg-muted/40 p-1">
       <TooltipHint :text="t('editor.bold')">
         <Button
@@ -291,17 +297,23 @@ function withSelectionLink(): void {
       :value="value"
       :placeholder="placeholder"
       :aria-label="ariaLabel"
-      :style="fill ? undefined : { minHeight }"
+      :style="contentStyle"
       class="block w-full border-0 bg-transparent p-3 font-mono text-[13px] leading-6 outline-none placeholder:text-muted-foreground"
-      :class="fill ? 'min-h-0 flex-1 resize-none overflow-y-auto [scrollbar-width:none]' : 'resize-y'"
+      :class="[
+        bounded ? 'resize-none overflow-y-auto [scrollbar-width:none]' : 'resize-y',
+        fill ? 'min-h-0 flex-1' : '',
+      ]"
       @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
       @paste="onPaste"
     />
     <div
       v-if="tab === 'preview'"
-      :style="fill ? undefined : { minHeight }"
+      :style="contentStyle"
       class="overflow-auto p-4"
-      :class="fill ? 'min-h-0 flex-1 [scrollbar-width:none]' : ''"
+      :class="[
+        bounded ? '[scrollbar-width:none]' : '',
+        fill ? 'min-h-0 flex-1' : '',
+      ]"
     >
       <MarkdownView v-if="value" :source="value" :enable-html="enableHtml" />
       <p v-else class="text-sm text-muted-foreground">{{ placeholder || t('editor.empty') }}</p>

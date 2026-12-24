@@ -13,6 +13,7 @@ from app.access import (
     Action,
     Capability,
     ContestPolicy,
+    ProblemGrant,
     ProblemPolicy,
     ContestScopePolicy,
     Environment,
@@ -22,6 +23,7 @@ from app.access import (
     require_site_admin,
 )
 from app.access.ports import TeamRolePort
+from app.access import contest_phase
 from app.core.exceptions import (
     APIError,
     RESOURCE_NOT_FOUND,
@@ -39,6 +41,7 @@ from app.services.actor_scope import ActorScope
 from app.services.ports import (
     ContestSubmissionPort,
     ProblemDetailPort,
+    SelfTestPort,
     SubmissionDetailPort,
     SubmissionDispatchPort,
 )
@@ -61,6 +64,7 @@ class ContestBase(ActorScope):
         team_roles: TeamRolePort | None = None,
         config: ConfigService | None = None,
         contest_scope: ContestScopePolicy | None = None,
+        self_test: SelfTestPort | None = None,
     ) -> None:
         self.db = db
         self.role_service = RoleService(db)
@@ -73,6 +77,7 @@ class ContestBase(ActorScope):
         self.rankings = ContestRankingRepository(db)
         self.submissions = ContestSubmissionQueryRepository(db)
         self.config = config or ConfigService(db)
+        self._self_test = self_test
         self._submitter = submitter
         self._dispatcher = dispatcher
         self._problem_detail = problem_detail
@@ -108,6 +113,7 @@ class ContestBase(ActorScope):
         self, contest: Contest, user: User | None, *, now: datetime | None = None,
         registered: bool | None = None,
     ) -> Environment:
+        now = now if now is not None else _now()
         if registered is None:
             registered = await self._is_registered(contest, user) if user is not None else False
         invite_granted = (
@@ -117,8 +123,8 @@ class ContestBase(ActorScope):
             and await self.repo.has_invite_grant(contest.id, user.id)
         )
         return Environment.for_contest(
-            contest.status,
-            now=now if now is not None else _now(),
+            contest_phase(contest, now),
+            now=now,
             registered=registered,
             frozen=bool(contest.board_frozen),
             invite_granted=invite_granted,
@@ -139,8 +145,11 @@ class ContestBase(ActorScope):
             ),
         )
 
-    async def _contest_problem_gates(self, contest: Contest, user: User, problem_id: uuid.UUID) -> frozenset[str]:
-        decision = await self._ensure_problems_visible(contest, user)
+    async def _contest_problem_access(
+        self, contest: Contest, user: User | None, problem_id: uuid.UUID,
+        *, environment: Environment | None = None,
+    ) -> tuple[frozenset[str], AccessDecision]:
+        decision = await self._ensure_problems_visible(contest, user, environment=environment)
         rows = await self.repo.list_contest_problems(
             contest.id, team_id=contest.team_id, problem_id=problem_id
         )
@@ -149,19 +158,38 @@ class ContestBase(ActorScope):
         )
         if gates is None:
             raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
-        return gates
+        return gates, decision
 
-    async def assert_can_view_editorial(
-        self, user: User | None, contest_id: uuid.UUID, problem_id: uuid.UUID
-    ) -> None:
-        """比赛上下文题解门：先过看题窗口，未结束比赛收起题解入口。"""
+    async def run_problem_code(self, user: User, contest_id: uuid.UUID, problem_id: uuid.UUID, body):
+        """比赛自测沿用比赛看题资格，无计分、无落库。"""
         contest = await self._get_contest(contest_id)
-        decision = await self._contest_decision(user, contest, Action.VIEW_PROBLEMS)
-        contest_problem = await self.repo.get_contest_problem(contest.id, problem_id)
-        if contest_problem is None:
-            raise APIError(RESOURCE_NOT_FOUND, "题目不在该比赛中", 404)
+        gates, _ = await self._contest_problem_access(contest, user, problem_id)
+        if self._self_test is None:
+            raise RuntimeError("ContestService 未装配 SelfTestPort")
+        grant = ProblemGrant(user.id, problem_id, Action.RUN, gates, contest.team_id)
+        order = await self._self_test.create_order(user, problem_id, body, grant=grant)
+        return await self._self_test.run_once(order, user.id)
+
+    async def authorize_my_problem_submissions(
+        self, user: User, contest_id: uuid.UUID, problem_id: uuid.UUID,
+    ) -> bool:
+        """题面与正式提交历史均可访问时，返回能否查看本人的赛前测试。"""
+        contest = await self._get_contest(contest_id)
+        environment = await self._contest_environment(contest, user)
+        await self._contest_problem_access(contest, user, problem_id, environment=environment)
+        decision = await self._contest_decision(user, contest, Action.VIEW_SUBMISSIONS, environment=environment)
+        return decision.can(Capability.MANAGE)
+
+    async def editorial_grant(
+        self, user: User | None, contest_id: uuid.UUID, problem_id: uuid.UUID
+    ) -> ProblemGrant:
+        """复用比赛题面授权；仅在比赛结束后授权当前题解读取请求。"""
+        contest = await self._get_contest(contest_id)
+        environment = await self._contest_environment(contest, user)
+        gates, decision = await self._contest_problem_access(contest, user, problem_id, environment=environment)
         if not decision.entry_visible(Action.VIEW_EDITORIAL):
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛进行中，赛后开放题解", 409)
+        return ProblemGrant(getattr(user, "id", None), problem_id, Action.VIEW, gates, contest.team_id)
 
     async def require_site_admin(self, user: User) -> None:
         """断言当前用户为比赛管理角色（管理后台列表入口用）。"""
@@ -181,16 +209,7 @@ class ContestBase(ActorScope):
         contest = (await self.repo.lock(contest_id) if for_update else await self.repo.get_by_id(contest_id))
         if contest is None:
             raise APIError(RESOURCE_NOT_FOUND, "比赛不存在", 404)
-        await require(
-            self._contest_access,
-            AccessRequest(
-                actor=await self._actor_for(user),
-                resource=contest,
-                action=Action.MANAGE,
-                scope=Scope.contest(contest.id),
-                environment=await self._contest_environment(contest, user),
-            ),
-        )
+        await self._contest_decision(user, contest, Action.MANAGE)
         return contest
 
     async def _get_contest(self, contest_id: uuid.UUID) -> Contest:
@@ -220,20 +239,10 @@ class ContestBase(ActorScope):
         return await self._contest_decision(user, contest, Action.VIEW_SUBMISSIONS)
 
     async def _ensure_problems_visible(
-        self, contest: Contest, user: User
+        self, contest: Contest, user: User | None, *, environment: Environment | None = None
     ) -> AccessDecision:
         """看题窗口（docs/contracts.md §9 第 2 条）：管理者随时可看；团队比赛限成员；
         赛前不开放，赛中仅报名者，赛后向所有登录用户开放（补题浏览）。"""
         return await self._contest_decision(
-            user, contest, Action.VIEW_PROBLEMS
-        )
-
-    async def _has_team_role(
-        self, user: User, team_id: uuid.UUID | None, *, level: str = "member"
-    ) -> bool:
-        """团队角色检查（团队比赛可见性 / 报名 / 管理权共用）：匿名恒 False。委托 Actor。"""
-        if user is None or team_id is None:
-            return False
-        return await (await self._actor_for(user)).has_team_roles(
-            team_id, level=level
+            user, contest, Action.VIEW_PROBLEMS, environment=environment
         )

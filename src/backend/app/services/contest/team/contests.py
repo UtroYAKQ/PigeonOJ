@@ -141,6 +141,10 @@ class TeamContestCases(TeamScopedCases):
         await self.require_team_contest(user, team_id, contest_id)
         return await self.contests.get_problem_detail(user, contest_id, problem_id)
 
+    async def run_contest_problem_code(self, user, team_id, contest_id, problem_id, body):
+        await self.require_team_contest(user, team_id, contest_id)
+        return await self.contests.run_problem_code(user, contest_id, problem_id, body)
+
     async def submit_contest_problem(
         self,
         user: User,

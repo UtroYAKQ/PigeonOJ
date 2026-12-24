@@ -15,7 +15,6 @@ import InlineNotice from '@/components/common/InlineNotice.vue'
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
-import { useUserStore } from '@/stores/user'
 import { confirmDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
 import type { SolutionDetail } from '@/types'
@@ -24,7 +23,6 @@ import { useSolutionContext } from './useSolutionContext'
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const userStore = useUserStore()
 const { solutionsBase, fallback } = useSolutionContext()
 
 const solution = ref<SolutionDetail | null>(null)
@@ -35,10 +33,13 @@ const solutionId = String(route.params.solutionId)
 const contestId = computed(() =>
   route.params.cid ? String(route.params.cid) : undefined,
 )
-const isOwner = computed(() => solution.value?.author.id === userStore.user?.id)
-const canManage = computed(() => isOwner.value || userStore.isAdmin)
 const removed = computed(() => solution.value?.status === 'removed')
 const teamReadonly = computed(() => Boolean(route.params.teamId))
+const canEdit = computed(() => !teamReadonly.value && solution.value?.can_edit === true)
+const canRemove = computed(() => !teamReadonly.value && solution.value?.can_remove === true)
+const canReport = computed(() => !teamReadonly.value && solution.value?.can_report === true)
+const canViewComments = computed(() => solution.value?.can_view_comments === true)
+const canComment = computed(() => !teamReadonly.value && solution.value?.can_comment === true)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -52,10 +53,12 @@ async function load(): Promise<void> {
 }
 
 function edit(): void {
+  if (!canEdit.value) return
   void router.push(`${solutionsBase.value}/${solutionId}/edit`)
 }
 
 async function remove(): Promise<void> {
+  if (!canRemove.value) return
   const ok = await confirmDialog({
     title: t('problems.solutions.deleteTitle'),
     content: t('problems.solutions.deleteConfirm'),
@@ -115,10 +118,10 @@ onMounted(() => {
                     {{ t('problems.solutions.editedAt', { time: formatDateTime(solution.updated_at) }) }}
                   </time>
                   <PostDetailActions
-                    :can-report="userStore.isLoggedIn && !isOwner && !removed && !teamReadonly"
-                    :can-remove="canManage && !teamReadonly"
+                    :can-report="canReport"
+                    :can-remove="canRemove"
                     :remove-label="t('problems.solutions.deleteTitle')"
-                    :edit-label="canManage && !removed && !teamReadonly ? t('action.edit') : undefined"
+                    :edit-label="canEdit ? t('action.edit') : undefined"
                     @report="reportOpen = true"
                     @remove="remove"
                     @edit="edit"
@@ -142,16 +145,17 @@ onMounted(() => {
         </div>
       </article>
 
-      <section class="border-t border-border">
+      <section v-if="canViewComments" class="border-t border-border">
         <CommentThread
           target-type="solution"
           :target-id="solution.id"
-          :disabled="removed || teamReadonly"
+          :disabled="!canComment"
+          :readonly="teamReadonly"
           flat
         />
       </section>
 
-      <ReportDialog v-model:open="reportOpen" target-type="solution" :target-id="solution.id" />
+      <ReportDialog v-if="canReport" v-model:open="reportOpen" target-type="solution" :target-id="solution.id" />
     </template>
 
     <div v-else class="list-empty">

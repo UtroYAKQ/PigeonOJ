@@ -116,11 +116,6 @@ export interface TeamProblemListQuery {
   visibility?: 'private' | 'public' | 'org_visible'
 }
 
-/** 引用题目进团队载荷（题目二元化后团队题即引用真实题，无团队可见性） */
-export interface TeamProblemReferencePayload {
-  problem_id: string
-}
-
 /** 批量引用题目进团队载荷（一次 1~50 题） */
 export interface TeamProblemReferenceBatchPayload {
   problem_ids: string[]

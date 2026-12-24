@@ -2,7 +2,10 @@ import { apiRequest, downloadBinary, requestUpload } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
   ProblemImportResult,
+  ProblemImportFormat,
   ProblemImportVisibility,
+  ProblemPackageFormat,
+  KattisPackageVersion,
   PageResult,
   ProblemCreatePayload,
   ProblemDetail,
@@ -17,7 +20,6 @@ import type {
   ProblemTestCase,
   ProblemTestCaseList,
   Submission,
-  TestCaseDraft,
   TestCaseUpsertPayload,
 } from '@/types'
 
@@ -73,9 +75,6 @@ export function createProblem(body: ProblemCreatePayload): Promise<ProblemSummar
 export function updateProblem(id: string, body: ProblemEditPayload): Promise<ProblemSummary> {
   return apiRequest('PUT', `/problems/${id}`, body)
 }
-export function replaceTestCases(id: string, cases: TestCaseDraft[]): Promise<null> {
-  return apiRequest('PUT', `/problems/${id}/test-cases`, { cases })
-}
 
 /** 显式生效：把已通过验题的暂存集晋升为生效集（验题与晋升解耦；点「保存」才生效） */
 export function applyTestCases(id: string): Promise<ProblemSummary> {
@@ -105,10 +104,6 @@ export function deleteProblemSpj(id: string): Promise<null> {
   return apiRequest('DELETE', `/problems/${id}/spj`)
 }
 
-export type ProblemPackageFormat = 'fps' | 'polygon' | 'icpc'
-export type ProblemImportFormat = 'auto' | 'fps' | 'loj' | 'polygon' | 'icpc'
-export type KattisPackageVersion = '2025-09' | 'legacy-icpc'
-
 /** 题目包一键导入（admin）：FPS / Polygon / Kattis-ICPC，format=auto 自动识别 */
 export function importProblems(
   file: File,
@@ -121,11 +116,6 @@ export function importProblems(
     `/admin/problems/import${buildQuery({ format, visibility })}`,
     form,
   )
-}
-
-/** Backward-compatible FPS import helper */
-export function importFpsProblems(file: File): Promise<ProblemImportResult> {
-  return importProblems(file, 'auto')
 }
 
 /** 批量导出为 ZIP（admin；ids ≤20，附件下载触发浏览器保存） */

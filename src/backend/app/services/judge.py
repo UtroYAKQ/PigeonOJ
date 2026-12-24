@@ -71,13 +71,16 @@ from app.access import (
 
     Environment,
     PolicySet,
+    ProblemGrant,
     ProblemPolicy,
     require,
 )
 from app.services.roles import RoleService
 from app.services.actor_scope import ActorScope
 from app.services.ports import (
+    ContestHistoryAccessPort,
     JudgeCapacityPort,
+    ProblemDetailPort,
     ProblemVerificationPort,
     SubmissionDispatchPort,
 )
@@ -137,16 +140,16 @@ class SelfTestService(ActorScope):
         problem_id: uuid.UUID,
         body: SelfTestRequest,
         *,
-        gates: frozenset[str] = frozenset(),
+        grant: ProblemGrant | None = None,
         invite_authorized: bool = False,
     ) -> SelfTestOrder:
         """校验并组装自测派发载荷：404 / 403（可见性）/ 1001（语言白名单）。
 
-        gates 供团队空间等引用上下文使用。仅验题邀请已校验的 API 可设 invite_authorized，
+        grant 供团队空间等引用上下文使用。仅验题邀请已校验的 API 可设 invite_authorized，
         允许对受邀的草稿题自测，不改变题目详情、题解或提交权限。
         """
         problem = await get_problem(self.db, problem_id)
-        # 可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文经各自门控后由 gates 放行。
+        # 可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文经各自门控后由请求内授权放行。
         if not invite_authorized:
             await require(
                 PolicySet(ProblemPolicy()),
@@ -154,7 +157,7 @@ class SelfTestService(ActorScope):
                     actor=await self._actor_for(user),
                     resource=problem,
                     action=Action.VIEW,
-                    environment=Environment(gates=gates),
+                    environment=grant.environment(user, problem_id, Action.RUN) if grant else Environment.empty(),
                 ),
             )
         if invite_authorized:
@@ -405,7 +408,7 @@ class SubmissionService(ActorScope):
             await get_redis().delete(key)
 
     async def create(
-        self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset(),
+        self, user: object, body: SubmissionCreate, *, grant: ProblemGrant | None = None,
         homework_id: uuid.UUID | None = None,
         is_late: bool = False,
         context_type: str | None = None,
@@ -416,20 +419,24 @@ class SubmissionService(ActorScope):
         problem = await get_problem(self.db, body.problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
-        # 题库直提门控：可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文由 gates 放行。
+        # 题库直提门控：可见性统一走 ProblemPolicy；题单 / 比赛 / 团队上下文由请求内授权放行。
         await require(
             PolicySet(ProblemPolicy()),
             AccessRequest(
                 actor=await self._actor_for(user),
                 resource=problem,
                 action=Action.VIEW,
-                environment=Environment(gates=gates),
+                environment=grant.environment(
+                    user, body.problem_id, Action.SUBMIT, team_id=context_team_id, homework_id=homework_id,
+                ) if grant else Environment.empty(),
             ),
         )
         _check_standard(problem, body.language)
         # 提交来源上下文（与 submit_type 正交，docs/contracts.md §10）：调用方未显式给出时
         # 按题目归属推导（全站 / 组织）；团队空间 / 团队赛由调用方显式传 team context。
-        if context_type is None:
+        if grant and grant.personal:
+            context_type = SubmissionContextType.PERSONAL
+        elif context_type is None:
             if problem.org_id is not None:
                 context_type = SubmissionContextType.ORG
                 context_org_id = problem.org_id
@@ -456,10 +463,10 @@ class SubmissionService(ActorScope):
             raise
 
     async def create_and_dispatch(
-        self, user: object, body: SubmissionCreate, *, gates: frozenset[str] = frozenset()
+        self, user: object, body: SubmissionCreate, *, grant: ProblemGrant | None = None,
     ) -> SubmissionCreatedResponse:
         """题库直提收尾：创建提交 → commit → 派发（判题链路唯一入口）。"""
-        submission = await self.create(user, body, gates=gates)
+        submission = await self.create(user, body, grant=grant)
         await self._require_dispatcher().dispatch(submission)
         return SubmissionCreatedResponse(
             submission_id=str(submission.id), status=submission.status
@@ -540,6 +547,25 @@ class SubmissionService(ActorScope):
         rows, total = await self.list_for_user(user, query)
         return [SubmissionSummary.model_validate(row) for row in rows], total
 
+    async def list_verification_summaries(
+        self, user, problem_id: uuid.UUID, invite_token: str | None,
+        page: int, page_size: int,
+    ) -> tuple[list[SubmissionSummary], int]:
+        """本题本人验题历史（不以链接访问时间推断验题轮次）。"""
+        await self._require_verification().authorize_verify_submission(user, problem_id, invite_token)
+        rows, total = await self.submissions.list_for_verification(user.id, problem_id, page, page_size)
+        return [SubmissionSummary.model_validate(row) for row in rows], total
+
+    async def list_contest_summaries(
+        self, user, contest_id: uuid.UUID, problem_id: uuid.UUID,
+        page: int, page_size: int, *, include_pre: bool,
+    ) -> tuple[list[SubmissionSummary], int]:
+        """由已验证比赛上下文的调用方查询本场本人提交。"""
+        rows, total = await self.submissions.list_for_contest(
+            user.id, contest_id, problem_id, page, page_size, include_pre=include_pre,
+        )
+        return [SubmissionSummary.model_validate(row) for row in rows], total
+
     async def list_admin_summaries(
         self, *, submit_type: str | None, user_id: uuid.UUID | None,
         problem_id: uuid.UUID | None, status: str | None, language: str | None,
@@ -601,12 +627,14 @@ class SubmissionService(ActorScope):
                 action=Action.MANAGE,
             ),
         )
+        actor = await self._actor_for(user)
         rows, total = await self.submissions.list_for_problem(
             problem_id, status, keyword, language, submit_type, page, page_size,
-            site_admin=(await self._actor_for(user)).is_admin,
+            site_admin=actor.is_admin,
         )
         return [
             ProblemSubmissionItem(
+                can_view_code=actor.is_admin or submission.user_id == user.id,
                 id=submission.id,
                 user_id=submission.user_id,
                 nickname=user_row.nickname,
@@ -634,8 +662,9 @@ class SubmissionService(ActorScope):
                 action=Action.MANAGE,
             ),
         )
+        actor = await self._actor_for(user)
         submission = await self.submissions.get_problem_management_submission(
-            problem_id, submission_id, site_admin=(await self._actor_for(user)).is_admin,
+            problem_id, submission_id, site_admin=actor.is_admin, viewer_id=user.id,
         )
         if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
@@ -647,15 +676,39 @@ class SubmissionService(ActorScope):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return SubmissionStatus(status)
 
-    async def get_detail(self, user: object, submission_id: uuid.UUID) -> SubmissionDetailOut:
-        submission = await self.submissions.get_by_id(submission_id)
+    async def _owned_title_visible(
+        self, user: object, submission: Submission, problems: ProblemDetailPort,
+        contests: ContestHistoryAccessPort, invite_token: str | None,
+    ) -> bool:
+        """题名可见不等于个人练习授权；当前上下文只放行题名这一字段。"""
+        problem_id = submission.problem_id
+        if problem_id in await problems.practice_routes(user, {problem_id}):
+            return True
+        try:
+            if submission.submit_type == SubmitType.VERIFY:
+                # 不记录邀请凭证：每次由请求携带并重新验证，失效后仅保留本人代码及结果。
+                await self._require_verification().authorize_verify_submission(user, problem_id, invite_token)
+                return True
+            if submission.submit_type == SubmitType.CONTEST and submission.contest_id is not None:
+                # 使用提交持久化的原比赛，而不是请求任意指定的比赛来源。
+                await contests.authorize_my_problem_submissions(user, submission.contest_id, problem_id)
+                return True
+        except APIError as exc:
+            if exc.code not in (AUTH_FORBIDDEN, RESOURCE_NOT_FOUND):
+                raise
+        return False
+
+    async def get_detail(
+        self, user: object, submission_id: uuid.UUID, problems: ProblemDetailPort,
+        *, contests: ContestHistoryAccessPort, invite_token: str | None = None,
+    ) -> SubmissionDetailOut:
+        submission = await self.submissions.owned(submission_id, user.id)
         if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
-        if submission.user_id != user.id:
-            raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
-        return await self.build_detail(submission)
+        readable = await self._owned_title_visible(user, submission, problems, contests, invite_token)
+        return await self.build_detail(submission, show_title=readable)
 
-    async def build_detail(self, submission: Submission) -> SubmissionDetailOut:
+    async def build_detail(self, submission: Submission, *, show_title: bool = True) -> SubmissionDetailOut:
         """装配提交详情（含代码、逐测试点明细；访问控制由调用方完成）。
 
         测试点按判定集（active_case_ids；验题提交优先暂存集）列表顺序展示，
@@ -666,9 +719,10 @@ class SubmissionService(ActorScope):
         results = await self.submissions.list_case_results(submission.id)
         detail = SubmissionDetailOut.model_validate(submission)
         detail.nickname = (await self.users.get_nicknames([submission.user_id])).get(submission.user_id)
-        detail.problem_title = await self.db.scalar(
-            select(Problem.title).where(Problem.id == submission.problem_id)
-        )
+        if show_title:
+            detail.problem_title = await self.db.scalar(
+                select(Problem.title).where(Problem.id == submission.problem_id)
+            )
         if not results:
             return detail
         position_by_case = await self._judged_case_position(submission)
@@ -726,14 +780,14 @@ class SubmissionService(ActorScope):
         return {cid: idx for idx, cid in enumerate(ids)}
 
     async def create_verify_submission(self, user: object, problem_id: uuid.UUID, body: object) -> Submission:
-        await self._validate_language(getattr(body, "language", "") or "")
-        verification = await get_pending_verification(self.db, problem_id)
-        if verification is None:
-            raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)
         # 邀请链接是 bearer 凭证（不绑定具体验题人）；无链接时仅题目管理角色可自行验题
         await self._require_verification().authorize_verify_submission(
             user, problem_id, getattr(body, "invite_token", None)
         )
+        await self._validate_language(getattr(body, "language", "") or "")
+        verification = await get_pending_verification(self.db, problem_id)
+        if verification is None:
+            raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)
         problem = await get_problem(self.db, problem_id)
         scope = problem.pending_languages or problem.allowed_languages
         _check_language(scope, body.language)
@@ -746,11 +800,16 @@ class SubmissionService(ActorScope):
                 raise APIError(PARAM_FORMAT_INVALID, "SQLite 题不支持特判程序", 400)
         elif "sqlite" in languages:
             raise APIError(PARAM_FORMAT_INVALID, "本题须使用 SQLite 提交以比较最终库", 400)
-        return await attach_verification_code(
-            self.db,
-            verification.id,
-            user.id,
-            body.code,
-            body.language,
-            sqlite_revision=problem.cases_revision if body.language == "sqlite" else None,
-        )
+        slot = await self._acquire_slot(user, problem_id)
+        try:
+            return await attach_verification_code(
+                self.db,
+                verification.id,
+                user.id,
+                body.code,
+                body.language,
+                sqlite_revision=problem.cases_revision if body.language == "sqlite" else None,
+            )
+        except Exception:
+            await self._release_slot(slot)
+            raise

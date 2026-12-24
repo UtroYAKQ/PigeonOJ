@@ -63,7 +63,7 @@ const { t } = useI18n()
 
       <div class="mt-auto shrink-0 border-t border-border/70 px-4 pb-4 pt-3">
         <div class="flex items-center justify-between pb-2 text-[12px] text-muted-foreground">
-          <span>{{ t('problemSets.detail.progressTitle') }}</span>
+          <span>{{ t(detail.team_id ? 'problemSets.detail.allSourceProgressTitle' : 'problemSets.detail.progressTitle') }}</span>
           <span class="tabular-nums">{{ percent }}%</span>
         </div>
         <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">

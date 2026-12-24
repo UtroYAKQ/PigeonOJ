@@ -30,6 +30,8 @@ from app.schemas.contest import (
     ScoreboardShowOut,
 )
 from app.schemas.judge import (
+    SelfTestRequest,
+    SelfTestResultOut,
     SubmissionCreatedResponse,
     SubmissionDetailOut,
 )
@@ -174,6 +176,21 @@ async def get_team_contest_problem(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[ProblemDetail]:
     return ok(await contest_team.get_contest_problem_detail(user, team_id, contest_id, problem_id))
+
+@router.post(
+    "/{team_id}/contests/{contest_id}/problems/{problem_id}/run-code",
+    response_model=ApiResponse[SelfTestResultOut],
+)
+async def run_team_contest_problem_code(
+    team_id: uuid.UUID,
+    contest_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    body: SelfTestRequest,
+    contest_team: ContestTeamCasesDep,
+    user: User = Depends(get_current_user),
+) -> ApiResponse[SelfTestResultOut]:
+    return ok(await contest_team.run_contest_problem_code(user, team_id, contest_id, problem_id, body))
+
 
 @router.post(
     "/{team_id}/contests/{contest_id}/problems/{problem_id}/submissions",

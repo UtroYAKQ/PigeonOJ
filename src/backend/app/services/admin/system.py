@@ -64,11 +64,6 @@ _snapshot: SystemStatusOut | None = None
 _baseline = _CpuBaseline()
 
 
-def current_snapshot() -> SystemStatusOut | None:
-    """当前采样快照（无则 None；仅同进程内可见）。"""
-    return _snapshot
-
-
 class SystemStatusService:
     """服务器状态视图：`collect()` 由采样协程调用，`snapshot()` 供 admin 端点读取。"""
 

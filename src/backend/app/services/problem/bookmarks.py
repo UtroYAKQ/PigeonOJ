@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from app.access import GATE_ORG, GATE_VISIBILITY
+from app.access import Action, PracticeEligibilityFilter, ProblemGrant
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.schemas.problem import AvailableBookmark, BookmarkItem, LockedBookmark, ProblemDetail
+from app.utils.datetime import utcnow
 
 
 class ProblemBookmarkCases:
@@ -20,14 +22,14 @@ class ProblemBookmarkCases:
         user_id = user.id
         rows, total = await self.bookmarks.list_page(
             user_id,
+            criteria=await self.practice_filter(user),
             keyword=keyword,
             page=page,
             page_size=page_size,
         )
-        routes = await self.practice_routes(user, {row.id for row in rows})
         items: list[BookmarkItem] = [
-            AvailableBookmark.model_validate(row) if row.id in routes
-            else LockedBookmark(id=row.id, title=row.title)
+            AvailableBookmark.model_validate(row) if row.practicable
+            else LockedBookmark(id=row.id, title=None)
             for row in rows
         ]
         available = [item for item in items if isinstance(item, AvailableBookmark)]
@@ -36,28 +38,30 @@ class ProblemBookmarkCases:
         await self.attach_tags(available)
         return items, total
 
-    async def practice_routes(
-        self, user: object, ids: set[uuid.UUID]
-    ) -> dict[uuid.UUID, uuid.UUID | None]:
+    async def practice_filter(
+        self, user: object, *, now: datetime | None = None,
+    ) -> PracticeEligibilityFilter:
+        now = now if now is not None else utcnow()
+        visible = await self._policy.visibility_filter(await self._actor_for(user), include_org=True)
+        return PracticeEligibilityFilter(visibility=visible, now=now)
+
+    async def practice_routes(self, user: object, ids: set[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
         if not ids:
             return {}
-        visible = await self._policy.visibility_filter(await self._actor_for(user), include_org=True)
-        problems, refs = await self.bookmarks.practice_candidates(user.id, ids)
-        allowed = await self.role_service.active_team_ids(user.id, {tid for _, tid in refs})
-        teams = {}
-        for pid, tid in refs:
-            if tid in allowed:
-                teams.setdefault(pid, tid)
-        return self._policy.practice_routes(visible, problems, teams)
+        criteria = await self.practice_filter(user)
+        available = await self.problem_access.practice_candidates(criteria, ids)
+        return self._policy.practice_routes(available)
 
-    async def practice_detail(self, user: object, problem_id: uuid.UUID) -> ProblemDetail:
+    async def practice_grant(self, user: object, problem_id: uuid.UUID, action: Action) -> ProblemGrant:
         routes = await self.practice_routes(user, {problem_id})
         if problem_id not in routes:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
-        team_id = routes[problem_id]
-        gates = frozenset({GATE_ORG, GATE_VISIBILITY}) if team_id else frozenset()
-        detail = await self.get_detail_view(problem_id, user, gates=gates)
-        detail.practice_team_id = team_id
+        return ProblemGrant(user.id, problem_id, action, routes[problem_id], personal=True)
+
+    async def practice_detail(self, user: object, problem_id: uuid.UUID) -> ProblemDetail:
+        grant = await self.practice_grant(user, problem_id, Action.VIEW)
+        detail = await self.get_detail_view(problem_id, user, grant=grant)
+        detail.can_view_editorial = detail.can_view_editorial and not grant.gates
         return detail
 
     async def get_bookmark_status(self, user: object | None, problem_id: uuid.UUID) -> bool:

@@ -2,6 +2,8 @@
  * 管理 / 运维模块类型（docs/contracts.md §12）。
  */
 
+import type { SubmissionContextType } from './judge'
+
 /** 在线用户面板条目（每活跃会话一行，docs/contracts.md §12） */
 export interface OnlineUser {
   user_id: string
@@ -28,7 +30,7 @@ export interface AdminSubmission {
   homework_title: string | null
   is_late: boolean
   /** 提交入口，沿用历史字段名 */
-  problem_scope: 'global' | 'team' | 'org'
+  problem_scope: SubmissionContextType
   team_name: string | null
   org_name: string | null
   user_id: string

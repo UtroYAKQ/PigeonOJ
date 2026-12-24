@@ -20,10 +20,10 @@ vi.mock('@/utils/feedback', () => ({
 }))
 vi.mock('@/components/common/MarkdownEditor.vue', () => ({
   default: {
-    props: ['modelValue', 'minHeight', 'compact', 'enableHtml'],
+    props: ['modelValue', 'minHeight', 'fixedHeight', 'compact', 'enableHtml'],
     emits: ['update:modelValue'],
     template:
-      '<textarea class="markdown-stub" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+      '<textarea class="markdown-stub" :data-fixed-height="fixedHeight" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   },
 }))
 vi.mock('@/views/problems/components/CollapsibleEditor.vue', () => ({
@@ -35,11 +35,12 @@ vi.mock('@/views/problems/components/CollapsibleEditor.vue', () => ({
       'hideLabel',
       'defaultOpen',
       'minHeight',
+      'fixedHeight',
       'compact',
       'enableHtml',
     ],
     template:
-      '<div class="collapsible-stub" :data-title="title" :data-default-open="String(defaultOpen)" />',
+      '<div class="collapsible-stub" :data-title="title" :data-fixed-height="fixedHeight" :data-default-open="String(defaultOpen)" />',
   },
 }))
 vi.mock('@/views/problems/components/StatementMetaGrid.vue', () => ({
@@ -116,6 +117,10 @@ describe('ProblemStatementView', () => {
       await vi.waitFor(() => expect(host.querySelector('#problem-title')).not.toBeNull())
       expect(host.querySelector('[role="status"]')).toBeNull()
       expect(collapsibleStub(host, 'problems.create.solution')?.dataset.defaultOpen).toBe('false')
+      expect([...host.querySelectorAll<HTMLElement>('.markdown-stub')].map((el) => el.dataset.fixedHeight))
+        .toEqual(['220px', '420px', '220px', '220px'])
+      expect(collapsibleStub(host, 'problems.create.note')?.dataset.fixedHeight).toBe('200px')
+      expect(collapsibleStub(host, 'problems.create.solution')?.dataset.fixedHeight).toBe('260px')
 
       saveButton(host).click()
       await vi.waitFor(() => expect(routerMocks.push).toHaveBeenCalledWith('/admin/problems'))

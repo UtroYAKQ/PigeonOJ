@@ -27,8 +27,9 @@ class ContestSubmissionCases:
         不计榜单，docs/contracts.md §9 第 6 条）；未报名者补题限公开题（按不存在处理）。
         """
         contest = await self._get_contest(contest_id)
-        decision = await self._contest_decision(user, contest, Action.SUBMIT)
-        await self._contest_problem_gates(contest, user, problem_id)
+        environment = await self._contest_environment(contest, user)
+        decision = await self._contest_decision(user, contest, Action.SUBMIT, environment=environment)
+        await self._contest_problem_access(contest, user, problem_id, environment=environment)
         pre = decision.can(Capability.PRE_TEST)
         if test_only and not pre:
             raise APIError(RESOURCE_STATE_CONFLICT, "比赛阶段已变化，请刷新页面", 400)
@@ -44,6 +45,7 @@ class ContestSubmissionCases:
             code=code,
             contest_phase="pre" if pre else "post" if after else "official",
             rule_type=contest.rule_type,
+            submitted_at=environment.now,
             context_type=context_type,
             context_team_id=contest.team_id,
         )

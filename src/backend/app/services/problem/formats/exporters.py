@@ -55,11 +55,6 @@ def _solution_ext(solution: ParsedSolution) -> str:
     return _LANGUAGE_EXT.get(solution.language.lower(), "txt")
 
 
-def _safe_filename(name: str, fallback: str) -> str:
-    value = re.sub(r"[^A-Za-z0-9_.-]+", "_", name or "").strip("._-")
-    return (value or fallback)[:60]
-
-
 def _matches_sample(case: dict, sample: dict) -> bool:
     try:
         case_in = bytes(case["input"]).rstrip()
@@ -216,19 +211,6 @@ def build_polygon_entries(item: ExportItem) -> dict[str, bytes]:
 
 def build_polygon_package(item: ExportItem) -> bytes:
     return _zip_entries(build_polygon_entries(item))
-
-
-def _icpc_statement(item: ExportItem, version: str) -> str:
-    statement = (
-        f"# {item.title}\n\n{item.description}\n\n"
-        f"## Input\n\n{item.input_description or ''}\n\n"
-        f"## Output\n\n{item.output_description or ''}\n"
-    )
-    if item.note:
-        statement += f"\n## Note\n\n{item.note}\n"
-    if version == "legacy-icpc":
-        return markdown_to_latex(statement)
-    return statement
 
 
 def build_icpc_entries(item: ExportItem, version: str = "2025-09") -> dict[str, bytes]:

@@ -15,10 +15,13 @@ export type SubmissionStatus =
   | 'compile_error'
   | 'system_error'
 
+export type SubmissionContextType = 'global' | 'team' | 'org' | 'personal'
+
 export interface Submission {
   id: string
   problem_id?: string
   problem_title?: string | null
+  context_type?: SubmissionContextType
   user_id?: string | null
   nickname?: string | null
   language?: string
@@ -59,6 +62,7 @@ export interface SubmissionListQuery {
 
 /** 题目管理视角的提交列表项（题目管理角色可见全员提交，含提交人昵称） */
 export interface ProblemSubmissionItem {
+  can_view_code: boolean
   id: string
   user_id: string
   nickname: string
@@ -71,12 +75,11 @@ export interface ProblemSubmissionItem {
   created_at: string
 }
 
-/** 创建提交载荷（POST /submissions）；携带 invite_token 时为验题提交（submit_type=verify） */
+/** 创建练习提交载荷（POST /submissions）。验题使用专用提交端点。 */
 export interface SubmissionCreatePayload {
   problem_id: string
   language: ProblemLanguage
   code: string
-  invite_token?: string
 }
 
 /** 用户自测载荷（POST /problems/{id}/run-code）：单次运行，无测试点、不计分、不落库 */

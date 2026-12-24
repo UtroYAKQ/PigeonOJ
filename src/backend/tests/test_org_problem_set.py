@@ -255,6 +255,26 @@ async def test_org_problem_set_content_scope_and_permissions(
     )
     assert any(item["id"] == set_id for item in admin_list.json()["data"]["items"])
 
+    member = await _login_headers(client, "archived-org-member@pigeonoj.dev")
+    member_id = await _user_id(client, member)
+    joined = await client.post(f"/api/v1/orgs/{org_id}/members", headers=headers,
+                               json={"user_ids": [member_id]})
+    assert joined.json()["code"] == 0, joined.text
+    base = f"/api/v1/orgs/{org_id}/problem-sets"
+    filtered = await client.get(f"{base}?status=archived", headers=member)
+    assert all(item["id"] != set_id for item in filtered.json()["data"]["items"])
+    assert (await client.get(f"{base}/{set_id}", headers=member)).json()["code"] == 2003
+    assert (await client.get(f"{base}/{set_id}", headers=headers)).json()["code"] == 0
+    assert (await client.get(f"/api/v1/orgs/{other_org_id}/problem-sets/{set_id}", headers=headers)).json()["code"] == 3001
+    assert (await client.get(f"/api/v1/problems/{site_problem}", headers=member)).json()["code"] == 0
+
+    # No restore endpoint; simulate reactivation to pin lifecycle semantics.
+    async with SessionLocal() as db:
+        row = await db.get(ProblemSet, uuid_mod.UUID(set_id))
+        row.status = "active"
+        await db.commit()
+    assert (await client.get(f"{base}/{set_id}", headers=member)).json()["code"] == 0
+
 
 async def test_team_import_org_problem_set_marks_source_and_dedupes(
     client: httpx.AsyncClient,

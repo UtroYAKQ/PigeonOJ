@@ -11,9 +11,13 @@ import type { AppTableColumn } from '@/components/common/table-types'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { usePagination } from '@/composables/usePagination'
 import { formatDateTime } from '@/utils/format'
-import type { Submission } from '@/types'
+import type { PageResult, Submission, SubmissionListQuery } from '@/types'
 
-const props = defineProps<{ problemId: string; submissionsBase: string }>()
+const props = defineProps<{
+  problemId: string
+  submissionsBase: string
+  loadPage?: (query: SubmissionListQuery) => Promise<PageResult<Submission>>
+}>()
 const open = defineModel<boolean>('open', { required: true })
 
 const router = useRouter()
@@ -28,7 +32,7 @@ async function load(): Promise<void> {
   const seq = beginLoad()
   loading.value = true
   try {
-    const result = await listSubmissions({
+    const result = await (props.loadPage ?? listSubmissions)({
       problem_id: props.problemId,
       page: page.value,
       page_size: pageSize.value,
@@ -37,6 +41,10 @@ async function load(): Promise<void> {
     list.value = result.items
     total.value = result.total
   } catch {
+    if (isCurrent(seq)) {
+      list.value = []
+      total.value = 0
+    }
     /* 未登录等场景静默 */
   } finally {
     if (isCurrent(seq)) loading.value = false

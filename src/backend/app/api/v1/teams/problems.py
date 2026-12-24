@@ -45,7 +45,7 @@ async def list_team_problems(
     """团队题库列表：成员见已发布（引用即授权，团队侧只读）；
     草稿 / 归档不在团队空间返回；支持 keyword / status 过滤。"""
     items, total = await problem_team.list_problems(
-        user, team_id, keyword=keyword, status=status, visibility=visibility,
+        user, team_id, keyword=keyword, status=status,
         page=page, page_size=page_size,
     )
     return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
@@ -60,7 +60,7 @@ async def reference_team_problem(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[TeamProblemSummary]:
     """引用题目进入团队题库（team_creator / team_admin）：来源 = 本组织组织题库
-    ∪ 全站公开题，薄引用壳行（单向，无移出通道；docs/contracts.md §6 / orgs.md）。"""
+    ∪ 全站公开题，引用真实题（docs/contracts.md §6）。"""
     item = await problem_team.reference_problem(user, team_id, body)
     return ok(item)
 
@@ -91,7 +91,7 @@ async def search_team_arrangeable_problems(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
     """团队编排候选搜索（team_creator / team_admin）：已发布且
-    （本团队题目 ∪ 全站公开 ∪ 本人私有）；团队题单编排挑题用。"""
+    （本团队题目 ∪ 全站公开）；团队题单编排挑题用。"""
     rows, total = await problem_team.list_arrangeable_problems(
         user, team_id, keyword=keyword, page=page, page_size=page_size
     )
@@ -128,7 +128,7 @@ async def update_team_problem_statement(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[TeamProblemSummary]:
     """团队题只读：旧题面编辑端点保留兼容，写入统一返回 2003。"""
-    item = await problem_team.update_team_problem_statement(user, team_id, problem_id, body)
+    item = await problem_team.update_team_problem_statement(user, team_id, problem_id)
     return ok(item)
 
 @router.get("/{team_id}/problems/{problem_id}", response_model=ApiResponse[ProblemDetail])

@@ -16,7 +16,6 @@ from app.services.problem.formats.base import (
 )
 
 _DRIVE_RE = re.compile(r"^[A-Za-z]:")
-_MANIFEST_NAMES = ("problem.xml", "problem.yaml", "problem.yml")
 
 
 def _normalize_entry_name(name: str) -> str:
@@ -117,10 +116,6 @@ class SafeArchive:
         except UnicodeDecodeError:
             # Older Polygon/HUSTOJ packages occasionally use GBK.
             return raw.decode("gbk", errors="replace")
-
-    def manifest_paths(self, names: tuple[str, ...] = _MANIFEST_NAMES) -> list[str]:
-        names_set = set(names)
-        return [path for path in self.paths if PurePosixPath(path).name in names_set]
 
     def roots_for(self, manifest_name: str) -> list[str]:
         """Return package roots (directory prefixes) containing a manifest."""

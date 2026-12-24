@@ -315,7 +315,6 @@ onBeforeUnmount(() => {
         :team-id="teamId"
         :context-base="route.path"
         active
-        page-active
         :refresh-token="0"
         :virtual-board="board"
         @refresh="refresh"

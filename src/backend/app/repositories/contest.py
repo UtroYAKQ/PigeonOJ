@@ -9,11 +9,13 @@ from sqlalchemy import Row, and_, case, delete, distinct, false, func, or_, sele
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from app.enums import (
+    ContestStatus,
     ContestType,
     ContestVisibility,
     ProblemStatus,
     ProblemVisibility,
     RegistrationStatus,
+    RoleCode,
     SubmissionStatus,
     SubmitType,
 )
@@ -25,9 +27,20 @@ from app.models.contest import (
 )
 from app.models.judge import Submission
 from app.models.problem import Problem
-from app.models.team import TeamMember
-from app.models.user import User
+from app.models.user import Role, User, UserRole
 from app.repositories.problem import same_org_reference, team_arrangeable
+from app.repositories.role import RoleRepository
+from app.utils.datetime import utcnow
+
+
+def _phase_filter(status: str, now: datetime):
+    if status == ContestStatus.SCHEDULED:
+        return Contest.start_time > now
+    if status == ContestStatus.RUNNING:
+        return and_(Contest.start_time <= now, Contest.end_time > now)
+    if status == ContestStatus.FINISHED:
+        return Contest.end_time <= now
+    return false()
 
 
 def _has_current_invite_grant(user_id: uuid.UUID):
@@ -43,22 +56,34 @@ def _has_current_invite_grant(user_id: uuid.UUID):
     )
 
 
-def current_team_contest_membership(user_id: uuid.UUID):
-    member = (
-        select(TeamMember.user_id)
-        .where(
-            TeamMember.team_id == Contest.team_id,
-            TeamMember.user_id == user_id,
-            TeamMember.status == "active",
-        )
+def _has_current_team_contest_role(user_id: uuid.UUID, codes: tuple[RoleCode, ...]):
+    return (
+        RoleRepository.active_team_roles(user_id)
+        .where(UserRole.object_id == Contest.team_id, Role.code.in_(codes))
         .correlate(Contest)
         .exists()
     )
-    return or_(Contest.contest_type != ContestType.TEAM, member)
 
 
-def participant_history_visible(user_id: uuid.UUID):
-    """SQL lookup for personal aggregates, not a management-list permission."""
+def participant_history_visible(user_id: uuid.UUID, *, site_admin: bool):
+    """Personal history requires current admission to an unlisted contest.
+
+    The calling query must already constrain the records to this participant.
+    Team histories additionally require a current active team role, just like
+    virtual participation; a site's administrative access is separate.
+    """
+    team_manager = _has_current_team_contest_role(
+        user_id, (RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN),
+    )
+    team_member = _has_current_team_contest_role(
+        user_id, (RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN, RoleCode.TEAM_MEMBER),
+    )
+    current_team_scope = or_(Contest.contest_type != ContestType.TEAM, team_member)
+    can_manage = or_(
+        site_admin,
+        and_(Contest.contest_type == ContestType.PUBLIC, Contest.owner_id == user_id),
+        and_(Contest.contest_type == ContestType.TEAM, team_manager),
+    )
     registered = (
         select(ContestRegistration.id)
         .where(
@@ -71,7 +96,7 @@ def participant_history_visible(user_id: uuid.UUID):
     )
     return or_(
         Contest.visibility == ContestVisibility.LISTED,
-        and_(current_team_contest_membership(user_id), or_(registered, _has_current_invite_grant(user_id))),
+        and_(current_team_scope, or_(can_manage, registered, _has_current_invite_grant(user_id))),
     )
 
 
@@ -121,12 +146,12 @@ class ContestRepository:
 
 
     async def list_public(
-        self, *, page: int, page_size: int, status: str | None, keyword: str | None = None
+        self, *, page: int, page_size: int, status: str | None, keyword: str | None = None, now: datetime | None = None
     ) -> tuple[list[Contest], int]:
         """比赛中心：仅公开比赛，可按状态过滤与名称关键字搜索，开赛时间倒序。"""
         conditions = [Contest.contest_type == ContestType.PUBLIC, Contest.visibility == ContestVisibility.LISTED]
         if status:
-            conditions.append(Contest.status == status)
+            conditions.append(_phase_filter(status, now or utcnow()))
         if keyword:
             conditions.append(Contest.title.ilike(f"%{keyword}%"))
         total = (
@@ -189,13 +214,14 @@ class ContestRepository:
         status: str | None,
         keyword: str | None = None,
         include_unlisted: bool = False,
+        now: datetime | None = None,
     ) -> tuple[list[Contest], int]:
         """团队比赛列表（docs/contracts.md §6.4）：本团队全部状态比赛，开赛时间倒序。"""
         conditions: list = [Contest.contest_type == ContestType.TEAM, Contest.team_id == team_id]
         if not include_unlisted:
             conditions.append(Contest.visibility == ContestVisibility.LISTED)
         if status:
-            conditions.append(Contest.status == status)
+            conditions.append(_phase_filter(status, now) if now is not None else Contest.status == status)
         if keyword:
             conditions.append(Contest.title.ilike(f"%{keyword}%"))
         total = (
@@ -318,13 +344,13 @@ class ContestRepository:
 
     async def list_user_registrations(
         self, user_id: uuid.UUID, *, page: int, page_size: int, status: str | None,
-        keyword: str | None = None,
+        keyword: str | None = None, site_admin: bool,
     ) -> tuple[list[tuple[ContestRegistration, Contest]], int]:
         """我的比赛：报名记录 join 比赛，按开赛时间倒序；keyword 模糊匹配比赛名称。"""
         conditions = [
             ContestRegistration.user_id == user_id,
             # 列表可见场次的本人报名历史保留原口径；隐藏场次不披露无权摘要。
-            participant_history_visible(user_id),
+            participant_history_visible(user_id, site_admin=site_admin),
         ]
         if status:
             conditions.append(ContestRegistration.status == status)
@@ -467,7 +493,7 @@ class ContestRepository:
         await self.db.flush()
 
     async def list_arrangeable(
-        self, user_id: uuid.UUID, problem_ids: list[uuid.UUID],
+        self, problem_ids: list[uuid.UUID],
         *, team_id: uuid.UUID | None = None,
     ) -> list[Problem]:
         """编排候选校验：已发布且（全站公开）题目（docs/contracts.md §9）。
@@ -494,7 +520,6 @@ class ContestRepository:
 
     async def search_arrangeable(
         self,
-        user_id: uuid.UUID,
         *,
         keyword: str | None,
         page: int,

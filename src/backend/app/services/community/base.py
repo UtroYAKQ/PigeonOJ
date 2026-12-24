@@ -6,9 +6,8 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
-from app.enums import (
-    RoleLevel,
-)
+from app.access import AccessRequest, Action, PolicySet, ProblemPolicy
+from app.models.problem import Problem
 from app.models.user import User
 from app.repositories.admin import ReportRepository
 from app.repositories.inbox import InboxRepository
@@ -20,7 +19,6 @@ from app.repositories.community import (
 from app.repositories.follow import VISIBLE_USER_STATUSES
 from app.repositories.problem import ProblemRepository
 from app.repositories.user import UserRepository
-from app.access import require_team_role
 from app.access.ports import TeamRolePort
 from app.services.actor_scope import ActorScope
 from app.services.roles import RoleService
@@ -60,6 +58,7 @@ class CommunityBase(ActorScope):
         self._init_actor_scope(
             global_roles=self.role_service,
             team_roles=self._team_roles,
+            org_roles=self.role_service,
         )
 
     def _require_contest_access(self) -> ContestAccessPort:
@@ -74,30 +73,35 @@ class CommunityBase(ActorScope):
         return True
 
 
-    async def _require_team_member(self, user: User, team_id: uuid.UUID) -> None:
-        """团队薄引用题只读回源门控：仅团队任意角色可读源题题解。"""
-        await require_team_role(
-            await self._actor_for(user), team_id, level=RoleLevel.MEMBER
-        )
-
     async def _require_problem_readable(
         self,
         problem_id: uuid.UUID,
         user: User | None,
         *,
-        allow_team_source: bool = False,
+        contest_id: uuid.UUID | None = None,
     ) -> ProblemDetailData:
-        """题解 / 评论的一切读写先过题目可见性检查。
+        """普通入口只校验题目自身权限；显式比赛题解入口另经赛后授权。
 
-        平台不做「题目被进行中比赛引用即全站隐藏」的门禁：比赛上下文的题解页由前端
-        在比赛结束前拦截，其他入口（题库 / 题单 / 错题本 / 团队等）正常开放。
-
-        团队薄引用题（team_id 非空）：只读场景（allow_team_source）经团队成员门控后
-        回源到 source_problem_id 读取源题题解；写场景维持契约禁止（2003）。
+        不以题目的其他进行中比赛引用作为全站门禁。比赛授权只能由服务端生成，
+        不用于题解写入、评论或个人练习入口。
         """
-        # 详情装配内部已完成存在性与可见性校验，不再先 get_by_id 再 get_detail
-        # 重复加载题面（单请求两次大字段查询）。
-        return await self.problems.get_detail(problem_id, user)
+        grant = None
+        if contest_id is not None:
+            grant = await self._require_contest_access().editorial_grant(user, contest_id, problem_id)
+        return await self.problems.get_detail(problem_id, user, grant=grant)
+
+    async def _can_read_direct_problem(self, problem: Problem | None, user: User | None) -> bool:
+        """评论、分享题解沿用裸题权限；绝不复用比赛题解读取 grant。"""
+        if problem is None:
+            return False
+        decision = await PolicySet(ProblemPolicy()).decide(
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.VIEW,
+            ),
+        )
+        return decision.allowed
 
     async def _require_solutions_enabled(self) -> None:
         if not await self._feature_enabled("solutions"):

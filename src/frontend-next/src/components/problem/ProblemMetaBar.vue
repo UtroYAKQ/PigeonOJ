@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
-import { problemStatusLabelKey } from '@/constants/problemStatus'
+import { problemStatusLabelKey, problemStatusTone } from '@/constants/problemStatus'
 import type { ProblemMetadata } from '@/types'
 
 const props = defineProps<{
@@ -27,13 +27,7 @@ const { t } = useI18n()
 const statusVisible = computed(
   () => Boolean(props.problem.status) && (!props.hidePublishedStatus || props.problem.status !== 'published'),
 )
-const statusTone = computed(() =>
-  props.problem.status === 'published'
-    ? ('success' as const)
-    : props.problem.status === 'archived'
-      ? ('info' as const)
-      : ('warning' as const),
-)
+const statusTone = computed(() => problemStatusTone(props.problem.status, 'warning'))
 const passRate = computed(() => {
   const total = props.problem.submission_count ?? 0
   if (!total) return null

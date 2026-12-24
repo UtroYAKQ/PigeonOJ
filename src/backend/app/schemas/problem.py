@@ -279,7 +279,7 @@ class AvailableBookmark(ProblemSummary):
 
 class LockedBookmark(BaseModel):
     id: uuid.UUID
-    title: str
+    title: str | None
     locked: Literal[True] = True
 
 
@@ -381,7 +381,6 @@ class ProblemDetail(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    practice_team_id: uuid.UUID | None = None
     id: uuid.UUID
     title: str
     background: str

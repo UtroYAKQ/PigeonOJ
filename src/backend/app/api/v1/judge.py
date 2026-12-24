@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import ValidationError
 
+from app.access import Action
 from app.api.deps import (
+    ContestServiceDep,
     ProblemServiceDep,
     SandboxServiceDep,
     SelfTestServiceDep,
     SubmissionServiceDep,
+    UserEntryServiceDep,
     get_current_admin,
     get_current_user,
 )
@@ -35,6 +38,7 @@ from app.schemas.judge import (
     SubmissionSummary,
     VerifyRequest,
 )
+from app.schemas.problem_set import ProblemSetSubmissionCreate
 from app.schemas.problem import VerificationInitOut, VerificationInviteLink
 from app.utils.pagination import PaginatedResponse
 from app.utils.response import ApiResponse, ok
@@ -72,7 +76,59 @@ async def get_verification_invite(
     return ok(await service.get_verification_invite(user, problem_id))
 
 
+@router.get("/problems/{problem_id}/verify/submissions", response_model=ApiResponse[PaginatedResponse[SubmissionSummary]])
+async def list_my_verification_submissions(
+    problem_id: uuid.UUID,
+    service: SubmissionServiceDep,
+    invite_token: str | None = Query(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[SubmissionSummary]]:
+    items, total = await service.list_verification_summaries(user, problem_id, invite_token, page, page_size)
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
+@router.get("/contests/{contest_id}/problems/{problem_id}/my-submissions", response_model=ApiResponse[PaginatedResponse[SubmissionSummary]])
+async def list_my_contest_problem_submissions(
+    contest_id: uuid.UUID,
+    problem_id: uuid.UUID,
+    contest_service: ContestServiceDep,
+    service: SubmissionServiceDep,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+) -> ApiResponse[PaginatedResponse[SubmissionSummary]]:
+    include_pre = await contest_service.authorize_my_problem_submissions(user, contest_id, problem_id)
+    items, total = await service.list_contest_summaries(
+        user, contest_id, problem_id, page, page_size, include_pre=include_pre,
+    )
+    return ok(PaginatedResponse(items=items, total=total, page=page, page_size=page_size))
+
+
 # ---- 提交 ----
+
+
+@router.post("/users/me/problems/{problem_id}/submissions", response_model=ApiResponse[SubmissionCreatedResponse])
+async def submit_personal(
+    problem_id: uuid.UUID, body: ProblemSetSubmissionCreate, entry: UserEntryServiceDep,
+    service: SubmissionServiceDep, user: User = Depends(get_current_user),
+) -> ApiResponse[SubmissionCreatedResponse]:
+    grant = await entry.practice_grant(user, problem_id, Action.SUBMIT)
+    return ok(await service.create_and_dispatch(
+        user, SubmissionCreate(problem_id=problem_id, language=body.language, code=body.code),
+        grant=grant,
+    ))
+
+
+@router.post("/users/me/problems/{problem_id}/run-code", response_model=ApiResponse[SelfTestResultOut])
+async def run_personal(
+    problem_id: uuid.UUID, body: SelfTestRequest, entry: UserEntryServiceDep,
+    service: SelfTestServiceDep, user: User = Depends(get_current_user),
+) -> ApiResponse[SelfTestResultOut]:
+    grant = await entry.practice_grant(user, problem_id, Action.RUN)
+    order = await service.create_order(user, problem_id, body, grant=grant)
+    return ok(await service.run_once(order, user.id))
 
 
 @router.post("/submissions", response_model=ApiResponse[SubmissionCreatedResponse])
@@ -112,11 +168,14 @@ async def get_submission_status(
 
 @router.get("/submissions/{submission_id}", response_model=ApiResponse[SubmissionDetailOut])
 async def get_submission(
+    problems: ProblemServiceDep,
+    contests: ContestServiceDep,
     submission_id: uuid.UUID,
     service: SubmissionServiceDep,
+    invite_token: str | None = Header(default=None, alias="X-Verification-Invite", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[SubmissionDetailOut]:
-    return ok(await service.get_detail(user, submission_id))
+    return ok(await service.get_detail(user, submission_id, problems, contests=contests, invite_token=invite_token))
 
 
 @router.get(

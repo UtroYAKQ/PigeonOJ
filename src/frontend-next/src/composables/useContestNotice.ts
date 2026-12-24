@@ -7,7 +7,7 @@ const SEEN_KEY_PREFIX = 'pigeonoj.contest-notice-seen'
 
 type NoticeSource = Pick<
   ContestDetail,
-  'announcement' | 'announcement_updated_at' | 'start_time' | 'end_time'
+  'announcement' | 'announcement_updated_at' | 'status'
 >
 
 interface UseContestNoticeOptions {
@@ -51,11 +51,7 @@ export function useContestNotice(options: UseContestNoticeOptions) {
   }
 
   function isRunning(detail: NoticeSource): boolean {
-    const start = Date.parse(detail.start_time)
-    const end = Date.parse(detail.end_time)
-    if (Number.isNaN(start) || Number.isNaN(end)) return false
-    const now = Date.now()
-    return now >= start && now < end
+    return detail.status === 'running'
   }
 
   async function check(): Promise<void> {

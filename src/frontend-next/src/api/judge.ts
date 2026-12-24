@@ -1,4 +1,4 @@
-import { apiRequest } from './http'
+import { apiRequest, request } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
   PageResult,
@@ -22,7 +22,12 @@ export function getSubmissionStatus(id: string): Promise<Pick<Submission, 'statu
   return apiRequest('GET', `/submissions/${id}/status`)
 }
 
-export function getSubmission(id: string): Promise<Submission> {
+export function getSubmission(id: string, inviteToken?: string): Promise<Submission> {
+  if (inviteToken) {
+    return request<Submission>(`/submissions/${id}`, {
+      headers: { 'X-Verification-Invite': inviteToken },
+    })
+  }
   return apiRequest('GET', `/submissions/${id}`)
 }
 
@@ -34,4 +39,31 @@ export function runProblemCode(body: SelfTestPayload): Promise<SelfTestResult> {
     input: body.input ?? '',
     ...(body.invite_token ? { invite_token: body.invite_token } : {}),
   })
+}
+
+export function submitPersonal(problemId: string, body: Pick<SubmissionCreatePayload, 'language' | 'code'>) {
+  return apiRequest<{ submission_id: string }>('POST', `/users/me/problems/${problemId}/submissions`, body)
+}
+
+export function runPersonal({ problem_id, language, code, input }: SelfTestPayload) {
+  return apiRequest<SelfTestResult>('POST', `/users/me/problems/${problem_id}/run-code`, {
+    language, code, input: input ?? '',
+  })
+}
+
+/** 特定题目的本人验题历史，邀请入口沿用其有效链接。 */
+export function listMyVerificationSubmissions(
+  problemId: string, query: SubmissionListQuery = {}, inviteToken?: string,
+): Promise<PageResult<Submission>> {
+  return apiRequest('GET', `/problems/${problemId}/verify/submissions${buildQuery({
+    page: query.page, page_size: query.page_size, invite_token: inviteToken,
+  })}`)
+}
+
+export function listMyContestProblemSubmissions(
+  contestId: string, problemId: string, query: SubmissionListQuery = {},
+): Promise<PageResult<Submission>> {
+  return apiRequest('GET', `/contests/${contestId}/problems/${problemId}/my-submissions${buildQuery({
+    page: query.page, page_size: query.page_size,
+  })}`)
 }

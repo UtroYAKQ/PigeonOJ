@@ -10,6 +10,7 @@ from app.models.team import Team
 from app.models.user import User
 from app.repositories.contest import participant_history_visible
 from app.repositories.contest_submission import ContestSubmissionRow
+from app.repositories.submission import learning_history
 
 
 class VirtualRepository:
@@ -63,10 +64,10 @@ class VirtualRepository:
         await self.db.flush()
         await self.enroll(session, session.user_id, session.created_at)
 
-    async def history(self, uid, page, size, keyword):
+    async def history(self, uid, page, size, keyword, *, site_admin: bool):
         query = self._mine(uid).add_columns(Contest.title, Contest.team_id, Contest.logo).join(
             Contest, Contest.id == VirtualSession.contest_id
-        ).where(participant_history_visible(uid))
+        ).where(participant_history_visible(uid, site_admin=site_admin))
         if keyword:
             query = query.where(Contest.title.ilike(f"%{keyword}%"))
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))
@@ -158,8 +159,7 @@ class VirtualRepository:
 
     async def solved(self, uid, pids):
         return await self.db.scalar(select(func.count(Submission.problem_id.distinct())).where(
-            Submission.user_id == uid, Submission.problem_id.in_(pids), Submission.status == "accepted",
-            Submission.submit_type != "verify", Submission.contest_phase.is_distinct_from("pre"),
+            *learning_history(uid), Submission.problem_id.in_(pids), Submission.status == SubmissionStatus.ACCEPTED,
         ))
 
     @staticmethod

@@ -113,7 +113,6 @@ async function mountPanel(props: Record<string, unknown> = {}) {
     teamId: null,
     contextBase: '/contests/c1',
     active: true,
-    pageActive: true,
     refreshToken: 0,
     ...props,
   })

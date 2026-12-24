@@ -4,8 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, LogIn } from '@lucide/vue'
 
-import { createSubmission, runProblemCode } from '@/api/judge'
-import { resolveVerifyInvite } from '@/api/problems'
+import { runProblemCode, listMyVerificationSubmissions } from '@/api/judge'
+import { resolveVerifyInvite, submitVerifyCode } from '@/api/problems'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import BrandMark from '@/layout/BrandMark.vue'
 import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
@@ -19,7 +19,7 @@ import { useSelfTest } from '@/composables/useSelfTest'
 import { readPreferredLanguage } from '@/composables/usePreferredLanguage'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
-import type { ProblemLanguage } from '@/types'
+import type { ProblemLanguage, SubmissionListQuery } from '@/types'
 
 type InviteResolution = Awaited<ReturnType<typeof resolveVerifyInvite>>
 
@@ -48,6 +48,13 @@ const problem = computed(() =>
   invite.value ? { ...invite.value, id: invite.value.problem_id, title: invite.value.problem_title } : null,
 )
 const submissionsOpen = ref(false)
+
+async function loadMySubmissions(query: SubmissionListQuery) {
+  const resolved = invite.value
+  if (!resolved) throw new Error(t('problems.detail.loadFailed'))
+  return listMyVerificationSubmissions(resolved.problem_id, query, token.value)
+}
+
 const { selfTestInput, selfTesting, selfTestResult, runSelfTest } = useSelfTest(
   () => invite.value?.problem_id ?? '',
   { runner: (payload) => runProblemCode({ ...payload, invite_token: token.value }) },
@@ -85,14 +92,13 @@ async function submit(): Promise<void> {
   if (!ok) return
   submitting.value = true
   try {
-    const result = await createSubmission({
-      problem_id: invite.value.problem_id,
+    const result = await submitVerifyCode(invite.value.problem_id, {
       language: language.value,
       code: code.value,
       invite_token: token.value,
     })
     message.success(t('problems.verify.submitted'))
-    router.push(`/problems/${invite.value.problem_id}/submissions/${result.submission_id}`)
+    router.push(`${loginRedirect.value}/submissions/${result.submission_id}`)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
@@ -165,7 +171,8 @@ async function submit(): Promise<void> {
       <MySubmissionsDialog
         v-model:open="submissionsOpen"
         :problem-id="problem.id"
-        :submissions-base="`/problems/${problem.id}`"
+        :submissions-base="loginRedirect"
+        :load-page="loadMySubmissions"
       />
     </template>
   </div>

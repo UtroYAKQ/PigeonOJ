@@ -49,6 +49,7 @@
       title: '从题库添加题目',
     },
     detail: {
+      unavailable: '暂不可作答',
       title: '题单详情',
       sourceOrg: '来源：{name}',
       problems: '题目列表',
@@ -75,6 +76,7 @@
       ownerLabel: '创建人：{name}',
       ownerLabelPlain: '创建人',
       progressTitle: '我的进度',
+      allSourceProgressTitle: '个人进度（全部来源）',
       progressText: '已完成 {done} / {total} 题',
       unsaved: '有未保存的更改',
       discard: '放弃更改',
@@ -85,7 +87,7 @@
       leave: '离开',
     },
     board: {
-      tab: '排行榜',
+      tab: '团队排行榜',
       rank: '排名',
       user: '用户',
       totalScore: '总分',
