@@ -78,7 +78,9 @@ from app.access import (
 from app.services.roles import RoleService
 from app.services.actor_scope import ActorScope
 from app.services.ports import (
+    ContestHistoryAccessPort,
     JudgeCapacityPort,
+    ProblemDetailPort,
     ProblemVerificationPort,
     SubmissionDispatchPort,
 )
@@ -674,11 +676,36 @@ class SubmissionService(ActorScope):
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         return SubmissionStatus(status)
 
-    async def get_detail(self, user: object, submission_id: uuid.UUID, problems) -> SubmissionDetailOut:
+    async def _owned_title_visible(
+        self, user: object, submission: Submission, problems: ProblemDetailPort,
+        contests: ContestHistoryAccessPort, invite_token: str | None,
+    ) -> bool:
+        """题名可见不等于个人练习授权；当前上下文只放行题名这一字段。"""
+        problem_id = submission.problem_id
+        if problem_id in await problems.practice_routes(user, {problem_id}):
+            return True
+        try:
+            if submission.submit_type == SubmitType.VERIFY:
+                # 不记录邀请凭证：每次由请求携带并重新验证，失效后仅保留本人代码及结果。
+                await self._require_verification().authorize_verify_submission(user, problem_id, invite_token)
+                return True
+            if submission.submit_type == SubmitType.CONTEST and submission.contest_id is not None:
+                # 使用提交持久化的原比赛，而不是请求任意指定的比赛来源。
+                await contests.authorize_my_problem_submissions(user, submission.contest_id, problem_id)
+                return True
+        except APIError as exc:
+            if exc.code not in (AUTH_FORBIDDEN, RESOURCE_NOT_FOUND):
+                raise
+        return False
+
+    async def get_detail(
+        self, user: object, submission_id: uuid.UUID, problems: ProblemDetailPort,
+        *, contests: ContestHistoryAccessPort, invite_token: str | None = None,
+    ) -> SubmissionDetailOut:
         submission = await self.submissions.owned(submission_id, user.id)
         if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
-        readable = submission.problem_id in await problems.practice_routes(user, {submission.problem_id})
+        readable = await self._owned_title_visible(user, submission, problems, contests, invite_token)
         return await self.build_detail(submission, show_title=readable)
 
     async def build_detail(self, submission: Submission, *, show_title: bool = True) -> SubmissionDetailOut:

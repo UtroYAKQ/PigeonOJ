@@ -48,6 +48,7 @@ class EditorialOut(BaseModel):
 
     solution: str | None
     can_manage: bool
+    can_create_solution: bool
 
 
 class SolutionCreate(BaseModel):
@@ -107,9 +108,14 @@ class SolutionSummary(BaseModel):
 
 
 class SolutionDetail(SolutionSummary):
-    """题解详情（含正文全文）。"""
+    """题解详情（含正文全文与当前读取者的操作能力）。"""
 
     content: str
+    can_view_comments: bool
+    can_comment: bool
+    can_report: bool
+    can_edit: bool
+    can_remove: bool
 
 
 class CommentCreate(BaseModel):

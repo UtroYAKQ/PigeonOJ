@@ -11,6 +11,7 @@ from app.enums import (
     SolutionStatus,
 )
 from app.models.community import Solution
+from app.models.problem import Problem
 from app.models.user import User
 from app.schemas.community import (
     AuthorBrief,
@@ -38,7 +39,15 @@ class SolutionCases:
     ) -> EditorialOut:
         detail = await self._require_problem_readable(problem_id, user, contest_id=contest_id)
         content = detail.content or detail.problem
-        return EditorialOut(solution=content.solution, can_manage=detail.can_manage)
+        return EditorialOut(
+            solution=content.solution,
+            can_manage=detail.can_manage,
+            can_create_solution=(
+                user is not None
+                and await self._can_read_direct_problem(detail.problem, user)
+                and await self._feature_enabled("solutions")
+            ),
+        )
 
     async def list_solutions(
         self,
@@ -116,11 +125,37 @@ class SolutionCases:
             ),
         )
 
-    def _solution_detail_out(
-        self, row: Solution, comment_count: int, author: AuthorBrief
+    async def _solution_detail_out(
+        self,
+        row: Solution,
+        comment_count: int,
+        author: AuthorBrief,
+        user: User | None,
+        problem: Problem | None,
     ) -> SolutionDetail:
         summary = _solution_summary(row, author, comment_count)
-        return SolutionDetail(**summary.model_dump(), content=row.content)
+        direct = await self._can_read_direct_problem(problem, user)
+        published = row.status == SolutionStatus.PUBLISHED
+        solutions_enabled = user is not None and await self._feature_enabled("solutions")
+        actor = await self._actor_for(user)
+        policy = PolicySet(SolutionPolicy())
+        can_edit = solutions_enabled and row.status != SolutionStatus.REMOVED and (
+            await policy.decide(AccessRequest(actor=actor, resource=row, action=Action.MANAGE))
+        ).allowed
+        can_remove = solutions_enabled and (
+            await policy.decide(AccessRequest(actor=actor, resource=row, action=Action.MODERATE))
+        ).allowed
+        return SolutionDetail(
+            **summary.model_dump(),
+            content=row.content,
+            can_view_comments=direct,
+            can_comment=(
+                direct and user is not None and published and await self._feature_enabled("comments")
+            ),
+            can_report=direct and user is not None and row.user_id != user.id and published,
+            can_edit=can_edit,
+            can_remove=can_remove,
+        )
 
     async def get_solution(
         self,
@@ -129,23 +164,25 @@ class SolutionCases:
         contest_id: uuid.UUID | None = None,
     ) -> SolutionDetail:
         row = await self._require_solution(solution_id)
-        await self._require_problem_readable(row.problem_id, user, contest_id=contest_id)
+        detail = await self._require_problem_readable(row.problem_id, user, contest_id=contest_id)
         await self._require_solution_readable(row, user)
         counts = await self.solutions.count_comments([row.id])
         authors = await self._author_briefs([row.user_id])
-        return self._solution_detail_out(
+        return await self._solution_detail_out(
             row,
             counts.get(row.id, 0),
             authors.get(
                 row.user_id, AuthorBrief(id=row.user_id, nickname=_UNKNOWN_AUTHOR_NICKNAME)
             ),
+            user,
+            detail.problem,
         )
 
     async def create_solution(
         self, problem_id: uuid.UUID, user: User, body: SolutionCreate
     ) -> SolutionDetail:
         await self._require_solutions_enabled()
-        await self._require_problem_readable(problem_id, user)
+        detail = await self._require_problem_readable(problem_id, user)
         await _claim_cooldown("solution", user.id, SOLUTION_CREATE_COOLDOWN_SECONDS)
         row = await self.solutions.create(
             Solution(
@@ -157,7 +194,7 @@ class SolutionCases:
             )
         )
         author = AuthorBrief.model_validate(user)
-        return self._solution_detail_out(row, 0, author)
+        return await self._solution_detail_out(row, 0, author, user, detail.problem)
 
     async def update_solution(
         self, solution_id: uuid.UUID, user: User, body: SolutionUpdate
@@ -182,7 +219,10 @@ class SolutionCases:
         row.updated_at = utcnow()
         await self.db.flush()
         counts = await self.solutions.count_comments([row.id])
-        return self._solution_detail_out(row, counts.get(row.id, 0), AuthorBrief.model_validate(user))
+        return await self._solution_detail_out(
+            row, counts.get(row.id, 0), AuthorBrief.model_validate(user), user,
+            await self.problem_repo.get_by_id(row.problem_id),
+        )
 
     async def remove_solution(self, solution_id: uuid.UUID, user: User) -> None:
         """下架（owner / admin；幂等；恢复仅经 admin 端点）。"""

@@ -9,7 +9,10 @@ import { useSubmissionPolling } from '@/composables/useSubmissionPolling'
 const route = useRoute()
 
 const { submission, loading, pollingStopped, load, refreshNow } = useSubmissionPolling(
-  () => getSubmission(String(route.params.id)),
+  () => getSubmission(
+    String(route.params.id),
+    route.name === 'verify-invite-submission' ? String(route.params.token) : undefined,
+  ),
   () => getSubmissionStatus(String(route.params.id)),
 )
 

@@ -1,4 +1,4 @@
-import { apiRequest } from './http'
+import { apiRequest, request } from './http'
 import { buildQuery } from '@/utils/query'
 import type {
   PageResult,
@@ -22,7 +22,12 @@ export function getSubmissionStatus(id: string): Promise<Pick<Submission, 'statu
   return apiRequest('GET', `/submissions/${id}/status`)
 }
 
-export function getSubmission(id: string): Promise<Submission> {
+export function getSubmission(id: string, inviteToken?: string): Promise<Submission> {
+  if (inviteToken) {
+    return request<Submission>(`/submissions/${id}`, {
+      headers: { 'X-Verification-Invite': inviteToken },
+    })
+  }
   return apiRequest('GET', `/submissions/${id}`)
 }
 

@@ -99,7 +99,7 @@ async function submit(): Promise<void> {
       invite_token: token.value,
     })
     message.success(t('problems.verify.submitted'))
-    router.push(`/problems/${invite.value.problem_id}/submissions/${result.submission_id}`)
+    router.push(`${loginRedirect.value}/submissions/${result.submission_id}`)
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
@@ -172,7 +172,7 @@ async function submit(): Promise<void> {
       <MySubmissionsDialog
         v-model:open="submissionsOpen"
         :problem-id="problem.id"
-        :submissions-base="`/problems/${problem.id}`"
+        :submissions-base="loginRedirect"
         :load-page="loadMySubmissions"
       />
     </template>

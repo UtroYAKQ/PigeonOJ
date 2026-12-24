@@ -4,21 +4,18 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
-import { createSolution, getSolution, updateSolution } from '@/api/community'
-import InlineNotice from '@/components/common/InlineNotice.vue'
+import { createSolution, getEditorial, getSolution, updateSolution } from '@/api/community'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import { useSolutionContext } from './useSolutionContext'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const userStore = useUserStore()
 const { problemId, solutionsBase, fallback } = useSolutionContext()
 const contestId = computed(() =>
   route.params.cid ? String(route.params.cid) : undefined,
@@ -26,24 +23,36 @@ const contestId = computed(() =>
 
 const solutionId = route.params.solutionId ? String(route.params.solutionId) : null
 const isEdit = computed(() => solutionId !== null)
-const loading = ref(false)
+const loading = ref(true)
+const allowed = ref(false)
 const saving = ref(false)
-const removed = ref(false)
 const form = reactive({ title: '', content: '' })
 
-async function loadExisting(): Promise<void> {
-  if (!solutionId) return
-  loading.value = true
+async function loadEditor(): Promise<void> {
   try {
-    const solution = await getSolution(solutionId, contestId.value)
-    if (solution.author.id !== userStore.user?.id && !userStore.isAdmin) {
-      message.error(t('problems.solutions.notOwner'))
+    if (route.params.teamId) {
+      message.error(t('problems.solutions.readOnly'))
       void router.replace(fallback.value)
       return
     }
-    form.title = solution.title
-    form.content = solution.content
-    removed.value = solution.status === 'removed'
+    if (solutionId) {
+      const solution = await getSolution(solutionId, contestId.value)
+      if (!solution.can_edit) {
+        message.error(t('problems.solutions.readOnly'))
+        void router.replace(fallback.value)
+        return
+      }
+      form.title = solution.title
+      form.content = solution.content
+    } else {
+      const editorial = await getEditorial(problemId.value, contestId.value)
+      if (!editorial.can_create_solution) {
+        message.error(t('problems.solutions.readOnly'))
+        void router.replace(fallback.value)
+        return
+      }
+    }
+    allowed.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     void router.replace(fallback.value)
@@ -53,16 +62,13 @@ async function loadExisting(): Promise<void> {
 }
 
 async function submit(): Promise<void> {
+  if (!allowed.value) return
   if (!form.title.trim()) {
     message.warning(t('problems.solutions.titleRequired'))
     return
   }
   if (!form.content.trim()) {
     message.warning(t('problems.solutions.contentRequired'))
-    return
-  }
-  if (removed.value) {
-    message.warning(t('problems.solutions.removedLocked'))
     return
   }
   saving.value = true
@@ -80,7 +86,7 @@ async function submit(): Promise<void> {
   }
 }
 
-onMounted(loadExisting)
+onMounted(loadEditor)
 </script>
 
 <template>
@@ -92,7 +98,7 @@ onMounted(loadExisting)
     </template>
     <template #actions>
 
-      <Button size="sm" :disabled="saving || loading || removed" @click="submit">
+      <Button size="sm" :disabled="!allowed || saving || loading" @click="submit">
         <Loader2 v-if="saving" class="size-4 animate-spin" />
         {{ t('problems.solutions.publish') }}
       </Button>
@@ -102,10 +108,7 @@ onMounted(loadExisting)
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <div v-else class="grid gap-4">
-      <InlineNotice v-if="removed" tone="warning">
-        {{ t('problems.solutions.removedLocked') }}
-      </InlineNotice>
+    <div v-else-if="allowed" class="grid gap-4">
       <div class="grid gap-1.5">
         <Label for="solution-title" class="text-[13px]">
           {{ t('problems.solutions.titleLabel') }}

@@ -264,7 +264,7 @@ src/backend/
 - 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
 - 权限拒绝统一出口：资源授权经 `require(...)` / `PolicySet.decide(...)`，站点级门经 `require_site_admin`，团队 / 组织门经 `require_team_role` / `require_org_role`。`_is_site_admin` / `has_team_roles` / `has_org_roles` 只用于布尔分支（展示 / owner-or-admin 组合），不得再自行 `raise APIError(AUTH_FORBIDDEN)`；`check_import_rules.py` 规则 14 强制「`AUTH_FORBIDDEN` 必须同函数经 require 出口」，业务不变量（不能移除自己 / 创建者、邀请过期、状态冲突）逐条登记在 `ACCESS_RAISE_ALLOWLIST`
 - `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数
-- 个人中心以本人有效交互和当前练习权限共同授权。角色仓储统一生成有效团队成员关系，题目授权通过 practice_condition 和 ProblemPolicy.practice_routes 复用。有效团队引用和符合原赛权限的赛后比赛只提供练习资格，个人中心不选择团队或比赛，不改变提交来源。本人代码与结果独立于当前读题权，失权时隐藏实时题名和标签。
+- 个人中心以本人有效交互和当前练习权限共同授权。角色仓储统一生成有效团队成员关系，个人练习使用请求级 `PracticeEligibilityFilter`（可见性属性 + 服务端时间快照），由 `repositories/problem_access.py` 的 SQL 谓词统一完成资格筛选与直达权限标记，`ProblemPolicy.practice_routes` 仅将已获授权的候选转换为本次操作所需门控。错题本、检索、个人统计和详情复用该判定；SQL 与单资源策略以差分用例校验一致性。有效团队引用和符合原赛权限的赛后比赛只提供练习资格，个人中心不选择团队或比赛，不改变提交来源。本人代码与结果独立于当前读题权，失权时隐藏实时题名和标签。
 - 业务服务之间传递请求内 ProblemGrant，绑定用户、题目、操作，交题时还核对团队和作业。授权内核负责还原 Environment。个人练习来源仅由个人入口生成。管理题目允许查看授权范围内的提交摘要，查看源码必须另外校验本人或站点管理员。团队题单、比赛和作业使用各自的记录范围。
 - 组织预设题单直接布置作业也要通过团队编排候选校验，缺少引用的组织题不能直接发布。
 

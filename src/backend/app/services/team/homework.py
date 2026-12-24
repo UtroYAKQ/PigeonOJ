@@ -252,7 +252,10 @@ class HomeworkCases(TeamScopedCases):
 
     async def problem(self, user, team_id, homework_id, problem_id):
         task, manager, _, grant = await self._problem(user, team_id, homework_id, problem_id, Action.VIEW)
-        detail = to_problem_detail(await self.problems.get_detail(problem_id, user, grant=grant))
+        detail = to_problem_detail(
+            await self.problems.get_detail(problem_id, user, grant=grant),
+            direct_editorial_only=True,
+        )
         if not manager and not task.show_editorial and utcnow() < task.due_at:
             detail.can_view_editorial = False
         return detail

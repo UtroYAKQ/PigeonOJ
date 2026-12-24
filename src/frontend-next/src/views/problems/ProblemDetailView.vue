@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -106,6 +106,8 @@ const submissionsBase = computed(() => route.path.replace(/\/$/, ''))
 
 const contestEnded = ref(false)
 let contestPhase: ContestDetail['status'] | undefined
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
 
 const isContestContext = computed(
   () => context.value === 'contests' || context.value === 'team-contests',
@@ -116,8 +118,39 @@ const isContestContext = computed(
  * 共享同一个 in-flight 请求；请求结束即清除，后续公告轮询仍取最新内容。
  */
 let contestInflight: { key: string; promise: Promise<ContestDetail> } | null = null
+let contestProblemRefreshRequired = false
+let contestProblemRefresh: { key: string; phase: ContestDetail['status'] } | null = null
+
+function refreshContestProblem(): void {
+  if (disposed || !contestProblemRefreshRequired || !problem.value || problemLoading.value || !contestPhase) return
+  const entry = { key: submissionsBase.value, phase: contestPhase }
+  if (contestProblemRefresh?.key === entry.key && contestProblemRefresh.phase === entry.phase) return
+  contestProblemRefresh = entry
+  // 只替换题面元数据，不重新初始化代码、语言或自测输入。失败后留待下一次轮询重试。
+  void getCurrentContestProblem().then((item) => {
+    if (disposed || contestProblemRefresh !== entry || entry.key !== submissionsBase.value ||
+        entry.phase !== contestPhase || item.id !== problemId.value) return
+    problem.value = item
+    contestProblemRefreshRequired = false
+  }).catch(() => {
+    /* 保留旧题面与待刷新标记；实际操作仍由服务器鉴权。 */
+  }).finally(() => {
+    if (contestProblemRefresh === entry) contestProblemRefresh = null
+  })
+}
+
+function reconcileInitialContestProblem(): void {
+  // 初次详情与题面并行加载，恰好跨越比赛结束时可能获得不同阶段的响应。
+  // 这里只触发一次重新取数，不推断或授予题解权限。
+  if (contestPhase && problem.value?.can_view_editorial !== undefined &&
+      problem.value.can_view_editorial !== (contestPhase === 'finished')) {
+    contestProblemRefreshRequired = true
+  }
+  refreshContestProblem()
+}
+
 function fetchContestDetail(): Promise<ContestDetail> {
-  const key = `${context.value}:${contextId.value}`
+  const key = submissionsBase.value
   if (contestInflight?.key === key) return contestInflight.promise
   const entry = {
     key,
@@ -128,18 +161,16 @@ function fetchContestDetail(): Promise<ContestDetail> {
       ? getTeamContest(String(route.params.teamId), contextId.value)
       : getContest(contextId.value)
   entry.promise = request.then((contest) => {
-    if (key !== `${context.value}:${contextId.value}`) return contest
-    const changed = contestPhase !== undefined && contestPhase !== contest.status
+    if (disposed || key !== submissionsBase.value) return contest
+    const firstSnapshot = contestPhase === undefined
+    const changed = !firstSnapshot && contestPhase !== contest.status
     contestPhase = contest.status
     contestReady.value = contest.can_submit
     contestTest.value = !!contest.can_test
     contestEnded.value = contest.status === 'finished'
-    // 公告轮询发现阶段变化时只刷新题面权限/元数据，保留正在输入的代码和语言。
-    if (changed && problem.value) {
-      void getCurrentContestProblem().then((item) => {
-        if (key === `${context.value}:${contextId.value}` && item.id === problemId.value) problem.value = item
-      }).catch(() => { /* 保留旧题面，实际操作仍由服务器鉴权 */ })
-    }
+    if (changed) contestProblemRefreshRequired = true
+    if (firstSnapshot) reconcileInitialContestProblem()
+    else refreshContestProblem()
     return contest
   }).finally(() => {
     if (contestInflight === entry) contestInflight = null
@@ -248,6 +279,7 @@ async function load(): Promise<void> {
   } finally {
     restoreDraft(problem.value?.allowed_languages)
     problemLoading.value = false
+    if (!virtual && isContestContext.value) reconcileInitialContestProblem()
   }
 }
 
@@ -271,66 +303,74 @@ async function submit(): Promise<void> {
     message.warning(t('problems.detail.codeRequired'))
     return
   }
+  // 确认框描述的提交模式和上下文须与请求一致，不能在等待确认时随公告轮询切换。
+  const target = {
+    base: submissionsBase.value,
+    problemId: problem.value.id,
+    context: context.value,
+    contextId: contextId.value,
+    teamId: String(route.params.teamId),
+    teamContextId: teamContextId.value,
+    personal: personal.value,
+    testOnly: contestTest.value,
+    phase: contestPhase,
+    body: { language: language.value, code: code.value },
+  }
   const ok = await confirmDialog({
     title: submitLabel.value,
-    content: contestTest.value ? t('teams.hw.testConfirm') : t('problems.detail.submitConfirm'),
+    content: target.testOnly ? t('teams.hw.testConfirm') : t('problems.detail.submitConfirm'),
     positiveText: submitLabel.value,
     negativeText: t('action.cancel'),
   })
-  if (!ok) return
-
-  const current = problem.value
-  if (!current) return
+  if (!ok || disposed || submitting.value) return
+  if (target.base !== submissionsBase.value || target.problemId !== problem.value?.id ||
+      target.problemId !== problemId.value || (!virtual && isContestContext.value &&
+        (target.phase !== contestPhase || target.testOnly !== contestTest.value || !contestReady.value))) {
+    message.warning(t('problems.detail.submissionContextChanged'))
+    return
+  }
   submitting.value = true
   try {
     let result: { submission_id: string }
     if (virtual) {
-      result = await virtual.submit(current.id, { language: language.value, code: code.value })
+      result = await virtual.submit(target.problemId, target.body)
       emit('records', result.submission_id)
       return
     }
     if (homework) {
-      result = await homework.submit(current.id, { language: language.value, code: code.value })
-    } else if (context.value === 'team-contests') {
+      result = await homework.submit(target.problemId, target.body)
+    } else if (target.context === 'team-contests') {
       result = await createTeamContestSubmission(
-        String(route.params.teamId),
-        contextId.value,
-        current.id,
-        { language: language.value, code: code.value },
-        contestTest.value,
+        target.teamId,
+        target.contextId,
+        target.problemId,
+        target.body,
+        target.testOnly,
       )
-    } else if (context.value === 'contests') {
-      result = await createContestSubmission(contextId.value, current.id, {
-        language: language.value,
-        code: code.value,
-      }, contestTest.value)
-    } else if (context.value === 'team-sets') {
+    } else if (target.context === 'contests') {
+      result = await createContestSubmission(target.contextId, target.problemId, target.body, target.testOnly)
+    } else if (target.context === 'team-sets') {
       result = await createTeamSetProblemSubmission(
-        teamContextId.value,
-        contextId.value,
-        current.id,
-        { language: language.value, code: code.value },
+        target.teamContextId,
+        target.contextId,
+        target.problemId,
+        target.body,
       )
-    } else if (context.value === 'problem-sets') {
-      result = await createProblemSetSubmission(contextId.value, current.id, {
-        language: language.value,
-        code: code.value,
-      })
-    } else if (personal.value) {
-      result = await submitPersonal(current.id, { language: language.value, code: code.value })
-    } else if (context.value === 'teams') {
-      result = await createTeamProblemSubmission(contextId.value, current.id, {
-        language: language.value,
-        code: code.value,
-      })
+    } else if (target.context === 'problem-sets') {
+      result = await createProblemSetSubmission(target.contextId, target.problemId, target.body)
+    } else if (target.personal) {
+      result = await submitPersonal(target.problemId, target.body)
+    } else if (target.context === 'teams') {
+      result = await createTeamProblemSubmission(target.contextId, target.problemId, target.body)
     } else {
       result = await createSubmission({
-        problem_id: current.id,
-        language: language.value,
-        code: code.value,
+        problem_id: target.problemId,
+        ...target.body,
       })
     }
-    router.push(`${submissionsBase.value}/submissions/${result.submission_id}`)
+    if (!disposed && target.base === submissionsBase.value) {
+      void router.push(`${target.base}/submissions/${result.submission_id}`)
+    }
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.submitFailed'))
   } finally {

@@ -22,8 +22,8 @@ async def _items(client, path, headers, **params):
 
 
 async def test_own_verification_records_require_current_access(client, admin_headers, user_headers):
-    problem = await _seed_problem("验题记录", visibility="private")
-    other = await _seed_problem("另一题")
+    problem = await _seed_problem("验题记录", visibility="private", status="draft")
+    other = await _seed_problem("另一题", visibility="private", status="draft")
     root = f"/api/v1/problems/{problem}/verify"
     invite = await client.post(root, headers=admin_headers, json={"invite_expires_hours": 24})
     assert invite.json()["code"] == 0, invite.text
@@ -49,8 +49,21 @@ async def test_own_verification_records_require_current_access(client, admin_hea
     assert await _items(client, path, user_headers, invite_token=token) == ({ids[0]}, 1)
     assert await _items(client, "/api/v1/submissions", user_headers, problem_id=problem) == ({ids[3]}, 1)
     assert (await client.get(f"/api/v1/problems/{other}/verify/submissions", headers=user_headers, params={"invite_token": token})).status_code == 403
+    result = "/api/v1/submissions/"
+    invite_headers = {**user_headers, "X-Verification-Invite": token}
+    # 草稿不能个人练习，但当前作者和持有效邀请者能查看本人验题结果的题名。
+    assert (await client.get(result + ids[1], headers=admin_headers)).json()["data"]["problem_title"] == "验题记录"
+    assert (await client.get(result + ids[0], headers=user_headers)).json()["data"]["problem_title"] is None
+    own_result = (await client.get(result + ids[0], headers=invite_headers)).json()["data"]
+    assert own_result["problem_title"] == "验题记录" and own_result["code"] == "main"
+    assert (await client.get(result + ids[1], headers=invite_headers)).status_code == 404
+    assert (await client.get(result + ids[2], headers=invite_headers)).json()["data"]["problem_title"] is None
+    assert (await client.get(result + ids[3], headers=invite_headers)).json()["data"]["problem_title"] is None
+    assert (await client.get(f"/api/v1/users/me/problems/{problem}", headers=invite_headers)).status_code == 404
     await get_redis().delete(f"{VERIFY_INVITE_KEY_PREFIX}{token}")
     assert (await client.get(path, headers=user_headers, params={"invite_token": token})).status_code == 403
+    revoked_result = (await client.get(result + ids[0], headers=invite_headers)).json()["data"]
+    assert revoked_result["problem_title"] is None and revoked_result["code"] == "main"
 
 
 async def test_own_contest_records_include_pre_only_for_manager(client, admin_headers, user_headers):
@@ -78,6 +91,8 @@ async def test_own_contest_records_include_pre_only_for_manager(client, admin_he
     path = f"/api/v1/contests/{cid}/problems/{pid}/my-submissions"
     assert await _items(client, path, admin_headers) == ({ids[0]}, 1)
     assert (await client.get(path, headers=user_headers)).status_code == 403
+    result_url = "/api/v1/submissions/" + ids[2]
+    assert (await client.get(result_url, headers=user_headers)).json()["data"]["problem_title"] is None
     async with SessionLocal() as db:
         c = await db.get(Contest, cid)
         c.start_time = now-timedelta(hours=1)
@@ -86,3 +101,14 @@ async def test_own_contest_records_include_pre_only_for_manager(client, admin_he
     assert await _items(client, path, user_headers) == ({ids[2]}, 1)
     assert await _items(client, "/api/v1/submissions", admin_headers, problem_id=str(pid)) == (set(), 0)
     assert (await client.get(f"/api/v1/contests/{cid}/problems/{other}/my-submissions", headers=user_headers)).status_code == 404
+    # 正式赛当前题面读取权不等于个人练习资格，也不因结果读取扩权。
+    assert (await client.get(result_url, headers=user_headers)).json()["data"]["problem_title"] == "赛内记录"
+    assert (await client.get(f"/api/v1/users/me/problems/{pid}", headers=user_headers)).status_code == 404
+    async with SessionLocal() as db:
+        registration = await db.scalar(select(ContestRegistration).where(
+            ContestRegistration.contest_id == cid, ContestRegistration.user_id == user,
+        ))
+        registration.status = "cancelled"
+        await db.commit()
+    revoked_result = (await client.get(result_url, headers=user_headers)).json()["data"]
+    assert revoked_result["problem_title"] is None and revoked_result["code"] == "main"

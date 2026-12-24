@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
-from app.access import Action, ProblemGrant, ProblemVisibilityFilter
+from app.access import Action, Environment, PolicySet, PracticeEligibilityFilter, ProblemGrant, Scope
 from app.enums import RuleType, SubmissionContextType
 from app.schemas.problem import ProblemDetail
+
+if TYPE_CHECKING:
+    from app.services.problem.detail import ProblemDetailData
 
 
 class SubmissionDispatchPort(Protocol):
@@ -43,6 +46,14 @@ class ContestAccessPort(Protocol):
     ) -> ProblemGrant: ...
 
 
+class ContestHistoryAccessPort(Protocol):
+    """当前比赛题面与本人提交记录资格，供本人评测结果的题名裁剪。"""
+
+    async def authorize_my_problem_submissions(
+        self, user: object, contest_id: uuid.UUID, problem_id: uuid.UUID,
+    ) -> bool: ...
+
+
 class ContestSubmissionPort(Protocol):
     """判题上下文端口：比赛交题创建（消费方拥有接口，docs/architecture.md 依赖注入约定）。"""
 
@@ -71,7 +82,9 @@ class ProblemDetailPort(Protocol):
         self, user: object, ids: set[uuid.UUID]
     ) -> dict[uuid.UUID, frozenset[str]]: ...
 
-    async def practice_filter(self, user: object) -> ProblemVisibilityFilter: ...
+    async def practice_filter(
+        self, user: object, *, now: datetime | None = None,
+    ) -> PracticeEligibilityFilter: ...
 
     async def practice_grant(self, user: object, problem_id: uuid.UUID, action: Action) -> ProblemGrant: ...
 
@@ -82,11 +95,15 @@ class ProblemDetailPort(Protocol):
     ) -> object: ...
 
     async def get_detail(
-        self, problem_id: uuid.UUID, viewer: object | None, *, grant: ProblemGrant | None = None
-    ) -> object: ...
+        self, problem_id: uuid.UUID, user: object | None, *,
+        grant: ProblemGrant | None = None, environment: Environment | None = None,
+        access: PolicySet | None = None, scope: Scope | None = None,
+    ) -> ProblemDetailData: ...
 
     async def get_detail_view(
-        self, problem_id: uuid.UUID, viewer: object | None, *, grant: ProblemGrant | None = None
+        self, problem_id: uuid.UUID, user: object | None, *,
+        grant: ProblemGrant | None = None, environment: Environment | None = None,
+        access: PolicySet | None = None, scope: Scope | None = None,
     ) -> ProblemDetail: ...
 
     async def get_org_problem_detail(

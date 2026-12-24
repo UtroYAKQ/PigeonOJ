@@ -14,10 +14,11 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, distinct, func, select
 
+from app.access import PracticeEligibilityFilter
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.core.redis import get_redis
 from app.enums import SubmissionStatus
-from app.repositories.bookmark import practice_condition
+from app.repositories.problem_access import practice_predicates
 from app.repositories.submission import learning_history
 from app.models.contest import ContestRegistration
 from app.models.judge import Submission
@@ -34,6 +35,7 @@ from app.schemas.user import (
     UserStatsOut,
     UserStatsSummaryOut,
 )
+from app.services.ports import ProblemDetailPort
 from app.services.user.constants import logger
 
 _STATS_LOCAL_ZONE = "Asia/Shanghai"
@@ -48,9 +50,9 @@ def stats_cache_key(user_id: uuid.UUID) -> str:
 
 
 class UserStatsCases:
-    async def get_stats(self, user: User, problems) -> UserStatsOut:
+    async def get_stats(self, user: User, problems: ProblemDetailPort) -> UserStatsOut:
         stats = await self._cached_stats(user)
-        visible = await problems.practice_filter(user)
+        criteria = await problems.practice_filter(user)
         stats.summary.bookmark_count = (
             await self.db.execute(
                 select(func.count())
@@ -59,16 +61,22 @@ class UserStatsCases:
             )
         ).scalar() or 0
 
-        stats.tag_stats = await self._visible_tags(user, visible)
+        stats.tag_stats = await self._visible_tags(user, criteria)
         return stats
 
-    async def _visible_tags(self, user, visible):
-        base = learning_history(user.id)
-        accepted_cond = Submission.status == SubmissionStatus.ACCEPTED
-        attempted_count = func.count(distinct(Submission.problem_id))
-        solved_count = func.count(
-            distinct(case((accepted_cond, Submission.problem_id), else_=None))
-        )
+    async def _visible_tags(self, user: User, criteria: PracticeEligibilityFilter) -> list[TagStatOut]:
+        # Collapse repeated submissions before joining tags and applying current
+        # authorization. An accepted result on any eligible learning attempt is enough.
+        attempts = (
+            select(
+                Submission.problem_id,
+                func.bool_or(Submission.status == SubmissionStatus.ACCEPTED).label("solved"),
+            )
+            .where(*learning_history(user.id))
+            .group_by(Submission.problem_id)
+        ).subquery()
+        attempted_count = func.count()
+        solved_count = func.count().filter(attempts.c.solved)
         tag_rows = (
             await self.db.execute(
                 select(
@@ -77,14 +85,14 @@ class UserStatsCases:
                     attempted_count.label("attempted"),
                     solved_count.label("solved"),
                 )
-                .select_from(Submission)
+                .select_from(attempts)
                 .join(
                     ProblemTagRelation,
-                    ProblemTagRelation.problem_id == Submission.problem_id,
+                    ProblemTagRelation.problem_id == attempts.c.problem_id,
                 )
                 .join(ProblemTag, ProblemTag.id == ProblemTagRelation.tag_id)
-                .join(Problem, Problem.id == Submission.problem_id)
-                .where(*base, practice_condition(visible))
+                .join(Problem, Problem.id == attempts.c.problem_id)
+                .where(practice_predicates(criteria).eligible)
                 .group_by(ProblemTag.id, ProblemTag.name, ProblemTag.color)
                 .order_by(attempted_count.desc())
                 .limit(_TAG_LIMIT)

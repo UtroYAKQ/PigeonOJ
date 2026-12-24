@@ -17,6 +17,7 @@ export interface CommunityProblemBrief {
 export interface EditorialView {
   solution: string | null
   can_manage: boolean
+  can_create_solution: boolean
 }
 
 export type SolutionStatus = 'published' | 'removed'
@@ -35,6 +36,11 @@ export interface SolutionSummary {
 
 export interface SolutionDetail extends SolutionSummary {
   content: string
+  can_view_comments: boolean
+  can_comment: boolean
+  can_report: boolean
+  can_edit: boolean
+  can_remove: boolean
 }
 
 export interface AdminSolution {

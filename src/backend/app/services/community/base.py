@@ -6,6 +6,8 @@ from app.core.exceptions import (
     RESOURCE_NOT_FOUND,
     RESOURCE_STATE_CONFLICT,
 )
+from app.access import AccessRequest, Action, PolicySet, ProblemPolicy
+from app.models.problem import Problem
 from app.models.user import User
 from app.repositories.admin import ReportRepository
 from app.repositories.inbox import InboxRepository
@@ -56,6 +58,7 @@ class CommunityBase(ActorScope):
         self._init_actor_scope(
             global_roles=self.role_service,
             team_roles=self._team_roles,
+            org_roles=self.role_service,
         )
 
     def _require_contest_access(self) -> ContestAccessPort:
@@ -86,6 +89,19 @@ class CommunityBase(ActorScope):
         if contest_id is not None:
             grant = await self._require_contest_access().editorial_grant(user, contest_id, problem_id)
         return await self.problems.get_detail(problem_id, user, grant=grant)
+
+    async def _can_read_direct_problem(self, problem: Problem | None, user: User | None) -> bool:
+        """评论、分享题解沿用裸题权限；绝不复用比赛题解读取 grant。"""
+        if problem is None:
+            return False
+        decision = await PolicySet(ProblemPolicy()).decide(
+            AccessRequest(
+                actor=await self._actor_for(user),
+                resource=problem,
+                action=Action.VIEW,
+            ),
+        )
+        return decision.allowed
 
     async def _require_solutions_enabled(self) -> None:
         if not await self._feature_enabled("solutions"):

@@ -14,7 +14,7 @@ from app.access.context import (
     Environment,
 )
 from app.access.decision import AccessDecision
-from app.access.filters import ProblemVisibilityFilter
+from app.access.filters import PracticeCandidate, ProblemVisibilityFilter
 
 
 class ProblemPolicy:
@@ -67,16 +67,14 @@ class ProblemPolicy:
         return frozenset({GATE_VISIBILITY})
 
     @staticmethod
-    def practice_routes(visible: ProblemVisibilityFilter, available) -> dict[uuid.UUID, frozenset[str]]:
-        """仅处理通过 practice_condition 的题。团队授权不决定新提交归属。"""
-        routes = {}
-        for p in available:
-            direct = visible.see_all or (
-                p.org_id in visible.org_ids if p.org_id is not None
-                else p.visibility == ProblemVisibility.PUBLIC or p.owner_id == visible.viewer_id
+    def practice_routes(available: list[PracticeCandidate]) -> dict[uuid.UUID, frozenset[str]]:
+        """Translate already eligible candidates to gates, never to a unique source."""
+        return {
+            candidate.problem_id: (
+                frozenset() if candidate.direct else ProblemPolicy.distribution(candidate.org_id is not None)
             )
-            routes[p.id] = frozenset() if direct else ProblemPolicy.distribution(p.org_id is not None)
-        return routes
+            for candidate in available
+        }
 
     @staticmethod
     def distribution(organization: bool = False) -> frozenset[str]:

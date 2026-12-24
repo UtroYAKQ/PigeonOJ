@@ -23,18 +23,28 @@ const props = withDefaults(
   defineProps<{
     targetType: CommentTargetType
     targetId: string
+    /** 禁止新评论 / 回复（例如内容下架、关闭评论功能）。 */
     disabled?: boolean
+    /** 团队等只读上下文：评论可读，所有用户写入操作隐藏。 */
+    readonly?: boolean
     adminMode?: boolean
     /** 管理端查看举报时把被举报评论置顶到评论区第一条 */
     pinCommentId?: string
     /** 无卡片外框：嵌入详情页时与页面平铺对齐 */
     flat?: boolean
   }>(),
-  { disabled: false, adminMode: false, flat: false },
+  { disabled: false, readonly: false, adminMode: false, flat: false },
 )
 
 const { t } = useI18n()
 const userStore = useUserStore()
+const canComment = computed(() =>
+  userStore.isLoggedIn && !props.adminMode && !props.disabled && !props.readonly,
+)
+const canReport = computed(() => userStore.isLoggedIn && !props.adminMode && !props.readonly)
+const canDelete = (node: CommentNode) => !node.is_deleted && userStore.isLoggedIn &&
+  (!props.readonly || props.adminMode) && (node.author?.id === userStore.user?.id || props.adminMode)
+
 const route = useRoute()
 const focusCommentId = computed(() => {
   const id = route?.query?.comment
@@ -122,6 +132,7 @@ function authorName(node: CommentNode): string {
 }
 
 function openComposer(): void {
+  if (!canComment.value) return
   syncComposerPosition()
   composerOpen.value = true
   void nextTick(() => composer.value?.focus())
@@ -138,6 +149,7 @@ function closeComposer(): void {
 }
 
 function beginReply(node: CommentNode): void {
+  if (!canComment.value) return
   replyTo.value = {
     parentId: node.parent_id ?? node.id,
     replyToId: node.parent_id ? node.id : undefined,
@@ -151,6 +163,7 @@ function cancelReply(): void {
 }
 
 async function submit(payload: string): Promise<void> {
+  if (!canComment.value) return
   submitting.value = true
   try {
     await createComment({
@@ -204,6 +217,7 @@ async function toggleReplies(node: CommentNode): Promise<void> {
 }
 
 async function removeComment(node: CommentNode): Promise<void> {
+  if (!canDelete(node)) return
   const ok = await confirmDialog({
     title: t('community.comment.deleteTitle'),
     content: t('community.comment.deleteConfirm'),
@@ -232,6 +246,7 @@ async function restoreComment(node: CommentNode): Promise<void> {
 }
 
 function openReport(node: CommentNode): void {
+  if (!canReport.value) return
   reportTargetId.value = node.id
   reportOpen.value = true
 }
@@ -261,6 +276,12 @@ async function initialLoad() {
 }
 
 watch([() => props.targetType, () => props.targetId, focusCommentId], initialLoad)
+watch(canComment, (allowed) => {
+  if (!allowed) closeComposer()
+})
+watch(canReport, (allowed) => {
+  if (!allowed) reportOpen.value = false
+})
 
 onMounted(() => {
   window.addEventListener('resize', syncComposerPosition)
@@ -289,7 +310,7 @@ onUnmounted(() => {
       <h2 class="text-[13.5px] font-semibold">{{ t('community.comment.title') }}</h2>
       <span class="text-[12px] tabular-nums text-muted-foreground">{{ total }}</span>
       <Button
-        v-if="userStore.isLoggedIn && !adminMode"
+        v-if="canComment"
         variant="ghost"
         size="xs"
         class="ml-auto text-[12px]"
@@ -352,7 +373,7 @@ onUnmounted(() => {
                   class="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground"
                 >
                   <button
-                    v-if="userStore.isLoggedIn && !adminMode && !node.is_deleted && !node.parent_id"
+                    v-if="canComment && !node.is_deleted && !node.parent_id"
                     type="button"
                     class="transition-colors hover:text-foreground"
                     @click="beginReply(node)"
@@ -368,7 +389,7 @@ onUnmounted(() => {
                     {{ t('community.comment.restore') }}
                   </button>
                   <button
-                    v-if="!node.is_deleted && userStore.isLoggedIn && !adminMode"
+                    v-if="!node.is_deleted && canReport"
                     type="button"
                     class="transition-colors hover:text-foreground"
                     @click="openReport(node)"
@@ -376,11 +397,7 @@ onUnmounted(() => {
                     {{ t('community.report.short') }}
                   </button>
                   <button
-                    v-if="
-                      !node.is_deleted &&
-                      userStore.isLoggedIn &&
-                      (node.author?.id === userStore.user?.id || adminMode)
-                    "
+                    v-if="canDelete(node)"
                     type="button"
                     class="transition-colors hover:text-destructive"
                     @click="removeComment(node)"
@@ -447,7 +464,7 @@ onUnmounted(() => {
                         </p>
                         <div class="mt-1 flex flex-wrap items-center gap-3 text-[11.5px] text-muted-foreground">
                           <button
-                            v-if="!reply.is_deleted && userStore.isLoggedIn && !adminMode"
+                            v-if="!reply.is_deleted && canComment"
                             type="button"
                             class="hover:text-foreground"
                             @click="beginReply(reply)"
@@ -455,7 +472,7 @@ onUnmounted(() => {
                             {{ t('community.comment.reply') }}
                           </button>
                           <button
-                            v-if="!reply.is_deleted && userStore.isLoggedIn && !adminMode"
+                            v-if="!reply.is_deleted && canReport"
                             type="button"
                             class="hover:text-foreground"
                             @click="openReport(reply)"
@@ -463,11 +480,7 @@ onUnmounted(() => {
                             {{ t('community.report.short') }}
                           </button>
                           <button
-                            v-if="
-                              !reply.is_deleted &&
-                              userStore.isLoggedIn &&
-                              (reply.author?.id === userStore.user?.id || adminMode)
-                            "
+                            v-if="canDelete(reply)"
                             type="button"
                             class="hover:text-destructive"
                             @click="removeComment(reply)"
@@ -494,10 +507,10 @@ onUnmounted(() => {
     </div>
 
     <!-- 固定浮层：无论评论滚到哪里，输入框都贴在当前视口底部 -->
-    <div v-if="composerOpen && !adminMode" class="h-36" aria-hidden="true" />
+    <div v-if="composerOpen && canComment" class="h-36" aria-hidden="true" />
 
     <div
-      v-if="userStore.isLoggedIn && !adminMode"
+      v-if="canComment"
       v-show="composerOpen"
       class="fixed bottom-0 z-10 border-t border-border bg-background/95 py-3 backdrop-blur"
       :style="composerStyle"
@@ -536,7 +549,7 @@ onUnmounted(() => {
     </div>
 
 
-    <ReportDialog v-model:open="reportOpen" target-type="comment" :target-id="reportTargetId" />
+    <ReportDialog v-if="canReport" v-model:open="reportOpen" target-type="comment" :target-id="reportTargetId" />
   </component>
 </template>
 <style scoped>

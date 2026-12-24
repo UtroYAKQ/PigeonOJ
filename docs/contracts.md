@@ -1053,7 +1053,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | --- | --- | --- | --- |
 | POST | /submissions | auth | 提交判题 |
 | GET | /submissions/{id}/status | owner | 轻量轮询，成功数据仅含 `{ status }`，枚举与详情一致。不存在或非本人均返回 404 / 3001 |
-| GET | /submissions/{id} | owner | 提交详情（含 `problem_title`、逐测试点状态 / 用量 / SPJ 信息；不含运行输出与期望输出） |
+| GET | /submissions/{id} | owner | 提交详情（含 `problem_title`、逐测试点状态 / 用量 / SPJ 信息；不含运行输出与期望输出）。验题可附 `X-Verification-Invite` 请求头重新校验当前邀请资格 |
 | GET | /submissions | auth | 本人学习提交，与最近提交同样排除验题与赛前测试 |
 | GET | /problems/{id}/submissions | 题目管理者 | 授权范围内的摘要和 can_view_code，非站点管理员不列个人练习 |
 | GET | /problems/{id}/submissions/{sid} | 题目管理者 | 题目管理者仅本人或站点管理员可看源码，其他人 3001 |
@@ -1063,6 +1063,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 **提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。练习 / 比赛 / 题单 / 团队提交统一在 `SubmissionService` 前置校验。
 **提交详情响应**：上述提交详情端点（`/submissions/{id}`、`/problems/{id}/submissions/{sid}`、比赛 / 团队 / 团队题单提交详情）统一返回提交人 `user_id` 与 `nickname`（用户记录缺失时 `nickname` 为 `null`），前端评测结果页据此展示提交人主页链接。
+
+本人提交详情先确认提交归属，再按当前个人练习资格裁剪 `problem_title`；本人验题记录在当前题目管理或有效验题邀请权限下也可显示题名，本人比赛记录复用该提交所属比赛的当前题面与提交记录权限。失去资格时题名返回 `null`，代码与评测结果仍归本人可读。邀请凭证只由验题结果入口当次提供，不保存至提交记录；这些读取资格不赋予个人练习、收藏或其他用户提交的访问权。
 **越权**：`submit_type=contest` 的 `contest_id` 由服务端推导；`submit_type=verify` 校验 `verification.verifier_id` 与当前用户一致。
 
 ### 10.8 用户自测
@@ -1164,11 +1166,11 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 ### 11.2 官方题解
 
-官方题解即 `problems.solution`，编辑入口沿用写题向导；本模块只负责**展示**：`GET /problems/{pid}/editorial` 面向可通过题目可见性检查的任何人返回（`can_manage` 随响应返回）。题目详情不再内联渲染官方题解，前端收口到题解页「官方题解」tab。
+官方题解即 `problems.solution`，编辑入口沿用写题向导；本模块只负责**展示**：`GET /problems/{pid}/editorial` 面向可通过题目可见性检查的任何人返回（`can_manage` 与 `can_create_solution` 随响应返回；创建能力仅来自已登录用户的当前裸题权限及题解功能开关）。题目详情不再内联渲染官方题解，前端收口到题解页「官方题解」tab。
 
 ### 11.3 比赛期题解与评论
 
-平台**不做**「题目被进行中比赛引用即全局隐藏」的门禁：题解与评论接口只校验题目可见性，`GET /problems/{pid}/editorial`、`/solutions`、`/comments` 在题库 / 题单 / 错题本 / 团队等非比赛入口一律正常返回。比赛上下文的题解请求必须携带 `contest_id`（`GET /problems/{pid}/editorial?contest_id=...`、`/solutions?contest_id=...`、`/solutions/{id}?contest_id=...`），后端复用比赛题面的当前看题资格及题目归属、发布状态与组织引用检查，未结束时拒绝（已获看题资格者返回 3002）并提示赛后开放；赛后合法的私有赛题可以从该比赛入口查看题解，但不授予裸题路径、个人练习入口或题解/评论写入额外权限。`ProblemDetail.can_view_editorial` 在比赛内为 false。前端 `contestGate` 继续保留作为入口守卫。是否复用已公开题目由办赛方自行保证。
+平台**不做**「题目被进行中比赛引用即全局隐藏」的门禁：题解与评论接口只校验题目可见性，`GET /problems/{pid}/editorial`、`/solutions`、`/comments` 在题库 / 题单 / 错题本 / 团队等非比赛入口满足裸题权限时正常返回。比赛上下文的题解请求必须携带 `contest_id`（`GET /problems/{pid}/editorial?contest_id=...`、`/solutions?contest_id=...`、`/solutions/{id}?contest_id=...`），后端复用比赛题面的当前看题资格及题目归属、发布状态与组织引用检查，未结束时拒绝（已获看题资格者返回 3002）并提示赛后开放；赛后合法的私有赛题可以从该比赛入口查看题解，但不授予裸题路径、个人练习入口或题解/评论写入额外权限。`ProblemDetail.can_view_editorial` 在比赛未结束时为 false。前端 `contestGate` 继续保留作为入口守卫。是否复用已公开题目由办赛方自行保证。 用户题解详情随当前读取者返回 `can_view_comments`、`can_comment`、`can_report`、`can_edit`、`can_remove`：借比赛授权可读题解不等于裸路径可读评论、可发布题解；无裸题读取权限时也不展示题解举报入口；题解编辑与下架按原作者及站点治理权限，写入仍由各端点独立校验。团队上下文保持只读。作业题解入口除作业时间/配置开关外，仍须有独立的裸题题解读取权限。
 
 **个人历史与当前权限**
 

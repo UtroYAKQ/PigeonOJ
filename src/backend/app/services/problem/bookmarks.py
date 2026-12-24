@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from app.access import Action, ProblemGrant
+from app.access import Action, PracticeEligibilityFilter, ProblemGrant
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND
 from app.schemas.problem import AvailableBookmark, BookmarkItem, LockedBookmark, ProblemDetail
+from app.utils.datetime import utcnow
 
 
 class ProblemBookmarkCases:
@@ -20,14 +22,13 @@ class ProblemBookmarkCases:
         user_id = user.id
         rows, total = await self.bookmarks.list_page(
             user_id,
-            visible=await self.practice_filter(user),
+            criteria=await self.practice_filter(user),
             keyword=keyword,
             page=page,
             page_size=page_size,
         )
-        routes = await self.practice_routes(user, {row.id for row in rows})
         items: list[BookmarkItem] = [
-            AvailableBookmark.model_validate(row) if row.id in routes
+            AvailableBookmark.model_validate(row) if row.practicable
             else LockedBookmark(id=row.id, title=None)
             for row in rows
         ]
@@ -37,17 +38,21 @@ class ProblemBookmarkCases:
         await self.attach_tags(available)
         return items, total
 
-    async def practice_filter(self, user):
-        return await self._policy.visibility_filter(await self._actor_for(user), include_org=True)
+    async def practice_filter(
+        self, user: object, *, now: datetime | None = None,
+    ) -> PracticeEligibilityFilter:
+        now = now if now is not None else utcnow()
+        visible = await self._policy.visibility_filter(await self._actor_for(user), include_org=True)
+        return PracticeEligibilityFilter(visibility=visible, now=now)
 
-    async def practice_routes(self, user, ids: set[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
+    async def practice_routes(self, user: object, ids: set[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
         if not ids:
             return {}
-        visible = await self.practice_filter(user)
-        available = await self.bookmarks.practice_candidates(visible, ids)
-        return self._policy.practice_routes(visible, available)
+        criteria = await self.practice_filter(user)
+        available = await self.problem_access.practice_candidates(criteria, ids)
+        return self._policy.practice_routes(available)
 
-    async def practice_grant(self, user, problem_id: uuid.UUID, action: Action) -> ProblemGrant:
+    async def practice_grant(self, user: object, problem_id: uuid.UUID, action: Action) -> ProblemGrant:
         routes = await self.practice_routes(user, {problem_id})
         if problem_id not in routes:
             raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)

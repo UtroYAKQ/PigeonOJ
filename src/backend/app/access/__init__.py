@@ -23,7 +23,7 @@ from app.access.context import (
 )
 from app.access.grant import ProblemGrant
 from app.access.decision import AccessDecision
-from app.access.filters import ProblemVisibilityFilter
+from app.access.filters import PracticeCandidate, PracticeEligibilityFilter, ProblemVisibilityFilter
 from app.access.policies import (
     PlazaPostPolicy,
     CommentPolicy,
@@ -67,6 +67,8 @@ __all__ = [
     "ProblemPolicy",
     "ProblemSetPolicy",
     "ProblemVisibilityFilter",
+    "PracticeCandidate",
+    "PracticeEligibilityFilter",
     "ResourcePolicy",
     "Scope",
     "ScopeKind",

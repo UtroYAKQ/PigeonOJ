@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import ValidationError
 
 from app.access import Action
@@ -169,11 +169,13 @@ async def get_submission_status(
 @router.get("/submissions/{submission_id}", response_model=ApiResponse[SubmissionDetailOut])
 async def get_submission(
     problems: ProblemServiceDep,
+    contests: ContestServiceDep,
     submission_id: uuid.UUID,
     service: SubmissionServiceDep,
+    invite_token: str | None = Header(default=None, alias="X-Verification-Invite", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[SubmissionDetailOut]:
-    return ok(await service.get_detail(user, submission_id, problems))
+    return ok(await service.get_detail(user, submission_id, problems, contests=contests, invite_token=invite_token))
 
 
 @router.get(

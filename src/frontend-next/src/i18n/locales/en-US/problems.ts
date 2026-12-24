@@ -210,6 +210,7 @@ list: {
       contentRequired: 'Content is required',
       loginRequired: 'Please log in to write a solution',
       notOwner: 'You can only edit your own solutions',
+      readOnly: 'This solution context is read-only',
       removedLocked: 'This solution has been removed and cannot be edited',
       deleteTitle: 'Remove solution',
       deleteConfirm:
@@ -231,6 +232,7 @@ list: {
       bookmarkAdded: 'Added to wrong book',
       bookmarkRemoved: 'Removed from wrong book',
       submitConfirm: 'Submit the current code for judging?',
+      submissionContextChanged: 'The submission context or contest phase has changed. Please confirm again.',
       codeRequired: 'Please enter your code first',
       hideTags: 'Hide tags',
       showTags: 'Show tags',

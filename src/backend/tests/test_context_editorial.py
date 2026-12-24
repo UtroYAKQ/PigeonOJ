@@ -75,6 +75,27 @@ async def test_private_contest_editorial_read_access(client, admin_headers, user
         assert (await client.get(path, headers=user_headers)).status_code == 403
     assert (await client.get(paths[0], params=context, headers=user_headers)).json()["data"]["solution"] == "官方题解"
     assert (await client.get(paths[2], params=context, headers=user_headers)).json()["data"]["content"] == "分享正文"
+
+    # 借比赛授权能读题解，但不能读写裸题评论或发表题解。
+    editorial = (await client.get(paths[0], params=context, headers=user_headers)).json()["data"]
+    solution = (await client.get(paths[2], params=context, headers=user_headers)).json()["data"]
+    assert editorial["can_create_solution"] is False
+    assert all(solution[key] is False for key in (
+        "can_view_comments", "can_comment", "can_report", "can_edit", "can_remove",
+    ))
+    comments = {"target_type": "solution", "target_id": str(sid)}
+    assert (await client.get("/api/v1/comments", params=comments, headers=user_headers)).status_code == 403
+    assert (await client.post("/api/v1/comments", json={**comments, "content": "评论"},
+                              headers=user_headers)).status_code == 403
+    assert (await client.post(paths[1], headers=user_headers,
+                              json={"title": "题解", "content": "正文"})).status_code == 403
+    # 直接权限仍保留：题目及题解作者可以管理本人题解、评论。
+    editorial = (await client.get(paths[0], params=context, headers=admin_headers)).json()["data"]
+    solution = (await client.get(paths[2], params=context, headers=admin_headers)).json()["data"]
+    assert editorial["can_create_solution"] is True
+    assert all(solution[key] is True for key in ("can_view_comments", "can_comment", "can_edit", "can_remove"))
+    assert solution["can_report"] is False
+    assert (await client.get("/api/v1/comments", params=comments, headers=admin_headers)).status_code == 200
     assert (await client.get(f"/api/v1/solutions/{unrelated_id}", headers=user_headers, params=context)).status_code == 404
 
     # 仅邀请资格并不能代替私有赛题的正式报名（赛后亦然）。
@@ -113,13 +134,24 @@ async def test_team_reference_editorial_flag_and_contest_access(client, user_hea
         db.add(c)
         await db.flush()
         cid = c.id
+        solution = Solution(problem_id=pid, user_id=admin, title="团队赛题解", content="团队赛正文", status="published")
         db.add_all([ContestProblem(contest_id=cid, problem_id=pid, letter="A"),
-                    ContestRegistration(contest_id=cid, user_id=user)])
+                    ContestRegistration(contest_id=cid, user_id=user), solution])
+        await db.flush()
+        sid = solution.id
         await db.commit()
     paths = [root + f"/problems/{pid}", root + f"/problem-sets/{set_id}/problems/{pid}"]
     for path in paths:
         resp = await client.get(path, headers=user_headers)
         assert resp.json()["data"]["can_view_editorial"] is True, resp.text
+    context = {"contest_id": str(cid)}
+    bare = f"/api/v1/problems/{pid}/editorial"
+    share = f"/api/v1/solutions/{sid}"
+    assert (await client.get(bare, headers=user_headers, params=context)).json()["data"]["can_create_solution"]
+    visible = (await client.get(share, headers=user_headers, params=context)).json()["data"]
+    assert all(visible[key] is True for key in ("can_view_comments", "can_comment", "can_report"))
+    assert (await client.get(share)).json()["data"]["can_view_comments"]
+    assert not (await client.get(share)).json()["data"]["can_comment"]
     async with SessionLocal() as db:
         p = await db.get(Problem, pid)
         p.visibility = "private"
@@ -128,9 +160,15 @@ async def test_team_reference_editorial_flag_and_contest_access(client, user_hea
         resp = await client.get(path, headers=user_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["can_view_editorial"] is False
-    bare = f"/api/v1/problems/{pid}/editorial"
     assert (await client.get(bare, headers=user_headers)).status_code == 403
-    assert (await client.get(bare, headers=user_headers, params={"contest_id": str(cid)})).status_code == 200
+    response = await client.get(bare, headers=user_headers, params=context)
+    assert response.status_code == 200
+    assert response.json()["data"]["can_create_solution"] is False
+    response = await client.get(share, headers=user_headers, params=context)
+    assert response.status_code == 200
+    assert not any(response.json()["data"][key] for key in ("can_view_comments", "can_comment", "can_report"))
+    assert (await client.get("/api/v1/comments", params={"target_type": "solution", "target_id": str(sid)},
+                             headers=user_headers)).status_code == 403
     await client.post(root + "/exit", headers=user_headers)
     assert (await client.get(bare, headers=user_headers, params={"contest_id": str(cid)})).status_code == 403
 

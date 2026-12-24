@@ -325,6 +325,7 @@ docker run --rm --privileged --cgroupns=host -e ISOLATE_INTEGRATION=1 judge-test
 - `tests/conftest.py` 默认连 `pigeonoj_test` 库（自动 `drop_all` / `create_all`）+ Redis db 15
 - 通过进程环境变量 TEST_DATABASE_URL 和 TEST_REDIS_URL 指定独立可清空实例，不接受查询参数。Redis 限 DB 15，业务不得使用 DB 15。每次会话首次使用时重建表，每例重新清空表并播种，结束清空测试 Redis。不要并行共享测试库。
 - pytest async 测试共享会话级事件循环与数据库连接池，会话结束删除测试表并释放连接池
+- Alembic 真实迁移回归由 CI 独立运行，不使用 ORM 建表。本地在专用测试 PostgreSQL 实例（测试账号需有 CREATE DATABASE 权限）上设置 TEST_DATABASE_URL 及 RUN_MIGRATION_TESTS=1，执行 `.venv/Scripts/python -m pytest src/backend/tests/test_personal_practice_migration.py -q`。测试创建随机命名的独立 `*_test` 数据库，逐级迁移至旧版、播种历史记录后升级并验证约束，结束自动删除该库；不读取或改写常规测试库的业务表，不连接 Redis。
 - 业务测试默认 FakeStorage；真实对象存储冒烟默认跳过，启动本地 RustFS 或旧服务，配置测试端点和凭证后使用独立的 `-smoke` 后缀桶执行：
   `STORAGE_SMOKE=1 S3_BUCKET=pigeonoj-smoke .venv/Scripts/python -m pytest src/backend/tests/test_storage_smoke.py`
 

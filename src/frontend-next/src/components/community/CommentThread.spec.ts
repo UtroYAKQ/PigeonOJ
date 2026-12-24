@@ -98,10 +98,10 @@ function page() {
   }
 }
 
-async function mount() {
+async function mount(options: { disabled?: boolean; readonly?: boolean } = {}) {
   const host = document.createElement('div')
   document.body.append(host)
-  const app = createApp(CommentThread, { targetType: 'solution', targetId: 'sid', flat: true })
+  const app = createApp(CommentThread, { targetType: 'solution', targetId: 'sid', flat: true, ...options })
   app.mount(host)
   await vi.waitFor(() => expect(host.textContent).toContain('一级评论'))
   return { host, app }
@@ -120,6 +120,35 @@ describe('CommentThread', () => {
     vi.mocked(createComment).mockReset()
     vi.mocked(listComments).mockResolvedValue(page() as never)
     vi.mocked(createComment).mockResolvedValue(comment() as never)
+  })
+
+  it('loads comments but hides every mutation in a read-only team context', async () => {
+    const { host, app } = await mount({ readonly: true })
+    try {
+      expect(listComments).toHaveBeenCalledWith(expect.objectContaining({ target_type: 'solution', target_id: 'sid' }))
+      expect(host.textContent).toContain('一级评论')
+      expect(host.textContent).not.toContain('community.comment.write')
+      expect(Array.from(host.querySelectorAll('button')).some((button) => button.textContent?.trim() === 'community.comment.reply')).toBe(false)
+      expect(host.textContent).not.toContain('community.report.short')
+      expect(host.textContent).not.toContain('action.delete')
+      expect(host.querySelector('.composer-send')).toBeNull()
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
+  it('keeps existing comments visible when new commenting is disabled', async () => {
+    const { host, app } = await mount({ disabled: true })
+    try {
+      expect(host.textContent).toContain('一级评论')
+      expect(host.textContent).not.toContain('community.comment.write')
+      expect(Array.from(host.querySelectorAll('button')).some((button) => button.textContent?.trim() === 'community.comment.reply')).toBe(false)
+      expect(host.querySelector('.composer-send')).toBeNull()
+    } finally {
+      app.unmount()
+      host.remove()
+    }
   })
 
   it.each([false, true])('scrolls to and briefly highlights the focused reply (reduced motion: %s)', async (reduce) => {
