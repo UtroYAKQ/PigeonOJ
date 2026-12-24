@@ -351,7 +351,7 @@ onMounted(() => {
               {{ t('problems.create.background') }}
               <span class="text-destructive">*</span>
             </Label>
-            <MarkdownEditor v-model="form.background" min-height="180px" compact enable-html />
+            <MarkdownEditor v-model="form.background" fixed-height="220px" compact enable-html />
           </div>
 
           <div class="grid gap-2">
@@ -359,7 +359,7 @@ onMounted(() => {
               {{ t('problems.create.statement') }}
               <span class="text-destructive">*</span>
             </Label>
-            <MarkdownEditor v-model="form.description" min-height="360px" enable-html />
+            <MarkdownEditor v-model="form.description" fixed-height="420px" enable-html />
           </div>
 
           <div class="grid gap-6 lg:grid-cols-2">
@@ -368,14 +368,14 @@ onMounted(() => {
                 {{ t('problems.create.inputDescription') }}
                 <span class="text-destructive">*</span>
               </Label>
-              <MarkdownEditor v-model="form.input_description" min-height="180px" compact enable-html />
+              <MarkdownEditor v-model="form.input_description" fixed-height="220px" compact enable-html />
             </div>
             <div class="grid gap-2">
               <Label class="text-sm font-medium">
                 {{ t('problems.create.outputDescription') }}
                 <span class="text-destructive">*</span>
               </Label>
-              <MarkdownEditor v-model="form.output_description" min-height="180px" compact enable-html />
+              <MarkdownEditor v-model="form.output_description" fixed-height="220px" compact enable-html />
             </div>
           </div>
 
@@ -386,7 +386,7 @@ onMounted(() => {
               :add-label="t('problems.create.noteAdd')"
               :hide-label="t('problems.create.noteHide')"
               :default-open="noteDefaultOpen"
-              min-height="160px"
+              fixed-height="200px"
               compact
               enable-html
 
@@ -397,7 +397,7 @@ onMounted(() => {
               :add-label="t('problems.create.solutionAdd')"
               :hide-label="t('problems.create.solutionHide')"
               :default-open="solutionDefaultOpen"
-              min-height="200px"
+              fixed-height="260px"
               enable-html
             />
           </div>

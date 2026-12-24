@@ -107,3 +107,64 @@ it('inserts an uploaded image exactly once, without a stray filename', async () 
     host.remove()
   }
 })
+
+it('keeps fixed edit and preview content heights equal while retaining long content in a scrollable region', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const source = Array.from({ length: 40 }, (_, i) => `段落 ${i + 1}：长正文和公式 $x^2$。`).join('\n\n')
+  const app = createApp({
+    render: () => h(MarkdownEditor, { modelValue: source, fixedHeight: '420px', enableHtml: true }),
+  }).use(i18n)
+  app.mount(host)
+  try {
+    const editor = host.querySelector('textarea')!
+    expect(editor.style.height).toBe('420px')
+    expect(editor.classList.contains('resize-none')).toBe(true)
+    expect(editor.classList.contains('overflow-y-auto')).toBe(true)
+    const toggle = host.querySelectorAll('button')[11]!
+    toggle.click()
+    await nextTick()
+    const preview = host.querySelector('.markdown')?.parentElement
+    expect(preview?.style.height).toBe(editor.style.height)
+    expect(preview?.classList.contains('overflow-auto')).toBe(true)
+    expect(preview?.textContent).toContain('段落 40')
+    expect(editor.style.display).toBe('none')
+    toggle.click()
+    await nextTick()
+    expect(editor.value).toBe(source)
+    expect(editor.style.height).toBe('420px')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it.each([
+  { fill: false, fixedHeight: undefined, minHeight: '180px', expectedMin: '180px' },
+  { fill: true, fixedHeight: '420px', minHeight: '180px', expectedMin: '' },
+])('preserves normal resizing / fill behavior outside the fixed-height form: $fill', async (options) => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({
+    render: () => h(MarkdownEditor, {
+      modelValue: 'preview content', fill: options.fill, fixedHeight: options.fixedHeight, minHeight: options.minHeight,
+    }),
+  }).use(i18n)
+  app.mount(host)
+  try {
+    const editor = host.querySelector('textarea')!
+    expect(editor.style.height).toBe('')
+    expect(editor.style.minHeight).toBe(options.expectedMin)
+    expect(editor.classList.contains('resize-y')).toBe(!options.fill)
+    expect(editor.classList.contains('flex-1')).toBe(options.fill)
+    host.querySelectorAll('button')[11]!.click()
+    await nextTick()
+    const preview = host.querySelector('.markdown')?.parentElement
+    expect(preview?.style.height).toBe('')
+    expect(preview?.style.minHeight).toBe(options.expectedMin)
+    expect(preview?.classList.contains('flex-1')).toBe(options.fill)
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
