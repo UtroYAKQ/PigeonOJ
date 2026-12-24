@@ -57,7 +57,6 @@ const homeworkOpen = ref(false)
 const contestTest = ref(false)
 const contestReady = ref(false)
 const submitLabel = computed(() => {
-  if (personal.value) return t('problems.detail.submitPersonal')
   if (virtual) return t('problems.detail.submit')
   if (contestTest.value) return t('teams.hw.test')
   if (homework) return t('teams.hw.submit')

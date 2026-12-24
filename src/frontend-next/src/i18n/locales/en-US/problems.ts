@@ -226,7 +226,6 @@ list: {
       loadFailed: 'Failed to load problem',
       submitFailed: 'Submission failed',
       submit: 'Submit code',
-      submitPersonal: 'Submit as personal practice',
       bookmark: 'Add to wrong book',
       bookmarked: 'In wrong book',
       bookmarkAdded: 'Added to wrong book',

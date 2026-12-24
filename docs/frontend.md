@@ -244,7 +244,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 **点击与跳转（不得跳题库 / 顶层）**
 
 9. 最近提交：**题目名点击进入 `/user/problems/:problemId` 写题子路由**（由 `buildProblemContextRoutes` 生成，含评测/题解子树，提交后落在 `/user/problems/:problemId/submissions/:id`）；**整行点击进入 `/user/submissions/:id` 提交详情子路由**（`SubmissionView`，面包屑回「最近提交」）。两者都必须留在 `/user` 路由树下，**禁止跳 `/problems/:id`、`/teams/...`、`/orgs/...`、`/contests/...` 顶层**。错题本与最近提交共用 `GET /users/me/problems/{problemId}`，按本人交互记录和当前权限校验。自测和交题使用同一入口下的 run-code 与 submissions，始终为个人练习。最近提交展示来源，锁定时仅展示占位提示，题解入口依赖 can_view_editorial。题目管理提交仅 can_view_code 为真时可进入详情。列表项 `locked=true` 时禁用题目跳转，错题本以单行灰色锁定提示和最右侧移出图标展示，最近提交保留整行查看本人提交的入口。
-   个人写题入口复用写题工作台，通过「提交为个人练习」按钮和确认按钮明确新提交归属；团队题单的「个人进度（全部来源）」与「团队排行榜」采用不同口径，不因个人练习而改变团队成绩。其他写题入口和非团队题单的原标签不变。
+   个人写题入口复用写题工作台，沿用普通写题的「提交代码」按钮与确认框，提交归属由当前入口确定；团队题单的「个人进度（全部来源）」与「团队排行榜」采用不同口径，不因个人练习而改变团队成绩。其他写题入口和非团队题单的原标签不变。
 10. 比赛记录：正式与虚拟比赛记录的 `locked=true` 卡片仅显示名称、时间和锁定提示，不可进入。可访问的全站赛 → `/user/contests/public/:id`；团队赛 → `/user/contests/team/:teamId/:cid`。两者都挂在 `/user` 路由树下、声明 `contextPage` 全屏，面包屑回 `/user/contests`；禁止直接跳 `/contests/:id` 或 `/teams/:teamId/contests/:cid` 顶层。
 11. 资料设置 `/user/profile` 必须是单列表单：**不得**再放左侧头像卡片（头像编辑只在主页左栏），邮箱 / 是否验证 / 注册时间作为表单顶部一行。
 

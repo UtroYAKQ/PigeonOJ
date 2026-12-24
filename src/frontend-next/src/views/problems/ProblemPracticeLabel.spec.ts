@@ -31,8 +31,8 @@ vi.mock('@/composables/useCodeDraft', () => ({ useCodeDraft: () => ({ restore: v
 
 describe('personal-practice entry', () => {
   it.each([
-    ['/user/wrong-book/p1', '/user/wrong-book/:problemId', '提交为个人练习', '/users/me/problems/p1/submissions'],
-    ['/user/problems/p1', '/user/problems/:problemId', '提交为个人练习', '/users/me/problems/p1/submissions'],
+    ['/user/wrong-book/p1', '/user/wrong-book/:problemId', '提交代码', '/users/me/problems/p1/submissions'],
+    ['/user/problems/p1', '/user/problems/:problemId', '提交代码', '/users/me/problems/p1/submissions'],
     ['/problems/p1', '/problems/:problemId', '提交代码', '/submissions'],
   ])('preserves the submission context at %s', async (path, pattern, label, endpoint) => {
     vi.mocked(apiRequest).mockImplementation(async (method) => method === 'GET'
