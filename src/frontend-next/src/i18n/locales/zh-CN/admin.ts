@@ -148,6 +148,9 @@
       empty: '当前没有在线用户',
     },
     submissions: {
+      normalHomework: '正常提交',
+      organizationTeam: '组织 / 团队',
+      phase: '阶段',
       submissionId: '提交 ID',
       contest: '比赛',
       contestTitle: '比赛名称',
