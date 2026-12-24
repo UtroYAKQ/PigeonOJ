@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { activeMenu } from '@/router/contextNavigation'
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
@@ -24,15 +24,6 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 
 const railCollapsed = useLocalStorage('pigeonoj.console-rail-collapsed', false)
-/** 弹窗居中基准：把常驻侧栏宽度暴露给全局 CSS，使 Dialog / AlertDialog 在「侧栏右侧主内容区」居中 */
-const isDesktop = useMediaQuery('(min-width: 1024px)')
-watchEffect(() => {
-  const width = isDesktop.value && !railCollapsed.value ? '16rem' : '0px'
-  document.documentElement.style.setProperty('--app-sidebar-width', width)
-})
-onBeforeUnmount(() => {
-  document.documentElement.style.removeProperty('--app-sidebar-width')
-})
 const mobileNavOpen = ref(false)
 const commandOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
