@@ -114,6 +114,9 @@ _META_NAME = "meta"
 _SPJ_SOURCE_NAME = "spj.cpp"
 SPJ_SOURCE_NAME = _SPJ_SOURCE_NAME
 _SPJ_BINARY_NAME = "spj"
+_SPJ_SUBMISSION_DIR = "/box/submission"
+_SPJ_SUBMISSION_NAME = "source"
+_SPJ_SUBMISSION_PATH = f"{_SPJ_SUBMISSION_DIR}/{_SPJ_SUBMISSION_NAME}"
 # SPJ 编译依赖 testlib.h（位于 /opt/judge-node）：isolate 默认只挂 /usr 等，/opt 不在其内，
 # 编译期必须显式只读挂载该目录，否则 #include "testlib.h" 在沙箱内找不到。
 _SPJ_INCLUDE_DIR = "/opt/judge-node"
@@ -515,6 +518,7 @@ class IsolateExecutor:
         stdin_box: str | None = None,
         meta_host: Path | None = None,
         runtime_dirs: Sequence[str] = _EXTRA_RUNTIME_DIRS,
+        mode: str = "run",
     ) -> list[str]:
         """组装完整 argv（参数语义见 `isolate --help`）。
 
@@ -555,6 +559,8 @@ class IsolateExecutor:
             args += ["--meta", str(meta_host)]
         for key, value in _box_env().items():
             args += ["--env", f"{key}={value}"]
+        if mode == "spj":
+            args += ["--env", f"PIGEONOJ_SOURCE={_SPJ_SUBMISSION_PATH}"]
         for path in runtime_dirs:
             args += ["--dir", path]
         # --dir 默认只读：沙箱内唯一可写区是 box 根（/box）与 isolate 自挂的 /tmp
@@ -669,6 +675,7 @@ class IsolateExecutor:
             mounts=mount_list,
             stdin_box=stdin_box,
             meta_host=meta_host,
+            mode=mode,
         )
         # isolate v2.1 在启动子进程前把 /box 内的文件归属切到 box UID，
         # 再由该 UID 以 O_TRUNC 打开标准流。父进程只读取启动前保留的描述符，
@@ -999,6 +1006,9 @@ class PreparedSubmission:
         # 特判源码/二进制放在用户作业目录之外：workdir 会挂成 /box/prog 给用户程序，
         # 若把 spj.cpp 写进 workdir 会直接泄露特判逻辑
         self._spj_tempdir: tempfile.TemporaryDirectory | None = None
+        self._spj_source_tempdir: tempfile.TemporaryDirectory | None = None
+        # 保存原始提交字节；不从可能被编译产物覆盖的用户作业目录回读。
+        self._submission_source = source
         _make_readable(self.workdir)
         if self.compile_command:
             self.compile_result = worker.executor.run(
@@ -1046,6 +1056,16 @@ class PreparedSubmission:
             raise JudgeWorkerError("submission compile failed")
         spj_dir = self.spj_workdir
         binary = spj_dir / _SPJ_BINARY_NAME
+        # 每个提交准备一次独立文件，仅在 checker 运行阶段挂载（不进入共享编译缓存）。
+        if self._spj_source_tempdir is None:
+            self._spj_source_tempdir = tempfile.TemporaryDirectory(
+                prefix="pigeonoj-spj-source-", dir=self.worker.workspace_root
+            )
+            source_dir = Path(self._spj_source_tempdir.name)
+            original = source_dir / _SPJ_SUBMISSION_NAME
+            original.write_bytes(self._submission_source)
+            _make_readable_paths(source_dir, original)
+            original.chmod(0o444)
         if cache_path is not None and cache_path.is_file():
             try:
                 shutil.copy2(cache_path, binary)
@@ -1176,6 +1196,8 @@ class PreparedSubmission:
         返回结果的 time / memory / stdout 保持用户程序口径（逐点落库依据）。
         """
         spj_dir = self.spj_workdir
+        if self._spj_source_tempdir is None:
+            raise JudgeWorkerError("SPJ submission source is not prepared")
         tag = file_tag or "0"
         staged: list[Path] = []
         try:
@@ -1212,6 +1234,7 @@ class PreparedSubmission:
                 output_limit=max(_SPJ_MESSAGE_LIMIT * 8, spj_limits.output_limit_kb * 1024),
                 as_limit_mb=spj_limits.memory_limit_mb,
                 # checker 退出码即判定结果（0=AC / 1=WA / 3,4=故障），不走普通程序状态映射
+                extra_mounts=[(Path(self._spj_source_tempdir.name), _SPJ_SUBMISSION_DIR)],
                 mode="spj",
             )
         finally:
@@ -1229,6 +1252,9 @@ class PreparedSubmission:
             if self._spj_tempdir is not None:
                 self._spj_tempdir.cleanup()
                 self._spj_tempdir = None
+            if self._spj_source_tempdir is not None:
+                self._spj_source_tempdir.cleanup()
+                self._spj_source_tempdir = None
 
     def __enter__(self) -> "PreparedSubmission":
         return self

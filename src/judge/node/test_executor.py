@@ -77,6 +77,21 @@ def test_build_args_runs_isolate_without_shell(tmp_path):
     assert "/bin/sh" not in args
 
 
+@pytest.mark.parametrize("mode", ["run", "compile", "spj"])
+def test_source_environment_only_for_checker(mode, tmp_path):
+    exe = _StubExecutor()
+    args = exe.build_args(
+        ["/box/prog/spj", "/box/prog/input", "/box/prog/output", "/box/prog/answer"],
+        box_id=0, time_limit_ms=1000, memory_limit_mb=64, mode=mode,
+        mounts=[(tmp_path, "/box/submission")] if mode == "spj" else [],
+    )
+    assert ("PIGEONOJ_SOURCE=/box/submission/source" in args) == (mode == "spj")
+    assert args[args.index("--") + 1:] == [
+        "/box/prog/spj", "/box/prog/input", "/box/prog/output", "/box/prog/answer"
+    ]
+    if mode == "spj":
+        assert f"/box/submission={tmp_path.resolve()}" in args  # 默认只读
+
 @pytest.mark.skipif(sys.platform != "linux", reason="isolate executes on Linux")
 @pytest.mark.parametrize("size, status", [(5, "ok"), (6, "output_limit_exceeded")])
 def test_collects_bounded_stdio_and_spj_capture(tmp_path, monkeypatch, size, status):

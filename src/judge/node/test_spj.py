@@ -33,15 +33,21 @@ class FakeExecutor:
         self.results = list(results)
         self.commands: list[list[str]] = []
         self.checker_inputs: list[bytes] = []
+        self.checker_sources: list[tuple[object, bytes]] = []
         self._lock = threading.Lock()
 
     def run(self, command, **kwargs) -> ExecutionResult:
         with self._lock:
             self.commands.append(command)
+            mounts = dict((destination, source) for source, destination in kwargs.get("extra_mounts", ()))
             if kwargs.get("mode") == "spj":
+                source = mounts["/box/submission"] / "source"
+                self.checker_sources.append((source, source.read_bytes()))
                 self.checker_inputs = [
                     (kwargs["cwd"] / arg.rsplit("/", 1)[-1]).read_bytes() for arg in command[1:]
                 ]
+            else:
+                assert "/box/submission" not in mounts
             if not self.results:
                 raise AssertionError("FakeExecutor 结果队列已耗尽")
             result = self.results.pop(0)
@@ -184,6 +190,40 @@ def test_execute_cases_compiles_spj_once_for_all_cases(tmp_path):
     assert [r.status for r in results] == ["accepted", "accepted"]
     # 1 次特判编译 + 2×(用户运行 + 特判运行)
     assert len(executor.commands) == 5
+
+
+def test_spj_receives_exact_original_source_once_per_submission(tmp_path):
+    # CRLF、UTF-8、尾随空格必须保留；缓存 checker 不携带其他用户源码。
+    original = b"print(42)  # \xe4\xbd\xa0\xe5\xa5\xbd\r\n"
+    cache = tmp_path / "spj-cache.bin"
+    cache.write_bytes(b"ELF")
+    executor = FakeExecutor(
+        _user_run(), ExecutionResult("ok", b"ok", b"", 2, 300, 0),
+        _user_run(), ExecutionResult("ok", b"ok", b"", 2, 300, 0),
+        _user_run(), ExecutionResult("ok", b"ok", b"", 2, 300, 0),
+    )
+    worker = _worker(executor, tmp_path)
+    with worker.prepare_submission("python3.12", original, LIMITS) as submission:
+        # 不允许 SPJ 通过回读编译产物目录获得被改写的源码。
+        (submission.workdir / "Main.py").write_bytes(b"replaced")
+        spj = submission.prepare_spj(SPJ_SOURCE, LIMITS, cache_path=cache)
+        for i in range(2):
+            assert submission.run_case(b"", b"", LIMITS, spj=spj, file_tag=str(i)).status == "accepted"
+        first_path, first_source = executor.checker_sources[0]
+        assert first_source == original
+        assert executor.checker_sources[1] == (first_path, original)
+        assert first_path.parent != submission.workdir
+        assert first_path.parent != submission.spj_workdir
+        assert first_path.stat().st_mode & 0o222 == 0
+    assert not first_path.exists()
+    other = b"print(7)"
+    with worker.prepare_submission("python3.12", other, LIMITS) as submission:
+        spj = submission.prepare_spj(SPJ_SOURCE, LIMITS, cache_path=cache)
+        assert submission.run_case(b"", b"", LIMITS, spj=spj).status == "accepted"
+        second_path, second_source = executor.checker_sources[2]
+        assert second_path != first_path and second_source == other
+    assert not second_path.exists()
+    assert cache.read_bytes() == b"ELF"
 
 
 def test_execute_cases_spj_system_error_stops_later_cases(tmp_path):

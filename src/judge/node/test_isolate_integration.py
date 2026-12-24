@@ -262,6 +262,44 @@ def test_spj_accepted_and_wrong_answer(worker):
     assert b"wrong answer" in wa.message
 
 
+def test_spj_source_read_only_and_testlib_compatible(worker):
+    source = (
+        b"import os\r\n"
+        b"assert 'PIGEONOJ_SOURCE' not in os.environ\r\n"
+        b"assert not os.path.exists('/box/submission/source')\r\n"
+        b"print(42) # \xe4\xbd\xa0\xe5\xa5\xbd  \r\n"
+    )
+    checker = br"""
+#include "testlib.h"
+#include <cstdlib>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+int main(int argc, char** argv) {
+    if (argc != 4) return 3;
+    registerTestlibCmd(argc, argv);
+    const char* path = std::getenv("PIGEONOJ_SOURCE");
+    if (!path) quitf(_fail, "source path missing");
+    std::ifstream src(path, std::ios::binary);
+    std::ifstream expected(argv[1], std::ios::binary);
+    if (!src || !expected) quitf(_fail, "source files unavailable");
+    std::string got((std::istreambuf_iterator<char>(src)), {});
+    std::string want((std::istreambuf_iterator<char>(expected)), {});
+    if (got != want) quitf(_wa, "source differs");
+    FILE* f = std::fopen(path, "ab");
+    if (f) { std::fclose(f); quitf(_fail, "source is writable"); }
+    if (ouf.readInt() != ans.readInt()) quitf(_wa, "wrong output");
+    quitf(_ok, "ok");
+}
+"""
+    cases = [JudgeCase("python3.12", source, stdin=source, expected_stdout=b"42\n", limits=LIMITS)] * 2
+    results = worker.execute_cases(
+        cases, compile_limits=COMPILE_LIMITS, spj_source=checker,
+        spj_limits=LIMITS, max_parallel=2,
+    )
+    assert [result.status for result in results] == ["accepted", "accepted"], results
+
+
 def test_spj_checker_failure_is_system_error(worker):
     result = worker.execute_cases(
         [JudgeCase("cpp17", CPP_ECHO, stdin=b"1 2\n", expected_stdout=b"3\n", limits=LIMITS)],

@@ -1028,6 +1028,10 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 <workdir>/spj <input> <user_out> <answer>
 ```
 
+- 三参数协议不变（兼容 Testlib 的可选报告文件参数）。SPJ 执行时环境变量 `PIGEONOJ_SOURCE` 指向 `/box/submission/source`，内容为当前提交的原始源码字节（UTF-8 保持原样），按二进制读取即可。
+- 源码每提交准备一次，由各测试点复用；独立临时目录仅在 SPJ 运行时只读挂载（普通用户运行、SPJ 编译均不可见），不进入题目数据或 SPJ 编译缓存，提交结束清理。
+- 无需题目配置或 API/数据库改动。依赖该能力的特判须在全部判题节点升级完成后启用，避免旧节点缺少环境变量导致判定不一致。
+
 - 退出码：`0` = accepted；`3` / `4`（testlib `_died` / `_fail`）= 整个提交 `system_error`；其余 = wrong_answer（含 `_wa`=1、`_pe`=2；`16+分值` 部分分不支持）
 - stdout（UTF-8 ≤2KB）作为该测试点 `message` 落库
 - 限制：编译预算与提交代码一致、每作业编译一次（不跨作业缓存）；运行时间 `max(2×单点时限, 5000ms)`、输出上限 16KB
