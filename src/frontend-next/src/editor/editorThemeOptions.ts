@@ -8,7 +8,6 @@ export const EDITOR_THEME_OPTIONS = [
 ] as const
 
 export type EditorThemeValue = (typeof EDITOR_THEME_OPTIONS)[number]['value']
-export type EditorThemeOption = (typeof EDITOR_THEME_OPTIONS)[number]
 
 export function isEditorThemeValue(value: unknown): value is EditorThemeValue {
   return (

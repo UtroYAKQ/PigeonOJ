@@ -87,33 +87,6 @@ export function resolveEditorKind(item: SystemConfigItem | null, value: unknown)
   return 'text'
 }
 
-/** 列表行的值摘要（不展开长文本；结构化配置只给规模 / 形态提示） */
-export function describeConfigValue(item: SystemConfigItem): string {
-  const value = item.config_value
-  if (item.config_key === ANNOUNCEMENT_KEY) return t('config.announcementLabel')
-  if (item.config_key === BANNERS_KEY) {
-    return t('config.itemsCount', { count: Array.isArray(value) ? value.length : 0 })
-  }
-  if (MULTILINE_KEYS.has(item.config_key)) return t('config.htmlTemplateLabel')
-  if (typeof value === 'boolean') return value ? t('config.booleanOn') : t('config.booleanOff')
-  const options = selectOptionsFor(item.config_key)
-  if (options.length > 0) {
-    const hit = options.find((option) => option.value === String(value))
-    if (hit) return hit.label
-  }
-  if (typeof value === 'string' && value.length > 60) return `${value.slice(0, 60)}…`
-  if (value && typeof value === 'object') {
-    if (Array.isArray(value)) return t('config.itemsCount', { count: value.length })
-    return (
-      Object.entries(value as Record<string, unknown>)
-        .filter(([, enabled]) => enabled)
-        .map(([key]) => key)
-        .join(', ') || '—'
-    )
-  }
-  return String(value ?? '—')
-}
-
 /** 邮箱验证码卡片预览：用示例值替换占位符（管理员自管内容，iframe sandbox 渲染） */
 export function buildEmailPreview(raw: string): string {
   if (!raw.trim()) return ''

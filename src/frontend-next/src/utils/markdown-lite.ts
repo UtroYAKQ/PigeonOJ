@@ -7,30 +7,11 @@
 import DOMPurify from 'dompurify'
 import MarkdownIt from 'markdown-it'
 
-import { siteImageUrl } from './image'
+import { installImageRule } from './markdownImages'
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
 
-interface ImageToken {
-  attrGet(name: string): unknown
-  attrSet(name: string, value: string): void
-}
-
-function applyImageAttrs(token: ImageToken): void {
-  const src = token.attrGet('src')
-  if (src) token.attrSet('src', siteImageUrl(String(src), 960))
-  token.attrSet('loading', 'lazy')
-  token.attrSet('decoding', 'async')
-}
-
-const defaultImage =
-  md.renderer.rules.image ??
-  ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options))
-
-md.renderer.rules.image = (tokens, idx, options, env, self) => {
-  applyImageAttrs(tokens[idx])
-  return defaultImage(tokens, idx, options, env, self)
-}
+installImageRule(md)
 
 export function renderMarkdownLite(source: string | null | undefined): string {
   if (!source) return ''

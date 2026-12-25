@@ -11,7 +11,7 @@ import highlightjs from 'markdown-it-highlightjs/core'
 
 import { hljs } from '@/components/ui/code-block/highlighter'
 
-import { siteImageUrl } from './image'
+import { applyImageAttrs, installImageRule, renderToken } from './markdownImages'
 
 const highlightOptions = { hljs, ignoreIllegals: true }
 
@@ -286,28 +286,6 @@ const md = createRenderer(false)
 const statementMd = createRenderer(true)
 sanitizeRawStylePlugin(statementMd)
 
-interface ImageToken {
-  attrGet(name: string): unknown
-  attrSet(name: string, value: string): void
-}
-
-/** 站内插图走 960 档缩略图，并延迟解码，避免长题面里的图片阻塞首屏渲染 */
-function applyImageAttrs(token: ImageToken): void {
-  const src = token.attrGet('src')
-  if (src) token.attrSet('src', siteImageUrl(String(src), 960))
-  token.attrSet('loading', 'lazy')
-  token.attrSet('decoding', 'async')
-}
-
-function installImageRule(renderer: MarkdownRenderer): void {
-  const defaultImage = renderer.renderer.rules.image
-    ?? ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options))
-  renderer.renderer.rules.image = (tokens, idx, options, env, self) => {
-    applyImageAttrs(tokens[idx])
-    return defaultImage(tokens, idx, options, env, self)
-  }
-}
-
 installImageRule(md)
 installImageRule(statementMd)
 
@@ -414,8 +392,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-const defaultImage = commentMd.renderer.rules.image
-  ?? ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options))
+const defaultImage = commentMd.renderer.rules.image ?? renderToken
 
 commentMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
@@ -433,8 +410,7 @@ commentMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   return defaultImage(tokens, idx, options, env, self)
 }
 
-const defaultLinkOpen = commentMd.renderer.rules.link_open
-  ?? ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options))
+const defaultLinkOpen = commentMd.renderer.rules.link_open ?? renderToken
 
 commentMd.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   tokens[idx].attrSet('target', '_blank')

@@ -1,8 +1,23 @@
 ﻿import { describe, expect, it } from 'vitest'
+import { renderMarkdownLite } from './markdown-lite'
 
 import { renderCommentMarkdown, renderMarkdown, renderStatementMarkdown } from './markdown'
 
 describe('utils/markdown（渲染 + 净化）', () => {
+  it('轻量渲染保留图片替代文本并延迟加载', () => {
+    const html = renderMarkdownLite('![插图](/api/v1/files/x)')
+    expect(html).toContain('alt="插图"')
+    expect(html).toContain('src="/api/v1/files/x?w=960"')
+    expect(html).toContain('loading="lazy"')
+    expect(html).toContain('decoding="async"')
+  })
+
+  it('题面清洗后保留图片替代文本与缩略图地址', () => {
+    const html = renderStatementMarkdown('![插图](/api/v1/files/x)')
+    expect(html).toContain('alt="插图"')
+    expect(html).toContain('src="/api/v1/files/x?w=960"')
+  })
+
   it('行内公式渲染为 KaTeX', () => {
     const html = renderMarkdown('数据范围为 $1 \\le n \\le 10^9$')
     expect(html).toContain('katex')
