@@ -798,6 +798,7 @@ async def test_submission_lists_defer_large_fields(client, admin_headers, fake_s
     """提交列表三种视图都不读 code / error_message（仅详情按需加载）。"""
     from sqlalchemy import inspect
 
+    from app.access import SubmissionPolicy
     from app.repositories.submission import SubmissionRepository
 
     data = await _create_problem(client, admin_headers)
@@ -819,7 +820,10 @@ async def test_submission_lists_defer_large_fields(client, admin_headers, fake_s
         uid = (await db.execute(select(User).where(User.email == "admin@pigeonoj.dev"))).scalar_one().id
         repo = SubmissionRepository(db)
         mine, _ = await repo.list_for_user(uid, None, None, 1, 20)
-        by_problem, _ = await repo.list_for_problem(pid, None, None, None, None, 1, 20)
+        by_problem, _ = await repo.list_for_problem(
+            pid, None, None, None, None, 1, 20,
+            access=SubmissionPolicy.management_filter(site_admin=True, viewer_id=uid),
+        )
         admin_rows, _ = await repo.list_all_for_admin(
             submit_type=None, user_id=None, problem_id=None, status=None,
             language=None, keyword=None, page=1, page_size=20,
