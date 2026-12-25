@@ -43,7 +43,7 @@ export function adminLookupUser(email: string) {
   return apiRequest<UserLookupItem[]>('GET', `/admin/users/lookup${buildQuery({ email })}`)
 }
 
-/** GET /admin/users/online — 在线用户面板（10 分钟窗口内有活跃回写的有效会话） */
+/** GET /admin/users/online — 在线用户面板（5 分钟窗口内有认证活动的有效会话） */
 export function adminListOnlineUsers(
   query: { page?: number; page_size?: number; keyword?: string } = {},
 ) {

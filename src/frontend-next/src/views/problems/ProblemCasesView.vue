@@ -301,7 +301,7 @@ onMounted(loadExisting)
           <Button variant="outline" :disabled="busy" @click="goPrev">
             {{ t('problems.wizard.prev') }}
           </Button>
-          <Button variant="ghost" :disabled="busy" :aria-busy="savingAction === 'exit'" @click="saveAndExit">
+          <Button variant="outline" :disabled="busy" :aria-busy="savingAction === 'exit'" @click="saveAndExit">
             <PageActionLabel :loading="savingAction === 'exit'">{{ t('problems.wizard.saveExit') }}</PageActionLabel>
           </Button>
           <Button :disabled="busy" :aria-busy="savingAction === 'next'" @click="goNext">

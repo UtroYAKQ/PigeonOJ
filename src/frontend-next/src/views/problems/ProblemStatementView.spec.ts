@@ -181,6 +181,7 @@ describe('ProblemStatementView', () => {
       expect(collapsibleStub(host, 'problems.create.note')?.dataset.fixedHeight).toBe('200px')
       expect(collapsibleStub(host, 'problems.create.solution')?.dataset.fixedHeight).toBe('260px')
 
+      expect(saveButton(host).dataset.variant).toBe('outline')
       saveButton(host).click()
       await vi.waitFor(() => expect(routerMocks.push).toHaveBeenCalledWith('/admin/problems'))
       expect(updateProblem).not.toHaveBeenCalled()

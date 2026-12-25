@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, or_, select, update, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from app.enums import UserStatus
 from app.models.user import User, UserSession
 from app.utils.datetime import utcnow
 
@@ -51,7 +52,11 @@ class SessionRepository:
         """按 token 回写会话活跃时间（认证链路节流调用；无需先查行，条件 UPDATE 即可）。"""
         await self.db.execute(
             update(UserSession)
-            .where(UserSession.token == token_hash, UserSession.revoked_at.is_(None))
+            .where(
+                UserSession.token == token_hash, UserSession.revoked_at.is_(None),
+                UserSession.expires_at > now,
+                or_(UserSession.last_active_at.is_(None), UserSession.last_active_at < now),
+            )
             .values(last_active_at=now)
             .execution_options(synchronize_session=False)
         )
@@ -80,11 +85,16 @@ class SessionRepository:
         返回 (会话, 用户) 行按活跃时间倒序分页；total 为去重后的在线设备数。
         keyword 非空时按昵称 / 邮箱模糊过滤。
         """
-        deadline = utcnow() - timedelta(seconds=window_seconds)
+        now = utcnow()
+        deadline = now - timedelta(seconds=window_seconds)
         conditions = [
             UserSession.revoked_at.is_(None),
-            UserSession.expires_at > utcnow(),
-            UserSession.last_active_at > deadline,
+            UserSession.expires_at > now,
+            UserSession.last_active_at >= deadline,
+            or_(
+                User.status == UserStatus.ACTIVE,
+                (User.status == UserStatus.FROZEN) & (User.frozen_until <= now),
+            ),
         ]
         if keyword:
             kw = f"%{keyword}%"

@@ -269,7 +269,7 @@ onMounted(() => {
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         <div v-if="loading" aria-hidden="true" class="h-9 w-44 animate-pulse rounded-md bg-muted" />
         <template v-else-if="allowed">
-          <Button type="button" variant="ghost" :disabled="saving || loading" :aria-busy="savingAction === 'exit'" @click="saveAndExit">
+          <Button type="button" variant="outline" :disabled="saving || loading" :aria-busy="savingAction === 'exit'" @click="saveAndExit">
             <PageActionLabel :loading="savingAction === 'exit'">
               {{ t('problems.wizard.saveExit') }}
             </PageActionLabel>

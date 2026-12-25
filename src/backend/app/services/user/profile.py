@@ -26,8 +26,8 @@ from app.utils.security import verify_password
 from app.utils.validation import validate_email, validate_nickname
 from app.core.object_cleanup import schedule_object_cleanup
 from app.core.dependency import invalidate_user_snapshot
-from app.services.user.constants import SESSION_ACTIVE_THROTTLE_SECONDS
-from app.utils.datetime import ensure_utc as _aware
+from app.services.user.constants import ONLINE_WINDOW_SECONDS
+from app.utils.datetime import ensure_utc, utcnow
 
 
 def _delete_site_avatar(avatar_url: str) -> None:
@@ -134,16 +134,14 @@ class UserProfileCases:
 
     async def list_sessions(self, user: User, current_token_hash: str) -> list[SessionOut]:
         sessions = await self.sessions.list_active_by_user(user.id)
+        deadline = utcnow() - timedelta(seconds=ONLINE_WINDOW_SECONDS)
         items: list[SessionOut] = []
         for s in sessions:
             item = SessionOut.model_validate(s)
             item.current = s.token == current_token_hash
-            # 在线判定与活跃节流窗口一致：5 分钟内有活动视为在线（当前会话恒在线）
-            active_at = s.last_active_at
-            if active_at is not None:
-                ref = _aware(active_at)
-                elapsed = datetime.now(ref.tzinfo) - ref
-                item.online = item.current or elapsed <= timedelta(seconds=SESSION_ACTIVE_THROTTLE_SECONDS)
+            item.online = item.current or (
+                s.last_active_at is not None and ensure_utc(s.last_active_at) >= deadline
+            )
             items.append(item)
         return items
 

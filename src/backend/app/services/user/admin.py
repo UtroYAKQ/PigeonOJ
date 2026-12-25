@@ -24,7 +24,7 @@ class UserAdminCases:
     async def admin_list_online_users(
         self, page: int, page_size: int, keyword: str | None = None
     ) -> tuple[list[OnlineUserOut], int]:
-        """在线用户面板：窗口内有活跃回写的有效会话（窗口 = 活跃节流 + 在线判定缓冲）。
+        """在线用户面板：与个人设备页共用五分钟活跃窗口；只显示账号可用的有效会话。
 
         同设备去重后每会话即一台在线设备（一个用户可同时在线多台设备，分行展示）。
         keyword 非空时按昵称 / 邮箱模糊过滤。

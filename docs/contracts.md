@@ -323,7 +323,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
    **密码规则**：长度 ≥6 字符且 UTF-8 字节 ≤72（bcrypt 上限，中文等多字节字符按字节计算）。
    **会话撤销**：修改密码保留当前会话、撤销其他设备会话；重置密码撤销全部会话；均清理 Redis 热点与节流缓存。
 3. **同设备去重**：同 `user_id + device_info` 的旧有效会话在新登录时失效（revoked + 清缓存）。顺序为**先建新会话、后清理同设备旧会话（排除新 token）**——并发登录下收敛为一设备一会话；UA 无法识别的会话不参与去重。
-4. **会话活跃回写**：Redis `session:active:<token_hash>`（TTL 5 分钟）做节流阀，窗口到期才回写 `last_active_at`；「在线中」= 最近 5 分钟有活动。
+4. **会话活跃回写**：账号认证成功后，以 Redis `session:active:<token_hash>` 节流（30 秒），独立回写 `last_active_at`；写入失败释放本次标记，下一次请求可重试。个人设备与管理面板均按最近 5 分钟的活跃记录判在线（精度受 30 秒节流影响），不是实时连接数。
 5. **关注（社交）**：
    - 关注仅在私信中用于收信偏好和首次发送限制：不授予任何题目 / 题单 / 比赛 / 团队 / 提交详情权限，不触发站内通知，不生成动态流。
    - 关注 / 取关均幂等；单用户关注上限 1000（`3002`）；自关注 `1001`；目标 `banned` / `deleted` 按 `3001` 处理且不出现在列表与计数中。
@@ -1303,7 +1303,7 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | GET | /admin/homeworks/{hid}/members | 成员成绩，keyword 按昵称搜索，范围、排名与 §6.7 一致 |
 | PATCH | /admin/homeworks/{hid} | 只接受 starts_at、due_at、allow_late、show_editorial 的非空子集，成功返回 null。作业开始后锁定开始时间，修改的时间必须在未来，截止时间须晚于开始时间。允许延期重开，不重算历史补交标记和成绩。时间冲突或团队已解散返回 3002 |
 | GET | /admin/users/lookup | 按邮箱**精确**查找（仅 active，返回最小公开字段） |
-| GET | /admin/users/online | 在线面板（10 分钟窗口；同 `user_id + device_info` 去重，每行 = 一台设备；`keyword` 模糊匹配昵称 / 邮箱） |
+| GET | /admin/users/online | 在线面板（5 分钟窗口；排除仍冻结、封禁、注销账号及无效会话；同 `user_id + device_info` 去重，每行 = 一台设备；`keyword` 模糊匹配昵称 / 邮箱） |
 | GET | /admin/submissions | 全站提交面板。历史字段 `problem_scope` 按提交入口（personal / global / team / org）展示和筛选，附 `team_name`、`org_name`、`contest_title`、`rule_type`、`contest_phase`、`homework_title`、`is_late`。支持 `submission_id`、`problem_id` 精确查询，`submission_prefix`、`problem_prefix` 按 UUID 前 8 位十六进制跨页匹配，`contest_title` 和 `source_name` 分别按比赛名称、来源团队或组织名称模糊匹配。各条件取交集 |
 | PUT | /admin/users/{id}/roles | 全局角色授权（**整体替换**唯一角色，仅 admin / user，其他角色返回 1001） |
 | POST | /admin/users/{id}/ban、/unban | 封禁 / 解封 |

@@ -2,7 +2,7 @@
 
 - 会话 Token 从 Authorization: Bearer <token> 提取，哈希后查 user_sessions（有效 / 未过期 / 未撤销）
 - 会话热点缓存：Redis `session:<token_hash>` → user_id，TTL 与会话过期时间一致
-- 会话活跃回写：Redis `session:active:<token_hash>` 节流阀（TTL 5min），到期回写 last_active_at
+- 会话活跃回写：Redis `session:active:<token_hash>` 节流阀（TTL 30s），到期回写 last_active_at
 - 账号状态：frozen（短时，到期自动恢复）/ banned / deleted 拦截接口访问
 
 """
@@ -42,7 +42,10 @@ from app.utils.security import hash_token
 logger = logging.getLogger(__name__)
 
 _SESSION_CACHE_TTL_BUFFER = 60  # 秒；缓存 TTL 略长于数据库过期时间，避免边界竞态
-SESSION_ACTIVE_THROTTLE_SECONDS = 300  # 会话活跃回写节流窗口（秒），与用户域常量保持一致
+_ACTIVITY_WRITE_INTERVAL_SECONDS = 30
+_RELEASE_OWN_ACTIVITY_CLAIM = (
+    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0"
+)
 
 # 用户最小快照：认证每请求读取的资料/状态；封禁、解封、注销与资料变更主动失效。
 # 快照不含 password，写路径必须重新从 DB 加载 User（见 profile / auth_cases）。
@@ -159,29 +162,31 @@ def get_bearer_token(request: Request) -> str | None:
 
 
 async def _touch_session_activity(token_hash: str) -> None:
-    """节流回写会话活跃时间：Redis 活跃标记（TTL = 节流窗口）做节流阀，
-    窗口内重复请求零成本；窗口到期才回写 DB 一次 + 重置标记。
-
-    last_active_at 驱动会话管理页「在线中」判定（5 分钟内有活动视为在线）。
-    Redis 异常静默降级（仅失去节流，不影响认证）；DB 回写使用独立短会话，
-    失败不会把请求级事务置为 aborted 状态。
-    """
+    """同一会话每 30 秒至多回写一次；辅助写入失败不影响认证。"""
     throttle_key = f"{SESSION_ACTIVE_KEY_PREFIX}{token_hash}"
+    claim = uuid.uuid4().hex
     try:
-        if await redis_get(throttle_key) is not None:
+        if not await get_redis().set(throttle_key, claim, ex=_ACTIVITY_WRITE_INTERVAL_SECONDS, nx=True):
             return
     except Exception:
-        logger.debug("会话活跃节流 Redis 读取失败", exc_info=True)
-    try:
-        await redis_set(throttle_key, "1", SESSION_ACTIVE_THROTTLE_SECONDS)
-    except Exception:
-        logger.debug("会话活跃节流 Redis 写入失败", exc_info=True)
+        # Redis 不可用时不依赖节流锁，仍尝试记录活动。
+        logger.debug("会话活跃节流 Redis 不可用", exc_info=True)
+
+    committed = False
     try:
         async with SessionLocal() as activity_db:
             await SessionRepository(activity_db).touch_activity(token_hash, utcnow())
             await activity_db.commit()
+            committed = True
     except Exception:
         logger.warning("会话活跃回写失败（不影响本次请求）", exc_info=True)
+    finally:
+        if not committed:
+            # 立即允许重试；慢事务失败时不能清掉下一批请求取得的新标记。
+            try:
+                await get_redis().eval(_RELEASE_OWN_ACTIVITY_CLAIM, 1, throttle_key, claim)
+            except Exception:
+                logger.debug("会话活跃节流标记释放失败，等待过期", exc_info=True)
 
 
 async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User:
@@ -216,9 +221,6 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
         except Exception:
             logger.warning("会话热点缓存写入失败，忽略", exc_info=True)
 
-    # 会话活跃节流回写（失败不影响认证；独立短会话提交）
-    await _touch_session_activity(token_hash)
-
     user = await _load_user_snapshot(db, user_id)
 
     # 账号状态拦截（frozen / banned / deleted 语义见 docs/contracts.md §4.3）
@@ -230,6 +232,8 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
     elif user.status != UserStatus.ACTIVE:
         raise APIError(AUTH_FORBIDDEN, "账号状态异常，请联系管理员", 403)
 
+    # 只有通过账号状态检查的会话才续活。
+    await _touch_session_activity(token_hash)
     setattr(request.state, REQUEST_STATE_USER_ID, user.id)
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         # Transaction-local attribution never persists on pooled connections.

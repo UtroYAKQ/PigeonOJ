@@ -303,7 +303,7 @@ async def test_session_activity_touched(client: httpx.AsyncClient) -> None:
     token = await api_login(client, "active@pigeonoj.dev", PASSWORD)
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 回拨最近活跃 30 分钟 → 已超出 5 分钟节流窗口
+    # 回拨最近活跃 30 分钟 → 已超出在线窗口
     from datetime import timezone as _tz
 
     async with SessionLocal() as db:

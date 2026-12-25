@@ -181,7 +181,7 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 | `team:invite:<token>` | 团队邀请链接 → {team_id} | 链接有效期 |
 | `verify_invite:{token}` | 验题邀请链接 → {"problem_id": "..."} | 有效期（发起时指定小时数） |
 | `session:<token>` | 会话热点缓存 | 会话有效期 |
-| `session:active:<token>` | 会话活跃节流标记（到期回写 `last_active_at`；「在线中」依据） | 5 分钟 |
+| `session:active:<token>` | 会话活跃回写节流（失败释放本次标记；在线判定窗口另为 5 分钟） | 30 秒 |
 | `user:snapshot:<user_id>` | 认证用户资料 / 状态最小快照（只读；不含密码，封禁 / 解封 / 注销 / 资料变更主动失效） | 15 秒 |
 | `email:code:<email>:<purpose>` | 邮箱验证码 + 错误计数 | 验证码有效期 |
 | `email:resend:<email>:<purpose>` | 验证码重发间隔计数 | 重发间隔 |

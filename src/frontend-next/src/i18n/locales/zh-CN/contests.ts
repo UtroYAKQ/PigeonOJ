@@ -74,7 +74,7 @@
       manageList: '管理列表',
       normalList: '普通列表',
     },
-    statusScheduled: '即将开始',
+    statusScheduled: '未开始',
     statusRunning: '进行中',
     statusFinished: '已结束',
     notice: {

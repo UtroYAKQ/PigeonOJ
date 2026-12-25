@@ -4,7 +4,7 @@ Key 约定见 docs/operations.md「Redis 约定」：
 - `email:code:<email>:<purpose>`  邮箱验证码 + 错误计数（不落库）
 - `email:resend:<email>:<purpose>` 验证码重发间隔
 - `session:<token_hash>`          会话热点缓存（token 哈希为 key，见 shared/security.py）
-- `session:active:<token_hash>`   会话活跃节流标记（TTL 5min；到期回写 last_active_at）
+- `session:active:<token_hash>`   会话活跃节流标记（TTL 30s；到期回写 last_active_at）
 - `login:fail:<email>`            登录失败计数（超次落库短时冻结，不再使用 Redis 锁定标记）
 - `rank:contest:<id>`             榜单读缓存（权威在 contest_rankings，写路径主动失效）
 - `sandbox:node:<id>`             沙箱节点运行时状态
