@@ -300,7 +300,7 @@ onBeforeUnmount(stopClock)
             value="home"
             :class="tabClass('home', 'flex min-h-0 flex-col overflow-y-auto pr-1 lg:overflow-hidden')"
           >
-            <OverviewPanel :detail="detail" />
+            <OverviewPanel :detail="detail" :active="activeTab === 'home'" />
           </TabsContent>
 
           <TabsContent

@@ -125,6 +125,7 @@ const columns = computed<AppTableColumn<any>[]>(() => {
       key: 'stats',
       width: '108px',
       title: t('contests.detail.stats'),
+      align: 'center',
       cell: (row) => `${row.accepted_count ?? 0}/${row.submission_count ?? 0}`,
       cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
     },

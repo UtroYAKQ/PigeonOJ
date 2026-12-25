@@ -24,7 +24,7 @@ vi.mock('@/components/common/PaginatedTable.vue', () => ({
   default: {
     props: ['data', 'columns', 'loading'],
     template:
-      '<div :data-loading="String(loading)"><span v-for="col in columns" :key="col.key" :data-column="col.key">{{ col.title }}</span><div v-for="(row, i) in data" :key="i" class="standings-row">{{ row.nickname }}</div><slot name="pager-left" /></div>',
+      '<div :data-loading="String(loading)"><span v-for="col in columns" :key="col.key" :data-column="col.key" :data-align="col.align" :data-width="col.width" :data-header-class="col.headerClass" :data-cell-class="col.cellClass">{{ col.title }}</span><div v-for="(row, i) in data" :key="i" class="standings-row">{{ row.nickname }}</div><slot name="pager-left" /></div>',
   },
 }))
 vi.mock('@/components/common/SearchFilterBar.vue', () => ({
@@ -165,6 +165,11 @@ describe('StandingsPanel', () => {
     try {
       const cols = [...host.querySelectorAll('[data-column^="cell-"]')]
       expect(cols.map(col => col.textContent)).toEqual(problems.map(p => rule_type === 'ACM' ? p.letter : `${p.letter} · 100`))
+      expect(cols.every(col => col.getAttribute('data-align') === 'center')).toBe(true)
+      const participant = host.querySelector('[data-column="user"]')!
+      expect(participant.getAttribute('data-width')).toBe('128px')
+      expect(participant.getAttribute('data-header-class')).toBeNull()
+      expect(participant.getAttribute('data-cell-class')).toBeNull()
       expect(host.querySelectorAll('.standings-row')).toHaveLength(0)
     } finally { unmount() }
   })

@@ -10,6 +10,31 @@ type NoticeSource = Pick<
   'announcement' | 'announcement_updated_at' | 'status'
 >
 
+export function contestNoticeVersion(source?: string | null, updatedAt?: string | null): string | null {
+  return source?.trim() ? updatedAt ?? source : null
+}
+
+function seenKey(contestId: string): string {
+  return `${SEEN_KEY_PREFIX}.${contestId}`
+}
+
+function readSeen(contestId: string): string | null {
+  try {
+    return window.localStorage.getItem(seenKey(contestId))
+  } catch {
+    return null
+  }
+}
+
+/** Both the visible contest overview and the in-contest popup mark the same version. */
+export function markContestNoticeSeen(contestId: string, version: string): void {
+  try {
+    window.localStorage.setItem(seenKey(contestId), version)
+  } catch {
+    /* ignore quota / privacy mode */
+  }
+}
+
 interface UseContestNoticeOptions {
   enabled: () => boolean
   contestId: () => string
@@ -25,31 +50,6 @@ export function useContestNotice(options: UseContestNoticeOptions) {
   let disposed = false
   let shownVersion: string | null = null
 
-  function seenKey(): string {
-    return `${SEEN_KEY_PREFIX}.${options.contestId()}`
-  }
-
-  function readSeen(): string | null {
-    try {
-      return window.localStorage.getItem(seenKey())
-    } catch {
-      return null
-    }
-  }
-
-  function writeSeen(version: string): void {
-    try {
-      window.localStorage.setItem(seenKey(), version)
-    } catch {
-      /* ignore quota / privacy mode */
-    }
-  }
-
-  function versionOf(detail: NoticeSource): string | null {
-    if (!detail.announcement) return null
-    return detail.announcement_updated_at ?? detail.announcement
-  }
-
   function isRunning(detail: NoticeSource): boolean {
     return detail.status === 'running'
   }
@@ -63,13 +63,13 @@ export function useContestNotice(options: UseContestNoticeOptions) {
       return
     }
     if (disposed || !isRunning(detail)) return
-    const version = versionOf(detail)
-    if (!version || version === shownVersion || version === readSeen()) return
+    const version = contestNoticeVersion(detail.announcement, detail.announcement_updated_at)
+    if (!version || version === shownVersion || version === readSeen(options.contestId())) return
     shownVersion = version
     content.value = detail.announcement ?? ''
     updatedAt.value = detail.announcement_updated_at ?? null
     open.value = true
-    writeSeen(version)
+    markContestNoticeSeen(options.contestId(), version)
   }
 
   function stop(): void {

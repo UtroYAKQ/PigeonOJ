@@ -231,9 +231,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
     {
       key: 'user',
       title: t('contests.board.user'),
-      ...tracks.value.name,
-      headerClass: 'sticky left-0 z-10 bg-surface',
-      cellClass: 'sticky left-0 z-[1] bg-background',
+      ...(headerCells.value.length ? { width: '128px' } : tracks.value.name),
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
           h(
@@ -287,6 +285,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       key: `cell-${cell.problem_id}`,
       title,
       ...tracks.value.problem,
+      align: 'center',
       cell: (row) => {
         const target = row.cells[index]
         if (!target) return h('span', { class: 'text-muted-foreground/50' }, '·')

@@ -17,7 +17,7 @@ vi.mock('@/components/common/ColumnLineList.vue', () => ({
       },
     },
     template:
-      '<div><div v-for="row in items" :key="row.problem_id"><div v-for="column in columns" :key="column.key" :data-key="column.key">{{ text(column, row) }}</div></div></div>',
+      '<div><div v-for="row in items" :key="row.problem_id"><div v-for="column in columns" :key="column.key" :data-key="column.key" :data-align="column.align">{{ text(column, row) }}</div></div></div>',
   },
 }))
 
@@ -67,6 +67,7 @@ describe('ProblemsPanel', () => {
         (node) => node.textContent,
       )
       expect(stats).toEqual(['0/0', '3/5'])
+      expect([...host.querySelectorAll('[data-key="stats"]')].every(el => el.getAttribute('data-align') === 'center')).toBe(true)
     } finally {
       app.unmount()
       host.remove()

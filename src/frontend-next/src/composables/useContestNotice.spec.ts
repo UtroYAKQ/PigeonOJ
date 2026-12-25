@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useContestNotice } from './useContestNotice'
+import { contestNoticeVersion, markContestNoticeSeen, useContestNotice } from './useContestNotice'
 
 type Detail = {
   announcement: string | null
@@ -78,6 +78,34 @@ describe('useContestNotice', () => {
 
     expect(notify.open.value).toBe(false)
     unmount()
+  })
+
+  it('赛前从主页看过的同版本开赛后不弹，新版本仍弹', async () => {
+    const unmount = mount()
+    try {
+      const prior = detail('赛前公告', 'v1', minute(1), minute(2))
+      markContestNoticeSeen('contest-1', contestNoticeVersion(prior.announcement, prior.announcement_updated_at)!)
+      fetchDetail.mockResolvedValue({ ...prior, status: 'running' })
+      await notify.check()
+      expect(notify.open.value).toBe(false)
+      fetchDetail.mockResolvedValue({ ...prior, status: 'running', announcement: '新公告', announcement_updated_at: 'v2' })
+      await notify.check()
+      expect(notify.open.value).toBe(true)
+      expect(notify.content.value).toBe('新公告')
+    } finally { unmount() }
+  })
+
+  it('赛前未浏览公告则开赛后继续提示', async () => {
+    const unmount = mount()
+    try {
+      const prior = detail('赛前公告', 'v1', minute(1), minute(2))
+      fetchDetail.mockResolvedValue(prior)
+      await notify.check()
+      expect(window.localStorage.getItem('pigeonoj.contest-notice-seen.contest-1')).toBeNull()
+      fetchDetail.mockResolvedValue({ ...prior, status: 'running' })
+      await notify.check()
+      expect(notify.open.value).toBe(true)
+    } finally { unmount() }
   })
 
   it('赛后不弹出', async () => {

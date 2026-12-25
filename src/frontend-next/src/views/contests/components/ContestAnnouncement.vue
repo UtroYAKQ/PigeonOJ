@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useDocumentVisibility, useElementVisibility } from '@vueuse/core'
+import { contestNoticeVersion, markContestNoticeSeen } from '@/composables/useContestNotice'
 import { ChevronDown, Megaphone } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
@@ -12,6 +14,8 @@ const props = withDefaults(
     source: string | null | undefined
     updatedAt?: string | null
     collapsible?: boolean
+    /** Mark only the real contest overview, never an unseen/hidden announcement. */
+    contestId?: string
   }>(),
   { collapsible: false },
 )
@@ -21,6 +25,21 @@ const expanded = ref(false)
 const canCollapse = computed(() => props.collapsible && (props.source?.length ?? 0) > 160)
 const collapsed = computed(() => canCollapse.value && !expanded.value)
 const hasContent = computed(() => (props.source ?? '').trim().length > 0)
+const contentElement = ref<HTMLDivElement | null>(null)
+const visible = useElementVisibility(contentElement)
+const documentVisibility = useDocumentVisibility()
+const version = computed(() => contestNoticeVersion(props.source, props.updatedAt))
+
+watch(
+  [() => props.contestId, visible, documentVisibility, version],
+  ([contestId, isVisible, pageVisibility, current]) => {
+    if (contestId && isVisible && pageVisibility === 'visible' && current) {
+      markContestNoticeSeen(contestId, current)
+    }
+  },
+  { immediate: true, flush: 'post' },
+)
+
 </script>
 
 <template>
@@ -35,7 +54,7 @@ const hasContent = computed(() => (props.source ?? '').trim().length > 0)
       </span>
     </header>
 
-    <div v-if="hasContent" class="min-h-0 flex-1 overflow-auto">
+    <div v-if="hasContent" ref="contentElement" class="min-h-0 flex-1 overflow-auto">
       <div v-if="collapsed" class="relative max-h-[96px] overflow-hidden">
         <MarkdownView :source="source" />
         <div
