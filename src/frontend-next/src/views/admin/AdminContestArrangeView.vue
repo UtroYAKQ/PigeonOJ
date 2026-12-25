@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { useRowReorder } from '@/composables/useRowReorder'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
-import { ArrowDown, ArrowUp, Loader2, Plus, Search, Trash } from '@lucide/vue'
+import { ArrowDown, ArrowUp, GripVertical, Loader2, Plus, Search, Trash } from '@lucide/vue'
 
 import { getContest, searchContestProblems, updateContest } from '@/api/contests'
 import { getTeamContest, searchTeamContestProblems, updateTeamContest } from '@/api/teams'
@@ -134,11 +135,20 @@ function removeDraft(item: ContestProblemItem): void {
   void searchPool(poolKeyword.value)
 }
 
+const { dragIndex, overIndex, resetDrag, onDragStart, onDragOver, onDrop } = useRowReorder(
+  () => saving.value,
+  (from, to) => moveDraft(from, to - from),
+)
+
+function previewPath(id: string): string {
+  return teamId.value ? `/teams/${teamId.value}/problems/${id}` : `/admin/problems/${id}/preview`
+}
+
 function moveDraft(index: number, delta: number): void {
   const target = index + delta
   if (target < 0 || target >= draftProblems.value.length) return
   const items = [...draftProblems.value]
-  ;[items[index], items[target]] = [items[target]!, items[index]!]
+  items.splice(target, 0, items.splice(index, 1)[0]!)
   draftProblems.value = items.map((item, order) => ({ ...item, sort_order: order }))
 }
 
@@ -181,7 +191,7 @@ function goPrev(): void {
 
 <template>
   <div class="mx-auto flex w-full max-w-[1200px] 2xl:max-w-[1680px] flex-col"
-    :class="embedded ? 'pb-6' : 'min-h-full px-4 pb-12 pt-4 sm:px-6'">
+    :class="embedded ? 'lg:min-h-[340px] lg:flex-1' : 'min-h-full px-4 pb-12 pt-4 sm:px-6'">
     <header v-if="!embedded" class="flex flex-wrap items-center gap-2">
       <h1 class="text-xl font-semibold leading-tight tracking-tight">
         {{ t('contests.wizard.arrange') }}
@@ -193,31 +203,39 @@ function goPrev(): void {
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <!-- 与基本信息页一致：无框分区 + 细分隔线 + 列表行分隔 -->
-    <div v-else class="mt-5">
-      <h2 class="text-lg font-medium">{{ t('contests.list.problems') }}</h2>
-      <p v-if="contestTitle" class="mt-1 text-sm text-muted-foreground">
-        <OverflowText :text="contestTitle" />
-      </p>
-      <div class="my-5 h-px bg-border" role="separator" />
-
-      <div class="grid gap-8 lg:grid-cols-[1.15fr_1fr]">
-        <section class="flex max-h-[560px] min-h-[360px] flex-col gap-3">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-medium">{{ t('contests.list.problems') }}</h3>
-            <span class="text-[12px] tabular-nums text-muted-foreground">
-              {{ t('contests.list.problemCount', { count: draftProblems.length }) }}
-            </span>
-          </div>
-
+    <div v-else class="flex min-h-0 flex-1 flex-col gap-3" :class="{ 'mt-5': !embedded }">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="mr-auto text-sm font-medium">
+          {{ embedded ? t('contests.list.problems') : contestTitle }}
+          <span class="ml-2 text-xs text-muted-foreground">{{ t('contests.list.problemCount', { count: draftProblems.length }) }}</span>
+        </span>
+        <Button type="button" :disabled="saving" @click="save">
+          <Loader2 v-if="saving" class="size-4 animate-spin" />
+          {{ t('action.save') }}
+        </Button>
+        <Button v-if="!embedded" type="button" variant="outline" @click="goPrev">
+          {{ t('contests.wizard.prev') }}
+        </Button>
+      </div>
+      <div class="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section class="flex min-h-0 min-w-0 flex-col">
           <LineList
             :items="draftProblems"
             :empty-text="t('contests.list.problemsEmpty')"
             :get-key="(item: ContestProblemItem) => item.problem_id"
-            class="pr-0.5"
+            class="min-h-0 rounded-lg border"
           >
             <template #item="{ item, index }">
-              <div class="flex items-center gap-2 py-2">
+              <div
+                class="flex items-center gap-2 px-2 py-2 transition-colors hover:bg-muted/50"
+                :class="{ 'opacity-40': dragIndex === index, 'ring-1 ring-inset ring-primary': overIndex === index }"
+                :draggable="!saving"
+                @dragstart="onDragStart(index, $event)"
+                @dragover="onDragOver(index, $event)"
+                @drop.prevent="onDrop(index)"
+                @dragend="resetDrag"
+              >
+                <GripVertical class="size-4 shrink-0 cursor-grab text-muted-foreground" />
                 <span
                   class="grid size-6 shrink-0 place-items-center rounded bg-muted text-[12px] font-semibold text-muted-foreground"
                 >
@@ -232,7 +250,15 @@ function goPrev(): void {
                   :aria-label="t('contests.list.problemScore')"
                   @update:model-value="(value) => setScore(item, value)"
                 />
-                <OverflowText :text="item.title" class="min-w-0 flex-1 text-sm" />
+                <RouterLink
+                  :to="previewPath(item.problem_id)"
+                  target="_blank"
+                  rel="noopener"
+                  draggable="false"
+                  class="min-w-0 flex-1 text-sm font-medium hover:text-primary"
+                >
+                  <OverflowText :text="item.title" :focusable="false" />
+                </RouterLink>
                 <span
                   v-if="item.difficulty != null"
                   class="shrink-0 text-[12px] tabular-nums text-muted-foreground"
@@ -273,7 +299,7 @@ function goPrev(): void {
           </LineList>
         </section>
 
-        <section class="flex max-h-[560px] min-h-[360px] flex-col gap-3">
+        <section class="flex min-h-0 min-w-0 flex-col gap-3">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-sm font-medium">{{ t('contests.list.pickProblem') }}</h3>
             <Loader2 v-if="poolLoading" class="size-3.5 animate-spin text-muted-foreground" />
@@ -293,6 +319,7 @@ function goPrev(): void {
           </div>
 
           <LineList
+            class="min-h-0"
             :items="poolOptions"
             :empty-text="t('contests.detail.noResult')"
             :get-key="(item: PoolCandidate) => item.problem_id"
@@ -323,16 +350,6 @@ function goPrev(): void {
             </template>
           </LineList>
         </section>
-      </div>
-
-      <div class="mt-8 flex flex-wrap justify-start gap-2">
-        <Button type="button" :disabled="saving" @click="save">
-          <Loader2 v-if="saving" class="size-4 animate-spin" />
-          {{ t('action.save') }}
-        </Button>
-        <Button v-if="!embedded" type="button" variant="outline" @click="goPrev">
-          {{ t('contests.wizard.prev') }}
-        </Button>
       </div>
     </div>
   </div>

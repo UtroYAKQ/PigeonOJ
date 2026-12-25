@@ -114,7 +114,10 @@ const canOpenSubmissions = computed(
 const tab = computed(() => {
   const requested = route.query.tab
   if (requested === 'registrations' && canOpenRegistrations.value) return requested
-  if (requested === 'settings' && canPreEdit.value) return requested
+  if (canPreEdit.value) {
+    if (requested === 'settings') return 'basic'
+    if (requested === 'basic' || requested === 'problems') return requested
+  }
   if (requested === 'invite' && canOpenInvite.value) return requested
   if (requested === 'board' && canOpenBoard.value) return requested
   if (requested === 'submissions' && canOpenSubmissions.value) return requested
@@ -123,7 +126,7 @@ const tab = computed(() => {
 
 function changeTab(value: string | number): void {
   if (value === 'registrations' && !canOpenRegistrations.value) return
-  if (value === 'settings' && !canPreEdit.value) return
+  if ((value === 'basic' || value === 'problems') && !canPreEdit.value) return
   if (value === 'invite' && !canOpenInvite.value) return
   if (value === 'board' && !canOpenBoard.value) return
   if (value === 'submissions' && !canOpenSubmissions.value) return
@@ -379,7 +382,8 @@ watch([contestId, teamId], () => {
           <TabsTrigger v-if="canOpenSubmissions" value="submissions">
             {{ t('contests.detail.tabSubmissions') }}
           </TabsTrigger>
-          <TabsTrigger v-if="canPreEdit" value="settings">{{ t('contests.tools.editContest') }}</TabsTrigger>
+          <TabsTrigger v-if="canPreEdit" value="basic">{{ t('contests.wizard.basic') }}</TabsTrigger>
+          <TabsTrigger v-if="canPreEdit" value="problems">{{ t('contests.wizard.arrange') }}</TabsTrigger>
           <TabsTrigger v-if="canOpenInvite" value="invite">{{ t('contests.invite.link') }}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" class="mt-2.5 flex flex-col gap-3 lg:min-h-0">
@@ -477,19 +481,11 @@ watch([contestId, teamId], () => {
             :contest-id="contestId"
           />
         </TabsContent>
-        <TabsContent v-if="canPreEdit" value="settings" class="mt-2.5 min-h-0 flex-1 lg:overflow-y-auto">
-          <Tabs default-value="basic" class="min-w-0">
-            <TabsList>
-              <TabsTrigger value="basic">{{ t('contests.wizard.basic') }}</TabsTrigger>
-              <TabsTrigger value="problems">{{ t('contests.wizard.arrange') }}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="basic">
-              <AdminContestBasicView :key="contestId" embedded @saved="load" />
-            </TabsContent>
-            <TabsContent value="problems">
-              <AdminContestArrangeView :key="contestId" embedded @saved="load" />
-            </TabsContent>
-          </Tabs>
+        <TabsContent v-if="canPreEdit" value="basic" class="mt-2.5 min-h-0 flex-1 lg:overflow-y-auto">
+          <AdminContestBasicView :key="contestId" embedded @saved="load" />
+        </TabsContent>
+        <TabsContent v-if="canPreEdit" value="problems" class="mt-2.5 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+          <AdminContestArrangeView :key="contestId" embedded @saved="load" />
         </TabsContent>
       </Tabs>
     </template>

@@ -185,7 +185,7 @@ function setTime(key: ContestTimeKey, value: number | null): void {
           </p>
         </div>
 
-        <div class="grid gap-6" :class="infoGridClass">
+        <div class="grid items-start gap-6" :class="infoGridClass">
           <div v-if="showLogo" class="grid gap-2">
             <Label class="text-sm font-medium">{{ t('contests.list.logo') }}</Label>
             <div class="flex flex-wrap items-center gap-4">
@@ -222,9 +222,9 @@ function setTime(key: ContestTimeKey, value: number | null): void {
           </div>
 
           <div class="grid gap-2" :class="ruleColumnClass">
-            <Label class="text-sm font-medium">{{ t('contests.list.ruleType') }}</Label>
+            <Label class="h-5 text-sm font-medium">{{ t('contests.list.ruleType') }}</Label>
             <Select :model-value="form.rule_type" @update:model-value="setRuleType">
-              <SelectTrigger class="h-10 w-full text-sm">
+              <SelectTrigger class="h-9 w-full text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -238,7 +238,7 @@ function setTime(key: ContestTimeKey, value: number | null): void {
           </div>
 
           <div v-if="showFreeze" class="grid gap-2">
-            <div class="flex items-center gap-1.5">
+            <div class="flex h-5 items-center gap-1.5">
               <Label class="text-sm font-medium">{{ t('contests.list.freezeAt') }}</Label>
               <TooltipHint :text="t('contests.list.freezeHint')">
                 <span tabindex="0" class="inline-flex text-muted-foreground">

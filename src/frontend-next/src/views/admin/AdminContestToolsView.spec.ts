@@ -173,16 +173,19 @@ describe('AdminContestToolsView', () => {
     })
   })
 
-  it('offers settings inside the detail for a scheduled contest', async () => {
+  it('opens legacy settings on basic and exposes arrangement as a top-level tab', async () => {
     vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'scheduled' })
     route.query = { tab: 'settings' }
     await mount(async (host) => {
       expect(host.textContent).toContain('Embedded basic true')
+      expect(host.querySelectorAll('[role="tablist"]')).toHaveLength(1)
+      expect(host.textContent).not.toContain('contests.tools.editContest')
       const arrange = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
         .find((button) => button.textContent?.trim() === 'contests.wizard.arrange')
       expect(arrange).toBeTruthy()
       arrange?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       await vi.waitFor(() => expect(host.textContent).toContain('Embedded problems true'))
+      expect(route.query.tab).toBe('problems')
       expect(push).not.toHaveBeenCalled()
     })
   })

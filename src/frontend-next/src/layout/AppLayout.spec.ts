@@ -22,7 +22,7 @@ vi.mock('@/layout/AppSidebar.vue', () => ({
     props: ['groups', 'area', 'active', 'mobile'],
     emits: ['select', 'close', 'back'],
     setup(
-      props: { groups: Array<{ items: Array<{ key: string }> }> },
+      props: { groups: Array<{ items: Array<{ key: string; label: string }> }> },
       { emit }: { emit: (event: string, ...args: unknown[]) => void },
     ) {
       return () =>
@@ -30,7 +30,7 @@ vi.mock('@/layout/AppSidebar.vue', () => ({
           'div',
           props.groups.flatMap((group) =>
             group.items.map((item) =>
-              h('button', { 'data-nav': item.key, onClick: () => emit('select', item.key) }),
+              h('button', { 'data-nav': item.key, onClick: () => emit('select', item.key) }, item.label),
             ),
           ),
         )
@@ -118,13 +118,15 @@ describe('AppLayout', () => {
     unmount()
   })
 
-  it('发布公告只在后台侧栏显示', async () => {
+  it('后台侧栏显示系统通知和虚拟参赛', async () => {
     const front = mountLayout()
     expect(front.host.querySelector('[data-nav="/admin/announcements"]')).toBeNull()
     front.unmount()
     currentPath = '/admin/users'
     const admin = mountLayout()
     await nextTick()
+    expect(admin.host.querySelector('[data-nav="/admin/announcements"]')?.textContent).toBe('inbox.system')
+    expect(admin.host.querySelector('[data-nav="/admin/virtual-sessions"]')?.textContent).toBe('contests.virtual.title')
     admin.host.querySelector<HTMLButtonElement>('[data-nav="/admin/announcements"]')?.click()
     expect(push).toHaveBeenCalledWith('/admin/announcements')
     admin.unmount()

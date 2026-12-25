@@ -53,3 +53,9 @@ function onInput(event: Event): void {
     </button>
   </div>
 </template>
+
+<style scoped>
+input::-ms-reveal {
+  display: none;
+}
+</style>

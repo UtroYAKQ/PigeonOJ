@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import OverflowText from '@/components/common/OverflowText.vue'
-import { ref, watch } from 'vue'
+import { useRowReorder } from '@/composables/useRowReorder'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronUp, GripVertical, Trash2 } from '@lucide/vue'
 
@@ -48,49 +48,9 @@ const PAGE_SIZE = 20
 // 表头与题目行共用列定义，LineList 的最小宽度为标题保留空间。
 const gridColumns = { gridTemplateColumns: '56px minmax(0, 1fr) 72px 136px 104px' }
 
-/** 原生 HTML5 拖拽（零依赖）：拖起行半透明，目标行顶部插入线指示落点 */
-const dragIndex = ref<number | null>(null)
-const overIndex = ref<number | null>(null)
-
-function resetDrag(): void {
-  dragIndex.value = null
-  overIndex.value = null
-}
-
-function onDragStart(index: number, event: Event): void {
-  if (props.disabled) return
-  const dragEvent = event as DragEvent
-  dragIndex.value = index
-  if (dragEvent.dataTransfer) {
-    // dataTransfer 必须写入数据，否则 Firefox 不触发 dragover / drop
-    dragEvent.dataTransfer.effectAllowed = 'move'
-    dragEvent.dataTransfer.setData('text/plain', String(index))
-  }
-}
-
-function onDragOver(index: number, event: Event): void {
-  if (props.disabled || dragIndex.value === null) return
-  event.preventDefault()
-  const dragEvent = event as DragEvent
-  if (dragEvent.dataTransfer) dragEvent.dataTransfer.dropEffect = 'move'
-  if (overIndex.value !== index) overIndex.value = index
-}
-
-function onDrop(index: number): void {
-  if (props.disabled || dragIndex.value === null) {
-    resetDrag()
-    return
-  }
-  const from = dragIndex.value
-  resetDrag()
-  if (from !== index) emit('reorder', from, index)
-}
-
-watch(
+const { dragIndex, overIndex, resetDrag, onDragStart, onDragOver, onDrop } = useRowReorder(
   () => props.disabled,
-  (disabled) => {
-    if (disabled) resetDrag()
-  },
+  (from, to) => emit('reorder', from, to),
 )
 
 function limits(item: ProblemSetItem): string {
@@ -155,7 +115,7 @@ function difficulty(item: ProblemSetItem): string {
           <button
             v-if="previewable?.(item)"
             type="button"
-            class="min-w-0 truncate text-left text-[13px] font-medium text-foreground transition-colors hover:text-primary hover:underline"
+            class="min-w-0 truncate text-left text-[13px] font-medium text-foreground transition-colors hover:text-primary"
             @click.stop="emit('preview', item)"
           >
             <OverflowText :text="item.title" :focusable="false" />
