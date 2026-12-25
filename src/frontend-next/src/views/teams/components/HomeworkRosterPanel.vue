@@ -25,7 +25,7 @@ const props = defineProps<{
   loadMembers?: ReturnType<typeof homeworkApi>['members']
 }>()
 const { t } = useI18n()
-const tracks = useScoreboardTracks()
+const tracks = useScoreboardTracks(() => props.task.problems.length)
 const rows = ref<HomeworkStanding[]>([])
 const loading = ref(false)
 const failure = ref('')
@@ -183,6 +183,7 @@ const columns = computed<AppTableColumn<HomeworkStanding>[]>(() => [
     />
     <PaginatedTable
       :columns="columns"
+      :min-width="problemCount ? undefined : tracks.metadataMinWidth"
       :data="rows"
       :row-key="(row) => row.user_id"
       :loading="loading"

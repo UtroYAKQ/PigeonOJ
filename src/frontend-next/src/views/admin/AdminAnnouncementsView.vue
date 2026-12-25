@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { inbox } from '@/api/inbox'
 import PageShell from '@/components/common/PageShell.vue'
@@ -20,6 +20,7 @@ import { Eye, Megaphone, Send, Info, Loader2 } from '@lucide/vue'
 import { Label } from '@/components/ui/label'
 
 const { t } = useI18n()
+const formId = useId()
 const preview = ref(false)
 const busy = ref(false)
 const title = ref('')
@@ -51,10 +52,20 @@ async function publish() {
     fill
     class="overflow-hidden"
   >
+    <template #actions>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+        <span class="flex items-center gap-1.5 text-xs text-muted-foreground"
+          ><Info class="size-3.5 shrink-0" />{{ t('inbox.noRecall') }}</span
+        >
+        <Button type="submit" :form="formId" :disabled="!title.trim() || !content.trim() || preview || busy">
+          <Eye class="size-4" />{{ t('inbox.preview') }}
+        </Button>
+      </div>
+    </template>
     <div
       class="scrollbar-none -mx-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto overscroll-y-contain px-1 pb-1 pt-1 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-8"
     >
-      <form class="flex min-w-0 flex-col gap-4" @submit.prevent="toggle(true)">
+      <form :id="formId" class="flex min-w-0 flex-col gap-4" @submit.prevent="toggle(true)">
         <section class="flex flex-1 flex-col gap-4">
           <h2 class="border-b border-border pb-2 text-lg font-medium">{{ t('inbox.compose') }}</h2>
           <div class="grid gap-2">
@@ -96,14 +107,6 @@ async function publish() {
             />
           </div>
         </section>
-        <div class="flex flex-wrap items-center gap-3">
-          <Button type="submit" :disabled="!title.trim() || !content.trim() || busy"
-            ><Eye class="size-4" />{{ t('inbox.preview') }}</Button
-          >
-          <span class="flex items-center gap-1.5 text-xs text-muted-foreground"
-            ><Info class="size-3.5 shrink-0" />{{ t('inbox.noRecall') }}</span
-          >
-        </div>
       </form>
       <aside
         class="min-w-0 space-y-5 border-t border-border pt-4 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0"

@@ -4,15 +4,17 @@
  * 题目编排走独立的题单详情页（/admin/problem-sets/:id）。
  * 创建成功 → 跳题单详情；编辑成功 → 返回详情页。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
+import { Skeleton } from '@/components/ui/skeleton'
 
 import { createProblemSet, getProblemSet, updateProblemSet } from '@/api/problemSets'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -25,6 +27,7 @@ import {
 import { message } from '@/utils/feedback'
 import type { ProblemSetDetail } from '@/types'
 
+const formId = useId()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -32,7 +35,9 @@ const { t } = useI18n()
 /** 编辑模式：路由带 id */
 const setId = computed(() => (route.params.id ? String(route.params.id) : null))
 const isEdit = computed(() => setId.value !== null)
-const loading = ref(false)
+const loading = ref(isEdit.value)
+const canManage = ref(!isEdit.value)
+const baseline = ref('')
 const submitting = ref(false)
 
 const form = reactive({
@@ -40,6 +45,10 @@ const form = reactive({
   description: '',
   visibility: 'public' as 'public' | 'private',
 })
+
+const signature = () => JSON.stringify({ ...form, title: form.title.trim() })
+const dirty = computed(() => !isEdit.value || signature() !== baseline.value)
+const canSubmit = computed(() => canManage.value && !loading.value && !submitting.value && dirty.value)
 
 function onVisibilityChange(value: unknown): void {
   form.visibility = String(value) === 'private' ? 'private' : 'public'
@@ -50,10 +59,16 @@ onMounted(async () => {
   loading.value = true
   try {
     const detail: ProblemSetDetail = await getProblemSet(setId.value!)
+    canManage.value = detail.can_manage && !detail.team_id && !detail.org_id
+    if (!canManage.value) {
+      void router.push('/admin/problem-sets')
+      return
+    }
     form.title = detail.title
     form.description = detail.description ?? ''
     // 全站题单仅 public/private；团队分支值不会出现在管理端点，防御性兜底为 public
     form.visibility = detail.visibility === 'public' ? 'public' : 'private'
+    baseline.value = signature()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     void router.push('/admin/problem-sets')
@@ -63,11 +78,11 @@ onMounted(async () => {
 })
 
 async function submit(): Promise<void> {
+  if (!canSubmit.value) return
   if (!form.title.trim()) {
     message.warning(t('problemSets.list.titleRequired'))
     return
   }
-  if (submitting.value) return
   submitting.value = true
   try {
     if (isEdit.value) {
@@ -96,6 +111,7 @@ async function submit(): Promise<void> {
 }
 
 function cancel(): void {
+  if (submitting.value) return
   router.push(isEdit.value ? `/admin/problem-sets/${setId.value}` : '/admin/problem-sets')
 }
 </script>
@@ -109,6 +125,17 @@ function cancel(): void {
         </h1>
         <p class="mt-2 text-sm leading-5 text-muted-foreground">{{ t('problemSets.form.hint') }}</p>
       </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" :disabled="submitting" @click="cancel">
+          {{ t('action.cancel') }}
+        </Button>
+        <Skeleton v-if="loading" aria-hidden="true" class="h-9 w-14" />
+        <Button v-else-if="canManage" type="submit" :form="formId" :disabled="!canSubmit" :aria-busy="submitting">
+          <PageActionLabel :loading="submitting">
+            {{ isEdit ? t('action.save') : t('problemSets.form.createAction') }}
+          </PageActionLabel>
+        </Button>
+      </div>
     </header>
 
     <div class="my-5 h-px bg-border" role="separator" />
@@ -118,7 +145,7 @@ function cancel(): void {
     </div>
 
     <!-- 平铺无框表单：与新建题目页一致 -->
-    <form v-else class="space-y-8" @submit.prevent="submit">
+    <form v-else-if="canManage" :id="formId" class="space-y-8" @submit.prevent="submit">
       <section>
         <h2 class="text-lg font-medium">{{ t('problemSets.form.basicTitle') }}</h2>
         <p class="mt-1 text-sm leading-5 text-muted-foreground">
@@ -187,16 +214,6 @@ function cancel(): void {
           :placeholder="t('problemSets.form.descPlaceholder')"
         />
       </section>
-
-        <div class="flex flex-wrap justify-start gap-2 pt-2">
-        <Button type="submit" :disabled="submitting || loading">
-          <Loader2 v-if="submitting" class="size-4 animate-spin" />
-          {{ isEdit ? t('action.save') : t('problemSets.form.createAction') }}
-        </Button>
-        <Button type="button" variant="outline" :disabled="submitting" @click="cancel">
-          {{ t('action.cancel') }}
-        </Button>
-      </div>
     </form>
   </div>
 </template>

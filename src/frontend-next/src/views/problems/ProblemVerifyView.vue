@@ -19,6 +19,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
 import ProblemWorkbench from '@/components/problem/ProblemWorkbench.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { useCodeDraft } from '@/composables/useCodeDraft'
 import { useSelfTest } from '@/composables/useSelfTest'
@@ -32,7 +33,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 
-const loading = ref(false)
+const loading = ref(true)
 const problemId = String(route.params.id ?? route.params.problemId)
 /** 团队 / 组织上下文：跳转与评测结果均留在本上下文路由 */
 const teamId = route.params.teamId ? String(route.params.teamId) : null
@@ -89,7 +90,7 @@ const stateHint = computed(() => {
 })
 
 const publishBlocked = computed(
-  () => !detail.value?.is_verified || Boolean(detail.value?.needs_reverification),
+  () => !detail.value?.is_verified || Boolean(detail.value?.needs_reverification) || detail.value.status === 'published',
 )
 const publishHint = computed(() =>
   state.value === 'pending'
@@ -120,7 +121,7 @@ async function ensureSelfVerification(): Promise<void> {
 }
 
 async function onSubmit(): Promise<void> {
-  if (!code.value.trim() || submitting.value) return
+  if (!detail.value?.can_manage || !code.value.trim() || busy.value) return
   submitting.value = true
   try {
     await ensureSelfVerification()
@@ -138,6 +139,7 @@ async function onSubmit(): Promise<void> {
 }
 
 function runSelfTest(): void {
+  if (!detail.value?.can_manage || busy.value) return
   void doSelfTest({ language: language.value, code: code.value })
 }
 
@@ -148,17 +150,22 @@ const subsOpen = ref(false)
 const inviteOpen = ref(false)
 const publishing = ref(false)
 const applying = ref(false)
+const confirming = ref(false)
+const actionBusy = computed(() => submitting.value || publishing.value || applying.value || confirming.value || inviteOpen.value || selfTesting.value)
+const busy = computed(() => loading.value || actionBusy.value)
 
 async function onPublish(): Promise<void> {
-  const ok = await confirmDialog({
-    title: t('problems.detail.publish'),
-    content: t('problems.manage.publishConfirm'),
-    positiveText: t('problems.detail.publish'),
-    negativeText: t('action.cancel'),
-  })
-  if (!ok) return
-  publishing.value = true
+  if (!detail.value?.can_manage || publishBlocked.value || busy.value) return
+  confirming.value = true
   try {
+    const ok = await confirmDialog({
+      title: t('problems.detail.publish'),
+      content: t('problems.manage.publishConfirm'),
+      positiveText: t('problems.detail.publish'),
+      negativeText: t('action.cancel'),
+    })
+    if (!ok) return
+    publishing.value = true
 
     await publishProblem(problemId)
     message.success(t('problems.detail.publishSuccess'))
@@ -168,11 +175,13 @@ async function onPublish(): Promise<void> {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
     publishing.value = false
+    confirming.value = false
   }
 }
 
 /** 显式生效：把已通过验题的暂存集晋升为生效集（验题与晋升解耦） */
 async function onApply(): Promise<void> {
+  if (!detail.value?.can_manage || detail.value.case_status !== 'verified' || busy.value) return
   applying.value = true
   try {
     await applyTestCases(problemId)
@@ -193,7 +202,10 @@ async function loadExisting(): Promise<void> {
       : isTeam
         ? getTeamProblem(teamId!, problemId)
         : getProblem(problemId))
-    if (!loaded.can_manage) throw new Error(t('problems.create.noPermission'))
+    if (!loaded.can_manage) {
+      detail.value = null
+      throw new Error(t('problems.create.noPermission'))
+    }
     loaded.allowed_languages = loaded.pending_languages ?? loaded.allowed_languages
     if (!detail.value) restoreDraft(loaded.allowed_languages)
     detail.value = loaded
@@ -206,6 +218,7 @@ async function loadExisting(): Promise<void> {
 }
 
 function goPrev(): void {
+  if (!detail.value?.can_manage || busy.value) return
   void router.push(
     isOrg
       ? `/orgs/${orgId}/problems/${problemId}/edit/cases`
@@ -216,6 +229,7 @@ function goPrev(): void {
 }
 
 function cancelEdit(): void {
+  if (actionBusy.value) return
   // 未发布离开：草稿保留，可随时从管理工作台继续
   void router.push(isOrg ? `/orgs/${orgId}` : isTeam ? `/teams/${teamId}` : '/admin/problems')
 }
@@ -236,7 +250,7 @@ onMounted(() => {
           {{ t('problems.wizard.verifyPublish') }}
         </h1>
         <!-- 验题状态短标签：详情（通过时间 / 变更原因）收进悬停提示 -->
-        <TooltipHint :text="stateHint">
+        <TooltipHint v-if="detail" :text="stateHint">
           <ToneBadge
             v-if="state !== 'unverified'"
             :tone="state === 'verified' ? 'success' : state === 'pending' ? 'info' : 'warning'"
@@ -246,47 +260,39 @@ onMounted(() => {
         </TooltipHint>
       </div>
 
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <Button variant="outline" :disabled="loading" @click="goPrev">
-          {{ t('problems.wizard.prev') }}
-        </Button>
-        <Button variant="ghost" @click="cancelEdit">{{ t('action.cancel') }}</Button>
-        <Button variant="outline" :disabled="loading" @click="inviteOpen = true">
-          <KeyRound class="size-4" />
-          {{ t('problems.manage.inviteVerify') }}
-        </Button>
-
-        <!-- 已验证的暂存测试点：显式生效入口（点了保存才晋升，验题与晋升解耦） -->
-        <Button
-          v-if="detail?.case_status === 'verified'"
-          :variant="state === 'pending' ? 'default' : 'outline'"
-          :disabled="applying"
-          @click="onApply"
-        >
-          <Loader2 v-if="applying" class="size-4 animate-spin" />
-          {{ t('problems.manage.applyStaged') }}
-        </Button>
-
-        <!-- 已发布题目无发布动作（重新发布场景走重新验题 → 门禁自动恢复按钮） -->
-        <TooltipHint
-          v-if="detail?.status !== 'published'"
-          :text="publishHint"
-          :disabled="!publishBlocked"
-        >
-          <!-- span 作为触发器：禁用态按钮不派发指针事件，直接包 Button 会让提示失效 -->
-          <span class="inline-flex">
-            <Button :disabled="publishBlocked || loading || publishing" @click="onPublish">
-              <Loader2 v-if="publishing" class="size-4 animate-spin" />
-              {{ t('problems.detail.publish') }}
-            </Button>
-          </span>
-        </TooltipHint>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" :disabled="actionBusy" @click="cancelEdit">{{ t('action.cancel') }}</Button>
+        <div v-if="loading && !detail" aria-hidden="true" class="h-9 w-64 animate-pulse rounded-md bg-muted" />
+        <template v-else-if="detail?.can_manage">
+          <Button variant="outline" :disabled="busy" @click="goPrev">
+            {{ t('problems.wizard.prev') }}
+          </Button>
+          <Button variant="outline" :disabled="busy" @click="inviteOpen = true">
+            <KeyRound class="size-4" />
+            {{ t('problems.manage.inviteVerify') }}
+          </Button>
+          <Button
+            variant="outline"
+            :disabled="busy || detail.case_status !== 'verified'"
+            :aria-busy="applying"
+            @click="onApply"
+          >
+            <PageActionLabel :loading="applying">{{ t('problems.manage.applyStaged') }}</PageActionLabel>
+          </Button>
+          <TooltipHint :text="publishHint" :disabled="!publishBlocked || detail.status === 'published'">
+            <span class="inline-flex">
+              <Button :disabled="publishBlocked || busy" :aria-busy="publishing" @click="onPublish">
+                <PageActionLabel :loading="publishing">{{ t('problems.detail.publish') }}</PageActionLabel>
+              </Button>
+            </span>
+          </TooltipHint>
+        </template>
       </div>
     </header>
 
     <div class="my-5 h-px shrink-0 bg-border" role="separator" />
 
-    <div v-if="loading" class="list-empty" role="status">
+    <div v-if="loading && !detail" class="list-empty" role="status">
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
@@ -299,7 +305,7 @@ onMounted(() => {
       v-model:self-test-input="selfTestInput"
       :problem="detail"
       :submitting="submitting"
-      :submit-disabled="!code.trim()"
+      :submit-disabled="!code.trim() || busy"
       :self-testing="selfTesting"
       :self-test-result="selfTestResult"
       :show-solution="false"

@@ -1,6 +1,6 @@
 import { createApp, h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getEditorial, getSolution } from '@/api/community'
+import { getEditorial, getSolution, updateSolution } from '@/api/community'
 import SolutionEditorView from './SolutionEditorView.vue'
 
 const { route, replace } = vi.hoisted(() => ({
@@ -41,7 +41,7 @@ describe('solution editor' , () => {
     const element = mount()
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/contests/c1/problems/p1/solutions'))
     expect(element.querySelector('textarea')).toBeNull()
-    expect(element.querySelector('button')?.hasAttribute('disabled')).toBe(true)
+    expect(element.querySelector('button')).toBeNull()
   })
 
   it('a directly authorized user can open the editor', async () => {
@@ -50,6 +50,24 @@ describe('solution editor' , () => {
     await vi.waitFor(() => expect(element.querySelector('textarea')).toBeTruthy())
     expect(element.querySelector('button')?.hasAttribute('disabled')).toBe(false)
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('authorized existing solution disables unchanged save and re-enables after editing', async () => {
+    route.params.solutionId = 's1'
+    vi.mocked(getSolution).mockResolvedValue({ can_edit: true, title: 'Existing', content: 'Markdown' } as never)
+    const element = mount()
+    await vi.waitFor(() => expect(element.querySelector('textarea')).not.toBeNull())
+    const button = element.querySelector('button')!
+    expect(button.disabled).toBe(true)
+    button.click()
+    expect(updateSolution).not.toHaveBeenCalled()
+    const input = element.querySelector<HTMLInputElement>('#solution-title')!
+    input.value = 'Changed'
+    input.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    input.value = 'Existing'
+    input.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(button.disabled).toBe(true))
   })
 
   it('team edit URLs remain read-only', async () => {

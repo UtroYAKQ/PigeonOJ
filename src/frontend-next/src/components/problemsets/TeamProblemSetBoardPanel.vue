@@ -18,11 +18,11 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const tracks = useScoreboardTracks()
 
 const PAGE_SIZE = 20
 
 const board = ref<TeamSetBoard | null>(null)
+const tracks = useScoreboardTracks(() => board.value?.problems.length ?? 0)
 const loading = ref(false)
 const page = ref(1)
 
@@ -104,6 +104,7 @@ watch(
 
     <PaginatedTable
       :columns="columns"
+      :min-width="board?.problems.length ? undefined : tracks.setMetadataMinWidth"
       :data="board?.rows ?? []"
       :loading="loading"
       :total="board?.total ?? 0"

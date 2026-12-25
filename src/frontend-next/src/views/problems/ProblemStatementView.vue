@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { ProblemLanguage } from '@/types'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { message } from '@/utils/feedback'
@@ -36,7 +37,8 @@ const isOrg = computed(() => orgId.value !== null)
 const saving = ref(false)
 /** 当前触发的保存动作：把加载指示器挂在被点击的按钮上，而非固定挂在「下一步」 */
 const savingAction = ref<'next' | 'exit' | null>(null)
-const loading = ref(false)
+const loading = ref(isEdit.value)
+const allowed = ref(!isEdit.value)
 const tagOptions = ref<ProblemTagItem[]>([])
 const noteDefaultOpen = ref(false)
 const solutionDefaultOpen = ref(false)
@@ -112,6 +114,7 @@ async function loadExisting(): Promise<void> {
     if (form.note) noteDefaultOpen.value = true
     if (form.solution) solutionDefaultOpen.value = true
     baseline = buildPayload()
+    allowed.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
     void router.push(isOrg.value ? `/orgs/${orgId.value}` : '/admin/problems')
@@ -156,7 +159,7 @@ function buildPayload(): ProblemEditPayload {
     // 空字符串 = 清空说明（后端 PUT 语义："" 置 NULL）
     note: form.note,
     solution: form.solution || null,
-    tags: form.tags,
+    tags: [...form.tags],
     // 组织题 visibility 恒 org_visible，由服务端强制，不可显式提交
     visibility:
       isOrg.value || form.visibility === 'org_visible' ? undefined : form.visibility,
@@ -202,7 +205,7 @@ function buildEditPatch(current: ProblemEditPayload): ProblemEditPayload {
 
 /** 持久化题面（新建则先建草稿），成功返回题目 id，失败返回 null */
 async function persist(action: 'next' | 'exit'): Promise<string | null> {
-  if (!validate()) return null
+  if (!allowed.value || loading.value || saving.value || !validate()) return null
   saving.value = true
   savingAction.value = action
   try {
@@ -263,15 +266,20 @@ onMounted(() => {
           {{ isEdit ? t('problems.create.editTitle') : t('problems.create.title') }}
         </h1>
       </div>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="ghost" :disabled="saving || loading" @click="saveAndExit">
-          <Loader2 v-if="savingAction === 'exit'" class="size-4 animate-spin" />
-          {{ t('problems.wizard.saveExit') }}
-        </Button>
-        <Button type="button" :disabled="saving || loading" @click="goNext">
-          <Loader2 v-if="savingAction === 'next'" class="size-4 animate-spin" />
-          {{ t('problems.wizard.next') }}
-        </Button>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div v-if="loading" aria-hidden="true" class="h-9 w-44 animate-pulse rounded-md bg-muted" />
+        <template v-else-if="allowed">
+          <Button type="button" variant="ghost" :disabled="saving || loading" :aria-busy="savingAction === 'exit'" @click="saveAndExit">
+            <PageActionLabel :loading="savingAction === 'exit'">
+              {{ t('problems.wizard.saveExit') }}
+            </PageActionLabel>
+          </Button>
+          <Button type="button" :disabled="saving || loading" :aria-busy="savingAction === 'next'" @click="goNext">
+            <PageActionLabel :loading="savingAction === 'next'">
+              {{ t('problems.wizard.next') }}
+            </PageActionLabel>
+          </Button>
+        </template>
       </div>
     </header>
 
@@ -281,7 +289,7 @@ onMounted(() => {
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <form v-else class="space-y-8" @submit.prevent="goNext">
+    <form v-else-if="allowed" class="space-y-8" @submit.prevent="goNext">
       <section>
         <h2 class="text-lg font-medium">{{ t('problems.create.sectionBasic') }}</h2>
         <p class="mt-1 text-sm leading-5 text-muted-foreground">

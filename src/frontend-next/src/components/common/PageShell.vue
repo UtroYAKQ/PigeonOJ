@@ -35,7 +35,7 @@ withDefaults(
             {{ description }}
           </p>
         </div>
-        <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 md:justify-end">
+        <div v-if="$slots.actions" class="ml-auto flex flex-wrap items-center justify-end gap-2">
           <slot name="actions" />
         </div>
       </header>

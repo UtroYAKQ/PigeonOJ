@@ -41,12 +41,12 @@ const schedule = computed(() => {
         <FileText class="size-4 text-muted-foreground" />
         {{ t('contests.detail.about') }}
       </h2>
-      <div class="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-auto">
-        <MarkdownView v-if="detail.description" :source="detail.description" />
-        <p v-else class="py-6 text-center text-[13px] text-muted-foreground">
-          {{ t('contests.detail.noDescription') }}
-        </p>
+      <div v-if="detail.description?.trim()" class="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-auto">
+        <MarkdownView :source="detail.description" />
       </div>
+      <p v-else class="mt-3 flex flex-1 items-center justify-center py-6 text-center text-[13px] text-muted-foreground">
+        {{ t('contests.detail.noDescription') }}
+      </p>
     </Card>
 
     <div class="flex min-h-0 flex-col gap-3">

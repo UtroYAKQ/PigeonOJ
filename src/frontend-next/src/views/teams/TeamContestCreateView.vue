@@ -4,7 +4,7 @@
  * （contest_type='team'）；创建成功进入比赛编辑页编排题目。
  * 字段区与后台创建共用 ContestBasicFields，仅在页面壳、权限与提交动作上不同。
  */
-import { reactive, ref } from 'vue'
+import { reactive, ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, RefreshCw } from '@lucide/vue'
@@ -17,15 +17,19 @@ import {
   validateContestTimes,
 } from '@/components/contests/contest-form'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import { message } from '@/utils/feedback'
 import { useTeamAdminGate } from './useTeamAdminGate'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const formId = useId()
 
 const teamId = String(route.params.teamId)
 const {
+  team,
   allowed,
   loading: gateLoading,
   failed,
@@ -41,7 +45,7 @@ function backToTeam(): void {
 }
 
 async function submit(): Promise<void> {
-  if (submitting.value) return
+  if (submitting.value || gateLoading.value || !allowed.value || failed.value || team.value?.status !== 'active') return
   if (!form.title.trim()) {
     message.warning(t('teams.space.contestTitleRequired'))
     return
@@ -86,6 +90,15 @@ async function submit(): Promise<void> {
           {{ t('teams.space.contestArrangeHint') }}
         </p>
       </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" :disabled="submitting" @click="backToTeam">
+          {{ t('action.cancel') }}
+        </Button>
+        <Skeleton v-if="gateLoading" aria-hidden="true" class="h-9 w-28" />
+        <Button v-else-if="allowed && !failed" type="submit" :form="formId" :disabled="submitting || team?.status !== 'active'" :aria-busy="submitting">
+          <PageActionLabel :loading="submitting">{{ t('contests.wizard.next') }}</PageActionLabel>
+        </Button>
+      </div>
     </header>
 
     <div class="my-5 h-px bg-border" role="separator" />
@@ -101,14 +114,11 @@ async function submit(): Promise<void> {
             <RefreshCw class="size-3.5" />
             {{ t('action.refresh') }}
           </Button>
-          <Button variant="outline" size="sm" @click="backToTeam">
-            {{ t('contests.list.backToTeam') }}
-          </Button>
         </template>
       </ErrorState>
     </div>
 
-    <form v-else class="space-y-8" @submit.prevent="submit">
+    <form v-else :id="formId" class="space-y-8" @submit.prevent="submit">
       <ContestBasicFields
         :form="form"
         id-prefix="team-contest"
@@ -122,16 +132,6 @@ async function submit(): Promise<void> {
       <p v-if="form.visibility === 'unlisted'" class="text-sm text-muted-foreground">
         {{ t('contests.invite.saveFirst') }}
       </p>
-
-      <div class="flex flex-wrap justify-start gap-2 pt-2">
-        <Button type="submit" :disabled="submitting || gateLoading">
-          <Loader2 v-if="submitting" class="size-4 animate-spin" />
-          {{ t('action.save') }}
-        </Button>
-        <Button type="button" variant="outline" :disabled="submitting" @click="backToTeam">
-          {{ t('action.cancel') }}
-        </Button>
-      </div>
     </form>
   </div>
 </template>

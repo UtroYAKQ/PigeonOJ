@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from '@lucide/vue'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
+import ContestManagementSkeleton from './contest-components/ContestManagementSkeleton.vue'
 
 import { createContest, getContest, updateContest } from '@/api/contests'
 import { createTeamContest, getTeamContest, updateTeamContest } from '@/api/teams'
@@ -16,12 +18,13 @@ import { Button } from '@/components/ui/button'
 import { message } from '@/utils/feedback'
 import type { ContestCreatePayload } from '@/types'
 
-const props = defineProps<{ embedded?: boolean }>()
-const emit = defineEmits<{ saved: [] }>()
+const props = defineProps<{ embedded?: boolean; busy?: boolean }>()
+const emit = defineEmits<{ saved: []; 'update:saving': [value: boolean] }>()
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const formId = useId()
 
 const editingId = computed(() => (route.params.cid ? String(route.params.cid) : null))
 const teamId = computed(() => (route.params.teamId ? String(route.params.teamId) : null))
@@ -33,11 +36,39 @@ function arrangePath(id: string): string {
     : `/admin/contests/${id}/edit/problems`
 }
 
-const loading = ref(false)
+const loading = ref(Boolean(editingId.value))
 const saving = ref(false)
 const identifierLocked = ref(false)
+const canManage = ref(!editingId.value)
+const stageEditable = ref(!editingId.value)
+const loadFailed = ref(false)
+const editable = computed(() => canManage.value && stageEditable.value && !loading.value && !loadFailed.value)
+watch(saving, (value) => emit('update:saving', value), { flush: 'sync' })
 
 const form = reactive(createContestBasicForm())
+const baseline = ref('')
+function formPayload(): ContestCreatePayload | null {
+  const title = form.title.trim()
+  if (!title || validateContestTimes(form, { checkFreeze: true })) return null
+  return {
+    title,
+    identifier_prompt: form.identifierPrompt,
+    description: form.description || null,
+    logo: form.logo || null,
+    rule_type: form.rule_type,
+    visibility: form.visibility,
+    start_time: new Date(form.start!).toISOString(),
+    end_time: new Date(form.end!).toISOString(),
+    register_start_time: new Date(form.regStart!).toISOString(),
+    register_end_time: new Date(form.regEnd!).toISOString(),
+    // 封榜时间：null = 不封榜（清空选择器即取消封榜）
+    freeze_time: form.freezeAt == null ? null : new Date(form.freezeAt).toISOString(),
+  }
+}
+
+const payload = computed(formPayload)
+const canSave = computed(() => editable.value && !saving.value && !props.busy && payload.value !== null
+  && (!props.embedded || JSON.stringify(payload.value) !== baseline.value))
 
 onMounted(async () => {
   if (!editingId.value) return
@@ -46,6 +77,8 @@ onMounted(async () => {
     const detail = await (teamId.value
       ? getTeamContest(teamId.value, editingId.value)
       : getContest(editingId.value))
+    canManage.value = detail.can_manage
+    stageEditable.value = detail.status === 'scheduled'
     identifierLocked.value = detail.registered_count > 0
     Object.assign(form, {
       identifierPrompt: detail.identifier_prompt ?? null,
@@ -60,7 +93,9 @@ onMounted(async () => {
       regEnd: new Date(detail.register_end_time).getTime(),
       freezeAt: detail.freeze_time ? new Date(detail.freeze_time).getTime() : null,
     } satisfies Partial<ContestBasicFormState>)
+    baseline.value = JSON.stringify(formPayload())
   } catch (error) {
+    loadFailed.value = true
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     void router.push(listPath.value)
   } finally {
@@ -70,35 +105,10 @@ onMounted(async () => {
 
 /** 保存并下一步：持久化比赛（新建则先创建），成功后进入编排题目页 */
 async function goNext(): Promise<void> {
-  if (saving.value) return
-  const title = form.title.trim()
-  if (!title) {
-    message.error(t('contests.list.titleRequired'))
-    return
-  }
-  const timeError = validateContestTimes(form, { checkFreeze: true })
-  if (timeError) {
-    message.error(t(timeError))
-    return
-  }
-
+  const body = payload.value
+  if (!canSave.value || body === null) return
   saving.value = true
   try {
-    const body: ContestCreatePayload = {
-      title,
-      identifier_prompt: form.identifierPrompt,
-      description: form.description || null,
-      logo: form.logo || null,
-      rule_type: form.rule_type,
-      visibility: form.visibility,
-      start_time: new Date(form.start!).toISOString(),
-      end_time: new Date(form.end!).toISOString(),
-      register_start_time: new Date(form.regStart!).toISOString(),
-      register_end_time: new Date(form.regEnd!).toISOString(),
-      // 封榜时间：null = 不封榜（清空选择器即取消封榜）
-      freeze_time: form.freezeAt == null ? null : new Date(form.freezeAt).toISOString(),
-    }
-
     let targetId: string
     if (editingId.value) {
       targetId = editingId.value
@@ -112,6 +122,7 @@ async function goNext(): Promise<void> {
       targetId = created.id
     }
 
+    baseline.value = JSON.stringify(body)
     message.success(t('common.success'))
     if (props.embedded) {
       emit('saved')
@@ -129,6 +140,7 @@ async function goNext(): Promise<void> {
 }
 
 function cancelWizard(): void {
+  if (saving.value) return
   void router.push(listPath.value)
 }
 </script>
@@ -141,14 +153,21 @@ function cancelWizard(): void {
         {{ editingId ? t('contests.list.editTitle') : t('contests.list.createTitle') }}
       </h1>
       <span class="text-[12px] font-medium text-muted-foreground">1 / 2</span>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" :disabled="saving" @click="cancelWizard">
+          {{ t('action.cancel') }}
+        </Button>
+        <Skeleton v-if="loading" class="h-9 w-20" />
+        <Button v-else-if="canManage" type="submit" :form="formId" :disabled="!canSave" :aria-busy="saving">
+          <PageActionLabel :loading="saving">{{ t('contests.wizard.next') }}</PageActionLabel>
+        </Button>
+      </div>
     </header>
 
-    <div v-if="loading" class="list-empty" role="status">
-      <Loader2 class="size-6 animate-spin text-muted-foreground" />
-    </div>
+    <ContestManagementSkeleton v-if="loading" variant="form" :embedded="embedded" />
 
     <!-- 无卡片表单：分区标题 + 细分隔线 + 字段说明，仿 shadcn 设置页 -->
-    <form v-else class="mt-5 space-y-8" @submit.prevent="goNext">
+    <form v-else-if="!loadFailed" :id="formId" class="mt-5 space-y-8" @submit.prevent="goNext">
       <ContestBasicFields
         :form="form"
         :identifier-locked="identifierLocked"
@@ -156,17 +175,13 @@ function cancelWizard(): void {
         :title-hint="t('contests.wizard.titleHint')"
         :rule-hint="t('contests.wizard.ruleHint')"
         :time-hint="t('contests.wizard.timeHint')"
-      />
-
-      <div class="flex flex-wrap justify-start gap-2 pt-2">
-        <Button type="submit" :disabled="saving || loading">
-          <Loader2 v-if="saving" class="size-4 animate-spin" />
-          {{ t(embedded ? 'action.save' : 'contests.wizard.next') }}
-        </Button>
-        <Button v-if="!embedded" type="button" variant="outline" @click="cancelWizard">
-          {{ t('action.cancel') }}
-        </Button>
-      </div>
+      >
+        <template v-if="embedded" #actions>
+          <Button v-if="canManage" class="ml-auto" type="submit" :disabled="!canSave" :aria-busy="saving">
+            <PageActionLabel :loading="saving">{{ t('action.save') }}</PageActionLabel>
+          </Button>
+        </template>
+      </ContestBasicFields>
     </form>
 
     <p

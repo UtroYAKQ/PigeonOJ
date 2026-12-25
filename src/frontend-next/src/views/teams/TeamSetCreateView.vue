@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import OverflowText from '@/components/common/OverflowText.vue'
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Plus, RefreshCw, Trash2 } from '@lucide/vue'
@@ -21,26 +21,55 @@ import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 
 import ProblemPicker from '@/components/problemsets/ProblemPicker.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { message } from '@/utils/feedback'
 import type { PageResult, ProblemSummary } from '@/types'
+import { getOrg } from '@/api/orgs'
+import { ApiError } from '@/api/http'
+import { useUserStore } from '@/stores/user'
+import type { OrgDetail } from '@/types'
 import { useTeamAdminGate } from './useTeamAdminGate'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const formId = useId()
 
 const teamId = computed(() => (route.params.teamId ? String(route.params.teamId) : ''))
 const orgId = computed(() => (route.params.orgId ? String(route.params.orgId) : null))
-const {
-  allowed,
-  loading: gateLoading,
-  failed,
-  forbidden,
-  load: reloadGate,
-} = useTeamAdminGate(teamId.value)
+const teamGate = useTeamAdminGate(teamId.value)
+const user = useUserStore()
+const org = ref<OrgDetail | null>(null)
+const orgLoading = ref(Boolean(orgId.value))
+const orgFailed = ref(false)
+const orgForbidden = ref(false)
+const allowed = computed(() => orgId.value
+  ? Boolean(org.value && (user.isAdmin || org.value.my_role === 'admin'))
+  : teamGate.allowed.value)
+const gateLoading = computed(() => orgId.value ? orgLoading.value : teamGate.loading.value)
+const failed = computed(() => orgId.value ? orgFailed.value : teamGate.failed.value)
+const forbidden = computed(() => orgId.value ? orgForbidden.value : teamGate.forbidden.value)
+const active = computed(() => orgId.value ? org.value?.status === 'active' : teamGate.team.value?.status === 'active')
+async function reloadGate(): Promise<void> {
+  if (!orgId.value) { await teamGate.load(); return }
+  orgLoading.value = true
+  try {
+    org.value = await getOrg(orgId.value)
+    orgFailed.value = false
+    orgForbidden.value = false
+  } catch (error) {
+    org.value = null
+    orgFailed.value = true
+    orgForbidden.value = error instanceof ApiError && error.code === 2003
+  } finally {
+    orgLoading.value = false
+  }
+}
+onMounted(() => { if (orgId.value) void reloadGate() })
 
 const submitting = ref(false)
 const form = reactive({ title: '', description: '' })
@@ -85,12 +114,8 @@ function backToParent(): void {
   void router.replace(`/teams/${teamId.value}`)
 }
 
-async function retryGate(): Promise<void> {
-  await reloadGate()
-}
-
 async function submitCreate(): Promise<void> {
-  if (submitting.value) return
+  if (submitting.value || gateLoading.value || !allowed.value || failed.value || !active.value) return
   if (!form.title.trim()) {
     message.warning(t('teams.space.setTitleRequired'))
     return
@@ -120,7 +145,7 @@ async function submitCreate(): Promise<void> {
       }
     }
     message.success(t('teams.space.setCreated'))
-    void router.replace(
+    await router.replace(
       orgId.value
         ? `/orgs/${orgId.value}/sets/${created.id}`
         : `/teams/${teamId.value}`,
@@ -144,6 +169,15 @@ async function submitCreate(): Promise<void> {
           {{ orgId ? t('orgs.sets.basicHint') : t('teams.space.setBasicHint') }}
         </p>
       </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" :disabled="submitting" @click="backToParent">
+          {{ t('action.cancel') }}
+        </Button>
+        <Skeleton v-if="gateLoading" aria-hidden="true" class="h-9 w-14" />
+        <Button v-else-if="allowed && !failed" type="submit" :form="formId" :disabled="submitting || !active" :aria-busy="submitting">
+          <PageActionLabel :loading="submitting">{{ t('action.save') }}</PageActionLabel>
+        </Button>
+      </div>
     </header>
 
     <div class="my-5 h-px bg-border" role="separator" />
@@ -155,18 +189,15 @@ async function submitCreate(): Promise<void> {
     <Card v-else-if="!allowed || failed" class="list-empty">
       <ErrorState :message="forbidden ? t('teams.detail.forbidden') : t('teams.detail.loadFailed')">
         <template #actions>
-          <Button v-if="failed" variant="outline" size="sm" @click="retryGate">
+          <Button v-if="failed" variant="outline" size="sm" @click="reloadGate">
             <RefreshCw class="size-3.5" />
             {{ t('action.refresh') }}
-          </Button>
-          <Button variant="outline" size="sm" @click="backToParent">
-            {{ orgId ? t('action.cancel') : t('contests.list.backToTeam') }}
           </Button>
         </template>
       </ErrorState>
     </Card>
 
-    <form v-else class="space-y-8" @submit.prevent="submitCreate">
+    <form v-else :id="formId" class="space-y-8" @submit.prevent="submitCreate">
       <section>
         <h2 class="text-lg font-medium">{{ t('problemSets.form.basicTitle') }}</h2>
         <p class="mt-1 text-sm leading-5 text-muted-foreground">
@@ -247,16 +278,6 @@ async function submitCreate(): Promise<void> {
             :placeholder="t('problemSets.form.descPlaceholder')"
           />
         </section>
-
-        <div class="flex flex-wrap justify-start gap-2 pt-2">
-          <Button type="submit" :disabled="submitting || gateLoading">
-            <Loader2 v-if="submitting" class="size-4 animate-spin" />
-            {{ t('action.save') }}
-          </Button>
-          <Button type="button" variant="outline" :disabled="submitting" @click="backToParent">
-            {{ t('action.cancel') }}
-          </Button>
-        </div>
       </form>
 
       <ProblemPicker

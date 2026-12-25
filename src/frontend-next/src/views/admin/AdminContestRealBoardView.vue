@@ -7,7 +7,8 @@ import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, Loader2 } from '@lucide/vue'
+import ContestManagementSkeleton from './contest-components/ContestManagementSkeleton.vue'
+import { ArrowLeft } from '@lucide/vue'
 
 import { contextRoot } from '@/router/contextNavigation'
 import { getContest } from '@/api/contests'
@@ -76,9 +77,9 @@ onMounted(load)
         :show-me="false"
       />
     </div>
+    <ContestManagementSkeleton v-else-if="loading" variant="board" />
     <div v-else class="grid flex-1 place-items-center">
-      <Loader2 v-if="loading" class="size-6 animate-spin text-muted-foreground" />
-      <span v-else class="text-[13px] text-muted-foreground">{{ t('common.loadFailed') }}</span>
+      <span class="text-[13px] text-muted-foreground">{{ t('common.loadFailed') }}</span>
     </div>
   </WorkbenchShell>
 </template>

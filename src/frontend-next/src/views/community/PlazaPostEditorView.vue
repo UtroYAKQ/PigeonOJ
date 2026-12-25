@@ -9,6 +9,7 @@ import InlineNotice from '@/components/common/InlineNotice.vue'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUserStore } from '@/stores/user'
@@ -22,13 +23,16 @@ const userStore = useUserStore()
 
 const shareId = route.params.id ? String(route.params.id) : null
 const isEdit = computed(() => shareId !== null)
-const loading = ref(false)
+const loading = ref(isEdit.value)
+const allowed = ref(!isEdit.value)
 const saving = ref(false)
 const removed = ref(false)
 const form = reactive({
   title: '',
   description: '',
 })
+const baseline = ref<{ title: string; description: string } | null>(null)
+const unchanged = computed(() => baseline.value !== null && form.title.trim() === baseline.value.title && form.description.trim() === baseline.value.description)
 
 async function loadExisting(): Promise<void> {
   if (!shareId) return
@@ -43,6 +47,8 @@ async function loadExisting(): Promise<void> {
     form.title = share.title
     form.description = share.description ?? ''
     removed.value = share.status === 'removed'
+    baseline.value = { title: form.title.trim(), description: form.description.trim() }
+    allowed.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     void router.replace(postFallback(route))
@@ -52,6 +58,7 @@ async function loadExisting(): Promise<void> {
 }
 
 async function submit(): Promise<void> {
+  if (!allowed.value || loading.value || saving.value || unchanged.value) return
   if (!form.title.trim()) {
     message.warning(t('plaza.titleRequired'))
     return
@@ -94,9 +101,9 @@ onMounted(loadExisting)
       </h1>
     </template>
     <template #actions>
-      <Button size="sm" :disabled="saving || loading || removed" @click="submit">
-        <Loader2 v-if="saving" class="size-4 animate-spin" />
-        {{ isEdit ? t('plaza.save') : t('plaza.publish') }}
+      <div v-if="loading" aria-hidden="true" class="h-9 w-20 animate-pulse rounded-md bg-muted" />
+      <Button v-else-if="allowed" :disabled="saving || removed || unchanged" :aria-busy="saving" @click="submit">
+        <PageActionLabel :loading="saving">{{ isEdit ? t('plaza.save') : t('plaza.publish') }}</PageActionLabel>
       </Button>
     </template>
 
@@ -104,7 +111,7 @@ onMounted(loadExisting)
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <div v-else class="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
+    <div v-else-if="allowed" class="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
       <InlineNotice v-if="removed" tone="warning" class="shrink-0">
         {{ t('plaza.removedLocked') }}
       </InlineNotice>

@@ -5,10 +5,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
-import { ArrowDown, ArrowUp, GripVertical, Loader2, Plus, Search, Trash } from '@lucide/vue'
+import { ArrowDown, ArrowUp, GripVertical, Plus, Search, Trash } from '@lucide/vue'
 
 import { getContest, searchContestProblems, updateContest } from '@/api/contests'
 import { getTeamContest, searchTeamContestProblems, updateTeamContest } from '@/api/teams'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import LineList from '@/components/common/LineList.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,8 +23,8 @@ interface PoolCandidate {
   difficulty: number | null
 }
 
-const props = defineProps<{ embedded?: boolean }>()
-const emit = defineEmits<{ saved: [] }>()
+const props = defineProps<{ embedded?: boolean; busy?: boolean }>()
+const emit = defineEmits<{ saved: []; 'update:saving': [value: boolean] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -37,12 +39,25 @@ const basicPath = computed(() =>
     : `/admin/contests/${contestId.value}/edit/basic`,
 )
 
-const loading = ref(false)
+const loading = ref(true)
 const saving = ref(false)
+const canManage = ref(false)
+const stageEditable = ref(false)
+const loadFailed = ref(false)
+const canEdit = computed(() => canManage.value && stageEditable.value && !loading.value && !saving.value && !props.busy && !loadFailed.value)
+watch(saving, (value) => emit('update:saving', value), { flush: 'sync' })
 const contestTitle = ref('')
 /** IOI 赛制才需要逐题分值（ACM 全部测试点通过才有分，无单题分值概念） */
 const isIOI = ref(false)
 const draftProblems = ref<ContestProblemItem[]>([])
+const baseline = ref('')
+const payload = computed(() => ({
+  problems: draftProblems.value.map((item) => ({
+    problem_id: item.problem_id,
+    score: item.score,
+  })),
+}))
+const canSave = computed(() => canEdit.value && (!props.embedded || JSON.stringify(payload.value) !== baseline.value))
 
 const poolKeyword = ref('')
 const poolLoading = ref(false)
@@ -56,23 +71,27 @@ function contestDetail() {
 }
 
 onMounted(async () => {
-  loading.value = true
   try {
     const detail = await contestDetail()
+    canManage.value = detail.can_manage
+    stageEditable.value = detail.status === 'scheduled'
     contestTitle.value = detail.title
     isIOI.value = detail.rule_type === 'IOI'
     draftProblems.value = detail.problems.map((item) => ({ ...item }))
+    baseline.value = JSON.stringify(payload.value)
   } catch (error) {
+    loadFailed.value = true
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     void router.push(listPath.value)
     return
   } finally {
     loading.value = false
   }
-  void searchPool('')
+  if (canEdit.value) void searchPool('')
 })
 
 async function searchPool(keyword: string, page = 1): Promise<void> {
+  if (!canEdit.value) return
   poolPage.value = page
   poolLoading.value = true
   try {
@@ -117,6 +136,7 @@ watch(poolKeyword, () => {
 })
 
 function addFromPool(item: PoolCandidate): void {
+  if (!canEdit.value) return
   draftProblems.value.push({
     problem_id: item.problem_id,
     letter: null,
@@ -130,21 +150,29 @@ function addFromPool(item: PoolCandidate): void {
 }
 
 function removeDraft(item: ContestProblemItem): void {
+  if (!canEdit.value) return
   draftProblems.value = draftProblems.value.filter((row) => row.problem_id !== item.problem_id)
   // 移出后立即可在候选中重新选回（旧实现需重新搜索才能看到）
   void searchPool(poolKeyword.value)
 }
 
 const { dragIndex, overIndex, resetDrag, onDragStart, onDragOver, onDrop } = useRowReorder(
-  () => saving.value,
+  () => !canEdit.value,
   (from, to) => moveDraft(from, to - from),
 )
 
-function previewPath(id: string): string {
-  return teamId.value ? `/teams/${teamId.value}/problems/${id}` : `/admin/problems/${id}/preview`
+function previewTarget(problemId: string) {
+  return teamId.value
+    ? `/teams/${teamId.value}/problems/${problemId}`
+    : {
+        name: 'admin-contest-arrange-preview',
+        params: { cid: contestId.value, problemId },
+        query: props.embedded ? undefined : { from: 'wizard' },
+      }
 }
 
 function moveDraft(index: number, delta: number): void {
+  if (!canEdit.value) return
   const target = index + delta
   if (target < 0 || target >= draftProblems.value.length) return
   const items = [...draftProblems.value]
@@ -157,23 +185,20 @@ function letter(index: number): string {
 }
 
 function setScore(item: ContestProblemItem, value: string | number): void {
+  if (!canEdit.value) return
   item.score = Math.max(0, Number(value) || 0)
 }
 
 /** 保存编排：problems 全量替换；成功后回比赛管理列表 */
 async function save(): Promise<void> {
-  if (saving.value) return
+  if (!canSave.value) return
+  const body = payload.value
   saving.value = true
   try {
-    const payload = {
-      problems: draftProblems.value.map((item) => ({
-        problem_id: item.problem_id,
-        score: item.score,
-      })),
-    }
     await (teamId.value
-      ? updateTeamContest(teamId.value, contestId.value, payload)
-      : updateContest(contestId.value, payload))
+      ? updateTeamContest(teamId.value, contestId.value, body)
+      : updateContest(contestId.value, body))
+    baseline.value = JSON.stringify(body)
     message.success(t('common.success'))
     if (props.embedded) emit('saved')
     else void router.push(listPath.value)
@@ -185,6 +210,7 @@ async function save(): Promise<void> {
 }
 
 function goPrev(): void {
+  if (saving.value) return
   void router.push(basicPath.value)
 }
 </script>
@@ -192,35 +218,38 @@ function goPrev(): void {
 <template>
   <div class="mx-auto flex w-full max-w-[1200px] 2xl:max-w-[1680px] flex-col"
     :class="embedded ? 'lg:min-h-[340px] lg:flex-1' : 'min-h-full px-4 pb-12 pt-4 sm:px-6'">
-    <header v-if="!embedded" class="flex flex-wrap items-center gap-2">
-      <h1 class="text-xl font-semibold leading-tight tracking-tight">
-        {{ t('contests.wizard.arrange') }}
-      </h1>
-      <span class="text-[12px] font-medium text-muted-foreground">2 / 2</span>
-    </header>
-
-    <div v-if="loading" class="list-empty" role="status">
-      <Loader2 class="size-6 animate-spin text-muted-foreground" />
-    </div>
-
-    <div v-else class="flex min-h-0 flex-1 flex-col gap-3" :class="{ 'mt-5': !embedded }">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="mr-auto text-sm font-medium">
-          {{ embedded ? t('contests.list.problems') : contestTitle }}
-          <span class="ml-2 text-xs text-muted-foreground">{{ t('contests.list.problemCount', { count: draftProblems.length }) }}</span>
-        </span>
-        <Button type="button" :disabled="saving" @click="save">
-          <Loader2 v-if="saving" class="size-4 animate-spin" />
-          {{ t('action.save') }}
-        </Button>
-        <Button v-if="!embedded" type="button" variant="outline" @click="goPrev">
+    <header class="flex shrink-0 flex-wrap items-center gap-2">
+      <template v-if="!embedded">
+        <h1 class="text-xl font-semibold leading-tight tracking-tight">
+          {{ t('contests.wizard.arrange') }}
+        </h1>
+        <span class="text-[12px] font-medium text-muted-foreground">2 / 2</span>
+      </template>
+      <span v-else class="mr-auto text-sm font-medium">
+        {{ t('contests.list.problems') }}
+        <span v-if="!loading" class="ml-2 text-xs text-muted-foreground">{{ t('contests.list.problemCount', { count: draftProblems.length }) }}</span>
+      </span>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button v-if="!embedded" type="button" variant="outline" :disabled="saving" @click="goPrev">
           {{ t('contests.wizard.prev') }}
         </Button>
+        <Skeleton v-if="loading" class="h-9 w-14" />
+        <Button v-else-if="canManage" type="button" :disabled="!canSave" :aria-busy="saving" @click="save">
+          <PageActionLabel :loading="saving">{{ t('action.save') }}</PageActionLabel>
+        </Button>
+      </div>
+    </header>
+    <div class="flex min-h-0 flex-1 flex-col gap-3" :class="embedded ? 'mt-3' : 'mt-5'">
+      <div v-if="!embedded" class="text-sm font-medium">
+        {{ contestTitle }}
+        <span v-if="!loading" class="ml-2 text-xs text-muted-foreground">{{ t('contests.list.problemCount', { count: draftProblems.length }) }}</span>
       </div>
       <div class="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section class="flex min-h-0 min-w-0 flex-col">
           <LineList
             :items="draftProblems"
+            :loading="loading"
+            :aria-busy="loading"
             :empty-text="t('contests.list.problemsEmpty')"
             :get-key="(item: ContestProblemItem) => item.problem_id"
             class="min-h-0 rounded-lg border"
@@ -229,7 +258,7 @@ function goPrev(): void {
               <div
                 class="flex items-center gap-2 px-2 py-2 transition-colors hover:bg-muted/50"
                 :class="{ 'opacity-40': dragIndex === index, 'ring-1 ring-inset ring-primary': overIndex === index }"
-                :draggable="!saving"
+                :draggable="canEdit"
                 @dragstart="onDragStart(index, $event)"
                 @dragover="onDragOver(index, $event)"
                 @drop.prevent="onDrop(index)"
@@ -244,6 +273,7 @@ function goPrev(): void {
                 <Input
                   v-if="isIOI"
                   :model-value="item.score"
+                  :disabled="!canEdit"
                   type="number"
                   min="0"
                   class="h-8 w-[76px] text-sm"
@@ -251,7 +281,7 @@ function goPrev(): void {
                   @update:model-value="(value) => setScore(item, value)"
                 />
                 <RouterLink
-                  :to="previewPath(item.problem_id)"
+                  :to="previewTarget(item.problem_id)"
                   target="_blank"
                   rel="noopener"
                   draggable="false"
@@ -269,7 +299,7 @@ function goPrev(): void {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    :disabled="index === 0"
+                    :disabled="!canEdit || index === 0"
                     :aria-label="t('action.moveUp')"
                     @click="moveDraft(index, -1)"
                   >
@@ -278,7 +308,7 @@ function goPrev(): void {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    :disabled="index === draftProblems.length - 1"
+                    :disabled="!canEdit || index === draftProblems.length - 1"
                     :aria-label="t('action.moveDown')"
                     @click="moveDraft(index, 1)"
                   >
@@ -288,6 +318,7 @@ function goPrev(): void {
                     variant="ghost"
                     size="icon-xs"
                     class="text-muted-foreground hover:text-destructive"
+                    :disabled="!canEdit"
                     :aria-label="t('contests.list.removeProblem')"
                     @click="removeDraft(item)"
                   >
@@ -300,10 +331,7 @@ function goPrev(): void {
         </section>
 
         <section class="flex min-h-0 min-w-0 flex-col gap-3">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-medium">{{ t('contests.list.pickProblem') }}</h3>
-            <Loader2 v-if="poolLoading" class="size-3.5 animate-spin text-muted-foreground" />
-          </div>
+          <h3 class="text-sm font-medium">{{ t('contests.list.pickProblem') }}</h3>
 
           <div class="relative">
             <Search
@@ -311,6 +339,7 @@ function goPrev(): void {
             />
             <Input
               :model-value="poolKeyword"
+              :disabled="!canEdit"
               class="h-10 pl-9 text-sm"
               :placeholder="t('contests.list.pickProblem')"
               @update:model-value="(value) => (poolKeyword = String(value))"
@@ -321,14 +350,17 @@ function goPrev(): void {
           <LineList
             class="min-h-0"
             :items="poolOptions"
+            :loading="loading || poolLoading"
+            :aria-busy="loading || poolLoading"
             :empty-text="t('contests.detail.noResult')"
             :get-key="(item: PoolCandidate) => item.problem_id"
             :total="poolTotal"
             :page="poolPage"
             :page-size="poolPageSize"
             :page-sizes="[10, 20, 50, 100]"
-            show-pager
+            :show-pager="canManage && stageEditable && !loading && (poolTotal > 0 || !poolLoading)"
             show-size-picker
+            fit-pager-to-container
             @update:page="changePoolPage"
             @update:page-size="changePoolPageSize"
           >
@@ -336,6 +368,7 @@ function goPrev(): void {
               <button
                 type="button"
                 class="flex w-full items-center gap-2 px-1 py-2 text-left transition-colors hover:bg-muted/60"
+                :disabled="!canEdit"
                 @click="addFromPool(item)"
               >
                 <OverflowText :text="item.title" class="min-w-0 flex-1 text-sm" />

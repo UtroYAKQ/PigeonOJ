@@ -19,6 +19,7 @@ import { getTeamProblem } from '@/api/teams'
 import CodeEditor from '@/components/common/CodeEditor.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { confirmDialog, message } from '@/utils/feedback'
 import type { ProblemDetail, ProblemTestCase, TestCaseDraft, TestCaseUpsertPayload } from '@/types'
 import SamplesSection from '@/views/problems/components/SamplesSection.vue'
@@ -34,8 +35,9 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 
-const saving = ref(false)
-const loading = ref(false)
+const savingAction = ref<'next' | 'exit' | null>(null)
+const loading = ref(true)
+const allowed = ref(false)
 const problemId = String(route.params.id ?? route.params.problemId)
 /** 团队 / 组织上下文：回读走上下文端点，步骤跳转回上下文路由 */
 const teamId = route.params.teamId ? String(route.params.teamId) : null
@@ -52,6 +54,8 @@ const samples = ref<SampleDraft[]>([])
 /** SPJ 特判程序：编辑的是暂存集（验题通过后随 apply 晋升生效） */
 const spjCode = ref('')
 const spjSaving = ref(false)
+const removingSpj = ref(false)
+const busy = computed(() => loading.value || savingAction.value !== null || spjSaving.value || removingSpj.value)
 /** 服务器端目标状态基线：null = 目标状态无特判程序 */
 const spjBaseline = ref<string | null>(null)
 const spjStaged = ref(false)
@@ -108,6 +112,7 @@ async function loadExisting(): Promise<void> {
     // 记录服务器端基线快照，保存时按行 diff 只提交变化的测试点
     serverCases = caseList.cases ?? []
     serverSamples = samples.value.map((item) => ({ ...item }))
+    allowed.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
     void router.push(isOrg ? `/orgs/${orgId}` : isTeam ? `/teams/${teamId}` : '/admin/problems')
@@ -155,13 +160,13 @@ function diffCases(validCases: TestCaseDraft[]): {
 }
 
 /** 持久化特判程序（按基线 diff 决定 PUT / DELETE；无改动跳过）；成功返回 true */
-async function saveSpj(): Promise<boolean> {
+async function persistSpj(): Promise<boolean> {
   if (!spjDirty.value) return true
-  spjSaving.value = true
   try {
     if (spjCode.value.trim()) {
-      await replaceProblemSpj(problemId, spjCode.value)
-      spjBaseline.value = spjCode.value
+      const code = spjCode.value
+      await replaceProblemSpj(problemId, code)
+      spjBaseline.value = code
       spjStaged.value = true
       message.success(t('problems.create.spjSaved'))
     } else if (spjBaseline.value !== null) {
@@ -174,6 +179,13 @@ async function saveSpj(): Promise<boolean> {
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.saveFailed'))
     return false
+  }
+}
+async function saveSpj(): Promise<void> {
+  if (!allowed.value || busy.value || !spjDirty.value) return
+  spjSaving.value = true
+  try {
+    await persistSpj()
   } finally {
     spjSaving.value = false
   }
@@ -181,22 +193,31 @@ async function saveSpj(): Promise<boolean> {
 
 /** 移除特判程序：确认后清空并立即写暂存移除（apply 晋升后生效集才真正置空） */
 async function removeSpj(): Promise<void> {
-  const ok = await confirmDialog({
-    title: t('problems.create.spjRemove'),
-    content: t('problems.create.spjRemoveConfirm'),
-    positiveText: t('problems.create.spjRemove'),
-    negativeText: t('action.cancel'),
-    danger: true,
-  })
-  if (!ok) return
-  spjCode.value = ''
-  await saveSpj()
+  if (!allowed.value || busy.value) return
+  removingSpj.value = true
+  try {
+    const ok = await confirmDialog({
+      title: t('problems.create.spjRemove'),
+      content: t('problems.create.spjRemoveConfirm'),
+      positiveText: t('problems.create.spjRemove'),
+      negativeText: t('action.cancel'),
+      danger: true,
+    })
+    if (!ok) return
+    spjCode.value = ''
+    spjSaving.value = true
+    await persistSpj()
+  } finally {
+    removingSpj.value = false
+    spjSaving.value = false
+  }
 }
 
 /** 持久化样例 + 测试点 + 特判程序；成功返回 true */
-async function save(): Promise<boolean> {
+async function save(action: 'next' | 'exit'): Promise<boolean> {
+  if (!allowed.value || busy.value) return false
   normalize()
-  saving.value = true
+  savingAction.value = action
   try {
     // Empty files are significant. Only the explicit remove action deletes a case.
     const validCases = optionalOutput.value ? cases.value
@@ -215,7 +236,7 @@ async function save(): Promise<boolean> {
       await replaceSamples(problemId, validSamples)
       serverSamples = validSamples.map((item) => ({ ...item }))
     }
-    const spjOk = await saveSpj()
+    const spjOk = await persistSpj()
     if (!spjOk) return false
     message.success(t('problems.create.saved'))
     return true
@@ -223,16 +244,17 @@ async function save(): Promise<boolean> {
     message.error(error instanceof Error ? error.message : t('common.saveFailed'))
     return false
   } finally {
-    saving.value = false
+    savingAction.value = null
   }
 }
 
 function goNext(): void {
+  if (!allowed.value || busy.value) return
   if (!cases.value.some((item) => optionalOutput.value || item.input.trim() || item.expected_output?.trim())) {
     message.error(t('problems.wizard.stepNeedCases'))
     return
   }
-  void save().then((ok) => {
+  void save('next').then((ok) => {
     const target = isOrg
       ? `/orgs/${orgId}/problems/${problemId}/edit/verify`
       : isTeam
@@ -243,6 +265,7 @@ function goNext(): void {
 }
 
 function goPrev(): void {
+  if (!allowed.value || busy.value) return
   void router.push(
     isOrg
       ? `/orgs/${orgId}/problems/${problemId}/edit/statement`
@@ -254,7 +277,7 @@ function goPrev(): void {
 
 /** 保存并退出：持久化样例与测试点后返回来源列表 */
 function saveAndExit(): void {
-  void save().then((ok) => {
+  void save('exit').then((ok) => {
     if (ok) {
       void router.push(isOrg ? `/orgs/${orgId}` : isTeam ? `/teams/${teamId}` : '/admin/problems')
     }
@@ -272,17 +295,19 @@ onMounted(loadExisting)
           {{ t('problems.wizard.cases') }}
         </h1>
       </div>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <Button variant="outline" :disabled="saving || loading" @click="goPrev">
-          {{ t('problems.wizard.prev') }}
-        </Button>
-        <Button variant="ghost" :disabled="saving || loading" @click="saveAndExit">
-          {{ t('problems.wizard.saveExit') }}
-        </Button>
-        <Button :disabled="saving || loading" @click="goNext">
-          <Loader2 v-if="saving" class="size-4 animate-spin" />
-          {{ t('problems.wizard.next') }}
-        </Button>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div v-if="loading" aria-hidden="true" class="h-9 w-60 animate-pulse rounded-md bg-muted" />
+        <template v-else-if="allowed">
+          <Button variant="outline" :disabled="busy" @click="goPrev">
+            {{ t('problems.wizard.prev') }}
+          </Button>
+          <Button variant="ghost" :disabled="busy" :aria-busy="savingAction === 'exit'" @click="saveAndExit">
+            <PageActionLabel :loading="savingAction === 'exit'">{{ t('problems.wizard.saveExit') }}</PageActionLabel>
+          </Button>
+          <Button :disabled="busy" :aria-busy="savingAction === 'next'" @click="goNext">
+            <PageActionLabel :loading="savingAction === 'next'">{{ t('problems.wizard.next') }}</PageActionLabel>
+          </Button>
+        </template>
       </div>
     </header>
 
@@ -292,7 +317,7 @@ onMounted(loadExisting)
       <Loader2 class="size-6 animate-spin text-muted-foreground" />
     </div>
 
-    <div v-else class="space-y-8">
+    <div v-else-if="allowed" class="space-y-8">
       <!-- 展示样例：存 problems.samples，仅展示与自测，不参与判题 -->
       <SamplesSection v-model="samples" :optional-output="optionalOutput" />
 
@@ -313,14 +338,13 @@ onMounted(loadExisting)
               v-if="spjBaseline !== null"
               variant="ghost"
               class="text-destructive hover:text-destructive"
-              :disabled="spjSaving"
+              :disabled="busy" :aria-busy="spjSaving && removingSpj"
               @click="removeSpj"
             >
-              {{ t('problems.create.spjRemove') }}
+              <PageActionLabel :loading="spjSaving && removingSpj">{{ t('problems.create.spjRemove') }}</PageActionLabel>
             </Button>
-            <Button variant="outline" :disabled="!spjDirty || spjSaving" @click="saveSpj">
-              <Loader2 v-if="spjSaving" class="size-4 animate-spin" />
-              {{ t('problems.create.spjSave') }}
+            <Button variant="outline" :disabled="!spjDirty || busy" :aria-busy="spjSaving && !removingSpj" @click="saveSpj">
+              <PageActionLabel :loading="spjSaving && !removingSpj">{{ t('problems.create.spjSave') }}</PageActionLabel>
             </Button>
           </div>
         </div>

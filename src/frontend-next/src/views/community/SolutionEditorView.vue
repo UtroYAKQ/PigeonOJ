@@ -8,6 +8,7 @@ import { createSolution, getEditorial, getSolution, updateSolution } from '@/api
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import PageShell from '@/components/common/PageShell.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { message } from '@/utils/feedback'
@@ -27,6 +28,8 @@ const loading = ref(true)
 const allowed = ref(false)
 const saving = ref(false)
 const form = reactive({ title: '', content: '' })
+const baseline = ref<{ title: string; content: string } | null>(null)
+const unchanged = computed(() => baseline.value !== null && form.title.trim() === baseline.value.title && form.content === baseline.value.content)
 
 async function loadEditor(): Promise<void> {
   try {
@@ -44,6 +47,7 @@ async function loadEditor(): Promise<void> {
       }
       form.title = solution.title
       form.content = solution.content
+      baseline.value = { title: solution.title.trim(), content: solution.content }
     } else {
       const editorial = await getEditorial(problemId.value, contestId.value)
       if (!editorial.can_create_solution) {
@@ -62,7 +66,7 @@ async function loadEditor(): Promise<void> {
 }
 
 async function submit(): Promise<void> {
-  if (!allowed.value) return
+  if (!allowed.value || loading.value || saving.value || unchanged.value) return
   if (!form.title.trim()) {
     message.warning(t('problems.solutions.titleRequired'))
     return
@@ -98,9 +102,9 @@ onMounted(loadEditor)
     </template>
     <template #actions>
 
-      <Button size="sm" :disabled="!allowed || saving || loading" @click="submit">
-        <Loader2 v-if="saving" class="size-4 animate-spin" />
-        {{ t('problems.solutions.publish') }}
+      <div v-if="loading" aria-hidden="true" class="h-9 w-20 animate-pulse rounded-md bg-muted" />
+      <Button v-else-if="allowed" :disabled="saving || unchanged" :aria-busy="saving" @click="submit">
+        <PageActionLabel :loading="saving">{{ t('problems.solutions.publish') }}</PageActionLabel>
       </Button>
     </template>
 

@@ -9,6 +9,7 @@ import DateTimeField from '@/components/common/DateTimeField.vue'
 import ContestToolCard from './ContestToolCard.vue'
 
 defineProps<{
+  busy?: boolean
   freeze: number | null
   /** 正在延迟开赛的分钟数（null = 空闲），用于按钮 loading */
   delayingMinutes: number | null
@@ -54,7 +55,7 @@ const extendOptions = [
           :key="option.minutes"
           variant="outline"
           size="sm"
-          :disabled="delayingMinutes !== null || extendingMinutes !== null"
+          :disabled="busy || delayingMinutes !== null || extendingMinutes !== null"
           @click="canDelay ? $emit('delayStart', option.minutes) : $emit('extend', option.minutes)"
         >
           <Loader2
@@ -83,6 +84,7 @@ const extendOptions = [
         <DateTimeField
           :id="freezeInputId"
           :model-value="freeze"
+          :disabled="busy"
           class="min-w-0 flex-1"
           @update:model-value="$emit('update:freeze', $event)"
         />
@@ -90,7 +92,7 @@ const extendOptions = [
           variant="outline"
           size="sm"
           :aria-label="t('contests.tools.freezeSave')"
-          :disabled="freezeSaving"
+          :disabled="busy || freezeSaving"
           @click="$emit('saveFreeze')"
         >
           <Loader2 v-if="freezeSaving" class="size-3.5 animate-spin" />

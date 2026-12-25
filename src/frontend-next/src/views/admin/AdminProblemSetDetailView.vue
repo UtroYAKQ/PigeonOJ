@@ -40,6 +40,8 @@ import ProblemPicker from '@/components/problemsets/ProblemPicker.vue'
 import ProblemSetArrangeTable from '@/components/problemsets/ProblemSetArrangeTable.vue'
 import ProblemSetVisibilityBadge from '@/components/problemsets/ProblemSetVisibilityBadge.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/ui/card'
 import {
   Dialog,
@@ -72,7 +74,7 @@ const isAdminCtx = computed(() => route.path.startsWith('/admin/'))
 /** 当前题单真正归属组织（前台 params 或后台 query） */
 const activeOrgId = computed(() => orgId.value ?? orgParam.value)
 
-const loading = ref(false)
+const loading = ref(true)
 const detail = ref<ProblemSetDetail | null>(null)
 const pickerShow = ref(false)
 const announcementOpen = ref(false)
@@ -111,6 +113,7 @@ async function load(): Promise<void> {
     detail.value = data
   } catch (error) {
     if (seq !== loadSeq) return
+    detail.value = null
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
     router.push(parentPath())
   } finally {
@@ -175,7 +178,7 @@ async function persist(options: {
 
   keepPage?: boolean
 } = {}): Promise<boolean> {
-  if (!detail.value || saving.value) return false
+  if (!canArrange.value || loading.value || saving.value || savingAnnouncement.value) return false
   if (!dirty.value) {
     applyPaging(options)
     await load()
@@ -212,6 +215,7 @@ async function persist(options: {
 
 
 async function refresh(): Promise<void> {
+  if (loading.value || saving.value || savingAnnouncement.value) return
   if (dirty.value) {
     const ok = await confirmDialog({
       title: t('problemSets.detail.discardTitle'),
@@ -288,6 +292,7 @@ async function onProblemPageChange(page: number): Promise<void> {
 
 
 function goEdit(): void {
+  if (!canEditMeta.value || loading.value || saving.value || savingAnnouncement.value) return
   router.push(`/admin/problem-sets/${setId.value}/edit`)
 }
 
@@ -397,20 +402,21 @@ onBeforeRouteLeave(async () => {
     </template>
 
     <template #actions>
-      <Button v-if="detail && canEditMeta" variant="outline" size="sm" @click="goEdit">
-        {{ t('problemSets.detail.edit') }}
-      </Button>
-      <Button
-
-        v-if="canArrange"
-        size="sm"
-        :disabled="saving || !dirty"
-        @click="persist()"
-      >
-        <Loader2 v-if="saving" class="size-3.5 animate-spin" />
-        {{ t('action.save') }}
-      </Button>
-      <RefreshButton :loading="loading || saving" :label="t('action.refresh')" @click="refresh" />
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <RefreshButton :loading="loading" :disabled="loading || saving || savingAnnouncement" :label="t('action.refresh')" @click="refresh" />
+        <Skeleton v-if="loading && !detail" aria-hidden="true" class="h-9 w-14" />
+        <Button v-if="canEditMeta" variant="outline" :disabled="loading || saving || savingAnnouncement" @click="goEdit">
+          {{ t('problemSets.detail.edit') }}
+        </Button>
+        <Button
+          v-if="detail?.can_manage"
+          :disabled="!canArrange || loading || saving || savingAnnouncement || !dirty"
+          :aria-busy="saving"
+          @click="persist()"
+        >
+          <PageActionLabel :loading="saving">{{ t('action.save') }}</PageActionLabel>
+        </Button>
+      </div>
     </template>
 
     <div v-if="loading && !detail" class="grid min-h-0 flex-1 place-items-center">

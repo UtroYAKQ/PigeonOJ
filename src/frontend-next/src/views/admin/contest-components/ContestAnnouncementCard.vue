@@ -4,6 +4,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Pencil, X } from '@lucide/vue'
 
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,6 +23,7 @@ import ContestToolCard from './ContestToolCard.vue'
 
 const props = defineProps<{
   modelValue: string
+  busy?: boolean
   published?: string | null
   status: ContestStatusType
   saving?: boolean
@@ -52,6 +54,11 @@ const hint = computed(() =>
     :hint="hint"
     class="h-full min-h-0"
   >
+    <template #actions>
+      <Button class="ml-auto" :disabled="!dirty || busy || saving" :aria-busy="saving" @click="$emit('save')">
+        <PageActionLabel :loading="saving">{{ t('action.save') }}</PageActionLabel>
+      </Button>
+    </template>
     <MarkdownEditor
       :model-value="modelValue"
       :aria-label="t('contests.tools.editAnnouncement')"
@@ -60,15 +67,9 @@ const hint = computed(() =>
       fill
       @update:model-value="$emit('update:modelValue', $event)"
     />
-    <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <Button size="sm" :disabled="!dirty || saving" @click="$emit('save')">
-        <Loader2 v-if="saving" class="size-3.5 animate-spin" />
-        {{ t('action.save') }}
-      </Button>
-      <span v-if="updatedAt" class="text-[12px] text-muted-foreground">
-        {{ t('contests.detail.announcementUpdatedAt') }} {{ formatDateTime(updatedAt) }}
-      </span>
-    </div>
+    <span v-if="updatedAt" class="shrink-0 text-[12px] text-muted-foreground">
+      {{ t('contests.detail.announcementUpdatedAt') }} {{ formatDateTime(updatedAt) }}
+    </span>
   </ContestToolCard>
 
   <ContestToolCard v-else :title="t('contests.tools.announcement')">
@@ -79,7 +80,7 @@ const hint = computed(() =>
     <Dialog v-model:open="open">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <DialogTrigger as-child>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" :disabled="busy">
             <Pencil class="size-3.5" />
             {{ t('contests.tools.editAnnouncement') }}
           </Button>
@@ -115,7 +116,7 @@ const hint = computed(() =>
           @update:model-value="$emit('update:modelValue', $event)"
         />
         <DialogFooter class="shrink-0">
-          <Button size="sm" :disabled="!dirty || saving" @click="$emit('save')">
+          <Button size="sm" :disabled="!dirty || busy || saving" @click="$emit('save')">
             <Loader2 v-if="saving" class="size-3.5 animate-spin" />
             {{ t('action.save') }}
           </Button>

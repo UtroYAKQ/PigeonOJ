@@ -388,17 +388,37 @@ export const adminRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'contests/:cid/edit/problems',
-        name: 'admin-contest-edit-problems',
-        component: () => import('@/views/admin/AdminContestArrangeView.vue'),
-        meta: {
-          title: '编排题目',
-          titleKey: 'contests.wizard.arrange',
-          roles: ['admin'],
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: { titleKey: 'nav.contestsManage', path: '/admin/contests' },
-        },
+        meta: { roles: ['admin'], requiresAuth: true, hidden: true, contextPage: true },
+        children: [
+          {
+            path: '',
+            name: 'admin-contest-edit-problems',
+            component: () => import('@/views/admin/AdminContestArrangeView.vue'),
+            meta: {
+              title: '编排题目',
+              titleKey: 'contests.wizard.arrange',
+              breadcrumbParent: { titleKey: 'nav.contestsManage', path: '/admin/contests' },
+            },
+          },
+          {
+            path: ':problemId/preview',
+            name: 'admin-contest-arrange-preview',
+            component: () => import('@/views/problems/ProblemPreviewView.vue'),
+            meta: {
+              title: '题目预览',
+              titleKey: 'problems.preview.title',
+              breadcrumbParent: [
+                { titleKey: 'nav.contestsManage', path: '/admin/contests' },
+                {
+                  titleKey: 'contests.wizard.arrange',
+                  path: (route) => route.query.from === 'wizard'
+                    ? `/admin/contests/${route.params.cid}/edit/problems`
+                    : `/admin/contests/${route.params.cid}/tools?tab=problems`,
+                },
+              ],
+            },
+          },
+        ],
       },
       {
         path: 'teams',

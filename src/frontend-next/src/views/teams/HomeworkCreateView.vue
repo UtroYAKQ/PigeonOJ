@@ -13,6 +13,8 @@ import ColumnLineList from '@/components/common/ColumnLineList.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import ProblemPicker from '@/components/problemsets/ProblemPicker.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -117,7 +119,7 @@ const columns = computed<AppTableColumn<HomeworkProblem>[]>(() => [
 ])
 
 async function publish(): Promise<void> {
-  if (!allowed.value || submitting.value) return
+  if (!allowed.value || loading.value || submitting.value || team.value?.status !== 'active') return
   if (!form.title.trim()) return message.warning(t('teams.hw.nameRequired'))
   const problems =
     source.value === 'manual'
@@ -162,9 +164,20 @@ async function publish(): Promise<void> {
 
 <template>
   <div class="mx-auto w-full max-w-[1360px] 2xl:max-w-[1680px] px-4 pb-12 pt-4 sm:px-6">
-    <header class="border-b pb-5">
-      <h1 class="text-xl font-semibold tracking-tight">{{ t('teams.hw.create') }}</h1>
-      <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('teams.hw.createHint') }}</p>
+    <header class="flex flex-wrap items-end justify-between gap-3 border-b pb-5">
+      <div class="min-w-0">
+        <h1 class="text-xl font-semibold tracking-tight">{{ t('teams.hw.create') }}</h1>
+        <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('teams.hw.createHint') }}</p>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" :disabled="submitting" @click="back">
+          {{ t('action.cancel') }}
+        </Button>
+        <Skeleton v-if="loading" aria-hidden="true" class="h-9 w-20" />
+        <Button v-else-if="allowed" :disabled="submitting || team?.status !== 'active'" :aria-busy="submitting" @click="publish">
+          <PageActionLabel :loading="submitting">{{ t('teams.hw.publish') }}</PageActionLabel>
+        </Button>
+      </div>
     </header>
     <div v-if="loading" class="list-empty" role="status">
       <Loader2 class="size-5 animate-spin" />
@@ -175,9 +188,7 @@ async function publish(): Promise<void> {
       :message="forbidden || team ? t('teams.detail.forbidden') : t('teams.detail.loadFailed')"
       @retry="load"
     >
-      <template v-if="forbidden || team" #actions>
-        <Button variant="outline" @click="back">{{ t('teams.hw.back') }}</Button>
-      </template>
+      <template v-if="forbidden || team" #actions />
     </ErrorState>
     <template v-else>
       <div
@@ -282,14 +293,6 @@ async function publish(): Promise<void> {
               </p>
             </div>
             <Switch id="hw-editorial" v-model="form.show_editorial" />
-          </div>
-          <div class="flex gap-2 border-t pt-5">
-            <Button :disabled="submitting" @click="publish">
-              <Loader2 v-if="submitting" class="size-4 animate-spin" />{{ t('teams.hw.publish') }}
-            </Button>
-            <Button variant="outline" :disabled="submitting" @click="back">{{
-              t('action.cancel')
-            }}</Button>
           </div>
         </aside>
       </div>

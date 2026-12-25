@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
-import { useMediaQuery } from '@vueuse/core'
+import { useElementSize, useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -27,8 +27,9 @@ const props = withDefaults(
     total: number
     pageSizes?: number[]
     showSizePicker?: boolean
+    fitContainer?: boolean
   }>(),
-  { pageSizes: () => [20, 50, 100], showSizePicker: false },
+  { pageSizes: () => [20, 50, 100], showSizePicker: false, fitContainer: false },
 )
 
 const emit = defineEmits<{
@@ -37,8 +38,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-/** 窄屏收缩页码窗口，避免 11 个控件撑破 320~375px 视口 */
-const isNarrow = useMediaQuery('(max-width: 640px)')
+// 分栏列表可能远窄于视口；第一个布局帧也使用紧凑模式，避免分页器撑开滚动区。
+const root = ref<HTMLElement | null>(null)
+const { width } = useElementSize(() => props.fitContainer ? root.value : null)
+const viewportNarrow = useMediaQuery('(max-width: 640px)')
+const isNarrow = computed(() => props.fitContainer ? width.value <= 640 : viewportNarrow.value)
 
 const sizeValue = computed({
   get: () => String(props.pageSize),
@@ -56,19 +60,31 @@ const pageValue = computed({
 </script>
 
 <template>
-  <div class="flex items-center justify-between gap-2 sm:gap-3">
-    <div class="hidden min-[400px]:flex items-center gap-2 text-xs text-muted-foreground">
+  <div
+    ref="root"
+    class="flex items-center justify-between gap-2"
+    :class="fitContainer ? 'min-w-0 flex-wrap' : 'sm:gap-3'"
+  >
+    <div
+      class="items-center gap-2 text-xs text-muted-foreground"
+      :class="fitContainer ? (width >= 400 ? 'flex' : 'hidden') : 'hidden min-[400px]:flex'"
+    >
       <slot name="left">
         <span class="tabular-nums">{{ t('app.totalItems', { count: total }) }}</span>
       </slot>
     </div>
 
-    <div class="ml-auto flex min-w-0 flex-nowrap items-center gap-2 sm:gap-3">
+    <div
+      class="ml-auto flex min-w-0 items-center gap-2"
+      :class="fitContainer ? 'max-w-full flex-wrap justify-end' : 'flex-nowrap sm:gap-3'"
+    >
       <div
         v-if="showSizePicker"
         class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
       >
-        <span class="hidden min-[400px]:inline">{{ t('app.perPage') }}</span>
+        <span :class="fitContainer ? { hidden: width < 400 } : 'hidden min-[400px]:inline'">
+          {{ t('app.perPage') }}
+        </span>
         <Select v-model="sizeValue">
           <SelectTrigger size="sm" class="h-8 w-[74px]">
             <SelectValue />

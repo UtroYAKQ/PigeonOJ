@@ -35,23 +35,18 @@ const hasContent = computed(() => (props.source ?? '').trim().length > 0)
       </span>
     </header>
 
-    <div class="min-h-0 flex-1 overflow-auto">
-      <template v-if="hasContent">
-        <div v-if="collapsed" class="relative max-h-[96px] overflow-hidden">
-          <MarkdownView :source="source" />
-          <div
-            class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
-          />
-        </div>
-        <MarkdownView v-else :source="source" />
-      </template>
-      <p
-        v-else
-        class="grid h-full min-h-[120px] place-items-center text-[13px] text-muted-foreground"
-      >
-        {{ t('contests.detail.noAnnouncement') }}
-      </p>
+    <div v-if="hasContent" class="min-h-0 flex-1 overflow-auto">
+      <div v-if="collapsed" class="relative max-h-[96px] overflow-hidden">
+        <MarkdownView :source="source" />
+        <div
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
+        />
+      </div>
+      <MarkdownView v-else :source="source" />
     </div>
+    <p v-else class="flex min-h-[120px] flex-1 items-center justify-center text-center text-[13px] text-muted-foreground">
+      {{ t('contests.detail.noAnnouncement') }}
+    </p>
 
     <button
       v-if="canCollapse"

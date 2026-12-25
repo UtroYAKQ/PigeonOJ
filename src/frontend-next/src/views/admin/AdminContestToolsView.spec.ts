@@ -1,6 +1,6 @@
 import { createApp, h, reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ContestDetail } from '@/types'
+import type { ContestDetail, ContestSummary } from '@/types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 const route = reactive({
@@ -38,7 +38,7 @@ vi.mock('@/api/teams', () => ({
   updateTeamContestFreezeTime: vi.fn(),
 }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
-vi.mock('@/utils/feedback', () => ({ confirmDialog: vi.fn(), message: { error: vi.fn() } }))
+vi.mock('@/utils/feedback', () => ({ confirmDialog: vi.fn(), message: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('./AdminContestBasicView.vue', () => ({
   default: { props: { embedded: Boolean }, template: '<div>Embedded basic {{embedded}}</div>' },
 }))
@@ -88,7 +88,8 @@ vi.mock('@/views/contests/components/SubmissionsPanel.vue', () => ({
 }))
 
 import { adminListContestRegistrations } from '@/api/admin'
-import { getContest } from '@/api/contests'
+import { getContest, unfreezeContestBoard } from '@/api/contests'
+import { confirmDialog } from '@/utils/feedback'
 import { getTeamContest, listTeamContestRegistrations } from '@/api/teams'
 import AdminContestToolsView from './AdminContestToolsView.vue'
 
@@ -116,13 +117,16 @@ const contest: ContestDetail = {
   problems: [],
 }
 
-async function mount(run: (host: HTMLDivElement) => Promise<void>): Promise<void> {
+async function mount(
+  run: (host: HTMLDivElement) => Promise<void>,
+  waitForContest = true,
+): Promise<void> {
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({ render: () => h(TooltipProvider, null, { default: () => h(AdminContestToolsView) }) })
   app.mount(host)
   try {
-    await vi.waitFor(() => expect(host.textContent).toContain('Formal Contest'))
+    if (waitForContest) await vi.waitFor(() => expect(host.textContent).toContain('Formal Contest'))
     await run(host)
   } finally {
     app.unmount()
@@ -149,6 +153,20 @@ beforeEach(() => {
 })
 
 describe('AdminContestToolsView', () => {
+  it('shows the management skeleton until contest detail resolves', async () => {
+    let resolve!: (value: ContestDetail) => void
+    vi.mocked(getContest).mockReturnValueOnce(new Promise((done) => { resolve = done }))
+    await mount(async (host) => {
+      const loading = host.querySelector('[role="status"]')
+      expect(loading?.textContent).toContain('common.loading')
+      expect(loading?.querySelector('.animate-pulse')).not.toBeNull()
+      expect(loading?.querySelector('.animate-spin')).toBeNull()
+      resolve(contest)
+      await vi.waitFor(() => expect(host.textContent).toContain('Formal Contest'))
+      expect(host.contains(loading)).toBe(false)
+    }, false)
+  })
+
   it('loads the actual roster only in the registrations tab and paginates server-side', async () => {
     await mount(async (host) => {
       expect(host.textContent).toContain('Manage announcement')
@@ -205,7 +223,10 @@ describe('AdminContestToolsView', () => {
       await vi.waitFor(() => expect(host.querySelector('[data-submissions-path="/admin/contests/contest-a"]')).toBeTruthy())
       route.query = { tab: 'board' }
       await vi.waitFor(() => expect(host.querySelector('[data-board-path="/admin/contests/contest-a"][data-reveal="true"]')).toBeTruthy())
-      expect(host.textContent).not.toContain('contests.tools.scrollboardOpen')
+      const scrollboard = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('contests.tools.scrollboardOpen'))
+      expect(scrollboard?.disabled).toBe(true)
+      const unfreeze = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('contests.detail.unfreeze'))
+      expect(unfreeze?.disabled).toBe(true)
     })
   })
 
@@ -217,6 +238,45 @@ describe('AdminContestToolsView', () => {
       route.query = { tab: 'board' }
       await vi.waitFor(() => expect(host.textContent).toContain('contests.tools.scrollboardOpen'))
       expect(host.textContent).toContain('contests.detail.unfreeze')
+    })
+  })
+
+  it('retains end-of-contest actions while saving and rejects a repeated request', async () => {
+    route.query = { tab: 'board' }
+    vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'finished', board_frozen: true })
+    vi.mocked(confirmDialog).mockResolvedValue(true)
+    let complete!: (value: ContestSummary) => void
+    const pending = new Promise<ContestSummary>((resolve) => { complete = resolve })
+    vi.mocked(unfreezeContestBoard).mockReturnValue(pending)
+    await mount(async (host) => {
+      const button = () => [...host.querySelectorAll('button')]
+        .find((el) => el.textContent?.includes('contests.detail.unfreeze'))!
+      const scrollboard = () => [...host.querySelectorAll('button')]
+        .find((el) => el.textContent?.includes('contests.tools.scrollboardOpen'))!
+      expect(button().disabled).toBe(false)
+      button().click()
+      button().click()
+      await vi.waitFor(() => expect(unfreezeContestBoard).toHaveBeenCalledTimes(1))
+      expect(button().disabled).toBe(true)
+      expect(button().getAttribute('aria-busy')).toBe('true')
+      expect(scrollboard().disabled).toBe(true)
+      vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'finished', board_frozen: false })
+      complete({ ...contest, status: 'finished', board_frozen: false })
+      await vi.waitFor(() => expect(scrollboard().disabled).toBe(false))
+      expect(button().disabled).toBe(true)
+      expect(button().getAttribute('aria-busy')).toBe('false')
+    })
+  })
+
+  it('omits management actions when the server denies management', async () => {
+    route.params = { cid: 'contest-a', teamId: 'team-a' }
+    roles.isAdmin = false
+    vi.mocked(getTeamContest).mockResolvedValue({ ...contest, contest_type: 'team', can_manage: false })
+    await mount(async (host) => {
+      expect(host.textContent).not.toContain('Manage announcement')
+      expect(host.textContent).not.toContain('Manage schedule')
+      expect(host.textContent).not.toContain('contests.tools.realBoard')
+      expect(host.textContent).not.toContain('contests.wizard.basic')
     })
   })
 

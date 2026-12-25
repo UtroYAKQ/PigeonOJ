@@ -43,6 +43,30 @@ describe('ContestBasicFields', () => {
     unmount()
   })
 
+  it.each([false, true])('keeps long contest descriptions bounded in editing and preview (team: %s)', async (team) => {
+    const form = createContestBasicForm()
+    form.description = Array.from({ length: 40 }, (_, i) => `## Section ${i + 1}\n\nContest description $x^2$.`).join('\n\n')
+    const { host, unmount } = mount({ form, showLogo: !team, showFreeze: !team })
+    try {
+      const editor = host.querySelector('textarea')!
+      expect(editor.style.height).toBe('320px')
+      expect(editor.classList.contains('resize-none')).toBe(true)
+      const toggle = host.querySelector<HTMLButtonElement>(`button[aria-label="${text('editor.preview')}"]`)!
+      toggle.click()
+      await nextTick()
+      const preview = host.querySelector('.markdown')?.parentElement
+      expect(preview?.style.height).toBe('320px')
+      expect(preview?.classList.contains('overflow-auto')).toBe(true)
+      expect(preview?.textContent).toContain('Section 40')
+      toggle.click()
+      await nextTick()
+      expect(editor.value).toBe(form.description)
+      expect(editor.style.height).toBe('320px')
+    } finally {
+      unmount()
+    }
+  })
+
   it('hides logo and freeze fields in team mode', () => {
     const { host, unmount } = mount({
       form: createContestBasicForm(),

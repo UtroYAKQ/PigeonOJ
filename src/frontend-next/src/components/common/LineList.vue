@@ -24,6 +24,7 @@ withDefaults(
     getKey?: (item: any, index: number) => string | number
     minWidth?: string
     showPager?: boolean
+    fitPagerToContainer?: boolean
   }>(),
   { loading: false, total: 0, page: 1, pageSize: 20, skeletonCount: 6, showPager: false },
 )
@@ -87,6 +88,7 @@ const { t } = useI18n()
         :total="total"
         :page-sizes="pageSizes"
         :show-size-picker="showSizePicker"
+        :fit-container="fitPagerToContainer"
         @update:page="emit('update:page', $event)"
         @update:page-size="emit('update:pageSize', $event)"
       >

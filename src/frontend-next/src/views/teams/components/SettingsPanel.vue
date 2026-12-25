@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Loader2, LogOut, Trash2 } from '@lucide/vue'
 
@@ -7,6 +7,7 @@ import { disbandTeam, exitTeam, updateTeam } from '@/api/teams'
 import { uploadImage } from '@/api/files'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -32,6 +33,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const formId = useId()
 
 const form = reactive({
   name: '',
@@ -43,11 +45,17 @@ const saving = ref(false)
 const uploading = ref(false)
 const fileInput = ref<HTMLInputElement>()
 
+const signature = () => JSON.stringify({ ...form, name: form.name.trim(), description: form.description.trim() })
+const baseline = ref('')
+const canSave = computed(() => props.isAdmin && props.team.status === 'active' &&
+  !saving.value && !uploading.value && signature() !== baseline.value)
+
 function reset(): void {
   form.name = props.team.name
   form.description = props.team.description ?? ''
   form.avatar_url = props.team.avatar_url ?? ''
   form.visibility = props.team.visibility ?? 'private'
+  baseline.value = signature()
 }
 
 function onVisibilityChange(value: unknown): void {
@@ -61,11 +69,12 @@ watch(
 )
 
 async function save(): Promise<void> {
-  if (saving.value) return
+  if (!canSave.value) return
   if (!form.name.trim()) {
     message.warning(t('teams.create.nameRequired'))
     return
   }
+  const savedSignature = signature()
   saving.value = true
   try {
     const updated = await updateTeam(props.team.id, {
@@ -74,6 +83,7 @@ async function save(): Promise<void> {
       avatar_url: form.avatar_url || undefined,
       visibility: form.visibility,
     })
+    baseline.value = savedSignature
     emit('updated', updated)
     message.success(t('teams.settings.saved'))
   } catch (error) {
@@ -140,13 +150,18 @@ function onDisband(): void {
     <div class="mx-auto w-full max-w-[960px] pb-6">
       <template v-if="isAdmin">
         <!-- 与组织设置一致：标题 + 说明 + 分隔线 + 无边框表单 -->
-        <h3 class="text-lg font-medium">{{ t('teams.settings.infoTitle') }}</h3>
+        <header class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-lg font-medium">{{ t('teams.settings.infoTitle') }}</h3>
+          <Button type="submit" class="ml-auto" :form="formId" :disabled="!canSave" :aria-busy="saving">
+            <PageActionLabel :loading="saving">{{ t('action.save') }}</PageActionLabel>
+          </Button>
+        </header>
         <p class="mt-1 text-sm text-muted-foreground">
           {{ t('teams.settings.infoDescription') }}
         </p>
         <div class="my-5 h-px bg-border" role="separator" />
 
-        <form class="space-y-8" @submit.prevent="save">
+        <form :id="formId" class="space-y-8" @submit.prevent="save">
           <div class="grid gap-2">
             <div class="flex items-center justify-between">
               <Label for="team-settings-name" class="text-sm font-medium">
@@ -213,7 +228,7 @@ function onDisband(): void {
                 :radius="12"
                 bordered
               />
-              <Button variant="outline" :disabled="uploading" @click="fileInput?.click()">
+              <Button type="button" variant="outline" :disabled="uploading || saving" @click="fileInput?.click()">
                 <Loader2 v-if="uploading" class="size-4 animate-spin" />
                 {{ t('action.upload') }}
               </Button>
@@ -229,13 +244,6 @@ function onDisband(): void {
               {{ t('teams.settings.avatarHint') }}
             </p>
           </div>
-
-          <div class="flex justify-start">
-            <Button type="submit" :disabled="saving">
-              <Loader2 v-if="saving" class="size-4 animate-spin" />
-              {{ t('action.save') }}
-            </Button>
-          </div>
         </form>
       </template>
 
@@ -246,7 +254,7 @@ function onDisband(): void {
         <p class="mt-1 max-w-[80ch] text-sm leading-5 text-muted-foreground">
           {{ isCreator ? t('teams.detail.disbandConfirm') : t('teams.detail.exitConfirm') }}
         </p>
-        <Button variant="destructive" class="mt-4" @click="isCreator ? onDisband() : onExit()">
+        <Button variant="destructive" class="mt-4" :disabled="saving || uploading" @click="isCreator ? onDisband() : onExit()">
           <Trash2 v-if="isCreator" class="size-4" />
           <LogOut v-else class="size-4" />
           {{ isCreator ? t('teams.detail.disband') : t('teams.detail.exit') }}

@@ -30,7 +30,7 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'status' | 'board_frozen' | 'identifier_prompt' | 'submissions_scope'>
+    detail: Pick<ContestDetail, 'id' | 'can_manage' | 'can_view_problems' | 'status' | 'rule_type' | 'problems' | 'board_frozen' | 'identifier_prompt' | 'submissions_scope'>
     teamId: string | null
     contextBase: string
     active: boolean
@@ -38,6 +38,8 @@ const props = withDefaults(
     refreshToken: number
     /** 后台真实榜单页：强制 reveal，不依赖 URL query */
     forceReveal?: boolean
+    /** 管理页写入期间禁用手动刷新；普通比赛榜单不传。 */
+    actionsBusy?: boolean
     /** 后台真实榜不插入「我的成绩」额外行；普通榜默认插入 */
     showMe?: boolean
     virtualBoard?: Board
@@ -50,7 +52,6 @@ const props = withDefaults(
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
-const tracks = useScoreboardTracks()
 const userStore = useUserStore()
 
 const BOARD_PAGE_SIZE = 20
@@ -60,6 +61,20 @@ const POLL_INTERVAL_MS = 15000
 const emit = defineEmits<{ refresh: [] }>()
 const originalBoard = ref<Board | null>(null)
 const board = computed(() => props.virtualBoard ?? originalBoard.value)
+const headerCells = computed<Pick<BoardCellData, 'problem_id' | 'letter' | 'problem_score'>[]>(() => {
+  const cells = board.value?.rows[0]?.cells
+  if (cells?.length) return cells
+  // 未产生排名时没有成绩行，但有看题权限的用户仍可见比赛编排。
+  // 赛前必须是管理角色；始终使用服务端已经授权返回的题目，不按题数虚构列。
+  const detail = props.detail
+  if (!detail.can_view_problems || (detail.status === 'scheduled' && !detail.can_manage)) return []
+  return detail.problems.map((problem) => ({
+    problem_id: problem.problem_id,
+    letter: problem.letter,
+    problem_score: problem.score,
+  }))
+})
+const tracks = useScoreboardTracks(() => headerCells.value.length)
 const loading = ref(false)
 const loaded = ref(false)
 const keyword = ref('')
@@ -97,7 +112,7 @@ function onOnlyFollowingChange(value: boolean): void {
 
 watch(() => userStore.user?.id, () => void loadFollowing(), { immediate: true })
 
-const isAcm = computed(() => board.value?.rule_type === 'ACM')
+const isAcm = computed(() => (board.value?.rule_type ?? props.detail.rule_type) === 'ACM')
 
 /** 管理角色经 `?reveal=1` 查看真实榜；后台真实榜页直接强制 reveal。
  *  后端仍会二次校验权限 */
@@ -205,7 +220,6 @@ const displayRows = computed<BoardRowView[]>(() => {
 
 
 const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
-  const headerCells = board.value?.rows[0]?.cells ?? []
   const list: AppTableColumn<BoardRowView>[] = [
     {
       key: 'rank',
@@ -262,10 +276,10 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
   if (showIdentifier.value) list.splice(2, 0, {
     key: 'participant_identifier',
     title: t('contests.identifier.label'),
-    width: '155px',
+    ...tracks.value.identifier,
     cell: row => h(OverflowText, { text: row.participant_identifier || '—' }),
   })
-  headerCells.forEach((cell, index) => {
+  headerCells.value.forEach((cell, index) => {
     const letter = cell.letter ?? String(index + 1)
     const title =
       !isAcm.value && cell.problem_score > 0 ? `${letter} · ${cell.problem_score}` : letter
@@ -418,7 +432,7 @@ onBeforeUnmount(stopPolling)
           :label="t('contests.board.onlyFollowing')"
           @update:model-value="onOnlyFollowingChange"
         />
-        <RefreshButton :loading="loading" :label="t('action.refresh')" @click="loadBoard()" />
+        <RefreshButton :loading="loading" :disabled="actionsBusy" :label="t('action.refresh')" @click="loadBoard()" />
       </template>
     </SearchFilterBar>
 
@@ -433,7 +447,7 @@ onBeforeUnmount(stopPolling)
 
     <PaginatedTable
       :columns="columns"
-      :min-width="showIdentifier ? `${580 + (board?.rows[0]?.cells.length ?? 0) * 84}px` : undefined"
+      :min-width="showIdentifier ? `${580 + headerCells.length * 84}px` : headerCells.length ? undefined : tracks.metadataMinWidth"
       :data="displayRows"
       :loading="loading"
       :total="filteredRows.length"

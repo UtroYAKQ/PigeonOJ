@@ -113,6 +113,7 @@ const panelDetail = computed(
     session.value && {
       id: session.value.contest_id,
       can_manage: true,
+      can_view_problems: true,
       board_frozen: false,
       status: session.value.status,
       end_time: session.value.finished_at || session.value.end_time,

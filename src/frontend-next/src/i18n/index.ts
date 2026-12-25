@@ -13,7 +13,7 @@ const initialLocale: Locale = savedLocale === 'en-US' ? 'en-US' : 'zh-CN'
  */
 export const i18n = createI18n<any, Locale, false>({
   legacy: false,
-  locale: initialLocale,
+  locale: 'zh-CN',
   fallbackLocale: 'zh-CN',
   // 初始只装中文；Record 断言使类型允许后续动态塞入英文包
   messages: { 'zh-CN': zhMessages } as Record<Locale, any>,
@@ -33,18 +33,26 @@ async function loadLocaleMessages(locale: Locale): Promise<void> {
   loadedLocales.add(locale)
 }
 
-// 上次停留在英文的访客：先以中文回退渲染，英文包到位后再切换并通知标题重算
-if (initialLocale === 'en-US') {
-  void loadLocaleMessages('en-US').then(() => {
-    if (i18n.global.locale.value === 'en-US') {
-      window.dispatchEvent(new Event('pigeonoj:locale-change'))
+// 英文按需加载；首屏挂载前即确定语言，不让中文回退进入弹窗或命令式确认文案。
+export async function restoreLocale(): Promise<void> {
+  if (initialLocale === 'en-US') {
+    try {
+      await loadLocaleMessages('en-US')
+      i18n.global.locale.value = 'en-US'
+    } catch {
+      // 首屏语言包获取失败时使用内置中文，保留偏好，下次仍可重试英文。
     }
-  })
+  }
+  document.documentElement.lang = i18n.global.locale.value
 }
 
+let localeRequest = 0
 export async function setLocale(locale: Locale): Promise<void> {
+  const request = ++localeRequest
   await loadLocaleMessages(locale)
+  if (request !== localeRequest) return
   i18n.global.locale.value = locale
+  document.documentElement.lang = locale
   localStorage.setItem('pigeonoj.locale', locale)
   window.dispatchEvent(new Event('pigeonoj:locale-change'))
 }

@@ -35,6 +35,7 @@ const invite = ref<InviteResolution | null>(null)
 const language = ref<ProblemLanguage>(readPreferredLanguage())
 const code = ref('')
 const submitting = ref(false)
+const confirming = ref(false)
 // 验题代码本地草稿 + 语言偏好：按「用户+题目+语言」持久化，切换 / 刷新不丢
 const { restore: restoreDraft } = useCodeDraft({
   problemId: () => invite.value?.problem_id ?? '',
@@ -61,7 +62,7 @@ const { selfTestInput, selfTesting, selfTestResult, runSelfTest } = useSelfTest(
 )
 
 function selfTest(): void {
-  if (userStore.isLoggedIn && invite.value) {
+  if (userStore.isLoggedIn && invite.value && !submitting.value && !confirming.value) {
     void runSelfTest({ code: code.value, language: language.value })
   }
 }
@@ -82,16 +83,17 @@ async function resolve(): Promise<void> {
 onMounted(resolve)
 
 async function submit(): Promise<void> {
-  if (!invite.value || !code.value.trim()) return
-  const ok = await confirmDialog({
-    title: t('problems.verify.submit'),
-    content: t('problems.verify.submitConfirm'),
-    positiveText: t('problems.verify.submit'),
-    negativeText: t('action.cancel'),
-  })
-  if (!ok) return
-  submitting.value = true
+  if (!userStore.isLoggedIn || !invite.value || !code.value.trim() || submitting.value || confirming.value || selfTesting.value) return
+  confirming.value = true
   try {
+    const ok = await confirmDialog({
+      title: t('problems.verify.submit'),
+      content: t('problems.verify.submitConfirm'),
+      positiveText: t('problems.verify.submit'),
+      negativeText: t('action.cancel'),
+    })
+    if (!ok) return
+    submitting.value = true
     const result = await submitVerifyCode(invite.value.problem_id, {
       language: language.value,
       code: code.value,
@@ -103,6 +105,7 @@ async function submit(): Promise<void> {
     message.error(error instanceof Error ? error.message : t('common.operationFailed'))
   } finally {
     submitting.value = false
+    confirming.value = false
   }
 }
 </script>
@@ -140,7 +143,7 @@ async function submit(): Promise<void> {
         :problem="problem"
         :show-solution="false"
         :submitting="submitting"
-        :submit-disabled="!code.trim()"
+        :submit-disabled="!code.trim() || !userStore.isLoggedIn || confirming || selfTesting"
         :self-testing="selfTesting"
         :self-test-result="selfTestResult"
         @show-submissions="submissionsOpen = true"

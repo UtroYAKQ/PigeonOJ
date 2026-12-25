@@ -8,6 +8,7 @@ import {
   profilePath,
   profileSolutionPath,
 } from './contextNavigation'
+import { buildCrumbs } from './crumbs'
 import { adminRoutes } from './routes/admin'
 import { frontRoutes } from './routes/front'
 import { userRoutes } from './routes/user'
@@ -58,6 +59,36 @@ describe('上下文关联导航', () => {
         expect(page.meta.requiresAuth).toBe(true)
       }
     }
+  })
+
+  it('后台比赛编排题目预览属于当前比赛，并保留管理门禁和编排返回目标', async () => {
+    const arrangement = router.resolve('/admin/contests/c/edit/problems')
+    expect(arrangement.name).toBe('admin-contest-edit-problems')
+    const preview = router.resolve({
+      name: 'admin-contest-arrange-preview',
+      params: { cid: 'c', problemId: 'p' },
+    })
+    expect(preview.path).toBe('/admin/contests/c/edit/problems/p/preview')
+    expect(preview.matched.at(-2)).toBe(arrangement.matched.at(-2))
+    expect(preview.meta).toMatchObject({
+      activeMenu: '/admin/contests',
+      context: '/admin/contests/:cid',
+      requiresAuth: true,
+      roles: ['admin'],
+    })
+    await router.push(preview.fullPath)
+    expect(buildCrumbs(router.currentRoute.value, (key) => key)).toContainEqual({
+      label: 'contests.wizard.arrange',
+      to: '/admin/contests/c/tools?tab=problems',
+    })
+  })
+
+  it('独立编排向导的预览面包屑返回原向导', async () => {
+    await router.push('/admin/contests/c/edit/problems/p/preview?from=wizard')
+    expect(buildCrumbs(router.currentRoute.value, (key) => key)).toContainEqual({
+      label: 'contests.wizard.arrange',
+      to: '/admin/contests/c/edit/problems',
+    })
   })
 
   it('信箱内帖子和题解详情均为需登录的子路由，评论定位不丢失', () => {

@@ -138,7 +138,10 @@ function setTime(key: ContestTimeKey, value: number | null): void {
 <template>
   <div class="space-y-8">
     <section>
-      <h2 class="text-lg font-medium">{{ t('contests.wizard.basic') }}</h2>
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-medium">{{ t('contests.wizard.basic') }}</h2>
+        <slot name="actions" />
+      </header>
       <p v-if="requiredHint" class="mt-1 text-sm leading-5 text-muted-foreground">
         {{ requiredHint }}
       </p>
@@ -309,7 +312,7 @@ function setTime(key: ContestTimeKey, value: number | null): void {
       <MarkdownEditor
         v-model="form.description"
         :placeholder="t('contests.list.descLabel')"
-        min-height="320px"
+        fixed-height="320px"
       />
     </section>
   </div>

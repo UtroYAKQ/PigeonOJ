@@ -21,6 +21,7 @@ import AdminAnnouncementsView from './AdminAnnouncementsView.vue'
 it('requires preview and confirmation before sending one plain text announcement', async () => {
   const host = document.createElement('div')
   const app = createApp(AdminAnnouncementsView)
+  document.body.append(host)
   app.mount(host)
   function button(key: string) {
     return Array.from(host.querySelectorAll('button')).find(
@@ -35,7 +36,9 @@ it('requires preview and confirmation before sending one plain text announcement
       el.dispatchEvent(new Event('input'))
     }
     await nextTick()
-    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(button('preview').closest('header')).not.toBeNull()
+    expect(button('preview').form).toBe(host.querySelector('form'))
+    button('preview').click()
     await nextTick()
     expect(inbox.publish).not.toHaveBeenCalled()
     expect(host.textContent).toContain('<b>Hello</b>')
@@ -47,5 +50,6 @@ it('requires preview and confirmation before sending one plain text announcement
     await vi.waitFor(() => expect(host.querySelector('textarea')?.value).toBe(''))
   } finally {
     app.unmount()
+    host.remove()
   }
 })

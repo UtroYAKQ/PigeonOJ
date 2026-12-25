@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Copy, ExternalLink, LayoutList, Loader2, MonitorPlay, RotateCw, Snowflake } from '@lucide/vue'
+import ContestManagementSkeleton from './contest-components/ContestManagementSkeleton.vue'
+import { Copy, ExternalLink, LayoutList, MonitorPlay, RotateCw, Snowflake } from '@lucide/vue'
 
 import {
   delayContestStart,
@@ -26,7 +27,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useUserStore } from '@/stores/user'
 import StandingsPanel from '@/views/contests/components/StandingsPanel.vue'
 import SubmissionsPanel from '@/views/contests/components/SubmissionsPanel.vue'
-import IconActionButton from '@/components/common/IconActionButton.vue'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
+import { Skeleton } from '@/components/ui/skeleton'
+import { TooltipHint } from '@/components/ui/tooltip'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -76,6 +79,13 @@ const freezeDraft = ref<number | null>(null)
 const extendingMinutes = ref<number | null>(null)
 /** 正在延迟开赛的分钟数（null = 空闲） */
 const delayingMinutes = ref<number | null>(null)
+const childSaving = ref(false)
+const confirming = ref(false)
+const writing = computed(() => childSaving.value || announcementSaving.value || unfreezing.value
+  || freezeSaving.value || extendingMinutes.value !== null || delayingMinutes.value !== null || confirming.value)
+const actionsBusy = computed(() => loading.value || writing.value)
+const canManage = computed(() => contest.value?.can_manage === true)
+
 
 const isAfterContest = computed(() => contest.value?.status === 'finished')
 const canUnfreeze = computed(() => Boolean(contest.value?.board_frozen && isAfterContest.value))
@@ -84,31 +94,29 @@ const canViewRealBoard = computed(
 )
 /** 滚榜仅支持 ACM：赛制不符时入口禁用（后端 scoreboard-show 亦返回 3002） */
 const canScrollboard = computed(() => isAfterContest.value && contest.value?.rule_type === 'ACM')
-const canPreEdit = computed(
-  () => contest.value?.status === 'scheduled' && Boolean(contest.value.can_manage || userStore.isAdmin),
-)
-const canDelay = computed(() => contest.value?.status === 'scheduled')
+const canPreEdit = computed(() => canManage.value && contest.value?.status === 'scheduled')
+const canDelay = computed(() => canManage.value && contest.value?.status === 'scheduled')
 /** 延时只在比赛进行中可用：结束即终态，后端 finished 返回 3002 */
-const canExtend = computed(() => contest.value?.status === 'running')
+const canExtend = computed(() => canManage.value && contest.value?.status === 'running')
 const canAdjustFreeze = computed(
   () =>
-    Boolean(contest.value) && contest.value?.status !== 'finished' && !contest.value?.board_frozen,
+    canManage.value && contest.value?.status !== 'finished' && !contest.value?.board_frozen,
 )
 const announcementDirty = computed(
   () => announcementDraft.value !== (contest.value?.announcement ?? ''),
 )
 
 
-const canOpenRegistrations = computed(() => userStore.isAdmin || Boolean(teamId.value && contest.value?.can_manage))
+const canOpenRegistrations = computed(() => canManage.value && (userStore.isAdmin || Boolean(teamId.value)))
 
 const canOpenInvite = computed(() => contest.value?.can_manage && contest.value.visibility === 'unlisted')
 const inviteLinkActive = ref(false)
 const canOpenBoard = computed(
-  () => canViewRealBoard.value && Boolean(contest.value?.can_manage || userStore.isAdmin),
+  () => canViewRealBoard.value && canManage.value,
 )
 const canOpenSubmissions = computed(
   () =>
-    Boolean(contest.value?.can_manage || userStore.isAdmin) &&
+    canManage.value &&
     contest.value?.submissions_scope === 'all',
 )
 const tab = computed(() => {
@@ -125,6 +133,7 @@ const tab = computed(() => {
 })
 
 function changeTab(value: string | number): void {
+  if (actionsBusy.value) return
   if (value === 'registrations' && !canOpenRegistrations.value) return
   if ((value === 'basic' || value === 'problems') && !canPreEdit.value) return
   if (value === 'invite' && !canOpenInvite.value) return
@@ -164,7 +173,7 @@ async function load(): Promise<void> {
 }
 
 async function saveAnnouncement(): Promise<void> {
-  if (!announcementDirty.value || announcementSaving.value) return
+  if (!canManage.value || !announcementDirty.value || actionsBusy.value) return
   announcementSaving.value = true
   try {
     await (teamId.value
@@ -179,15 +188,25 @@ async function saveAnnouncement(): Promise<void> {
   }
 }
 
+async function askAction(options: Parameters<typeof confirmDialog>[0]): Promise<boolean> {
+  if (actionsBusy.value) return false
+  confirming.value = true
+  try {
+    return await confirmDialog(options)
+  } finally {
+    confirming.value = false
+  }
+}
+
 async function doUnfreeze(): Promise<void> {
-  if (!canUnfreeze.value || unfreezing.value) return
-  const ok = await confirmDialog({
+  if (!canManage.value || !canUnfreeze.value || actionsBusy.value) return
+  const ok = await askAction({
     title: t('contests.detail.unfreeze'),
     content: t('contests.detail.unfreezeConfirm'),
     positiveText: t('contests.detail.unfreeze'),
     negativeText: t('action.cancel'),
   })
-  if (!ok) return
+  if (!ok || !canManage.value || !canUnfreeze.value || actionsBusy.value) return
   unfreezing.value = true
   try {
     await (teamId.value
@@ -209,9 +228,9 @@ function delayTargetIso(extraMinutes: number): string {
 }
 
 async function doDelayStart(minutes: number): Promise<void> {
-  if (!canDelay.value || delayingMinutes.value !== null) return
+  if (!canDelay.value || actionsBusy.value) return
   const startIso = delayTargetIso(minutes)
-  const ok = await confirmDialog({
+  const ok = await askAction({
     title: t('contests.tools.delayStart'),
     content: t('contests.tools.delayConfirm', {
       minutes,
@@ -220,7 +239,7 @@ async function doDelayStart(minutes: number): Promise<void> {
     positiveText: t('contests.tools.delayStart'),
     negativeText: t('action.cancel'),
   })
-  if (!ok) return
+  if (!ok || !canDelay.value || actionsBusy.value) return
   delayingMinutes.value = minutes
   try {
     await (teamId.value
@@ -242,15 +261,15 @@ function extendTargetIso(extraMinutes: number): string {
 }
 
 async function doExtend(extraMinutes: number): Promise<void> {
-  if (!canExtend.value || extendingMinutes.value !== null) return
+  if (!canExtend.value || actionsBusy.value) return
   const endIso = extendTargetIso(extraMinutes)
-  const ok = await confirmDialog({
+  const ok = await askAction({
     title: t('contests.tools.extend'),
     content: t('contests.tools.extendConfirm', { time: formatDateTime(endIso) }),
     positiveText: t('contests.tools.extend'),
     negativeText: t('action.cancel'),
   })
-  if (!ok) return
+  if (!ok || !canExtend.value || actionsBusy.value) return
   extendingMinutes.value = extraMinutes
   try {
     await (teamId.value
@@ -266,17 +285,17 @@ async function doExtend(extraMinutes: number): Promise<void> {
 }
 
 async function saveFreezeTime(): Promise<void> {
-  if (!canAdjustFreeze.value || freezeSaving.value) return
+  if (!canAdjustFreeze.value || actionsBusy.value) return
   const iso = freezeDraft.value == null ? null : new Date(freezeDraft.value).toISOString()
   const dueNow = iso != null && contest.value?.status === 'running' && Date.parse(iso) <= Date.now()
   if (dueNow) {
-    const ok = await confirmDialog({
+    const ok = await askAction({
       title: t('contests.tools.freezeAt'),
       content: t('contests.tools.freezeNowConfirm'),
       positiveText: t('contests.tools.freezeSave'),
       negativeText: t('action.cancel'),
     })
-    if (!ok) return
+    if (!ok || !canAdjustFreeze.value || actionsBusy.value) return
   }
   freezeSaving.value = true
   try {
@@ -293,6 +312,7 @@ async function saveFreezeTime(): Promise<void> {
 }
 
 async function copyContestLink(): Promise<void> {
+  if (actionsBusy.value || !contest.value) return
   const url = `${window.location.origin}${contextBase.value}`
   const ok = await copyToClipboard(url)
   if (ok) message.success(t('contests.tools.copied'))
@@ -301,15 +321,17 @@ async function copyContestLink(): Promise<void> {
 
 
 function openContest(): void {
+  if (actionsBusy.value || !contest.value) return
   void router.push(contextBase.value)
 }
 
 function openPublicBoard(): void {
+  if (actionsBusy.value || !canViewRealBoard.value || !canManage.value) return
   void router.push({ path: contextBase.value, query: { tab: 'board' } })
 }
 
 function openScrollboard(): void {
-  if (!canScrollboard.value) return
+  if (!canScrollboard.value || !canManage.value || actionsBusy.value) return
   const query = new URLSearchParams({ contest_id: contestId.value })
   if (teamId.value) query.set('team_id', teamId.value)
   window.open(`/scrollboard.html?${query.toString()}`, '_blank', 'noopener')
@@ -331,26 +353,28 @@ watch([contestId, teamId], () => {
     </template>
 
     <template v-if="tab !== 'registrations'" #actions>
-      <div v-if="contest" :class="{ 'lg:hidden': tab === 'overview' }">
-        <IconActionButton :icon="Copy" :label="t('contests.tools.copyLink')" @click="copyContestLink" />
+      <div v-if="loading && !contest" class="ml-auto flex gap-2">
+        <Skeleton class="size-9" />
+        <Skeleton class="h-9 w-24" />
       </div>
-      <div class="sm:hidden">
-        <IconActionButton :icon="ExternalLink" :label="t('contests.tools.openContest')" @click="openContest" />
+      <div v-else-if="contest" class="ml-auto flex flex-wrap items-center justify-end gap-2" :class="{ 'lg:hidden': tab === 'overview' && canManage }">
+        <TooltipHint :text="t('contests.tools.copyLink')">
+          <Button variant="ghost" size="icon" :aria-label="t('contests.tools.copyLink')" :disabled="actionsBusy" @click="copyContestLink">
+            <Copy class="size-4" />
+          </Button>
+        </TooltipHint>
+        <TooltipHint :text="t('contests.tools.openContest')">
+          <Button variant="outline" size="icon" class="sm:hidden" :aria-label="t('contests.tools.openContest')" :disabled="actionsBusy" @click="openContest">
+            <ExternalLink class="size-4" />
+          </Button>
+        </TooltipHint>
+        <Button variant="outline" class="hidden sm:inline-flex" :disabled="actionsBusy" @click="openContest">
+          {{ t('contests.tools.openContest') }}
+        </Button>
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        class="hidden sm:inline-flex"
-        :class="{ 'lg:hidden': tab === 'overview' }"
-        @click="openContest"
-      >
-        {{ t('contests.tools.openContest') }}
-      </Button>
     </template>
 
-    <div v-if="loading && !contest" class="list-empty" role="status">
-      <Loader2 class="size-6 animate-spin text-muted-foreground" />
-    </div>
+    <ContestManagementSkeleton v-if="loading && !contest" variant="overview" />
 
     <template v-else-if="contest">
       <div class="mb-3 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
@@ -374,23 +398,25 @@ watch([contestId, teamId], () => {
         @update:model-value="changeTab"
       >
         <TabsList class="max-w-full shrink-0 self-start justify-start overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <TabsTrigger value="overview">{{ t('contests.tools.overview') }}</TabsTrigger>
-          <TabsTrigger v-if="canOpenRegistrations" value="registrations">
+          <TabsTrigger value="overview" :disabled="writing">{{ t('contests.tools.overview') }}</TabsTrigger>
+          <TabsTrigger v-if="canOpenRegistrations" value="registrations" :disabled="writing">
             {{ t('contests.tools.registrations') }}
           </TabsTrigger>
-          <TabsTrigger v-if="canOpenBoard" value="board">{{ t('contests.tools.realBoard') }}</TabsTrigger>
-          <TabsTrigger v-if="canOpenSubmissions" value="submissions">
+          <TabsTrigger v-if="canOpenBoard" value="board" :disabled="writing">{{ t('contests.tools.realBoard') }}</TabsTrigger>
+          <TabsTrigger v-if="canOpenSubmissions" value="submissions" :disabled="writing">
             {{ t('contests.detail.tabSubmissions') }}
           </TabsTrigger>
-          <TabsTrigger v-if="canPreEdit" value="basic">{{ t('contests.wizard.basic') }}</TabsTrigger>
-          <TabsTrigger v-if="canPreEdit" value="problems">{{ t('contests.wizard.arrange') }}</TabsTrigger>
-          <TabsTrigger v-if="canOpenInvite" value="invite">{{ t('contests.invite.link') }}</TabsTrigger>
+          <TabsTrigger v-if="canPreEdit" value="basic" :disabled="writing">{{ t('contests.wizard.basic') }}</TabsTrigger>
+          <TabsTrigger v-if="canPreEdit" value="problems" :disabled="writing">{{ t('contests.wizard.arrange') }}</TabsTrigger>
+          <TabsTrigger v-if="canOpenInvite" value="invite" :disabled="writing">{{ t('contests.invite.link') }}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" class="mt-2.5 flex flex-col gap-3 lg:min-h-0">
           <ContestToolsStats :contest="contest" />
 
           <div class="grid items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)] lg:items-stretch">
             <ContestAnnouncementCard
+              v-if="canManage"
+              :busy="actionsBusy"
               v-model="announcementDraft"
               :published="contest.announcement"
               :status="contest.status"
@@ -402,6 +428,7 @@ watch([contestId, teamId], () => {
 
             <div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-width:none]">
               <ContestScheduleCard
+                :busy="actionsBusy"
                 v-if="canDelay || canExtend || canAdjustFreeze"
                 v-model:freeze="freezeDraft"
                 class="shrink-0"
@@ -416,21 +443,21 @@ watch([contestId, teamId], () => {
                 @save-freeze="saveFreezeTime"
               />
 
-              <ContestToolCard :title="t('contests.tools.shortcuts')" class="hidden lg:flex lg:flex-1">
+              <ContestToolCard v-if="canManage" :title="t('contests.tools.shortcuts')" class="hidden lg:flex lg:flex-1">
                 <div class="grid grid-cols-2 gap-2">
-                  <Button variant="outline" size="sm" class="justify-start" @click="openContest">
+                  <Button variant="outline" size="sm" class="justify-start" :disabled="actionsBusy" @click="openContest">
                     <ExternalLink class="size-3.5" />
                     {{ t('contests.tools.openContest') }}
                   </Button>
-                  <Button variant="outline" size="sm" class="justify-start" @click="copyContestLink">
+                  <Button variant="outline" size="sm" class="justify-start" :disabled="actionsBusy" @click="copyContestLink">
                     <Copy class="size-3.5" />
                     {{ t('contests.tools.copyLink') }}
                   </Button>
-                  <Button v-if="canViewRealBoard" variant="outline" size="sm" class="justify-start" @click="openPublicBoard">
+                  <Button variant="outline" size="sm" class="justify-start" :disabled="actionsBusy || !canViewRealBoard" @click="openPublicBoard">
                     <LayoutList class="size-3.5" />
                     {{ t('contests.tools.publicBoard') }}
                   </Button>
-                  <Button variant="outline" size="sm" class="justify-start" :disabled="loading" @click="load">
+                  <Button variant="outline" size="sm" class="justify-start" :disabled="actionsBusy" @click="load">
                     <RotateCw class="size-3.5" :class="{ 'animate-spin': loading }" />
                     {{ t('action.refresh') }}
                   </Button>
@@ -449,16 +476,18 @@ watch([contestId, teamId], () => {
             :context-base="adminContextBase"
             :active="tab === 'board'"
             :refresh-token="refreshToken"
+            :actions-busy="actionsBusy"
             force-reveal
             :show-me="false"
           >
             <template #board-mode>
-              <Button v-if="canUnfreeze" variant="outline" size="sm" :disabled="unfreezing" @click="doUnfreeze">
-                <Loader2 v-if="unfreezing" class="size-3.5 animate-spin" />
-                <Snowflake v-else class="size-3.5" />
-                {{ t('contests.detail.unfreeze') }}
+              <Button variant="outline" :disabled="actionsBusy || !canUnfreeze" :aria-busy="unfreezing" @click="doUnfreeze">
+                <PageActionLabel :loading="unfreezing">
+                  <Snowflake class="size-4" />
+                  {{ t('contests.detail.unfreeze') }}
+                </PageActionLabel>
               </Button>
-              <Button v-if="canScrollboard" variant="outline" size="sm" @click="openScrollboard">
+              <Button variant="outline" :disabled="actionsBusy || !canScrollboard" @click="openScrollboard">
                 <MonitorPlay class="size-3.5" />
                 {{ t('contests.tools.scrollboardOpen') }}
               </Button>
@@ -482,10 +511,10 @@ watch([contestId, teamId], () => {
           />
         </TabsContent>
         <TabsContent v-if="canPreEdit" value="basic" class="mt-2.5 min-h-0 flex-1 lg:overflow-y-auto">
-          <AdminContestBasicView :key="contestId" embedded @saved="load" />
+          <AdminContestBasicView :key="contestId" embedded :busy="loading" @update:saving="childSaving = $event" @saved="load" />
         </TabsContent>
         <TabsContent v-if="canPreEdit" value="problems" class="mt-2.5 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-          <AdminContestArrangeView :key="contestId" embedded @saved="load" />
+          <AdminContestArrangeView :key="contestId" embedded :busy="loading" @update:saving="childSaving = $event" @saved="load" />
         </TabsContent>
       </Tabs>
     </template>

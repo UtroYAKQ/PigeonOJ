@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2, Upload } from '@lucide/vue'
@@ -8,6 +8,7 @@ import { uploadImage } from '@/api/files'
 import { disbandOrg, updateOrg } from '@/api/orgs'
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import { Button } from '@/components/ui/button'
+import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -17,6 +18,7 @@ import type { OrgDetail } from '@/types'
 const props = defineProps<{ org: OrgDetail; canManage: boolean; siteAdmin: boolean }>()
 const emit = defineEmits<{ refresh: [] }>()
 
+const formId = useId()
 const router = useRouter()
 const { t } = useI18n()
 
@@ -25,12 +27,20 @@ const saving = ref(false)
 const uploading = ref(false)
 const fileInput = ref<HTMLInputElement>()
 
+const signature = () => JSON.stringify({
+  name: form.name.trim(), description: form.description.trim(), avatar_url: form.avatar_url.trim(),
+})
+const baseline = ref('')
+const canSave = computed(() => props.canManage && props.org.status === 'active' &&
+  !saving.value && !uploading.value && signature() !== baseline.value)
+
 watch(
   () => props.org,
   (org) => {
     form.name = org.name
     form.description = org.description ?? ''
     form.avatar_url = org.avatar_url ?? ''
+    baseline.value = signature()
   },
   { immediate: true },
 )
@@ -62,10 +72,12 @@ async function onAvatarChange(event: Event): Promise<void> {
 }
 
 async function save(): Promise<void> {
+  if (!canSave.value) return
   if (!form.name.trim()) {
     message.warning(t('orgs.create.nameRequired'))
     return
   }
+  const savedSignature = signature()
   saving.value = true
   try {
     await updateOrg(props.org.id, {
@@ -73,6 +85,7 @@ async function save(): Promise<void> {
       description: form.description.trim(),
       avatar_url: form.avatar_url.trim(),
     })
+    baseline.value = savedSignature
     message.success(t('orgs.settings.saved'))
     emit('refresh')
   } catch (error) {
@@ -105,13 +118,18 @@ async function disband(): Promise<void> {
   <div class="min-h-0 flex-1 overflow-y-auto">
     <div class="mx-auto w-full max-w-[960px] pb-6">
       <!-- shadcn-vue-admin 设置页版式：标题 + 说明 + 分隔线 + 无边框表单 -->
-      <h3 class="text-lg font-medium">{{ t('orgs.settings.infoTitle') }}</h3>
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-lg font-medium">{{ t('orgs.settings.infoTitle') }}</h3>
+        <Button v-if="canManage" type="submit" class="ml-auto" :form="formId" :disabled="!canSave" :aria-busy="saving">
+          <PageActionLabel :loading="saving">{{ t('action.save') }}</PageActionLabel>
+        </Button>
+      </header>
       <p class="mt-1 text-sm text-muted-foreground">
         {{ t('orgs.settings.infoDescription') }}
       </p>
       <div class="my-5 h-px bg-border" role="separator" />
 
-      <form class="space-y-8" @submit.prevent="save">
+      <form :id="formId" class="space-y-8" @submit.prevent="save">
         <div class="grid gap-2">
           <Label for="org-name" class="text-sm font-medium">
             {{ t('orgs.create.name') }}
@@ -155,7 +173,7 @@ async function disband(): Promise<void> {
             <Button
               type="button"
               variant="outline"
-              :disabled="uploading || !canManage"
+              :disabled="uploading || saving || !canManage"
               @click="fileInput?.click()"
             >
               <Loader2 v-if="uploading" class="size-4 animate-spin" />
@@ -174,13 +192,6 @@ async function disband(): Promise<void> {
             {{ t('orgs.settings.avatarHint') }}
           </p>
         </div>
-
-        <div v-if="canManage" class="flex justify-start">
-          <Button type="submit" :disabled="saving">
-            <Loader2 v-if="saving" class="size-4 animate-spin" />
-            {{ t('action.save') }}
-          </Button>
-        </div>
       </form>
 
       <template v-if="siteAdmin">
@@ -190,7 +201,7 @@ async function disband(): Promise<void> {
           <p class="mt-1 max-w-[80ch] text-sm leading-5 text-muted-foreground">
             {{ t('orgs.settings.disbandConfirm') }}
           </p>
-          <Button variant="destructive" class="mt-4" @click="disband">
+          <Button variant="destructive" class="mt-4" :disabled="saving || uploading" @click="disband">
             {{ t('orgs.settings.disband') }}
           </Button>
         </section>

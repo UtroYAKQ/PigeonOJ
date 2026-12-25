@@ -27,7 +27,11 @@ function settle(value: boolean): void {
   confirmState.resolve?.(value)
   confirmState.resolve = null
   confirmState.open = false
-  confirmState.options = null
+}
+
+/** Reka 保留内容直到退出动画结束；此时才能释放文案，且不能清掉新打开的确认框。 */
+export function releaseClosedConfirm(): void {
+  if (!confirmState.open) confirmState.options = null
 }
 
 /** 返回 Promise<boolean> 的确认框（新代码优先使用） */
@@ -72,7 +76,7 @@ export const dialog = {
     })
   },
   info(options: ConfirmOptions): void {
-    void confirmDialog({ ...options, positiveText: options.positiveText ?? 'OK' })
+    void confirmDialog(options)
   },
 }
 

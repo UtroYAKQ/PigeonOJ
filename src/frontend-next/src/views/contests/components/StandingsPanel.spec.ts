@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-router', () => ({
@@ -22,9 +22,9 @@ vi.mock('@/api/users', () => ({
 }))
 vi.mock('@/components/common/PaginatedTable.vue', () => ({
   default: {
-    props: ['data'],
+    props: ['data', 'columns', 'loading'],
     template:
-      '<div><div v-for="(row, i) in data" :key="i" class="standings-row">{{ row.nickname }}</div><slot name="pager-left" /></div>',
+      '<div :data-loading="String(loading)"><span v-for="col in columns" :key="col.key" :data-column="col.key">{{ col.title }}</span><div v-for="(row, i) in data" :key="i" class="standings-row">{{ row.nickname }}</div><slot name="pager-left" /></div>',
   },
 }))
 vi.mock('@/components/common/SearchFilterBar.vue', () => ({
@@ -106,7 +106,7 @@ const board: Board = {
   },
 }
 
-async function mountPanel(props: Record<string, unknown> = {}) {
+async function mountPanel(props: Record<string, unknown> = {}, empty = false) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(StandingsPanel, {
@@ -118,7 +118,10 @@ async function mountPanel(props: Record<string, unknown> = {}) {
     ...props,
   })
   app.mount(host)
-  await vi.waitFor(() => expect(host.textContent).toContain('Alice'))
+  if (empty) {
+    await nextTick()
+    await vi.waitFor(() => expect(host.querySelector('[data-loading]')?.getAttribute('data-loading')).toBe('false'))
+  } else await vi.waitFor(() => expect(host.textContent).toContain('Alice'))
   return {
     host,
     unmount: () => {
@@ -149,6 +152,41 @@ describe('StandingsPanel', () => {
     expect(host.textContent).not.toContain('Me')
     expect(host.querySelectorAll('.standings-row')).toHaveLength(2)
     unmount()
+  })
+
+  it.each(['ACM', 'IOI'] as const)('赛前管理者在空榜仍能看到已授权的 %s 题列', async (rule_type) => {
+    const problems = Array.from({ length: 7 }, (_, i) => ({
+      problem_id: `p${i}`, letter: String.fromCharCode(65 + i), score: 100, sort_order: i, title: `Problem ${i}`,
+    }))
+    vi.mocked(getContestBoard).mockResolvedValue({ ...board, rule_type, rows: [], me: null })
+    const { host, unmount } = await mountPanel({
+      detail: { ...detail, rule_type, status: 'scheduled', can_manage: true, can_view_problems: true, problems },
+    }, true)
+    try {
+      const cols = [...host.querySelectorAll('[data-column^="cell-"]')]
+      expect(cols.map(col => col.textContent)).toEqual(problems.map(p => rule_type === 'ACM' ? p.letter : `${p.letter} · 100`))
+      expect(host.querySelectorAll('.standings-row')).toHaveLength(0)
+    } finally { unmount() }
+  })
+
+  it.each([
+    { status: 'scheduled', can_manage: false, can_view_problems: false },
+    { status: 'scheduled', can_manage: false, can_view_problems: true },
+    { status: 'scheduled', can_manage: true, can_view_problems: false },
+    { status: 'running', can_manage: false, can_view_problems: false },
+  ])('没有赛前管理权限或看题权限时不从详情生成题列 (%o)', async (permissions) => {
+    vi.mocked(getContestBoard).mockResolvedValue({ ...board, rows: [], me: null })
+    const { host, unmount } = await mountPanel({
+      detail: {
+        ...detail,
+        problem_count: 7,
+        problems: [{ problem_id: 'stale', letter: 'A', score: 100, sort_order: 0, title: 'Stale' }],
+        ...permissions,
+      },
+    }, true)
+    try {
+      expect(host.querySelectorAll('[data-column^="cell-"]')).toHaveLength(0)
+    } finally { unmount() }
   })
 
   it('虚拟榜单直接展示本场数据，不能去拉取正式榜单', async () => {
