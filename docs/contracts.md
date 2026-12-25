@@ -892,7 +892,7 @@ CHECK (register_end_time <= end_time)
 
 - **ACM**：全测试点通过才有分（AC = 单题满分，否则 0）；罚时 = 首次通过时间 + 首次通过前错误提交数 × 罚时系数（默认 20 分钟）；派题携带 `stop_on_failure` 短路
 - **IOI**：每题取历史最高分，总分 = 各题最高分之和；单点分值 = 单题满分 ÷ 测试点数
-- 榜单条件更新（避免并发覆盖）：错误提交 `attempts+1 WHERE accepted=false`；首次通过 `accepted=true, accepted_at=… WHERE accepted=false`（幂等）；IOI `score = GREATEST(score, :new)`
+- 每次正式提交进入可计分终态，在同一数据库事务内锁住该选手该题的榜单格，仅按该格正式提交重新聚合。ACM 以实际提交时刻而非回包先后来判定首过与罚时；IOI 取历史最高分并记录是否通过。实时榜、封榜快照与解冻重算使用同一套规则。
 
 ### 9.5 封榜与解冻
 

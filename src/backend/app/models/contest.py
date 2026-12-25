@@ -140,8 +140,8 @@ class ContestRanking(Base):
     """比赛实时榜行：(contest, user, problem) 唯一；is_frozen 为历史兼容标记。
 
     榜单始终随判题更新（含封榜期提交）；封榜另存只读快照（contest_board_snapshots），
-    普通用户封榜期读快照，管理真实榜 / 解冻后读本表。更新带 WHERE is_frozen = false
-    的条件写入（docs/contracts.md §9.4）。
+    普通用户封榜期读快照，管理真实榜 / 解冻后读本表。更新前锁单格，再按正式提交重算
+    （不更新历史冻结行，docs/contracts.md §9.4）。
     """
 
     __tablename__ = "contest_rankings"

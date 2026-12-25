@@ -34,11 +34,35 @@ from app.services.contest.scoring import (
 
 DEFAULT_PENALTY_FACTOR_MINUTES = 20
 BOARD_CACHE_TTL_RUNNING = 20
-BOARD_CACHE_TTL_FROZEN = 60
-BOARD_CACHE_TTL_FINISHED = 24 * 3600
+BOARD_CACHE_TTL_FROZEN = 24 * 3600
+BOARD_CACHE_TTL_FINISHED = 300
 BOARD_CACHE_LOCK_TTL_SECONDS = 10
 BOARD_CACHE_LOCK_WAIT_SECONDS = 3
 logger = logging.getLogger(__name__)
+
+# Invalidations revoke in-flight cache fills as well as deleting the cached payload.
+# The unique owner prevents an expired reader from publishing or releasing a successor's lock.
+# Legacy finished boards had no TTL. Discard rather than trust a possibly stale value.
+_READ_FINISHED = """
+if redis.call('TTL', KEYS[1]) == -1 then
+    redis.call('DEL', KEYS[1])
+    return false
+end
+return redis.call('GET', KEYS[1])
+"""
+_PUBLISH_IF_OWNER = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+end
+return false
+"""
+_RELEASE_IF_OWNER = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
+
 
 def _board_cache_key(contest_id: uuid.UUID, mode: str = "live") -> str:
     """榜单缓存 key：live=实时榜 / frozen=封榜快照，两者互不影响。"""
@@ -53,7 +77,7 @@ class ContestBoardCases:
         - 实时榜（contest_rankings）始终随判题更新，封榜期提交也计入；
         - 封榜时另存只读快照，普通用户封榜期读快照，不会提前看到封榜期结果；
         - 解冻 / 管理真实榜（reveal）读实时榜。
-        两层 Redis 缓存互不影响：live 进行中 20s / 结束永久，frozen 24h；
+        两层 Redis 缓存互不影响：live 进行中 20s / 结束 5min，frozen 24h；
         写路径在 DB commit 后失效对应 key（判题回写删 live/frozen，封榜/解冻删双 key）。
         `me` 与昵称按 viewer / 当前资料单独附加，不进入共享缓存。
         并发未命中以 Redis SETNX 重建锁防击穿，Redis 异常一律降级直查数据库。
@@ -109,52 +133,59 @@ class ContestBoardCases:
             contest,
             self._without_private_fields(board),
             mode="frozen",
-            ttl=BOARD_CACHE_TTL_FINISHED,
+            ttl=BOARD_CACHE_TTL_FROZEN,
         )
         return board
 
     async def _cached_board(
-        self, contest: Contest, *, mode: str, ttl: int | None
+        self, contest: Contest, *, mode: str, ttl: int
     ) -> BoardOut:
         cache_key = _board_cache_key(contest.id, mode)
-        cached = await self._load_board_cache(cache_key)
+        cached = await self._load_board_cache(cache_key, discard_permanent=ttl == BOARD_CACHE_TTL_FINISHED)
         if cached is not None:
             return cached
         lock_key = f"{cache_key}:lock"
+        token = uuid.uuid4().hex
         acquired = False
         try:
             try:
                 acquired = bool(
                     await get_redis().set(
-                        lock_key, "1", nx=True, ex=BOARD_CACHE_LOCK_TTL_SECONDS
+                        lock_key, token, nx=True, ex=BOARD_CACHE_LOCK_TTL_SECONDS
                     )
                 )
             except Exception:
-                acquired = True  # Redis 异常：放弃互斥，正确性优先直算
+                return await self._compute_board(contest)  # 无有效锁：直算，不回填
 
             if not acquired:
                 deadline = asyncio.get_running_loop().time() + BOARD_CACHE_LOCK_WAIT_SECONDS
                 while asyncio.get_running_loop().time() < deadline:
                     await asyncio.sleep(0.1)
-                    cached = await self._load_board_cache(cache_key)
+                    cached = await self._load_board_cache(cache_key, discard_permanent=ttl == BOARD_CACHE_TTL_FINISHED)
                     if cached is not None:
                         return cached
                 return await self._compute_board(contest)
 
             result = await self._compute_board(contest)
             # 实时榜此时尚未附加昵称与 me，无需逐行复制。
-            await self._store_board_cache(contest, result, mode=mode, ttl=ttl)
+            try:
+                await get_redis().eval(
+                    _PUBLISH_IF_OWNER, 2, lock_key, cache_key, token,
+                    result.model_dump_json(), ttl,
+                )
+            except Exception:
+                logger.warning("实时榜缓存回填失败 contest_id=%s", contest.id, exc_info=True)
             return result
         finally:
             if acquired:
                 try:
-                    await get_redis().delete(lock_key)
+                    await get_redis().eval(_RELEASE_IF_OWNER, 1, lock_key, token)
                 except Exception:
                     pass
 
-    def _live_board_ttl(self, contest: Contest) -> int | None:
+    def _live_board_ttl(self, contest: Contest) -> int:
         if contest.status == ContestStatus.FINISHED:
-            return None
+            return BOARD_CACHE_TTL_FINISHED
         return BOARD_CACHE_TTL_RUNNING
 
     @staticmethod
@@ -198,9 +229,14 @@ class ContestBoardCases:
             board.me.nickname = nicknames.get(board.me.user_id, board.me.nickname)
 
 
-    async def _load_board_cache(self, cache_key: str) -> BoardOut | None:
+    async def _load_board_cache(
+        self, cache_key: str, *, discard_permanent: bool = False,
+    ) -> BoardOut | None:
         try:
-            raw = await get_redis().get(cache_key)
+            if discard_permanent:
+                raw = await get_redis().eval(_READ_FINISHED, 1, cache_key)
+            else:
+                raw = await get_redis().get(cache_key)
         except Exception:
             return None  # Redis 瞬断：降级直查数据库
         if raw is None:
@@ -238,10 +274,8 @@ class ContestBoardCases:
     async def _invalidate_board_cache(self, contest_id: uuid.UUID) -> None:
         """全量失效：封榜 / 解冻 / 状态切换（Redis 异常仅告警，TTL 兜底）。"""
         try:
-            await get_redis().delete(
-                _board_cache_key(contest_id, "live"),
-                _board_cache_key(contest_id, "frozen"),
-            )
+            live = _board_cache_key(contest_id, "live")
+            await get_redis().delete(live, f"{live}:lock", _board_cache_key(contest_id, "frozen"))
         except Exception:
             logger.warning(
                 "榜单缓存失效失败 contest_id=%s（等待 TTL 兜底）", contest_id, exc_info=True
@@ -250,7 +284,8 @@ class ContestBoardCases:
     async def _invalidate_live_cache(self, contest_id: uuid.UUID) -> None:
         """判题回写只失效实时榜；封榜快照不变，不应被普通榜读路径重建。"""
         try:
-            await get_redis().delete(_board_cache_key(contest_id, "live"))
+            key = _board_cache_key(contest_id, "live")
+            await get_redis().delete(key, f"{key}:lock")
         except Exception:
             logger.warning(
                 "实时榜缓存失效失败 contest_id=%s（等待 TTL 兜底）",
@@ -277,8 +312,8 @@ class ContestBoardCases:
             r = get_redis()
             async with r.pipeline(transaction=False) as pipe:
                 for contest_id in contest_ids:
-                    pipe.delete(_board_cache_key(contest_id, "live"))
-                    pipe.delete(_board_cache_key(contest_id, "frozen"))
+                    live = _board_cache_key(contest_id, "live")
+                    pipe.delete(live, f"{live}:lock", _board_cache_key(contest_id, "frozen"))
                 await pipe.execute()
         except Exception:
             logger.warning("榜单缓存批量失效失败（等待 TTL 兜底）", exc_info=True)
@@ -349,7 +384,7 @@ class ContestBoardCases:
     async def on_submission_finalized(
         self, submission: Submission, status: str, *, defer_frozen_rebuild: bool = False
     ) -> bool:
-        """判题终态回写榜单（条件更新，docs/contracts.md §9.4）。
+        """判题终态回写榜单（按提交时刻重算单格，docs/contracts.md §9.4）。
 
         仅统计比赛内正式提交：赛后补题与 system_error（平台故障）不计；
         封榜按「提交时刻」判定边界——封榜后提交才不入榜，封榜前提交的迟到终态
@@ -360,7 +395,7 @@ class ContestBoardCases:
         """
         if submission.submit_type != SubmitType.CONTEST or submission.contest_id is None:
             return False
-        if submission.contest_phase != "official" or status == SubmissionStatus.SYSTEM_ERROR:
+        if submission.contest_phase != "official":
             return False
         contest = await self.repo.get_by_id(submission.contest_id)
         if contest is None:
@@ -368,41 +403,33 @@ class ContestBoardCases:
         # 实时榜始终更新（含封榜期提交）；普通用户封榜期读的是封榜时刻快照，
         # 不会因此提前看到封榜期结果（docs/contracts.md §9.4）。
 
-        user_id = submission.user_id
-        problem_id = submission.problem_id
-        await self.rankings.ensure_row(contest.id, user_id, problem_id, frozen=False)
-
-        if contest.rule_type == RuleType.ACM:
-            if status == SubmissionStatus.ACCEPTED:
-                row = await self.rankings.get_row(contest.id, user_id, problem_id)
-                if row is None or row.accepted:
-                    return False  # 幂等：已通过的重复结果不再计罚时
-                factor = int(
-                    await self.config.get_value(
-                        "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES
-                    )
-                )
-                submitted_at = _aware(submission.created_at)
-                elapsed = int(
-                    (submitted_at - _aware(contest.start_time)).total_seconds() // 60
-                )
-                if elapsed < 0:
-                    elapsed = 0
-                await self.rankings.mark_accepted(
-                    contest.id,
-                    user_id,
-                    problem_id,
-                    accepted_at=submitted_at,
-                    penalty=elapsed + row.attempts * factor,
-                )
+        # 同一选手同一题的多个判题结果可能逆序抵达。只锁当前格，并在持锁后
+        # 读取该格正式提交（READ COMMITTED）：按提交时刻复用封榜/解冻的聚合，
+        # 不依赖回包顺序，也不扫描全场。提交终态与格子更新仍在同一事务。
+        row = await self.rankings.lock_live_cell(
+            contest.id, submission.user_id, submission.problem_id,
+            create=status != SubmissionStatus.SYSTEM_ERROR,
+        )
+        if row is None:
+            # 只有平台故障、从未形成成绩的格子不建行，避免产生零分选手。
+            return False
+        if not row.is_frozen:
+            cell = (row.user_id, row.problem_id)
+            subs = await self.submissions.list_contest_submissions(contest.id, cell=cell)
+            factor = int(await self.config.get_value(
+                "contest", "contest.penalty_factor_minutes", DEFAULT_PENALTY_FACTOR_MINUTES
+            )) if contest.rule_type == RuleType.ACM else 0
+            aggregated = _aggregate_cells(contest, subs, factor).get(cell)
+            if aggregated is None:
+                # 更正后已无任何有效终态，撤销旧格，而非继续显示旧成绩。
+                await self.db.delete(row)
             else:
-                await self.rankings.increment_attempts(contest.id, user_id, problem_id)
-        else:  # IOI
-            await self.rankings.bump_score(
-                contest.id, user_id, problem_id, int(submission.score or 0)
-            )
-            if status != SubmissionStatus.ACCEPTED:
-                await self.rankings.increment_attempts(contest.id, user_id, problem_id)
+                state, first = aggregated
+                row.accepted = state.accepted
+                row.accepted_at = first.created_at if first else None
+                row.attempts = state.attempts
+                row.penalty = state.penalty
+                row.score = state.score
         await self._invalidate_live_cache(contest.id)
         if not (contest.board_frozen and _aware(submission.created_at) < _freeze_moment(contest)):
             return False

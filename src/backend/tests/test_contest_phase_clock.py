@@ -31,6 +31,7 @@ async def test_contest_authoritative_phase(client, admin_headers, user_headers, 
     clock = SimpleNamespace(now=start - timedelta(microseconds=1))
     monkeypatch.setattr("app.services.contest.base._now", lambda: clock.now)
     monkeypatch.setattr("app.services.contest.queries._now", lambda: clock.now)
+    monkeypatch.setattr("app.services.contest.management._now", lambda: clock.now)
     monkeypatch.setattr("app.services.contest.virtual.utcnow", lambda: clock.now)
     root = f"/api/v1/contests/{cid}"
     problem = f"{root}/problems/{pid}"
@@ -45,8 +46,17 @@ async def test_contest_authoritative_phase(client, admin_headers, user_headers, 
 
     assert not (await phase("scheduled"))["can_view_problems"]
     assert (await client.get(problem, headers=user_headers)).status_code == 403
+    assert (await client.put(root, headers=admin_headers, json={"title": "赛前改名"})).status_code == 200
     clock.now = start
-    assert (await phase("running"))["can_submit"]
+    # 尚未巡检，管理员保存之前打开的表单也不能再改题、改名或推迟开赛。
+    running = await phase("running")
+    assert running["can_submit"]
+    for data in ({"problems": []}, {"title": "赛中改名"}):
+        assert (await client.put(root, headers=admin_headers, json=data)).status_code == 409
+    assert (await client.post(root + "/delay-start", headers=admin_headers, json={"minutes": 15})).status_code == 409
+    unchanged = await phase("running")
+    assert unchanged["title"] == "赛前改名" and [p["problem_id"] for p in unchanged["problems"]] == [pid]
+
     data = (await client.get(problem, headers=user_headers)).json()["data"]
     assert data["tags"] == [] and not data["can_view_editorial"]
     body = {"language": "cpp17", "code": "int main(){}"}

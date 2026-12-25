@@ -93,7 +93,7 @@ async def test_arrange_published_global_problems(admin_headers, client: httpx.As
     draft = await _seed_problem("私有草稿", visibility="private", status="draft")
     public_p = await _seed_problem("公开赛题")
 
-    payload = _contest_payload(problems=[])
+    payload = _contest_payload(problems=[], start_offset=3600, end_offset=7200)
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
 
@@ -896,7 +896,8 @@ async def test_board_cache_and_invalidation(admin_headers, client: httpx.AsyncCl
         await ContestService(db2).update_ranking_on_result(s2, "wrong_answer")
         await db2.commit()
     resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
-    assert resp.json()["data"]["rows"][0]["total_score"] == 100
+    # 只改了物化榜单（100），正式提交事实最高仍为 90；回写应纠正派生值。
+    assert resp.json()["data"]["rows"][0]["total_score"] == 90
 
     # 封榜（transition）生成只读快照；普通榜切到 frozen 缓存（24h），实时榜仍更新
     async with SessionLocal() as db:
@@ -915,7 +916,7 @@ async def test_board_cache_and_invalidation(admin_headers, client: httpx.AsyncCl
     frozen_ttl = await r.ttl(f"{RANK_CONTEST_KEY_PREFIX}{cid}:frozen")
     assert frozen_ttl > 86000, f"frozen ttl={frozen_ttl}"
 
-    # 完赛 + 手动解冻（重算回填）→ 缓存永久（TTL=-1）
+    # 完赛 + 手动解冻（重算回填）→ 终榜使用有限 TTL
     async with SessionLocal() as db:
         row = await db.get(Contest, cid)
         row.end_time = datetime.now(timezone.utc) - timedelta(seconds=1)
@@ -929,7 +930,7 @@ async def test_board_cache_and_invalidation(admin_headers, client: httpx.AsyncCl
     resp = await client.get(f"/api/v1/contests/{cid}/board", headers=user_headers)
     board = resp.json()["data"]
     assert board["board_frozen"] is False
-    assert await r.ttl(key) == -1
+    assert 0 < await r.ttl(key) <= 300
 
 
 async def test_contest_rule_type_snapshot_and_after_contest(
@@ -1166,9 +1167,6 @@ async def test_status_guard_blocks_structural_update(admin_headers, client: http
     payload = _contest_payload(problems=[])
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
-    # 赛前可编辑
-    resp = await client.put(f"/api/v1/contests/{cid}", json={"title": "赛前改名"}, headers=manager)
-    assert resp.json()["code"] == 0, resp.text
     # 驱动周期任务：start_time 已过 → running
     async with SessionLocal() as db:
         from app.services.contest import ContestService

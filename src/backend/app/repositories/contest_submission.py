@@ -57,32 +57,28 @@ class ContestSubmissionQueryRepository:
         return dict(rows.all())
 
     async def list_contest_submissions(
-        self, contest_id: uuid.UUID, *, before: datetime | None = None
+        self, contest_id: uuid.UUID, *, before: datetime | None = None,
+        cell: tuple[uuid.UUID, uuid.UUID] | None = None,
     ) -> list[ContestSubmissionRow]:
         """比赛内正式提交的最小投影（不含赛后补题），按提交时间正序。
 
         榜单聚合只用 id/user_id/problem_id/status/score/created_at；不加载 code，
         避免 1 万提交时 TOAST 大字段占满会话与进程内存。
         """
-        rows = (
-            await self.db.execute(
-                select(
-                    Submission.id,
-                    Submission.user_id,
-                    Submission.problem_id,
-                    Submission.status,
-                    Submission.score,
-                    Submission.created_at,
-                )
-                .where(
-                    Submission.contest_id == contest_id,
-                    Submission.submit_type == SubmitType.CONTEST,
-                    Submission.contest_phase == "official",
-                    Submission.created_at < before if before is not None else True,
-                )
-                .order_by(Submission.created_at)
-            )
-        ).all()
+        stmt = select(
+            Submission.id, Submission.user_id, Submission.problem_id,
+            Submission.status, Submission.score, Submission.created_at,
+        ).where(
+            Submission.contest_id == contest_id,
+            Submission.submit_type == SubmitType.CONTEST,
+            Submission.contest_phase == "official",
+        )
+        if before is not None:
+            stmt = stmt.where(Submission.created_at < before)
+        if cell is not None:
+            user_id, problem_id = cell
+            stmt = stmt.where(Submission.user_id == user_id, Submission.problem_id == problem_id)
+        rows = (await self.db.execute(stmt.order_by(Submission.created_at, Submission.id))).all()
         return [ContestSubmissionRow(*row) for row in rows]
 
     async def list_records_with_users(

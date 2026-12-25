@@ -2,7 +2,7 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contest import (
@@ -15,90 +15,36 @@ class ContestRankingRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get_row(
-        self, contest_id: uuid.UUID, user_id: uuid.UUID, problem_id: uuid.UUID
+    async def lock_live_cell(
+        self, contest_id: uuid.UUID, user_id: uuid.UUID, problem_id: uuid.UUID, *,
+        create: bool = True,
     ) -> ContestRanking | None:
-        return await self.db.scalar(
-            select(ContestRanking).where(
-                ContestRanking.contest_id == contest_id,
-                ContestRanking.user_id == user_id,
-                ContestRanking.problem_id == problem_id,
-            )
-        )
+        """创建或锁住单格直到事务结束；取得锁之后才能读取提交事实并重算。
 
-    async def ensure_row(
-        self, contest_id: uuid.UUID, user_id: uuid.UUID, problem_id: uuid.UUID, *, frozen: bool
-    ) -> None:
-        """原子补建榜单行（判题并发下 INSERT ON CONFLICT 幂等）。"""
-        await self.db.execute(
+        ON CONFLICT DO UPDATE 也锁住已存在的行。从同一语句取回最新 ORM
+        对象，避免首次创建竞争或先读旧快照、后覆盖并发写入。
+        """
+        if not create:
+            return await self.db.scalar(
+                select(ContestRanking)
+                .where(
+                    ContestRanking.contest_id == contest_id,
+                    ContestRanking.user_id == user_id,
+                    ContestRanking.problem_id == problem_id,
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        stmt = (
             pg_insert(ContestRanking)
-            .values(
-                contest_id=contest_id,
-                user_id=user_id,
-                problem_id=problem_id,
-                is_frozen=frozen,
+            .values(contest_id=contest_id, user_id=user_id, problem_id=problem_id, is_frozen=False)
+            .on_conflict_do_update(
+                constraint="uq_contest_rankings_row", set_={"updated_at": func.now()}
             )
-            .on_conflict_do_nothing(constraint="uq_contest_rankings_row")
+            .returning(ContestRanking)
+            .execution_options(populate_existing=True)
         )
-
-    async def increment_attempts(
-        self, contest_id: uuid.UUID, user_id: uuid.UUID, problem_id: uuid.UUID
-    ) -> int:
-        """错误提交：attempts + 1（仅未通过且未冻结行生效，返回是否命中）。"""
-        result = await self.db.execute(
-            update(ContestRanking)
-            .where(
-                ContestRanking.contest_id == contest_id,
-                ContestRanking.user_id == user_id,
-                ContestRanking.problem_id == problem_id,
-                ContestRanking.accepted == False,  # noqa: E712 - 条件更新契约原文
-                ContestRanking.is_frozen == False,  # noqa: E712
-            )
-            .values(attempts=ContestRanking.attempts + 1, updated_at=func.now())
-        )
-        return result.rowcount or 0
-
-    async def mark_accepted(
-        self,
-        contest_id: uuid.UUID,
-        user_id: uuid.UUID,
-        problem_id: uuid.UUID,
-        *,
-        accepted_at: datetime,
-        penalty: int,
-    ) -> int:
-        """首次通过：幂等条件更新（仅 accepted=false 且未冻结行生效）。"""
-        result = await self.db.execute(
-            update(ContestRanking)
-            .where(
-                ContestRanking.contest_id == contest_id,
-                ContestRanking.user_id == user_id,
-                ContestRanking.problem_id == problem_id,
-                ContestRanking.accepted == False,  # noqa: E712
-                ContestRanking.is_frozen == False,  # noqa: E712
-            )
-            .values(accepted=True, accepted_at=accepted_at, penalty=penalty, updated_at=func.now())
-        )
-        return result.rowcount or 0
-
-    async def bump_score(
-        self, contest_id: uuid.UUID, user_id: uuid.UUID, problem_id: uuid.UUID, score: int
-    ) -> int:
-        """IOI：每题取历史最高分（仅未冻结行生效）。"""
-        result = await self.db.execute(
-            update(ContestRanking)
-            .where(
-                ContestRanking.contest_id == contest_id,
-                ContestRanking.user_id == user_id,
-                ContestRanking.problem_id == problem_id,
-                ContestRanking.is_frozen == False,  # noqa: E712
-            )
-            .values(
-                score=func.greatest(ContestRanking.score, score), updated_at=func.now()
-            )
-        )
-        return result.rowcount or 0
-
+        return (await self.db.scalars(stmt)).one()
 
     async def delete_rows(self, contest_id: uuid.UUID) -> None:
         await self.db.execute(delete(ContestRanking).where(ContestRanking.contest_id == contest_id))

@@ -17,7 +17,7 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { message } from '@/utils/feedback'
-import { submissionClock } from '@/composables/submissionClock'
+import { contestDetailRefreshDue, submissionClock } from '@/composables/submissionClock'
 import { useUserStore } from '@/stores/user'
 import VirtualEntry from './components/VirtualEntry.vue'
 import VirtualPanel from './VirtualPanel.vue'
@@ -202,7 +202,7 @@ let clockTimer: number | null = null
 let boundaryBusy = false
 function syncTimeBoundaries(): void {
   const current = detail.value
-  if (!boundaryBusy && current && !route.query.virtual && clock.due(nowTick.value, current.start_time, current.end_time)) {
+  if (!boundaryBusy && current && !route.query.virtual && contestDetailRefreshDue(clock, nowTick.value, current, userStore.isLoggedIn)) {
     boundaryBusy = true
     void load(true).finally(() => { boundaryBusy = false })
   }

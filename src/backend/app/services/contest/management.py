@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timedelta
+from app.access import contest_phase
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ContestStatus,
@@ -71,17 +72,18 @@ class ContestManagementCases:
         self, contest_id: uuid.UUID, user: User, body: ContestUpdate
     ) -> ContestSummary:
         contest = await self.require_manage(user, contest_id, for_update=True)
+        phase = contest_phase(contest, _now())
         if "identifier_prompt" in body.model_fields_set:
             if body.identifier_prompt != contest.identifier_prompt:
                 counts = await self.repo.count_registrations([contest.id])
-                if counts.get(contest.id) or _now() >= _aware(contest.start_time):
+                if counts.get(contest.id) or phase != ContestStatus.SCHEDULED:
                     raise APIError(RESOURCE_STATE_CONFLICT, "已有选手报名或比赛已开始，不可变更参赛标识要求", 409)
                 contest.identifier_prompt = body.identifier_prompt
         # 赛时守卫：比赛开始后结构性信息冻结（docs/contracts.md §9 状态守卫节）——
         # 影响比赛公平 / 结构的字段一律拒绝；赛中调整走受控端点（公告 / 延时 / 封榜时间）。
         # 守卫字段从 ContestUpdate 模型定义推导（杜绝与 schema 脱节的「魔法字段清单」）：
         # 即「全部字段 - 公告类」，freeze_time 的显式 null（取消封榜）同样计入
-        if contest.status != ContestStatus.SCHEDULED:
+        if phase != ContestStatus.SCHEDULED:
             structural = set(ContestUpdate.model_fields) - ANNOUNCEMENT_EDITABLE_FIELDS
             touched = {
                 field
@@ -221,12 +223,13 @@ class ContestManagementCases:
 
         仅 scheduled 可执行（赛中延长结束请用 extend，已结束不可）；报名窗口不随之平移。
         """
-        contest = await self.require_manage(user, contest_id)
-        if contest.status != ContestStatus.SCHEDULED:
+        contest = await self.require_manage(user, contest_id, for_update=True)
+        now = _now()
+        if contest_phase(contest, now) != ContestStatus.SCHEDULED:
             raise APIError(RESOURCE_STATE_CONFLICT, "仅未开始的比赛可延迟开赛", 409)
         delta = timedelta(minutes=body.minutes)
         new_start = _aware(contest.start_time) + delta
-        if new_start <= _now():
+        if new_start <= now:
             raise APIError(PARAM_FORMAT_INVALID, "延迟后的开始时间必须晚于当前时刻", 400)
         contest.start_time = new_start
         contest.end_time = _aware(contest.end_time) + delta

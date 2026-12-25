@@ -186,7 +186,7 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 | `email:code:<email>:<purpose>` | 邮箱验证码 + 错误计数 | 验证码有效期 |
 | `email:resend:<email>:<purpose>` | 验证码重发间隔计数 | 重发间隔 |
 | `rank:contest:<id>:replay:<cutoff>` | 虚拟参赛回放，按原赛截止时间戳共享，仅存正式成绩，虚拟参赛者及昵称在读取后合并 | 60s |
-| `rank:contest:<id>:live` | 实时榜读缓存（权威在 `contest_rankings`；只存成绩/格子，昵称等展示字段读时按当前资料补齐） | 进行中 20s / 完赛永久 |
+| `rank:contest:<id>:live` | 实时榜读缓存（权威在 `contest_rankings`；只存成绩/格子，昵称等展示字段读时按当前资料补齐） | 进行中 20s / 完赛 5min；旧版永久终榜在首次读取时废弃重算 |
 | `rank:contest:<id>:frozen` | 封榜快照缓存（权威在 `contest_board_snapshots`） | 24h |
 | `rank:contest:<id>:live:lock` | 实时榜缓存重建互斥锁（防击穿） | 10s |
 | `login:fail:<email>` | 登录失败计数（超次落库短时冻结） | 15 分钟 |

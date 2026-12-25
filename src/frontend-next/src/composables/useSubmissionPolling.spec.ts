@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiError } from '@/api/http'
+import { message } from '@/utils/feedback'
 import type { Submission } from '@/types'
 
 const lifecycle = vi.hoisted(() => ({ cleanup: undefined as (() => void) | undefined }))
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (original) => ({
+  ...await original<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key }),
 }))
 vi.mock('@/utils/feedback', () => ({
@@ -32,6 +35,7 @@ function setVisibility(value: DocumentVisibilityState): void {
 describe('useSubmissionPolling', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.mocked(message.error).mockClear()
     visibility = 'visible'
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -80,5 +84,65 @@ describe('useSubmissionPolling', () => {
     setVisibility('visible')
     await vi.advanceTimersByTimeAsync(0)
     expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('retries a transient verdict read with backoff, without repeating notifications or submitting again', async () => {
+    const unavailable = new ApiError(5000, 'unavailable', 503)
+    const detail = vi.fn()
+      .mockResolvedValueOnce({ status: 'pending' })
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue({ status: 'accepted' })
+    const { submission, load } = useSubmissionPolling(detail)
+    await load()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(detail).toHaveBeenCalledTimes(3)
+    expect(submission.value?.status).toBe('pending')
+    expect(message.error).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(detail).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(submission.value?.status).toBe('accepted')
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(detail).toHaveBeenCalledTimes(4)
+  })
+
+  it('recovers from transient first read; hidden tabs and unmounted pages do not run retries', async () => {
+    const fetcher = vi.fn().mockRejectedValueOnce(new ApiError(5000, 'offline')).mockResolvedValue({ status: 'judging' })
+    const { load } = useSubmissionPolling(fetcher)
+    await load()
+    setVisibility('hidden')
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    setVisibility('visible')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    lifecycle.cleanup?.()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([401, 403, 404])('never retries or preserves data after HTTP %i', async (status) => {
+    const fetcher = vi.fn().mockResolvedValueOnce({ status: 'pending', code: 'example' })
+      .mockRejectedValue(new ApiError(2003, 'not available', status))
+    const { load, submission } = useSubmissionPolling(fetcher)
+    await load()
+    await vi.advanceTimersByTimeAsync(2000)
+    setVisibility('hidden')
+    setVisibility('visible')
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(submission.value).toBeNull()
+  })
+
+  it('preserves an already final verdict on a temporary manual refresh failure', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce({ status: 'accepted' })
+      .mockRejectedValueOnce(new ApiError(5000, 'unavailable', 503))
+    const { load, refreshNow, submission } = useSubmissionPolling(fetcher)
+    await load()
+    refreshNow()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(submission.value?.status).toBe('accepted')
   })
 })

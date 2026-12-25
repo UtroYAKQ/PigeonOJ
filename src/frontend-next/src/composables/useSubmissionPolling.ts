@@ -1,12 +1,20 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { ApiError } from '@/api/http'
 import { message } from '@/utils/feedback'
 import type { Submission } from '@/types'
 
 const MAX_POLLS = 150
 // 轮询退避：判题初期 2s 足够，长时间运行后降频，减少无意义请求
 const POLL_INTERVALS_MS = [2000, 5000, 10000]
+const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000]
+
+function isTransientError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  const status = error.httpStatus
+  return status === undefined ? error.code === 5000 : [408, 429, 500, 502, 503, 504].includes(status)
+}
 
 /**
  * 提交结果轮询：pending/judging 时链式延时刷新（上一次响应后再等），
@@ -22,6 +30,7 @@ export function useSubmissionPolling(
   const loading = ref(false)
   const pollCount = ref(0)
 
+  let failures = 0
   let generation = 0
   let timer: number | null = null
 
@@ -42,10 +51,15 @@ export function useSubmissionPolling(
     return POLL_INTERVALS_MS[index]
   }
 
+  function canContinue(): boolean {
+    return (isRunning.value || failures > 0) && pollCount.value < MAX_POLLS
+  }
+
   function scheduleNextPoll(): void {
     stopTimer()
-    if (!isRunning.value || pollingStopped.value || document.visibilityState === 'hidden') return
-    timer = window.setTimeout(() => void load(true), intervalFor())
+    if (!canContinue() || document.visibilityState === 'hidden') return
+    const wait = failures ? RETRY_DELAYS_MS[Math.min(failures - 1, RETRY_DELAYS_MS.length - 1)] : intervalFor()
+    timer = window.setTimeout(() => void load(true), wait)
   }
 
   async function load(silent = false): Promise<void> {
@@ -57,6 +71,7 @@ export function useSubmissionPolling(
         const { status } = await fetchStatus()
         if (current !== generation) return
         if (status === 'pending' || status === 'judging') {
+          failures = 0
           submission.value.status = status
           pollCount.value += 1
           scheduleNextPoll()
@@ -65,6 +80,7 @@ export function useSubmissionPolling(
       }
       const detail = await fetcher()
       if (current !== generation) return
+      failures = 0
       submission.value = detail
       if (isRunning.value && !pollingStopped.value) {
         pollCount.value += 1
@@ -72,13 +88,26 @@ export function useSubmissionPolling(
       }
     } catch (error) {
       if (current !== generation) return
-      message.error(error instanceof Error ? error.message : t('problems.submission.loadFailed'))
+      const transient = isTransientError(error)
+      if (!silent || !transient || failures === 0) {
+        message.error(error instanceof Error ? error.message : t('problems.submission.loadFailed'))
+      }
+      if (transient && (!submission.value || isRunning.value)) {
+        failures += 1
+        pollCount.value += 1
+        scheduleNextPoll()
+      } else if (!transient) {
+        // 权限已撤销或提交不存在时，不保留旧内容，也不在切回页面时重试。
+        failures = 0
+        submission.value = null
+      }
     } finally {
       if (current === generation) loading.value = false
     }
   }
 
   function refreshNow(): void {
+    failures = 0
     pollCount.value = 0
     void load()
   }
@@ -88,7 +117,7 @@ export function useSubmissionPolling(
       stopTimer()
       return
     }
-    if (isRunning.value && !pollingStopped.value) void load(true)
+    if (canContinue()) void load(true)
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange)

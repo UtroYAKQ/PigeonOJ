@@ -453,13 +453,35 @@ async def _claim_submission(
     return bool(claimed)
 
 
+async def _commit_and_refresh_board(db, contest_service, submission: Submission, needs_frozen_rebuild: bool) -> None:
+    await db.commit()
+    # 3. commit 后失效榜单缓存：服务层失效发生在事务提交前，并发读可能在删除与提交
+    #    之间回填旧榜单；迟到终态还可能重建封榜快照，live/frozen 均需补删保证最终一致
+    if submission.contest_phase == "official" and submission.contest_id is not None:
+        await contest_service.invalidate_live_board_cache(submission.contest_id)
+        await contest_service.invalidate_frozen_board_cache(submission.contest_id)
+        # 封榜前提交的迟到终态：commit 后异步重建快照，避免全量重算阻塞结果上行
+        if needs_frozen_rebuild:
+            contest_service.schedule_frozen_rebuild(submission.contest_id)
+
+
 async def _finish_with_error(db, repository: SubmissionRepository, submission: Submission, message: str) -> None:
     await repository.finish_submission(
         submission, status=SubmissionStatus.SYSTEM_ERROR, score=0, time_used_ms=0, memory_used_kb=None, error_message=message
     )
     # 终态回写（验题状态机推进 / 通过率计数豁免）经题目上下文端口
     await ProblemService(db).on_submission_finalized(submission, SubmissionStatus.SYSTEM_ERROR)
-    await db.commit()
+    if submission.contest_phase == "official" and submission.contest_id is not None:
+        # 网关直接收口（重派耗尽等）和节点回包须一致地撤销原先可计分的终态。
+        from app.services.contest import ContestService
+
+        contests = ContestService(db)
+        rebuild = await contests.on_submission_finalized(
+            submission, SubmissionStatus.SYSTEM_ERROR, defer_frozen_rebuild=True
+        )
+        await _commit_and_refresh_board(db, contests, submission, rebuild)
+    else:
+        await db.commit()
 
 
 def _derive_scores(
@@ -592,15 +614,7 @@ async def _persist_result(
                 },
             )
         )
-    await db.commit()
-    # 3. commit 后失效榜单缓存：服务层失效发生在事务提交前，并发读可能在删除与提交
-    #    之间回填旧榜单；迟到终态还可能重建封榜快照，live/frozen 均需补删保证最终一致
-    if submission.contest_phase == "official" and submission.contest_id is not None:
-        await contest_service.invalidate_live_board_cache(submission.contest_id)
-        await contest_service.invalidate_frozen_board_cache(submission.contest_id)
-        # 封榜前提交的迟到终态：commit 后异步重建快照，避免全量重算阻塞结果上行
-        if needs_frozen_rebuild:
-            contest_service.schedule_frozen_rebuild(submission.contest_id)
+    await _commit_and_refresh_board(db, contest_service, submission, needs_frozen_rebuild)
 
 
 _SQLITE_MESSAGES = frozenset({
