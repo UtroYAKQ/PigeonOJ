@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { submissionScope } from '@/utils/submissionScope'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -32,7 +33,7 @@ import type { ContestDetail, ContestSubmissionItem } from '@/types'
 const props = defineProps<{
   detail: Pick<
     ContestDetail,
-    'id' | 'can_manage' | 'status' | 'submissions_scope' | 'my_registration' | 'problems' | 'rule_type'
+    'id' | 'status' | 'submissions_scope' | 'problems' | 'rule_type'
   >
   loadVirtualRecords?: (
     query: Parameters<typeof listContestSubmissions>[1],
@@ -65,16 +66,8 @@ const query = reactive({
 /** 展示口径跟随服务器权限快照；真正的可见记录范围由接口校验。 */
 const subsScope = computed<'own' | 'all' | null>(() => {
   if (!userStore.isLoggedIn) return null
-  const scope = props.detail.submissions_scope
-  if (scope) return scope === 'denied' ? null : scope
-  // Legacy virtual responses must never infer all from the browser clock.
-  if (props.virtualRecords !== undefined) return 'own'
-  // Compatibility with an API version that has no explicit scope.
-  if (props.detail.can_manage || props.detail.status === 'finished') return 'all'
-  if (props.detail.status === 'running' && props.detail.my_registration === 'registered') {
-    return 'own'
-  }
-  return null
+  const scope = submissionScope(props.detail)
+  return scope === 'denied' ? null : scope
 })
 const subsLocked = computed(() => !subsScope.value && props.detail.status !== 'finished')
 

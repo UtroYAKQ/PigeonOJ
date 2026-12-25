@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { submissionScope } from '@/utils/submissionScope'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -50,18 +51,17 @@ watch(activeTab, (tab) => {
 
 const mine = computed(() => task.value?.members.find((row) => row.user_id === userStore.user?.id))
 const myId = computed(() => mine.value?.user_id ?? userStore.user?.id ?? '')
-const viewAll = computed(() => {
-  const current = task.value
-  if (!current) return false
-  return current.submissions_scope === 'all' || (!current.submissions_scope && current.can_manage)
-})
+const scope = computed(() => (task.value ? submissionScope(task.value) : 'denied'))
+const viewAll = computed(() => scope.value === 'all')
 
 const tabs = computed<Array<{ key: HomeworkTab; label: string }>>(() => {
   const items: Array<{ key: HomeworkTab; label: string }> = [
     { key: 'overview', label: t('teams.hw.overview') },
     { key: 'problems', label: t('teams.hw.problems') },
-    { key: 'submissions', label: t('teams.hw.attempts') },
   ]
+  if (scope.value !== 'denied') {
+    items.push({ key: 'submissions', label: t('teams.hw.attempts') })
+  }
   if (task.value?.can_manage) {
     items.push({ key: 'roster', label: t('teams.hw.roster') })
   }
@@ -69,6 +69,7 @@ const tabs = computed<Array<{ key: HomeworkTab; label: string }>>(() => {
 })
 
 function clampTab(tab: HomeworkTab): HomeworkTab {
+  if (tab === 'submissions' && scope.value === 'denied') return 'overview'
   return tab === 'roster' && !task.value?.can_manage ? 'overview' : tab
 }
 
@@ -242,7 +243,7 @@ onBeforeUnmount(() => {
           </TabsContent>
 
           <TabsContent
-            v-if="mountedTabs.has('submissions')"
+            v-if="scope !== 'denied' && mountedTabs.has('submissions')"
             value="submissions"
             :class="tabClass('submissions', 'flex min-h-0 flex-col')"
           >

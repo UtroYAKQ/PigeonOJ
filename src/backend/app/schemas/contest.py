@@ -200,7 +200,7 @@ class ContestDetail(ContestSummary):
     can_submit: bool = False
     can_manage: bool = False
     invite_link_active: bool | None = Field(default=None, exclude_if=lambda value: value is None)
-    submissions_scope: SubmissionScope = "denied"
+    submissions_scope: SubmissionScope
     server_now: datetime | None = None
     # 比赛公告（Markdown，赛时可改；主页 tab 公告条展示，空 = 未发布公告）
     announcement: str | None = None

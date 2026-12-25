@@ -1,4 +1,4 @@
-"""在独立 PostgreSQL 数据库验证真实 Alembic 0082/0083 升级（不使用 ORM 建表）。"""
+"""在独立 PostgreSQL 数据库验证真实 Alembic 0082–0084 升级（不使用 ORM 建表）。"""
 from __future__ import annotations
 
 import os
@@ -286,5 +286,48 @@ async def test_problem_title_snapshot_upgrade(migration_database):
             """), params)
             assert await titles("submissions") == expected
             assert await titles("user_problem_bookmarks") == expected
+    finally:
+        await engine.dispose()
+
+
+async def test_scoped_grants_and_transactional_audit(migration_database):
+    _upgrade(migration_database, "0084_access_changes")
+    engine = create_async_engine(migration_database, poolclass=NullPool)
+    grant = text("""
+        INSERT INTO user_roles (id, user_id, role_id, scope, object_id)
+        SELECT :id, :user, id, :scope, :target FROM roles WHERE code = :code
+    """)
+    try:
+        async with engine.begin() as conn:
+            ids = await _seed_history(conn)
+            actor = ids["user"]
+            await conn.execute(text("SELECT set_config('pigeon.actor', :actor, true)"), {"actor": str(actor)})
+            async def assign(code, scope, target):
+                await conn.execute(grant, dict(id=uuid4(), user=actor, scope=scope, target=target, code=code))
+
+            await assign("user", "global", None)
+            await assign("org_member", "org", ids["org"])
+            await assign("team_admin", "team", ids["team"])
+            for args in [
+                ("admin", "global", None), ("admin", "global", actor),
+                ("org_admin", "org", None), ("org_admin", "team", ids["team"]),
+                ("team_member", "team", uuid4()),
+            ]:
+                with pytest.raises(IntegrityError):
+                    async with conn.begin_nested():
+                        await assign(*args)
+            async with conn.begin_nested() as savepoint:
+                await assign("org_admin", "org", ids["org"])
+                await savepoint.rollback()
+            await conn.execute(text("DELETE FROM user_roles WHERE scope = 'org'"))
+            await conn.execute(text("UPDATE problems SET status = 'archived' WHERE id = :org_problem"), ids)
+            events = (await conn.execute(text("""
+                SELECT * FROM access_changes WHERE actor_id = :actor ORDER BY id
+            """), {"actor": actor})).mappings().all()
+            assert [e["operation"] for e in events] == ["INSERT"] * 3 + ["DELETE", "UPDATE"]
+            assert events[3]["before_state"] == events[1]["after_state"]
+            assert events[4]["before_state"]["status"] == "published"
+            assert events[4]["after_state"]["status"] == "archived"
+            assert set(events[4]["after_state"]) == {"org_id", "status", "visibility"}
     finally:
         await engine.dispose()

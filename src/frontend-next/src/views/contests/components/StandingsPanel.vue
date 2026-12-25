@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { submissionScope } from '@/utils/submissionScope'
 import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -145,8 +146,7 @@ const canViewSubmissions = computed(() => {
   if (props.virtualBoard) return false
   const detail = props.detail
   if (!userStore.isLoggedIn) return false
-  if (detail.submissions_scope) return detail.submissions_scope === 'all'
-  return detail.can_manage || detail.status === 'finished'
+  return submissionScope(detail) === 'all'
 })
 
 const rows = computed<BoardRowView[]>(() => {

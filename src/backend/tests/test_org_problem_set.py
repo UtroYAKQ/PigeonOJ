@@ -320,7 +320,7 @@ async def test_team_import_org_problem_set_marks_source_and_dedupes(
 
 
 async def test_team_import_requires_org_admin_and_same_org(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, admin_headers,
 ) -> None:
     email = "org-import-b@pigeonoj.dev"
     headers, org_id = await _org_admin_headers(client, email, "组织-导入-B")
@@ -328,6 +328,14 @@ async def test_team_import_requires_org_admin_and_same_org(
     set_id = await _create_org_set(client, headers, org_id, "导入模板-B")
     assert (await _put_items(client, headers, org_id, set_id, [problem]))["code"] == 0
     team_id = await _create_team(client, headers, org_id, "导入目标团队-B")
+
+    # Site governance alone does not confer team teaching duties.
+    response = await client.post(
+        f"/api/v1/teams/{team_id}/problem-sets/import",
+        json={"org_id": org_id, "set_id": set_id},
+        headers=admin_headers,
+    )
+    assert response.json()["code"] == 2003
 
     member_email = "team-admin-only@pigeonoj.dev"
     await register_user(client, member_email)

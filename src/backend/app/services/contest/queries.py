@@ -34,7 +34,7 @@ from app.schemas.contest import (
 from app.schemas.problem import ProblemDetail
 from app.services.problem import to_problem_detail
 from app.utils.datetime import utcnow as _now
-from app.access import contest_phase
+from app.access import SubmissionPolicy, contest_phase
 from app.services.contest.scoring import (
     _freeze_moment,
 )
@@ -155,9 +155,7 @@ class ContestQueryCases:
             can_test=submit_decision.can(Capability.PRE_TEST),
             can_submit=submit_decision.can(Capability.SUBMIT),
             can_manage=can_manage,
-            submissions_scope=("denied" if not submission_decision.allowed
-                               else "all" if submission_decision.can(Capability.VIEW_ALL_SUBMISSIONS)
-                               else "own"),
+            submissions_scope=SubmissionPolicy.contest_scope(submission_decision),
             server_now=now,
             announcement=contest.announcement,
             announcement_updated_at=contest.announcement_updated_at,
@@ -408,7 +406,7 @@ class ContestQueryCases:
         rows, total = await self.submissions.list_records_with_users(
             contest.id, page=page, page_size=page_size,
             include_pre=decision.can(Capability.MANAGE),
-            own_user_id=None if decision.can(Capability.VIEW_ALL_SUBMISSIONS) else user.id,
+            own_user_id=None if SubmissionPolicy.contest_scope(decision) == "all" else user.id,
             keyword=keyword, language=language, status=status, problem_id=problem_id,
         )
         problems = await self.repo.list_contest_problems(contest.id)
@@ -443,7 +441,7 @@ class ContestQueryCases:
         submission = await self.submissions.get_contest_submission(
             contest.id, submission_id,
             include_pre=decision.can(Capability.MANAGE),
-            own_user_id=None if decision.can(Capability.VIEW_ALL_SUBMISSIONS) else user.id,
+            own_user_id=None if SubmissionPolicy.contest_scope(decision) == "all" else user.id,
         )
         if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)

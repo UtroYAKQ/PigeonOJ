@@ -1,10 +1,9 @@
 """团队作业：复制题目与成员，作业成绩只聚合本次作业提交。"""
 from uuid import UUID
-from datetime import datetime
 
 from sqlalchemy import func, select
 
-from app.access import Action, SubmissionScope, require_org_role
+from app.access import Action, HomeworkPolicy, require_org_role
 from app.core.exceptions import APIError, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ProblemSetStatus, RoleLevel, SubmissionContextType, TeamStatus,
@@ -35,11 +34,6 @@ from app.utils.datetime import utcnow
 def _contains(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
-
-
-def _submissions_scope(task: Homework, manager: bool, now: datetime) -> SubmissionScope:
-    # _access guarantees this viewer is either a manager or an assigned member.
-    return "all" if manager or now >= task.due_at else "own"
 
 
 class HomeworkCases(TeamScopedCases):
@@ -207,7 +201,7 @@ class HomeworkCases(TeamScopedCases):
         task, manager, member = await self._access(user, team_id, homework_id)
         now = utcnow()
         problems = []
-        if manager or now >= task.starts_at:
+        if HomeworkPolicy.can_view_problems(task, manager, now):
             rows = await self.db.execute(select(Problem.id, Problem.title).join(HomeworkProblem)
                 .where(HomeworkProblem.homework_id == task.id).order_by(HomeworkProblem.position))
             problems = [HomeworkItem(id=pid, title=title) for pid, title in rows]
@@ -216,9 +210,8 @@ class HomeworkCases(TeamScopedCases):
         return HomeworkDetail(**HomeworkSummary.model_validate(task).model_dump(),
             problems=problems, members=mine,
             member_count=await self.homework_repo.member_count(team_id, task.id) if manager else None,
-            submissions_scope=_submissions_scope(task, manager, now), server_now=now,
-            can_manage=manager, can_submit=bool(member and now >= task.starts_at
-                                               and (now < task.due_at or task.allow_late)))
+            submissions_scope=HomeworkPolicy.submission_scope(task, manager, now), server_now=now,
+            can_manage=manager, can_submit=HomeworkPolicy.can_submit(task, bool(member), now))
 
     async def members(self, user, team_id, homework_id, page, page_size, keyword):
         await self.require_manager(user, team_id)
@@ -242,7 +235,7 @@ class HomeworkCases(TeamScopedCases):
 
     async def _problem(self, user, team_id, homework_id, problem_id, action):
         task, manager, member = await self._access(user, team_id, homework_id)
-        if (utcnow() < task.starts_at and not manager) or not await self.db.get(
+        if not HomeworkPolicy.can_view_problems(task, manager, utcnow()) or not await self.db.get(
             HomeworkProblem, (task.id, problem_id)
         ):
             raise APIError(RESOURCE_NOT_FOUND, "作业题目不存在", 404)
@@ -256,7 +249,7 @@ class HomeworkCases(TeamScopedCases):
             await self.problems.get_detail(problem_id, user, grant=grant),
             direct_editorial_only=True,
         )
-        if not manager and not task.show_editorial and utcnow() < task.due_at:
+        if not HomeworkPolicy.show_editorial(task, manager, utcnow()):
             detail.can_view_editorial = False
         return detail
 
@@ -270,7 +263,7 @@ class HomeworkCases(TeamScopedCases):
         task, _, member, grant = await self._problem(user, team_id, homework_id, problem_id, Action.SUBMIT)
         now = utcnow()
         late = now >= task.due_at
-        if not member or now < task.starts_at or (late and not task.allow_late):
+        if not HomeworkPolicy.can_submit(task, bool(member), now):
             raise APIError(RESOURCE_STATE_CONFLICT, "当前不可提交作业", 400)
         team = await self.db.get(Team, team_id)
         sub = await self.submissions.create(user, SubmissionCreate(
@@ -325,7 +318,7 @@ class HomeworkCases(TeamScopedCases):
     async def all_submissions(self, user, team_id, homework_id, page, page_size,
                               problem_id=None, language=None, status=None, keyword=None):
         task, manager, _ = await self._access(user, team_id, homework_id)
-        if _submissions_scope(task, manager, utcnow()) != "all":
+        if HomeworkPolicy.submission_scope(task, manager, utcnow()) != "all":
             await self.require_manager(user, team_id)
         await self.submissions.validate_language_filter(language)
         member_ids = await self.teams.list_active_member_ids(team_id)
@@ -343,7 +336,7 @@ class HomeworkCases(TeamScopedCases):
             Submission.id == sid, Submission.homework_id == task.id
         ).join(HomeworkMember, (HomeworkMember.homework_id == task.id)
                & (HomeworkMember.user_id == Submission.user_id))
-        if _submissions_scope(task, manager, utcnow()) == "own":
+        if HomeworkPolicy.submission_scope(task, manager, utcnow()) == "own":
             stmt = stmt.where(Submission.user_id == user.id)
         uid = await self.db.scalar(stmt)
         if uid is None or not await self.teams.is_active_member(team_id, uid):

@@ -36,6 +36,7 @@ from app.access.policies import (
     TeamPolicy,
 )
 from app.access.policies.contest import contest_phase
+from app.access.policies.submission import HomeworkPolicy, SubmissionPolicy, VirtualContestPolicy
 from app.access.policy import (
     PolicySet,
     ResourcePolicy,
@@ -47,6 +48,9 @@ from app.access.policy import (
 )
 
 __all__ = [
+    "HomeworkPolicy",
+    "SubmissionPolicy",
+    "VirtualContestPolicy",
     "ProblemGrant",
     "AccessDecision",
     "AccessField",

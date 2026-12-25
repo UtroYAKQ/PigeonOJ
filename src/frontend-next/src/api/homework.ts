@@ -40,7 +40,7 @@ export interface HomeworkStanding extends Progress {
 export interface HomeworkDetail extends Homework {
   can_manage: boolean
   /** Current submission permission as evaluated by the server. */
-  submissions_scope?: 'own' | 'all' | 'denied'
+  submissions_scope: import('@/utils/submissionScope').SubmissionScope
   /** Server time when this permission snapshot was evaluated. */
   server_now?: string
   can_submit: boolean

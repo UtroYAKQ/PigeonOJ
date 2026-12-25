@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from sqlalchemy import func, or_, select
+from app.access.filters import ManagementSubmissionFilter
 from app.models.contest import Contest
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -277,8 +278,8 @@ class SubmissionRepository:
         }
 
     @staticmethod
-    def _problem_management_scope(*, site_admin: bool):
-        if site_admin:
+    def _problem_management_scope(access: ManagementSubmissionFilter):
+        if access.include_restricted:
             return ()
         return (
             Submission.context_type != SubmissionContextType.PERSONAL,
@@ -297,26 +298,26 @@ class SubmissionRepository:
         )
 
     async def get_problem_management_submission(
-        self, problem_id: uuid.UUID, submission_id: uuid.UUID, *, site_admin: bool, viewer_id: uuid.UUID,
+        self, problem_id: uuid.UUID, submission_id: uuid.UUID, *, access: ManagementSubmissionFilter,
     ) -> Submission | None:
         stmt = select(Submission).where(
             Submission.id == submission_id,
             Submission.problem_id == problem_id,
-            *self._problem_management_scope(site_admin=site_admin),
+            *self._problem_management_scope(access),
         )
-        if not site_admin:
-            stmt = stmt.where(Submission.user_id == viewer_id)
+        if access.code_author_id is not None:
+            stmt = stmt.where(Submission.user_id == access.code_author_id)
         return await self.db.scalar(stmt)
 
     async def list_for_problem(
         self, problem_id: uuid.UUID, status: str | None, keyword: str | None,
-        language: str | None, submit_type: str | None, page: int, page_size: int, *, site_admin: bool = False,
+        language: str | None, submit_type: str | None, page: int, page_size: int, *, access: ManagementSubmissionFilter,
     ) -> tuple[list[tuple[Submission, User]], int]:
         """题目全员提交（join 用户，提交时间倒序分页；题目管理视角，权限由服务层校验）。
 
         keyword 模糊匹配提交人昵称；language / submit_type 精确匹配。
         """
-        conditions = [Submission.problem_id == problem_id, *self._problem_management_scope(site_admin=site_admin)]
+        conditions = [Submission.problem_id == problem_id, *self._problem_management_scope(access)]
         if status:
             conditions.append(Submission.status == status)
         if keyword:

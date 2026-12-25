@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime
 
 from fastapi import Depends, Request
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
@@ -230,6 +231,12 @@ async def _load_user(request: Request, db: AsyncSession, raw_token: str) -> User
         raise APIError(AUTH_FORBIDDEN, "账号状态异常，请联系管理员", 403)
 
     setattr(request.state, REQUEST_STATE_USER_ID, user.id)
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        # Transaction-local attribution never persists on pooled connections.
+        await db.execute(
+            text("SELECT set_config('pigeon.actor', :actor, true), set_config('pigeon.request', :rid, true)"),
+            {"actor": str(user.id), "rid": getattr(request.state, "request_id", "")},
+        )
     return user
 
 

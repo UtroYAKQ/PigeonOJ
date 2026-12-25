@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,41 +48,25 @@ class RoleRepository:
         return result
 
     async def replace_global_roles(self, user_id: uuid.UUID, role_ids: list[uuid.UUID]) -> None:
-        """替换用户全局角色：先删后插（唯一索引兜底防重复，docs/contracts.md §12）。"""
-        await self.db.execute(
-            delete(UserRole).where(
-                UserRole.user_id == user_id,
-                UserRole.scope == UserRoleScope.GLOBAL,
-                UserRole.object_id.is_(None),
-            )
+        """原子替换唯一全局角色，相同角色重复写入不产生审计事件。"""
+        if len(role_ids) != 1:
+            raise ValueError("需要且仅允许一个全局角色")
+        stmt = pg_insert(UserRole).values(
+            user_id=user_id, role_id=role_ids[0], scope=UserRoleScope.GLOBAL, object_id=None,
         )
-        for role_id in role_ids:
-            self.db.add(UserRole(user_id=user_id, role_id=role_id, scope=UserRoleScope.GLOBAL, object_id=None))
-        await self.db.flush()
+        await self.db.execute(stmt.on_conflict_do_update(
+            index_elements=[UserRole.user_id],
+            index_where=text("scope = 'global'"),
+            set_={"role_id": stmt.excluded.role_id, "created_at": func.now()},
+            where=UserRole.role_id != stmt.excluded.role_id,
+        ))
 
     async def grant_global_role(self, user_id: uuid.UUID, code: str) -> None:
-        """授予全局角色（幂等：已存在则跳过）。"""
+        """授予唯一全局角色。"""
         role = await self.get_by_code(code)
         if role is None:
-            return
-        exists = (
-            await self.db.execute(
-                select(UserRole.id).where(
-                    UserRole.user_id == user_id,
-                    UserRole.role_id == role.id,
-                    UserRole.scope == UserRoleScope.GLOBAL,
-                    UserRole.object_id.is_(None),
-                )
-            )
-        ).scalar_one_or_none()
-        if exists is not None:
-            return
-        self.db.add(
-            UserRole(
-                user_id=user_id, role_id=role.id, scope=UserRoleScope.GLOBAL, object_id=None
-            )
-        )
-        await self.db.flush()
+            raise ValueError("全局角色不存在")
+        await self.replace_global_roles(user_id, [role.id])
 
     # ---- 团队作用域授权（scope='team'、object_id=team_id，docs/contracts.md §6） ----
 

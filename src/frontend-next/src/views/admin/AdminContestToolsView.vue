@@ -109,7 +109,7 @@ const canOpenBoard = computed(
 const canOpenSubmissions = computed(
   () =>
     Boolean(contest.value?.can_manage || userStore.isAdmin) &&
-    contest.value?.submissions_scope !== 'denied',
+    contest.value?.submissions_scope === 'all',
 )
 const tab = computed(() => {
   const requested = route.query.tab

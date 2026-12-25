@@ -576,3 +576,35 @@ def test_problem_grant_is_bound_to_actor_problem_action_and_submission_scope():
     ):
         with pytest.raises(APIError):
             grant.environment(viewer, problem, action, team_id=tid, homework_id=hid)
+
+
+def test_activity_submission_windows():
+    from datetime import datetime, timedelta, timezone
+    from app.access import HomeworkPolicy, SubmissionPolicy, VirtualContestPolicy
+
+    now = datetime.now(timezone.utc)
+    task = SimpleNamespace(starts_at=now, due_at=now + timedelta(hours=1), allow_late=False)
+    assert HomeworkPolicy.can_submit(task, True, now)
+    assert not HomeworkPolicy.can_submit(task, False, now)
+    assert not HomeworkPolicy.can_submit(task, True, task.due_at)
+    assert HomeworkPolicy.submission_scope(task, False, now) == "own"
+    assert HomeworkPolicy.submission_scope(task, False, task.due_at) == "all"
+    assert VirtualContestPolicy.submission_scope(ContestStatus.FINISHED, False) == "denied"
+    assert VirtualContestPolicy.submission_scope(ContestStatus.RUNNING, True) == "own"
+    assert VirtualContestPolicy.submission_scope(ContestStatus.FINISHED, True) == "all"
+    assert SubmissionPolicy.contest_scope(AccessDecision.deny()) == "denied"
+    assert SubmissionPolicy.contest_scope(AccessDecision()) == "own"
+    assert SubmissionPolicy.contest_scope(
+        AccessDecision(capabilities=frozenset({Capability.VIEW_ALL_SUBMISSIONS}))
+    ) == "all"
+
+
+def test_management_submission_filter_matches_detail_author():
+    from app.access import SubmissionPolicy
+
+    viewer, other = uuid.uuid4(), uuid.uuid4()
+    own = SubmissionPolicy.management_filter(site_admin=False, viewer_id=viewer)
+    assert own.code_author_id == viewer and own.can_view_code(viewer)
+    assert not own.include_restricted and not own.can_view_code(other)
+    admin = SubmissionPolicy.management_filter(site_admin=True, viewer_id=viewer)
+    assert admin.include_restricted and admin.code_author_id is None and admin.can_view_code(other)

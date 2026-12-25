@@ -15,6 +15,24 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+class AccessChange(Base):
+    """Identifiers and selected authorization attributes, independent of source lifetime."""
+
+    __tablename__ = "access_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    request_id: Mapped[str | None] = mapped_column(Text)
+    resource: Mapped[str] = mapped_column(Text)
+    resource_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    operation: Mapped[str] = mapped_column(Text)
+    before_state: Mapped[dict | None] = mapped_column(JSONB)
+    after_state: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_access_changes_actor_time", "actor_id", "created_at"),)
+
+
 class RequestLog(Base):
     """请求日志（docs/contracts.md §12 request_logs；沙箱执行子记录写入 extra）。"""
 

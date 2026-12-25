@@ -54,6 +54,7 @@ const detail: ContestDetail = {
   can_register: false,
   can_view_problems: true,
   can_submit: false,
+  submissions_scope: 'all',
   can_manage: true,
   problems: [],
 }

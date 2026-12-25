@@ -66,6 +66,7 @@ from app.services.problem import (
     list_judged_cases,
 )
 from app.access import (
+    SubmissionPolicy,
     AccessRequest,
     Action,
 
@@ -630,13 +631,14 @@ class SubmissionService(ActorScope):
             ),
         )
         actor = await self._actor_for(user)
+        access = SubmissionPolicy.management_filter(site_admin=actor.is_admin, viewer_id=user.id)
         rows, total = await self.submissions.list_for_problem(
             problem_id, status, keyword, language, submit_type, page, page_size,
-            site_admin=actor.is_admin,
+            access=access,
         )
         return [
             ProblemSubmissionItem(
-                can_view_code=actor.is_admin or submission.user_id == user.id,
+                can_view_code=access.can_view_code(submission.user_id),
                 id=submission.id,
                 user_id=submission.user_id,
                 nickname=user_row.nickname,
@@ -666,7 +668,8 @@ class SubmissionService(ActorScope):
         )
         actor = await self._actor_for(user)
         submission = await self.submissions.get_problem_management_submission(
-            problem_id, submission_id, site_admin=actor.is_admin, viewer_id=user.id,
+            problem_id, submission_id,
+            access=SubmissionPolicy.management_filter(site_admin=actor.is_admin, viewer_id=user.id),
         )
         if submission is None:
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)

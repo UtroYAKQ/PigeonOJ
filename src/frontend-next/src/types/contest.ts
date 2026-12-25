@@ -97,7 +97,7 @@ export interface ContestDetail extends ContestSummary {
   can_manage: boolean
   invite_link_active?: boolean
   /** Current submission permission as evaluated by the server. */
-  submissions_scope?: 'own' | 'all' | 'denied'
+  submissions_scope: import('@/utils/submissionScope').SubmissionScope
   /** Server time when this permission snapshot was evaluated. */
   server_now?: string
   /** 比赛公告（Markdown，赛时可改；空 = 未发布） */

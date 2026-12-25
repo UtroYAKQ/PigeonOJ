@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { submissionScope } from '@/utils/submissionScope'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -62,9 +63,11 @@ const board = computed<Board | undefined>(() => {
 const pending = computed(() =>
   state.value?.pending ?? state.value?.records.some((r) => ['pending', 'judging'].includes(r.status)),
 )
+const recordsVisible = computed(() => detail.value && submissionScope(detail.value) !== 'denied')
 const tab = computed(() => {
   if (!detail.value?.can_view_problems) return 'home'
   const view = route.query.view
+  if ((view === 'records' || view === 'submissions') && !recordsVisible.value) return 'home'
   if (view === 'records') return 'submissions'
   return view === 'board' || view === 'problems' || view === 'submissions' ? view : 'home'
 })
@@ -270,6 +273,7 @@ onBeforeUnmount(() => {
               t('contests.detail.tabBoard')
             }}</TabsTrigger>
             <TabsTrigger
+              v-if="recordsVisible"
               @click="record && navigate('submissions')"
               value="submissions"
               class="px-3 text-[12.5px]"

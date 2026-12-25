@@ -29,3 +29,14 @@ class PracticeCandidate:
     problem_id: uuid.UUID
     org_id: uuid.UUID | None
     direct: bool
+
+
+@dataclass(frozen=True)
+class ManagementSubmissionFilter:
+    """The same code author restriction drives list capabilities and detail SQL."""
+
+    include_restricted: bool
+    code_author_id: uuid.UUID | None
+
+    def can_view_code(self, author_id: uuid.UUID) -> bool:
+        return self.code_author_id is None or self.code_author_id == author_id

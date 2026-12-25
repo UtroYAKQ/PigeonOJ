@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
-from app.access import Action, Capability, ProblemPolicy, SubmissionScope, require_team_role
+from app.access import Action, Capability, ProblemPolicy, VirtualContestPolicy, require_team_role
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND, RESOURCE_STATE_CONFLICT
 from app.enums import (
     ContestStatus, RegistrationStatus, SubmissionContextType,
@@ -27,12 +27,6 @@ def _status(session: VirtualSession, now: datetime) -> ContestStatus:
     if session.finished_at or now >= session.end_time:
         return ContestStatus.FINISHED
     return ContestStatus.SCHEDULED if now < session.start_time else ContestStatus.RUNNING
-
-
-def _submission_scope(status: ContestStatus, joined: bool) -> SubmissionScope:
-    if not joined or status == ContestStatus.SCHEDULED:
-        return "denied"
-    return "all" if status == ContestStatus.FINISHED else "own"
 
 
 def _summary(session, title, team_id, now, *, logo):
@@ -267,7 +261,7 @@ class VirtualCases:
         now = utcnow()
         session = await self._session(cid, sid, participant=user.id)
         await self._virtual_context(user, cid, now=now)
-        scope = _submission_scope(_status(session, now), True)
+        scope = VirtualContestPolicy.submission_scope(_status(session, now), True)
         if scope == "denied":
             raise APIError(RESOURCE_NOT_FOUND, "提交不存在", 404)
         record = await self.virtual.detail(sid, record_id, uid=user.id if scope == "own" else None)
@@ -301,7 +295,7 @@ class VirtualCases:
         freeze_time = (session.start_time + (contest.freeze_time - contest.start_time)
                        if contest.freeze_time else None)
         frozen = bool(summary.running and freeze_time and now >= freeze_time)
-        scope = _submission_scope(summary.status, joined)
+        scope = VirtualContestPolicy.submission_scope(summary.status, joined)
         visible = scope != "denied"
         detail = ContestDetail(
             id=cid, title=contest.title, description=contest.description, logo=contest.logo,

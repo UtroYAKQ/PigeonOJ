@@ -1,6 +1,8 @@
 # 前端设计规范
 
 > 设计系统、布局、组件、i18n 与质量门禁。改 `src/frontend-next/` 前必读。
+> 正式赛、虚拟场次和作业的提交展示统一使用必填的 `submissions_scope`。仅 `own` 和 `all` 开放相应记录，字段缺失或未知时关闭。禁止通过角色、比赛状态或本地时间推断提交范围。
+>
 > API / 权限 / 数据模型见 `contracts.md` 与 `architecture.md` §5。
 > `src/frontend/` 为旧版（naive-ui）实现，仅作迁移参考；行为、路由与 API 契约以本文件与新工程为准。
 

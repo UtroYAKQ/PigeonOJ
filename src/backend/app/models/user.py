@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -139,12 +140,23 @@ class UserRole(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     role_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("roles.id"), nullable=False)
-    # global / team（team 场景 object_id = 团队 id；全局角色 object_id = NULL）
+    # object_id 仍是唯一写入口，生成列提供分域外键。
     scope: Mapped[str] = mapped_column(String(8), nullable=False, default=UserRoleScope.GLOBAL)
     object_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    org_target: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id"), Computed("CASE WHEN scope = 'org' THEN object_id END")
+    )
+    team_target: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("teams.id"), Computed("CASE WHEN scope = 'team' THEN object_id END")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (
+        Index("uq_user_roles_global", "user_id", unique=True, postgresql_where=text("scope = 'global'")),
+        # Static role seeds from migrations 0001 and 0039.
+        CheckConstraint("""(scope = 'global' AND object_id IS NULL AND role_id IN ('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333'))
+ OR (scope = 'org' AND object_id IS NOT NULL AND role_id IN ('77777777-7777-7777-7777-777777777777', '88888888-8888-8888-8888-888888888888'))
+ OR (scope = 'team' AND object_id IS NOT NULL AND role_id IN ('44444444-4444-4444-4444-444444444444', '55555555-5555-5555-5555-555555555555', '66666666-6666-6666-6666-666666666666'))""", name="ck_user_roles_scope"),
         UniqueConstraint("user_id", "role_id", "scope", "object_id", name="uq_user_roles_user_role_scope_object"),
     )
 

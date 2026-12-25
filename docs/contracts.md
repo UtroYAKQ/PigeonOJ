@@ -161,6 +161,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 - 授权判定默认拒绝：Policy 必须声明支持的动作集合，未声明动作一律 `2003`；列表类可见性由 `ProblemPolicy.visibility_filter` 产出过滤规格，详情与列表共用同一策略口径
 - 越权一律 `2003`；资源不存在时同样按不可见处理，不泄漏存在性
 
+`user_roles` 的 `scope` 与静态角色种子对应。global 的 object_id 为空，按 user_id 部分唯一，注册时创建，管理操作原子替换。org / team 必须有 object_id，生成列 org_target / team_target 分别关联 organizations / teams。生成列不接受应用写入。组织是完全互信的出题组，不区分本人和他人的题目管理权。
+
 ### 3.2 可见性
 
 **题目**按 `status + visibility` 双重控制，两者正交：
@@ -853,7 +855,7 @@ CHECK (register_end_time <= end_time)
 | GET | /contests/{id}/submissions/{sid} | 同上 | 提交详情（统一入口，含 `problem_title`）；赛中报名者访问别人的提交与不存在的提交一样返回 404（3001） |
 | GET | /contests/me | auth | 我的比赛 / 报名（`status` / `keyword` 筛选；`MyContestItem` 附 `team_id` 供前端回团队上下文） |
 
-全站赛与团队赛的提交记录共用规则：管理者随时可看，赛前对其他人关闭；从开赛到结束前，已报名选手只可看自己的比赛提交（不含赛前测试）。后端先限制提交人，再统计总数、筛选、分页。赛后向有访问权的登录用户开放（含未报名者），团队赛仍限团队成员或管理者。榜单单格成功提交的查看时机不变。正式比赛和作业详情中的 `submissions_scope` 是当前请求者的服务端快照（`own` 仅自己、`all` 当前场次全量、`denied` 不可看），`server_now` 为 UTC 服务端采样时间。后续查询仍独立校验权限。
+全站赛与团队赛的提交记录共用规则：管理者随时可看，赛前对其他人关闭；从开赛到结束前，已报名选手只可看自己的比赛提交（不含赛前测试）。后端先限制提交人，再统计总数、筛选、分页。赛后向有访问权的登录用户开放（含未报名者），团队赛仍限团队成员或管理者。榜单单格成功提交的查看时机不变。正式比赛、虚拟场次和作业详情必须返回 `submissions_scope`，它是当前请求者的服务端快照（`own` 仅自己、`all` 当前场次全量、`denied` 不可看），`server_now` 为 UTC 服务端采样时间。后续查询仍独立校验权限。
 
 **比赛阶段与时钟**：访问授权、普通比赛列表及详情统一以服务器 UTC 时间为准：赛前为 `now < start_time`，赛中为 `start_time <= now < end_time`，赛后为 `now >= end_time`。详情 `server_now` 与窗口判定同一时刻；正式提交的阶段与创建时间使用同一请求快照（虚拟赛以场次时间窗为准）。存储状态供状态机、管理列表及封榜处理，不参与普通看题窗口判断。
 
@@ -1248,6 +1250,16 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 - 私信不提供举报入口；管理员不通过举报访问私信正文或图片。迁移 0072 删除旧私信举报及其处理结果通知和收件记录，不修改私信、附件、会话及其他举报。
 
 ## 12. 管理 / 运维
+
+**授权变更审计**。数据库表 `access_changes` 记录角色授权、组织与团队成员关系、团队题目引用以及题目的组织归属、状态和可见性变化。由 PostgreSQL 行触发器与业务写入同事务生成，回滚不留记录。仅保存字段白名单，不存题面、代码或请求正文。没有新增对外接口。
+
+| 字段 | 语义 |
+| --- | --- |
+| id、created_at | 自增主键和事务时间 |
+| actor_id、request_id | 已认证写请求的用户与请求标识，无请求上下文时可为空 |
+| resource、resource_id、operation | 来源表、行 ID 和 INSERT / UPDATE / DELETE |
+| before_state、after_state | 变化前后的 JSONB，包含相关用户、角色、作用域、资源 ID 或状态；新增前、删除后为空。相同状态不重复记录 |
+
 
 > 本节端点权限全部为 `admin`。
 

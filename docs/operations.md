@@ -322,6 +322,10 @@ docker run --rm --privileged --cgroupns=host -e ISOLATE_INTEGRATION=1 judge-test
 .venv/Scripts/python scripts/verify_sandbox_leak.py
 ```
 
+### 角色约束与授权变更审计（0084）
+
+发布前备份数据库，暂停写入，先升级到 `0084_access_changes`，再同步发布后端和前端。生成列可能重写 user_roles，需预留锁表时间。确认全局角色每人唯一，组织与团队授权对象存在，角色 ID 与 0001、0039 的作用域一致。遇到重复、错域或悬空授权时迁移失败并回滚，由管理员核对修正后重试，不自动选择授权。新增角色需同步更新约束及 ORM。升级后抽查 access_changes 中角色变更前后的记录及请求标识，按平台审计要求规划备份与保留周期。降级前单独导出审计表，降级会删除该表和触发器。
+
 ### 后端测试约定
 
 - `tests/conftest.py` 默认连 `pigeonoj_test` 库（自动 `drop_all` / `create_all`）+ Redis db 15

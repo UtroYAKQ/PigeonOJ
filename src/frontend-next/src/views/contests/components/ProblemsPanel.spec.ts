@@ -31,6 +31,7 @@ const detail = {
   rule_type: 'ACM',
   status: 'finished',
   can_view_problems: true,
+  submissions_scope: 'own',
   can_manage: false,
   board_frozen: false,
   problems: [

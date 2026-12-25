@@ -13,7 +13,6 @@ import httpx
 from sqlalchemy import select
 
 from .conftest import (
-    ORG_ADMIN_ROLE_ID,
     api_login,
     create_org,
     register_user,
@@ -21,7 +20,7 @@ from .conftest import (
 from app.core.database import SessionLocal
 from app.models.org import OrgMember
 from app.models.problem import Problem
-from app.models.user import User, UserRole
+from app.models.user import User
 
 
 async def _make_org_admin(client: httpx.AsyncClient, email: str) -> tuple[dict[str, str], str]:
@@ -207,14 +206,11 @@ async def test_member_lifecycle_and_last_admin_guard(client: httpx.AsyncClient) 
     )
     assert resp.json()["code"] == 3001  # 已被移出，非在册成员
 
-    # 站点 admin 不加入组织，mentor 已是「最后一名 org_admin」，
-    # 便于验证最后一名保护（3004）
-    # 直接插一条 org_admin 授权模拟「最后两名」再撤销其一 → 剩零时 3004
-    async with SessionLocal() as db:
-        uid = (await db.execute(select(User).where(User.email == "member@pigeonoj.dev"))).scalar_one().id
-        db.add(UserRole(user_id=uid, role_id=ORG_ADMIN_ROLE_ID, scope="org", object_id=None))
-        await db.commit()
-    # b 现在也是 org_admin（但非在册成员行——授权存在即可被撤销门校验）
+    # 通过实际授权流程创建第二名管理员，再撤销。
+    resp = await client.put(
+        f"/api/v1/orgs/{org_id}/members/{b_uid}/admin", json={"is_admin": True}, headers=mentor
+    )
+    assert resp.json()["code"] == 0, resp.text
     resp = await client.put(
         f"/api/v1/orgs/{org_id}/members/{b_uid}/admin", json={"is_admin": False}, headers=mentor
     )
