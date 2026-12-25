@@ -665,6 +665,12 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '系统配置', titleKey: 'nav.configs', icon: 'Setting', roles: ['admin'] },
       },
       {
+        path: 'resources',
+        name: 'admin-resources',
+        component: () => import('@/views/admin/AdminResourcesView.vue'),
+        meta: { title: '资源管理', titleKey: 'nav.resources', icon: 'HardDrive', roles: ['admin'] },
+      },
+      {
         path: 'logs',
         name: 'admin-logs',
         component: () => import('@/views/admin/AdminLogsView.vue'),

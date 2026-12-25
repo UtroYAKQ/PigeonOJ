@@ -42,6 +42,7 @@ const rootLabels: Record<string, string> = {
   '/admin/submissions': 'nav.submissionsManage',
   '/admin/configs': 'nav.configs',
   '/admin/logs': 'nav.logs',
+  '/admin/resources': 'nav.resources',
   '/admin/sandbox': 'nav.sandbox',
   '/admin/server-status': 'nav.serverStatus',
   '/admin/announcements': 'inbox.system',

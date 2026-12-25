@@ -63,6 +63,16 @@
       'Markdown supported: headings, lists, links, $math$… Save empty to clear',
   },
   admin: {
+    resources: {
+      action: 'Actions',
+      key: 'Resource ID', kind: 'Type', size: 'Size', status: 'Reference status', modified: 'Stored at', details: 'Resource details',
+      total: 'Resources', used: 'Storage used', referencedTotal: 'Referenced', unreferencedTotal: 'No known references',
+      search: 'Search resource ID', allKinds: 'All types', allStatuses: 'All statuses', empty: 'No resources',
+      scanned: 'Scanned at: {time}', incomplete: 'Reference scan incomplete.',
+      kinds: { public: 'Public image', private: 'Judge data', inbox: 'Private attachment', thumbnail: 'Thumbnail', other: 'Other' },
+      statuses: { referenced: 'Referenced', unreferenced: 'No known references', unknown: 'Unknown' },
+      truncated: 'Showing the first 64 KB only', unavailable: 'No preview available',
+    },
     backToApp: 'Back to site',
     users: {
       title: 'Users',

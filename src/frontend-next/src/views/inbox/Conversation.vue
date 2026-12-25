@@ -54,6 +54,7 @@ onUnmounted(() => {
 const composer = ref<InstanceType<typeof RichComposer>>()
 const replying = ref<LetterPreview>()
 const messageMenu = ref<string>()
+const selectedReplyAction = ref<string>()
 let quotedFromMenu: string | undefined
 function quoteFromMenu(letter: Letter) {
   quotedFromMenu = letter.id
@@ -66,8 +67,10 @@ function onMenuCloseFocus(event: Event, id: string) {
   }
 }
 function updateMessageMenu(id: string, open: boolean) {
-  if (open) messageMenu.value = id
-  else if (messageMenu.value === id) messageMenu.value = undefined
+  if (open) {
+    selectedReplyAction.value = undefined
+    messageMenu.value = id
+  } else if (messageMenu.value === id) messageMenu.value = undefined
 }
 
 function openMessageMenuWithKeyboard(event: KeyboardEvent) {
@@ -103,6 +106,29 @@ function suppressBubbleClick(event: MouseEvent, id: string) {
   event.preventDefault()
   event.stopPropagation()
 }
+function clearReplyAction() {
+  selectedReplyAction.value = undefined
+}
+
+function selectReplyAction(event: MouseEvent, letter: Letter) {
+  if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return
+  const target = event.target
+  const bubble = event.currentTarget as HTMLElement
+  const selection = window.getSelection()
+  if (
+    letter.content === null ||
+    event.defaultPrevented ||
+    (target instanceof Element && target.closest('a, img, button, [role="button"]')) ||
+    (selection &&
+      !selection.isCollapsed &&
+      selection.anchorNode &&
+      bubble.contains(selection.anchorNode))
+  )
+    return
+  event.stopPropagation()
+  selectedReplyAction.value = selectedReplyAction.value === letter.id ? undefined : letter.id
+}
+
 const replyName = computed(() =>
   replying.value?.sender_id === props.peer
     ? (peerUser.value?.nickname ?? '')
@@ -143,6 +169,7 @@ function newMessageId(): string {
 
 function setReply(letter?: LetterPreview) {
   if (sending.value || (letter && (blocked.value || waiting.value))) return
+  clearReplyAction()
   if (replying.value?.id !== letter?.id) {
     replying.value = letter
     replyRevision++
@@ -355,7 +382,7 @@ async function toggle() {
 }
 </script>
 <template>
-  <section class="flex min-w-0 flex-1 flex-col">
+  <section class="flex min-w-0 flex-1 flex-col" @click="clearReplyAction">
     <template v-if="peerUser">
       <header class="flex items-center gap-2 border-b px-3 py-2">
         <Button
@@ -429,6 +456,7 @@ async function toggle() {
           <div
             class="message-action-row flex min-w-0 max-w-[95%] items-center gap-1.5 sm:max-w-[85%] 2xl:max-w-[min(85%,48rem)]"
             :class="{ 'flex-row-reverse': m.sender_id !== peer }"
+            :data-reply-selected="selectedReplyAction === m.id ? 'true' : undefined"
           >
             <ContextMenuRoot
               :press-open-delay="500"
@@ -444,6 +472,7 @@ async function toggle() {
                 @keydown.self="openMessageMenuWithKeyboard"
                 @contextmenu.capture="preserveSelectionMenu"
                 @click.capture="suppressBubbleClick($event, m.id)"
+                @click="selectReplyAction($event, m)"
                 class="message-row min-w-0 rounded-2xl px-3.5 py-2 text-sm leading-relaxed focus-visible:outline-2 focus-visible:outline-ring [overflow-wrap:anywhere]"
                 :class="
                   m.sender_id === peer
@@ -490,7 +519,7 @@ async function toggle() {
               class="reply-action text-muted-foreground"
               :aria-label="t('inbox.reply')"
               :disabled="sending || waiting || blocked"
-              @click="setReply(m)"
+              @click.stop="setReply(m)"
             >
               <Reply class="size-4" :class="{ '-scale-x-100': m.sender_id !== peer }" />
             </Button>
@@ -551,11 +580,25 @@ async function toggle() {
 
 <style scoped>
 .reply-action {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  .message-action-row[data-reply-selected='true'] .reply-action {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .message-action-row[data-reply-selected='true'] .reply-action:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .reply-action {
-    display: inline-flex;
+    visibility: visible;
     opacity: 0;
     pointer-events: none;
   }

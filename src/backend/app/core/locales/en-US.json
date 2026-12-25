@@ -1,5 +1,8 @@
 {
   "messages": {
+    "资源不可预览": "Resource preview is unavailable.",
+    "资源正在扫描，请稍后重试": "Resource scan is running. Please try again.",
+    "资源扫描失败，请稍后重试": "Resource scan failed. Please try again later.",
     "配置已保存，但缓存同步失败，请重试": "Configuration saved, but cache synchronization failed. Please retry.",
     "判题频控配置须为有效整数": "Judge rate-limit and concurrency settings must be valid integers",
     "语言执行环境配置不合法": "Invalid language execution configuration",

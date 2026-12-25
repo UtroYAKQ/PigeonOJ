@@ -14,6 +14,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import unquote
 
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,17 @@ logger = logging.getLogger(__name__)
 
 _BLOB_RE = re.compile(r"blobs/(?:public|private)/[0-9a-f]{64}")
 _BLOB_PREFIX = "blobs/"
+_CANONICAL_BLOB = re.compile(r"blobs/(public|private|inbox)/[0-9a-f]{64}")
+_CANONICAL_THUMB = re.compile(r"(blobs/public/[0-9a-f]{64})@w(?:96|192|384|640|960|1280)\.webp")
+
+
+def managed_blob_kind_and_base(key: str) -> tuple[str, str]:
+    """Only canonical content-addressed objects and known thumbnail sizes."""
+    if match := _CANONICAL_BLOB.fullmatch(key):
+        return match.group(1), key
+    if match := _CANONICAL_THUMB.fullmatch(key):
+        return "thumbnail", match.group(1)
+    return "other", key
 
 # 可能内嵌站内图片的文本列（Markdown / JSON）；新增内容字段后需同步补充。
 _TEXT_COLUMNS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -50,6 +62,8 @@ _TEXT_COLUMNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("problem_verifications", ("comment",)),
     ("system_configs", ("config_value",)),
     ("users", ("signature",)),
+    ("homeworks", ("instructions",)),
+    ("system_events", ("content",)),
 )
 
 
@@ -59,7 +73,12 @@ def extract_blob_keys(value: Any) -> set[str]:
         return set()
     if not isinstance(value, str):
         value = str(value)
-    return set(_BLOB_RE.findall(value))
+    keys = set(_BLOB_RE.findall(value))
+    # Browsers decode URL-encoded path components before sending them. Be
+    # conservative about links in stored Markdown/JSON too.
+    if "%" in value:
+        keys.update(_BLOB_RE.findall(unquote(value)))
+    return keys
 
 
 def _add_reference(refs: set[str], value: str | None) -> None:
@@ -67,7 +86,7 @@ def _add_reference(refs: set[str], value: str | None) -> None:
         return
     key = normalize_key(value)
     if key.startswith(_BLOB_PREFIX):
-        refs.add(key)
+        refs.add(key.split("@w", 1)[0])
 
 
 async def scan_referenced_keys(db: AsyncSession, *, strict: bool = False) -> set[str]:
@@ -104,6 +123,11 @@ async def scan_referenced_keys(db: AsyncSession, *, strict: bool = False) -> set
     for table in ("users", "organizations", "teams"):
         for row in (await db.execute(text(f"SELECT avatar_url FROM {table}"))).all():
             _add_reference(refs, row[0])
+
+    for value in await db.scalars(text(
+        "SELECT content FROM messages WHERE content LIKE '%blobs/public/%'"
+    )):
+        refs.update(key for key in extract_blob_keys(value) if key.startswith("blobs/public/"))
 
     for table, columns in _TEXT_COLUMNS:
         for column in columns:
@@ -184,7 +208,7 @@ async def gc_blobs(
     """回收无 DB 引用且超过保留期的 blob（含其缩略图派生对象）。"""
     if retention_days < 0:
         raise ValueError("retention_days 不能为负")
-    refs = await scan_referenced_keys(db)
+    refs = await scan_referenced_keys(db, strict=True)
     try:
         storage = get_storage()
     except OSError:
@@ -195,8 +219,8 @@ async def gc_blobs(
     objects = await asyncio.to_thread(storage.list_blobs)
     candidates: list[str] = []
     for name, last_modified in objects:
-        base = name.split("@w", 1)[0]
-        if base in refs:
+        kind, base = managed_blob_kind_and_base(name)
+        if kind == "other" or base in refs:
             continue
         if last_modified is not None:
             if last_modified.tzinfo is None:
@@ -212,7 +236,10 @@ async def gc_blobs(
             "candidates": len(candidates),
             "deleted": 0,
         }
-    deleted = await asyncio.to_thread(storage.remove_blobs, candidates)
+    # A late reference created while S3 was being listed must be kept.
+    current_refs = await scan_referenced_keys(db, strict=True)
+    candidates = [key for key in candidates if key.split("@w", 1)[0] not in current_refs]
+    deleted = await asyncio.to_thread(storage.remove_blobs, candidates) if candidates else 0
     return {
         "referenced": len(refs),
         "scanned": len(objects),

@@ -492,6 +492,91 @@ describe('Private message retries and references', () => {
     }
   })
 
+  it('reveals only the tapped message reply action on touch, without starting a reply until the arrow is tapped', async () => {
+    const chat = await mountChat([original, sent(), { ...original, id: 'removed', content: null }])
+    const { host, editor } = chat
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false })),
+    )
+    try {
+      const rows = host.querySelectorAll<HTMLElement>('.message-row')
+      const actions = host.querySelectorAll<HTMLElement>('.message-action-row')
+      const selected = () => host.querySelectorAll('[data-reply-selected="true"]')
+      expect(selected()).toHaveLength(0)
+      rows[0]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(1)
+      expect(selected()[0]).toBe(actions[0])
+      expect(host.querySelector('[data-testid="reply-draft"]')).toBeNull()
+      rows[1]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(1)
+      expect(selected()[0]).toBe(actions[1])
+      rows[1]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      rows[0]!.click()
+      await nextTick()
+      host.querySelector('section')!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      rows[2]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      editor.commands.setContent('existing draft')
+      rows[1]!.click()
+      await nextTick()
+      actions[1]!.querySelector<HTMLButtonElement>('button[aria-label="inbox.reply"]')!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      expect(host.querySelector('[data-testid="reply-draft"]')?.textContent).toContain(
+        'inbox.replySelf',
+      )
+      expect(editor.getText()).toBe('existing draft')
+      expect(inbox.send).not.toHaveBeenCalled()
+    } finally {
+      chat.close()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does not select messages on mouse clicks or while selecting text or activating a link', async () => {
+    const chat = await mountChat([{ ...original, content: '[Link](https://example.com)' }, sent()])
+    const { host } = chat
+    const hover = vi.fn(() => ({ matches: true }))
+    vi.stubGlobal('matchMedia', hover)
+    try {
+      const rows = host.querySelectorAll<HTMLElement>('.message-row')
+      const selected = () => host.querySelectorAll('[data-reply-selected="true"]')
+      rows[0]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      hover.mockReturnValue({ matches: false })
+      const link = rows[0]!.querySelector('a')!
+      link.addEventListener('click', (event) => event.preventDefault(), { once: true })
+      link.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      const range = document.createRange()
+      range.selectNodeContents(rows[1]!.querySelector('.letter-body')!)
+      selection.addRange(range)
+      rows[1]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(0)
+      selection.removeAllRanges()
+      rows[1]!.click()
+      await nextTick()
+      expect(selected()).toHaveLength(1)
+    } finally {
+      window.getSelection()?.removeAllRanges()
+      chat.close()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('accepts a matching history acknowledgement even while the POST response is still pending', async () => {
     const chat = await mountChat()
     const { host, editor, enter } = chat

@@ -15,7 +15,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import boto3
 from botocore.config import Config
@@ -38,6 +38,13 @@ class StoredObject:
     size: int
 
 
+@dataclass(frozen=True)
+class ObjectMetadata:
+    object_key: str
+    size: int
+    last_modified: datetime
+
+
 def _realm_of(object_key: str) -> str:
     """私有数据（测试点 / SPJ）与公开图片分域，公开桶不得读取私有 blob。"""
     if object_key.startswith("inbox/"):
@@ -47,10 +54,10 @@ def _realm_of(object_key: str) -> str:
 
 def normalize_key(object_key: str) -> str:
     """归一化对象 key：允许传 API URL / 裸 key。"""
-    if object_key.startswith("/api/v1/files/"):
-        object_key = object_key[len("/api/v1/files/") :]
-    elif object_key.startswith(("http://", "https://")):
-        object_key = urlsplit(object_key).path
+    if object_key.startswith(("/api/v1/files/", "http://", "https://")):
+        # API URLs may carry thumbnail query parameters or fragments; store the
+        # decoded path, not those presentation parameters.
+        object_key = unquote(urlsplit(object_key).path)
         if object_key.startswith("/api/v1/files/"):
             object_key = object_key[len("/api/v1/files/") :]
     return object_key.strip("/")
@@ -194,6 +201,20 @@ class S3Storage:
                 (obj["Key"], obj["LastModified"])
                 for page in pages for obj in page.get("Contents", [])
             ]
+
+    def list_resource_metadata(self, *, limit: int = 50_000) -> list[ObjectMetadata]:
+        """Inventory metadata only; never download payloads or silently truncate."""
+        with _s3_errors():
+            result: list[ObjectMetadata] = []
+            pages = self._client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket)
+            for page in pages:
+                for obj in page.get("Contents", []):
+                    if len(result) >= limit:
+                        raise OSError("Resource inventory exceeds the scan limit")
+                    result.append(ObjectMetadata(
+                        obj["Key"], obj["Size"], obj["LastModified"],
+                    ))
+            return result
 
     def remove_blobs(self, keys: list[str]) -> int:
         """只供 GC 删除确认无引用的 blob，部分失败不计入成功数。"""

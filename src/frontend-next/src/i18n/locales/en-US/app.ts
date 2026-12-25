@@ -63,6 +63,7 @@ export default {
     solution: 'Solution',
   },
   nav: {
+    resources: 'Resources',
     home: 'Home',
     problems: 'Problems',
     problemSets: 'Problem sets',

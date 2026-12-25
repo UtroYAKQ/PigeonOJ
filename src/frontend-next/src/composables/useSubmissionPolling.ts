@@ -6,8 +6,9 @@ import { message } from '@/utils/feedback'
 import type { Submission } from '@/types'
 
 const MAX_POLLS = 150
-// 轮询退避：判题初期 2s 足够，长时间运行后降频，减少无意义请求
-const POLL_INTERVALS_MS = [2000, 5000, 10000]
+// 首次详情读取之后的两次轮询间隔 1s，随后固定 2s；网络失败仍单独退避。
+const INITIAL_POLL_INTERVAL_MS = 1000
+const POLL_INTERVAL_MS = 2000
 const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000]
 
 function isTransientError(error: unknown): boolean {
@@ -47,8 +48,7 @@ export function useSubmissionPolling(
   }
 
   function intervalFor(): number {
-    const index = Math.min(Math.floor(pollCount.value / 10), POLL_INTERVALS_MS.length - 1)
-    return POLL_INTERVALS_MS[index]
+    return pollCount.value <= 2 ? INITIAL_POLL_INTERVAL_MS : POLL_INTERVAL_MS
   }
 
   function canContinue(): boolean {

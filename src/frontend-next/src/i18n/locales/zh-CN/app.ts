@@ -63,6 +63,7 @@ export default {
     solution: '题解',
   },
   nav: {
+    resources: '资源管理',
     home: '首页',
     problems: '题库',
     problemSets: '题单',

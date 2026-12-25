@@ -24,6 +24,7 @@ def test_extract_blob_keys() -> None:
         f"blobs/public/{digest}"
     }
     assert extract_blob_keys("no blob here") == set()
+    assert extract_blob_keys(f"![encoded](/api/v1/files/blobs%2Fpublic%2F{digest}?w=96)") == {f"blobs/public/{digest}"}
 
 
 @pytest.mark.no_db
@@ -91,19 +92,25 @@ async def test_gc_blobs_keeps_referenced_and_deletes_orphan(monkeypatch) -> None
     old = datetime.now(timezone.utc) - timedelta(days=40)
     new = datetime.now(timezone.utc) - timedelta(days=1)
 
+    keep = "blobs/public/" + "a" * 64
+    orphan = "blobs/public/" + "b" * 64
+    fresh = "blobs/public/" + "c" * 64
+
     class FakeStorage:
         def list_blobs(self):
             return [
-                ("blobs/public/keep", old), ("blobs/public/orphan", old),
-                ("blobs/public/orphan@w96.webp", old), ("blobs/public/fresh", new),
+                (keep, old), (orphan, old),
+                (orphan + "@w96.webp", old), (fresh, new),
+                ("blobs/legacy-object", old),
             ]
 
         def remove_blobs(self, keys):
-            assert keys == ["blobs/public/orphan", "blobs/public/orphan@w96.webp"]
+            assert keys == [orphan, orphan + "@w96.webp"]
             return len(keys)
 
-    async def fake_scan(db):
-        return {"blobs/public/keep"}
+    async def fake_scan(db, *, strict=False):
+        assert strict
+        return {keep}
 
     monkeypatch.setattr(maintenance, "scan_referenced_keys", fake_scan)
     monkeypatch.setattr(maintenance, "get_storage", lambda: FakeStorage())

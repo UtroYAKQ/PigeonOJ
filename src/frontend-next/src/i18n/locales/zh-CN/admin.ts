@@ -59,6 +59,16 @@
     announcementPlaceholder: '支持 Markdown：标题、列表、链接、$公式$…；留空保存即清除',
   },
   admin: {
+    resources: {
+      action: '操作',
+      key: '资源标识', kind: '资源类型', size: '大小', status: '引用状态', modified: '存储时间', details: '资源详情',
+      total: '资源总数', used: '存储占用', referencedTotal: '已有引用', unreferencedTotal: '未发现引用',
+      search: '搜索资源标识', allKinds: '全部类型', allStatuses: '全部状态', empty: '暂无资源',
+      scanned: '扫描时间：{time}', incomplete: '引用扫描未完成。',
+      kinds: { public: '公共图片', private: '判题数据', inbox: '私信附件', thumbnail: '缩略图', other: '其他' },
+      statuses: { referenced: '已有引用', unreferenced: '未发现引用', unknown: '未知' },
+      truncated: '仅展示前 64 KB', unavailable: '暂无可预览内容',
+    },
     backToApp: '返回前台',
     users: {
       title: '用户管理',
