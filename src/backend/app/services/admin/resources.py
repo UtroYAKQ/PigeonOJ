@@ -7,6 +7,7 @@ from contextlib import aclosing
 from datetime import UTC, datetime
 import codecs
 from uuid import UUID, uuid4
+from typing import Protocol
 
 from pydantic import BaseModel, ValidationError
 from redis.exceptions import RedisError
@@ -22,9 +23,12 @@ from app.schemas.resource import (
     ResourceSnapshot, ResourceStatus, ResourceSummary,
 )
 from app.services.storage_maintenance import managed_blob_kind_and_base, scan_referenced_keys
-from app.services.problem import ProblemService
 from app.models.user import User
 from app.utils.datetime import ensure_utc
+
+class ProblemManagePort(Protocol):
+    async def require_manage(self, user: object, problem_id: UUID) -> object: ...
+
 
 logger = logging.getLogger(__name__)
 _INVENTORY_KEY = "storage:admin:inventory:readonly:v1"
@@ -217,7 +221,7 @@ async def list_resources(
 
 
 async def preview_judge_resource(
-    db: AsyncSession, problems: ProblemService, admin: User, object_key: str,
+    db: AsyncSession, problems: ProblemManagePort, admin: User, object_key: str,
 ) -> ResourcePreview:
     """Only current, manageable problem data, never arbitrary private blobs.
 
@@ -261,3 +265,23 @@ async def preview_judge_resource(
     except UnicodeDecodeError:
         content = None
     return ResourcePreview(content=content, truncated=truncated, problem_title=row[1])
+
+
+class ResourceService:
+    """Admin resource query facade, constructed by the API dependency provider."""
+
+    def __init__(self, db: AsyncSession, problems: ProblemManagePort) -> None:
+        self.db = db
+        self.problems = problems
+
+    async def list(
+        self, *, page: int, page_size: int, keyword: str | None,
+        kind: ResourceKind | None, status: ResourceStatus | None, refresh: bool,
+    ) -> ResourcePage:
+        return await list_resources(
+            self.db, page=page, page_size=page_size, keyword=keyword,
+            kind=kind, status=status, refresh=refresh,
+        )
+
+    async def preview(self, admin: User, object_key: str) -> ResourcePreview:
+        return await preview_judge_resource(self.db, self.problems, admin, object_key)

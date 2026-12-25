@@ -42,6 +42,7 @@ from app.services.admin import (
     SystemStatusService,
     TeamAdminService,
 )
+from app.services.admin.resources import ResourceService
 from app.services.community import CommunityService
 from app.services.inbox import InboxService
 from app.services.contest import ContestService
@@ -376,6 +377,13 @@ def get_admin_config_service(db: SessionDep) -> AdminConfigService:
 
 
 AdminConfigServiceDep = Annotated[AdminConfigService, Depends(get_admin_config_service)]
+
+
+def get_resource_service(db: SessionDep, problems: ProblemServiceDep) -> ResourceService:
+    return ResourceService(db, problems)
+
+
+ResourceServiceDep = Annotated[ResourceService, Depends(get_resource_service)]
 
 
 def get_log_service(db: SessionDep) -> LogService:
