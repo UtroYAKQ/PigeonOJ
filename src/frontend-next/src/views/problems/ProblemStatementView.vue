@@ -54,7 +54,7 @@ const form = reactive({
   solution: '',
   /** 标签名（激活标签；≤8） */
   tags: [] as string[],
-  visibility: 'public',
+  visibility: 'private',
   time_limit_ms: '1000',
   memory_limit_mb: '256',
   /** 难度分（手动填写；空 = 未评分） */

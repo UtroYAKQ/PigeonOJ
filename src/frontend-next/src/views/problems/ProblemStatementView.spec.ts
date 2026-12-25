@@ -1,11 +1,11 @@
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
-const routerMocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+const routerMocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), params: { id: 'p1' } as Record<string, string> }))
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { id: 'p1' } }),
+  useRoute: () => ({ params: routerMocks.params }),
   useRouter: () => routerMocks,
 }))
 vi.mock('@/api/problems', () => ({
@@ -55,11 +55,12 @@ vi.mock('@/views/problems/components/StatementMetaGrid.vue', () => ({
       'showVisibility',
       'tagOptions',
     ],
-    template: '<div />',
+    template: '<div class="metadata-stub" :data-visibility="visibility" :data-show-visibility="String(showVisibility)" />',
   },
 }))
 
-import { getProblem, listActiveTags, updateProblem } from '@/api/problems'
+import { createProblem, getProblem, listActiveTags, updateProblem } from '@/api/problems'
+import { createOrgProblem } from '@/api/orgs'
 import type { ProblemDetail } from '@/types'
 import ProblemStatementView from './ProblemStatementView.vue'
 
@@ -92,7 +93,64 @@ function collapsibleStub(host: HTMLElement, title: string): HTMLElement | null {
   return host.querySelector(`.collapsible-stub[data-title="${title}"]`)
 }
 
+function populateNewProblem(host: HTMLElement): void {
+  const title = host.querySelector<HTMLInputElement>('#problem-title')!
+  title.value = 'New problem'
+  title.dispatchEvent(new Event('input'))
+  for (const field of host.querySelectorAll<HTMLTextAreaElement>('.markdown-stub')) {
+    field.value = 'Required content'
+    field.dispatchEvent(new Event('input'))
+  }
+}
+
 describe('ProblemStatementView', () => {
+  it('defaults a new global problem to private and saves that visibility', async () => {
+    routerMocks.params = {}
+    vi.mocked(listActiveTags).mockResolvedValue([])
+    vi.mocked(createProblem).mockResolvedValue({ id: 'p2' } as Awaited<ReturnType<typeof createProblem>>)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(ProblemStatementView)
+    app.mount(host)
+    try {
+      expect(host.querySelector<HTMLElement>('.metadata-stub')?.dataset.visibility).toBe('private')
+      populateNewProblem(host)
+      await nextTick()
+      saveButton(host).click()
+      await vi.waitFor(() => expect(createProblem).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'New problem', visibility: 'private' }),
+      ))
+    } finally {
+      app.unmount()
+      host.remove()
+      routerMocks.params = { id: 'p1' }
+    }
+  })
+
+  it('keeps organisation problem visibility server-controlled', async () => {
+    routerMocks.params = { orgId: 'org1' }
+    vi.mocked(listActiveTags).mockResolvedValue([])
+    vi.mocked(createOrgProblem).mockResolvedValue({ id: 'p3' } as Awaited<ReturnType<typeof createOrgProblem>>)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(ProblemStatementView)
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.querySelector<HTMLElement>('.metadata-stub')?.dataset.visibility).toBe('org_visible'))
+      expect(host.querySelector<HTMLElement>('.metadata-stub')?.dataset.showVisibility).toBe('false')
+      populateNewProblem(host)
+      await nextTick()
+      saveButton(host).click()
+      await vi.waitFor(() => expect(createOrgProblem).toHaveBeenCalledWith(
+        'org1',
+        expect.objectContaining({ title: 'New problem', visibility: undefined }),
+      ))
+    } finally {
+      app.unmount()
+      host.remove()
+      routerMocks.params = { id: 'p1' }
+    }
+  })
   it('centers loading state, skips unchanged saves, and submits only changed fields', async () => {
     let release!: (problem: ProblemDetail) => void
     vi.mocked(getProblem).mockReturnValue(
@@ -116,6 +174,7 @@ describe('ProblemStatementView', () => {
       release(loaded)
       await vi.waitFor(() => expect(host.querySelector('#problem-title')).not.toBeNull())
       expect(host.querySelector('[role="status"]')).toBeNull()
+      expect(host.querySelector<HTMLElement>('.metadata-stub')?.dataset.visibility).toBe('public')
       expect(collapsibleStub(host, 'problems.create.solution')?.dataset.defaultOpen).toBe('false')
       expect([...host.querySelectorAll<HTMLElement>('.markdown-stub')].map((el) => el.dataset.fixedHeight))
         .toEqual(['220px', '420px', '220px', '220px'])
