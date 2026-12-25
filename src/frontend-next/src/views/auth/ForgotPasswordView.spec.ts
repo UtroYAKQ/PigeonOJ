@@ -111,4 +111,21 @@ describe('ForgotPasswordView', () => {
 
     unmount()
   })
+
+  it('接受 NFC 等价的确认密码，同时向后端提交原文', async () => {
+    const { host, unmount } = await mountView()
+    setValue(host.querySelector('.ui-input') as HTMLInputElement, 'user@pigeonoj.dev')
+    setValue(host.querySelector('.code-input') as HTMLInputElement, '123456')
+    const passwords = host.querySelectorAll('.password-field')
+    setValue(passwords[0] as HTMLInputElement, '中文密码五e\u0301')
+    setValue(passwords[1] as HTMLInputElement, '中文密码五é')
+    await nextTick()
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await vi.waitFor(() => expect(resetPassword).toHaveBeenCalledWith({
+      email: 'user@pigeonoj.dev',
+      code: '123456',
+      new_password: '中文密码五e\u0301',
+    }))
+    unmount()
+  })
 })

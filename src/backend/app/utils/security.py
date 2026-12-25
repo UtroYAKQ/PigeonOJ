@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from unicodedata import normalize
 
 import bcrypt
 
@@ -15,14 +16,22 @@ DUMMY_PASSWORD_HASH = bcrypt.hashpw(
 ).decode("utf-8")
 
 
+# 版本标记与 bcrypt 原生 $2... 前缀区分；原有密码必须继续按原文字节验证。
+_NFC_HASH_PREFIX = "$nfc$"
+
+
 def hash_password(password: str) -> str:
-    """bcrypt 哈希密码（自动加盐）。"""
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    """新密码采用 NFC 规范化后 bcrypt 哈希（自动加盐、带版本标记）。"""
+    encoded = normalize("NFC", password).encode("utf-8")
+    return _NFC_HASH_PREFIX + bcrypt.hashpw(encoded, bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """校验密码与 bcrypt 哈希是否匹配。"""
+    """按哈希版本校验；旧账户保留原文字节语义，不尝试多个密码变体。"""
     try:
+        if password_hash.startswith(_NFC_HASH_PREFIX):
+            password = normalize("NFC", password)
+            password_hash = password_hash.removeprefix(_NFC_HASH_PREFIX)
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
     except (ValueError, TypeError):
         return False

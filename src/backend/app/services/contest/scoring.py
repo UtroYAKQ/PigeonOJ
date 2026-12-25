@@ -48,19 +48,21 @@ def _row_key(rule_type: str, row: BoardRow) -> tuple:
     return (-row.total_score, -row.solved, str(row.user_id))
 
 
+def _is_ranked_submission(status: str, rule_type: str) -> bool:
+    """判题记录不等于计分记录：ACM 编译失败不产生尝试数、罚时或滚榜步骤。"""
+    if status in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING, SubmissionStatus.SYSTEM_ERROR):
+        return False
+    return rule_type != RuleType.ACM or status != SubmissionStatus.COMPILE_ERROR
+
+
 def _group_terminal(
-    subs: list[ContestSubmissionRow],
+    subs: list[ContestSubmissionRow], rule_type: str,
 ) -> dict[tuple[uuid.UUID, uuid.UUID], list[ContestSubmissionRow]]:
-    """过滤非终态提交后按 (user, problem) 分组（榜单聚合唯一事实源预处理）。"""
+    """按 (user, problem) 分组可计分终态提交（榜单聚合唯一事实源预处理）。"""
     grouped: dict[tuple[uuid.UUID, uuid.UUID], list[ContestSubmissionRow]] = {}
     for s in subs:
-        if s.status in (
-            SubmissionStatus.PENDING,
-            SubmissionStatus.JUDGING,
-            SubmissionStatus.SYSTEM_ERROR,
-        ):
-            continue
-        grouped.setdefault((s.user_id, s.problem_id), []).append(s)
+        if _is_ranked_submission(s.status, rule_type):
+            grouped.setdefault((s.user_id, s.problem_id), []).append(s)
     return grouped
 
 
@@ -73,11 +75,11 @@ def _aggregate_cells(
     """榜单聚合唯一实现：终态提交 → 每格 CellState + 首过提交。
 
     _aggregate_final_rows（榜单展示）与 _recompute_rankings（落库重建）共用，
-    保证两条路径口径恒等。ACM：attempts = 首过前错误提交数，penalty = 分钟差 +
-    attempts × 系数；IOI：score = 组内历史最高分。纯函数不落库。
+    保证两条路径口径恒等。ACM：attempts = 首过前可计罚的错误提交数（不含 CE / SE），
+    penalty = 分钟差 + attempts × 系数；IOI：score = 组内历史最高分。纯函数不落库。
     """
     start = _aware(start_time or contest.start_time)
-    grouped = _group_terminal(subs)
+    grouped = _group_terminal(subs, contest.rule_type)
     result: dict[tuple[uuid.UUID, uuid.UUID], tuple[CellState, ContestSubmissionRow | None]] = {}
     for key, group in grouped.items():
         group.sort(key=lambda s: s.created_at)
@@ -205,7 +207,8 @@ def build_reveal_steps(
 
     queue: dict[uuid.UUID, list[ContestSubmissionRow]] = {}
     for s in sorted(pending, key=lambda s: s.created_at):
-        queue.setdefault(s.user_id, []).append(s)
+        if _is_ranked_submission(s.status, RuleType.ACM):
+            queue.setdefault(s.user_id, []).append(s)
 
     # 最差终局名次先滚（rank 越大越差）
     final_rank_of = {row.user_id: row.rank for row in final_rows}

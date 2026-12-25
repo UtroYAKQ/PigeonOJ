@@ -311,7 +311,7 @@ src/backend/
 ### 5.8 提交与频控
 
 - 提交统一在 `SubmissionService` 前置校验：语言白名单（`sandbox.languages`）→ user + problem 冷却（4001，`judge:cooldown:`）→ 全局判题并发上限（4002）；练习 / 比赛 / 题单 / 团队入口同口径；代码 ≤64KB（UTF-8 字节）
-- 密码按 UTF-8 字节校验 ≤72（bcrypt 上限），避免多字节字符触发 500
+- 新密码 NFC 规范化后至少 6 个 Unicode 码点并按 UTF-8 字节校验 ≤72（bcrypt 上限）；带版本标记的哈希按 NFC 验证，历史无标记 bcrypt 按原文字节验证，不自动重哈希
 - 登录失败超次只冻结当前状态为 `active` 的账号（`frozen` + `frozen_until = now + 15 分钟`，冻结期拒绝登录）。到期只恢复数据库中仍处于过期短时冻结的账号；不覆盖管理员封禁、人工冻结或账号注销。
 
 ### 5.9 AI 安全

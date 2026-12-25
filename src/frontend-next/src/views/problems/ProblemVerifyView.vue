@@ -300,6 +300,7 @@ onMounted(() => {
     <ProblemWorkbench
       v-else-if="detail"
       stacked
+      show-visibility
       v-model:code="code"
       v-model:language="language"
       v-model:self-test-input="selfTestInput"

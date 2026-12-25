@@ -259,9 +259,6 @@ watch(
     </InlineNotice>
 
     <template v-else>
-      <InlineNotice v-if="subsScope === 'own'" :icon="Info">
-        {{ t('contests.submissions.ownDuringContest') }}
-      </InlineNotice>
       <SearchFilterBar
         :show-search="subsScope === 'all'"
         :keyword="query.keyword"

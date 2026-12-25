@@ -211,7 +211,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | id | UUID | PK | |
 | email | VARCHAR(255) | NOT NULL, UNIQUE | 登录邮箱（统一小写） |
 | email_verified | BOOLEAN | NOT NULL DEFAULT false | 注册邮箱已验证 |
-| password | VARCHAR(255) | NOT NULL | bcrypt/argon2 哈希，不存明文 |
+| password | VARCHAR(255) | NOT NULL | bcrypt 哈希（新密码含 NFC 版本标记），不存明文 |
 | nickname | VARCHAR(64) | NOT NULL | |
 | avatar_url | VARCHAR(512) | NULL | 站内完整文件 URL（`/api/v1/files/users/{uid}/avatar/{uuid}`）或可信外链 |
 | signature | VARCHAR(255) | NULL | |
@@ -320,7 +320,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 1. **注册**：`email-code`（purpose=register）→ `register` 通过后建用户（`email_verified=true`），验证码删除。`site.register_enabled=false` 返回 `2005` 且不消耗验证码；`email.verify_enabled=false` 时免验证码。
 2. **登录**：校验密码 + 写 `user_sessions` + Redis 热点（缓存不可用时降级查库）；失败超次触发短时冻结（同时清零失败计数）。
-   **密码规则**：长度 ≥6 字符且 UTF-8 字节 ≤72（bcrypt 上限，中文等多字节字符按字节计算）。
+   **密码规则**：新密码（注册、重置、改密及管理员初始化）先做 Unicode NFC 规范化，之后至少 6 个 Unicode 码点且 UTF-8 字节 ≤72（bcrypt 上限）。接受中文，不做 NFKC 或其他字符转换。新哈希使用 `$nfc$` 版本前缀（含 bcrypt 共 65 字符）；未标记的历史 bcrypt 哈希仍按原文字节验证，不自动重哈希。
    **会话撤销**：修改密码保留当前会话、撤销其他设备会话；重置密码撤销全部会话；均清理 Redis 热点与节流缓存。
 3. **同设备去重**：同 `user_id + device_info` 的旧有效会话在新登录时失效（revoked + 清缓存）。顺序为**先建新会话、后清理同设备旧会话（排除新 token）**——并发登录下收敛为一设备一会话；UA 无法识别的会话不参与去重。
 4. **会话活跃回写**：账号认证成功后，以 Redis `session:active:<token_hash>` 节流（30 秒），独立回写 `last_active_at`；写入失败释放本次标记，下一次请求可重试。个人设备与管理面板均按最近 5 分钟的活跃记录判在线（精度受 30 秒节流影响），不是实时连接数。
@@ -890,7 +890,7 @@ CHECK (register_end_time <= end_time)
 
 ### 9.4 计分
 
-- **ACM**：全测试点通过才有分（AC = 单题满分，否则 0）；罚时 = 首次通过时间 + 首次通过前错误提交数 × 罚时系数（默认 20 分钟）；派题携带 `stop_on_failure` 短路
+- **ACM**：全测试点通过才有分（AC = 单题满分，否则 0）；罚时 = 首次通过时间 + 首次通过前可计罚的错误提交数 × 罚时系数（默认 20 分钟）；编译失败（CE）与系统错误（SE）均不计尝试数、罚时或滚榜步骤；原始提交记录保留。派题携带 `stop_on_failure` 短路
 - **IOI**：每题取历史最高分，总分 = 各题最高分之和；单点分值 = 单题满分 ÷ 测试点数
 - 每次正式提交进入可计分终态，在同一数据库事务内锁住该选手该题的榜单格，仅按该格正式提交重新聚合。ACM 以实际提交时刻而非回包先后来判定首过与罚时；IOI 取历史最高分并记录是否通过。实时榜、封榜快照与解冻重算使用同一套规则。
 

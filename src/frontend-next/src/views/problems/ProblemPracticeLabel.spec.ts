@@ -44,7 +44,6 @@ vi.mock('@/components/ui/tooltip', () => ({
 vi.mock('@/components/common/LanguageSelect.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/problem/EditorSettingsDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/problem/ProblemStatement.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/problem/ProblemMetaBar.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/problem/MySubmissionsDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/problem/ContestNoticeDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/problems/components/VerifyInviteDialog.vue', () => ({ default: { render: () => null } }))
@@ -96,7 +95,8 @@ describe('writing-page primary submission label', () => {
     const problem = {
       id: 'p1', problem_id: 'p1', problem_title: 'Example', title: 'Example',
       allowed_languages: ['cpp17'], samples: [], can_manage: true,
-      status: 'draft', is_verified: false, can_view_editorial: entry.phase === 'finished',
+      status: 'draft', visibility: 'private', is_verified: false, can_view_editorial: entry.phase === 'finished',
+      time_limit_ms: 1000, memory_limit_mb: 256, tags: [],
     }
     vi.mocked(apiRequest).mockReset().mockImplementation(async (method, url, body) => {
       if (method === 'GET') {
@@ -136,6 +136,9 @@ describe('writing-page primary submission label', () => {
     try {
       await vi.waitFor(() => assertLabel('提交代码', true))
       expect(button('自测运行')).not.toBeNull()
+      const badgeTexts = Array.from(host.querySelectorAll('[data-slot=badge]'), (badge) => badge.textContent?.trim())
+      expect(badgeTexts.includes('私有')).toBe(entry.initVerification === true)
+      expect(badgeTexts).toContain('草稿')
       i18n.global.locale.value = 'en-US'
       await nextTick()
       assertLabel('Submit code', true)

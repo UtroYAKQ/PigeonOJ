@@ -74,14 +74,14 @@ it.each([null, 't1'])('reloads the active submission tab at contest end (%s)', a
   try {
     app.mount(host)
     await vi.waitFor(() => expect(method).toHaveBeenCalledOnce())
-    expect(host.textContent).toContain('仅显示你的提交')
+    expect(host.textContent).not.toContain('仅显示你的提交')
     expect(host.querySelector('input')).toBeNull()
 
     // A fast browser clock alone must neither widen scope nor reload the list.
     clock.mockReturnValue(Date.parse(detail.end_time) + 60_000)
     await nextTick()
     expect(method).toHaveBeenCalledOnce()
-    expect(host.textContent).toContain('仅显示你的提交')
+    expect(host.textContent).not.toContain('仅显示你的提交')
 
     // A slow clock does not prevent applying the server’s intentional transition.
     clock.mockReturnValue(Date.parse(detail.end_time) - 60_000)
@@ -134,7 +134,7 @@ it('applies server scope to virtual records, reveals search after finish, and em
     .use(i18n)
   try {
     app.mount(host)
-    expect(host.textContent).toContain('仅显示你的提交')
+    expect(host.textContent).not.toContain('仅显示你的提交')
     expect(host.querySelector('input')).toBeNull()
     expect(listContestSubmissions).not.toHaveBeenCalled()
     expect(listTeamContestSubmissions).not.toHaveBeenCalled()

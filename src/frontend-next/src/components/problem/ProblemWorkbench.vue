@@ -42,6 +42,7 @@ const props = withDefaults(
     submitDisabled?: boolean
     showSolution?: boolean
     hidePublishedStatus?: boolean
+    showVisibility?: boolean
     selfTesting?: boolean
     selfTestResult?: SelfTestResult | null
     solutionsHref?: string
@@ -466,6 +467,7 @@ function importSampleInput(input: string): void {
             :problem="problem"
             show-title
             :hide-published-status="hidePublishedStatus"
+            :show-visibility="showVisibility"
             :bookmarkable="bookmarkContext !== null"
             :bookmarked="bookmarked"
             :bookmarking="bookmarking"

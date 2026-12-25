@@ -162,6 +162,8 @@
     sendFailed: 'Send failed',
     completeRegistration: 'Complete all registration fields',
     passwordTooShort: 'Password must be at least 6 characters',
+    passwordTooLong: 'Password cannot exceed 72 UTF-8 bytes',
+    passwordInvalidUnicode: 'Password contains invalid Unicode characters',
     passwordMismatch: 'Passwords do not match',
     registerSuccess: 'Registration complete. Please log in.',
     registerFailed: 'Registration failed',
@@ -196,8 +198,6 @@
     deactivateDescription:
       'Soft deactivation disables the account, releases the email, and archives data permanently.',
     fillPasswords: 'Enter current and new passwords',
-    newPasswordShort: 'New password must be at least 6 characters',
-    newPasswordMismatch: 'New passwords do not match',
     passwordChanged: 'Password changed',
     passwordChangeFailed: 'Failed to change password',
     enterEmailCode: 'Enter a new email and verification code',

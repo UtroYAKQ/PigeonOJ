@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
+import { newPasswordError } from '@/utils/password'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -57,12 +58,9 @@ async function onChangePassword(): Promise<void> {
     message.warning(t('security.fillPasswords'))
     return
   }
-  if (pwdForm.new_password.length < 6) {
-    message.warning(t('security.newPasswordShort'))
-    return
-  }
-  if (pwdForm.new_password !== pwdForm.confirm) {
-    message.warning(t('security.newPasswordMismatch'))
+  const passwordError = newPasswordError(pwdForm.new_password, pwdForm.confirm)
+  if (passwordError) {
+    message.warning(t(passwordError))
     return
   }
   pwdLoading.value = true

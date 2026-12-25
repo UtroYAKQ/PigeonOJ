@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { message } from '@/utils/feedback'
+import { newPasswordError } from '@/utils/password'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -24,12 +25,9 @@ async function onSubmit(): Promise<void> {
     message.warning(t('auth.completeReset'))
     return
   }
-  if (form.password.length < 6) {
-    message.warning(t('auth.passwordTooShort'))
-    return
-  }
-  if (form.password !== form.confirm) {
-    message.warning(t('auth.passwordMismatch'))
+  const passwordError = newPasswordError(form.password, form.confirm)
+  if (passwordError) {
+    message.warning(t(passwordError))
     return
   }
   loading.value = true

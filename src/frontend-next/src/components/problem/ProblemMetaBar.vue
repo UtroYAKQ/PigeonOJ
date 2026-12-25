@@ -14,6 +14,8 @@ import type { ProblemMetadata } from '@/types'
 const props = defineProps<{
   problem: ProblemMetadata
   showTitle?: boolean
+  /** 仅管理上下文展示题库本身的可见性策略。 */
+  showVisibility?: boolean
   hidePublishedStatus?: boolean
   showReverifyTag?: boolean
   bookmarkable?: boolean
@@ -77,7 +79,7 @@ function toggleTags(): void {
         :label="t(problemStatusLabelKey[problem.status] ?? problem.status)"
       />
       <ToneBadge
-        v-if="problem.visibility && problem.visibility !== 'public'"
+        v-if="showVisibility && problem.visibility && problem.visibility !== 'public'"
         tone="info"
         :label="t(`problems.visibility.${problem.visibility}`)"
       />

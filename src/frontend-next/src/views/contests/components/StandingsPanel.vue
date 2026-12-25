@@ -440,10 +440,6 @@ onBeforeUnmount(stopPolling)
       {{ t(virtualBoard ? 'contests.virtual.freeze' : 'contests.frozenHint') }}
     </InlineNotice>
 
-    <InlineNotice v-if="reveal" tone="info">
-      {{ t('contests.board.revealHint') }}
-    </InlineNotice>
-
     <PaginatedTable
       :columns="columns"
       :min-width="showIdentifier ? `${580 + headerCells.length * 84}px` : headerCells.length ? undefined : tracks.metadataMinWidth"

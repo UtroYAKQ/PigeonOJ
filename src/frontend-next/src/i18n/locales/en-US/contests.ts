@@ -264,7 +264,6 @@
       me: 'My result',
       meTag: 'Me',
       meOnlyHint: 'During the freeze, your frozen-time result is shown',
-      revealHint: 'Real scoreboard including frozen-period submissions; admins only',
       empty: 'No scoreboard data yet',
       back: 'Back to contest',
       search: 'Search contestant nickname',
@@ -283,7 +282,6 @@
       submitTime: 'Submitted at',
       totalCount: '{count} submission(s) in total',
       empty: 'No submissions yet',
-      ownDuringContest: 'Only your submissions are shown during the contest. Other submissions are available after it ends.',
       hiddenDuringContest:
         'Submissions open at the start of the contest. Only registered contestants can see their own submissions during the contest.',
       loginRequired: 'Log in to view submissions after the contest',

@@ -194,6 +194,18 @@ describe('StandingsPanel', () => {
     } finally { unmount() }
   })
 
+  it.each([false, true])('保留冻结提示与真实榜单授权，移除冗余真实榜单说明 (%s)', async (forceReveal) => {
+    const { host, unmount } = await mountPanel({
+      detail: { ...detail, board_frozen: true }, forceReveal,
+    })
+    try {
+      expect(getContestBoard).toHaveBeenCalledWith(detail.id, forceReveal)
+      expect(host.textContent).not.toContain('contests.board.revealHint')
+      if (forceReveal) expect(host.textContent).not.toContain('contests.frozenHint')
+      else expect(host.textContent).toContain('contests.frozenHint')
+    } finally { unmount() }
+  })
+
   it('虚拟榜单直接展示本场数据，不能去拉取正式榜单', async () => {
     const { host, unmount } = await mountPanel({ virtualBoard: board })
     try {

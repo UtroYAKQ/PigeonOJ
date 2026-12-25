@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from unicodedata import normalize
 
 from app.core.exceptions import PARAM_FORMAT_INVALID, APIError
 
@@ -45,11 +46,16 @@ def validate_email(email: str) -> str:
 
 
 def validate_password(password: str) -> None:
-    if len(password) < 6:
+    normalized = normalize("NFC", password)
+    if len(normalized) < 6:
         raise APIError(PARAM_FORMAT_INVALID, "密码长度至少 6 个字符", 400)
-    # bcrypt 按字节截断上限 72；中文等多字节字符必须按 UTF-8 字节数校验
-    if len(password.encode("utf-8")) > 72:
-        raise APIError(PARAM_FORMAT_INVALID, "密码不能超过 72 字节（约 72 个英文字符）", 400)
+    try:
+        encoded = normalized.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise APIError(PARAM_FORMAT_INVALID, "密码包含无效 Unicode 字符", 400) from exc
+    # bcrypt 上限为 72 字节；中文等多字节字符必须按规范化后的 UTF-8 字节数校验。
+    if len(encoded) > 72:
+        raise APIError(PARAM_FORMAT_INVALID, "密码不能超过 72 个 UTF-8 字节", 400)
 
 
 def validate_nickname(nickname: str) -> None:

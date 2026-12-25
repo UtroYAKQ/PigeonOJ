@@ -10,7 +10,6 @@ from app.core.redis import RANK_CONTEST_KEY_PREFIX, get_redis
 from app.enums import (
     ContestStatus,
     RuleType,
-    SubmissionStatus,
     SubmitType,
 )
 from app.models.contest import Contest, ContestRanking
@@ -28,6 +27,7 @@ from app.services.contest.scoring import (
     _aggregate_cells,
     _aggregate_final_rows,
     _freeze_moment,
+    _is_ranked_submission,
     _row_key,
     build_reveal_steps,
 )
@@ -386,7 +386,7 @@ class ContestBoardCases:
     ) -> bool:
         """判题终态回写榜单（按提交时刻重算单格，docs/contracts.md §9.4）。
 
-        仅统计比赛内正式提交：赛后补题与 system_error（平台故障）不计；
+        仅统计比赛内正式提交：赛后补题与 system_error 不计；ACM 编译失败也不计。
         封榜按「提交时刻」判定边界——封榜后提交才不入榜，封榜前提交的迟到终态
         仍计入封榜快照（封榜 = 只统计封榜时刻前的榜单，不是不统计榜单）。
 
@@ -408,10 +408,10 @@ class ContestBoardCases:
         # 不依赖回包顺序，也不扫描全场。提交终态与格子更新仍在同一事务。
         row = await self.rankings.lock_live_cell(
             contest.id, submission.user_id, submission.problem_id,
-            create=status != SubmissionStatus.SYSTEM_ERROR,
+            create=_is_ranked_submission(status, contest.rule_type),
         )
         if row is None:
-            # 只有平台故障、从未形成成绩的格子不建行，避免产生零分选手。
+            # 只有非计分提交、从未形成成绩的格子不建行，避免产生零分选手。
             return False
         if not row.is_frozen:
             cell = (row.user_id, row.problem_id)
@@ -493,7 +493,7 @@ class ContestBoardCases:
         before 非空 = 封榜快照：只统计该时刻「之前提交」的终态提交（封榜后的提交
         不入榜，直到解冻后全量重算回填）。聚合口径统一走 _aggregate_cells（与
         _aggregate_final_rows 同源）；ACM：attempts = 首次通过前的错误提交数
-        （非 system_error），penalty = 分钟差 + attempts × 系数；IOI：score = 各题历史最高分。
+        （非 compile_error / system_error），penalty = 分钟差 + attempts × 系数；IOI：score = 各题历史最高分。
         """
         subs = await self.submissions.list_contest_submissions(contest.id)
         if before is not None:
@@ -580,14 +580,8 @@ class ContestBoardCases:
             nickname_of,
         )
 
-        # 揭晓序列：封榜期终态提交
-        pending = [
-            s
-            for s in subs
-            if s.status
-            not in (SubmissionStatus.PENDING, SubmissionStatus.JUDGING, SubmissionStatus.SYSTEM_ERROR)
-            and _aware(s.created_at) >= freeze_moment
-        ]
+        # 揭晓序列：封榜期提交；build_reveal_steps 复用 ACM 计分状态过滤。
+        pending = [s for s in subs if _aware(s.created_at) >= freeze_moment]
         steps = build_reveal_steps(pending, final_rows, base_rows, nickname_of)
 
         return ScoreboardShowOut(
