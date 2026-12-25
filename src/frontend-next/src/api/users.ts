@@ -2,7 +2,7 @@
  * 用户中心 API（docs/contracts.md §4）：资料 / 注销 / 会话管理。
  * 数据所有权：所有查询均限定当前登录用户（后端按 user_id 约束）。
  */
-import { apiRequest } from './http'
+import { apiRequest, request } from './http'
 import type {
   FollowState,
   PageResult,
@@ -27,8 +27,12 @@ export function getMe() {
 }
 
 /** PUT /users/me — 更新资料（auth） */
-export function updateMe(patch: ProfilePatch) {
-  return apiRequest<User>('PUT', '/users/me', patch)
+export function updateMe(patch: ProfilePatch, token: string) {
+  return request<User>('/users/me', {
+    method: 'PUT',
+    body: patch,
+    headers: { Authorization: `Bearer ${token}` },
+  })
 }
 
 /** DELETE /users/me — 注销账号（软注销，auth，需密码确认） */

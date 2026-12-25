@@ -86,9 +86,15 @@ export const useUserStore = defineStore('user', {
 
     /** 更新资料（昵称 / 签名 / 头像 / 主题） */
     async updateProfile(patch: ProfilePatch): Promise<User> {
-      this.user = await usersApi.updateMe(patch)
-      if (patch.theme) useAppStore().setTheme(patch.theme)
-      return this.user
+      const token = this.token
+      const userId = this.user?.id
+      const updated = await usersApi.updateMe(patch, token)
+      // 请求返回前若已切换账号，不得覆盖新会话的资料或主题。
+      if (this.token === token && this.user?.id === userId) {
+        this.user = updated
+        if (patch.theme) useAppStore().setTheme(patch.theme)
+      }
+      return updated
     },
 
     /** 注销账号（软注销，需密码确认） */
