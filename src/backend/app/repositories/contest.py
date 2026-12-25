@@ -13,7 +13,6 @@ from app.enums import (
     ContestType,
     ContestVisibility,
     ProblemStatus,
-    ProblemVisibility,
     RegistrationStatus,
     RoleCode,
     SubmissionStatus,
@@ -31,6 +30,12 @@ from app.models.user import Role, User, UserRole
 from app.repositories.problem import same_org_reference, team_arrangeable
 from app.repositories.role import RoleRepository
 from app.utils.datetime import utcnow
+
+
+def _arrangeable_filter(team_id: uuid.UUID | None):
+    """全站比赛可选已发布的全站公开题和私有题，团队比赛沿用团队引用范围。"""
+    scope = Problem.org_id.is_(None) if team_id is None else team_arrangeable(team_id)
+    return and_(Problem.status == ProblemStatus.PUBLISHED, scope)
 
 
 def _phase_filter(status: str, now: datetime):
@@ -496,24 +501,9 @@ class ContestRepository:
         self, problem_ids: list[uuid.UUID],
         *, team_id: uuid.UUID | None = None,
     ) -> list[Problem]:
-        """编排候选校验：已发布且（全站公开）题目（docs/contracts.md §9）。
-
-        - 全站编排（team_id=None）：一律排除团队 / 组织封闭空间题目
-          （team_id / org_id 非空）——团队与组织是封闭空间，封闭题目不得流入公开比赛
-        - 团队编排（team_id 非 None）：放开该团队已引用的题（引用即真实题）与全站公开题
-          （组织题须先引用进团队）
-        """
         if not problem_ids:
             return []
-        conditions: list = [
-            Problem.id.in_(problem_ids),
-            Problem.status == ProblemStatus.PUBLISHED,
-        ]
-        if team_id is None:
-            conditions.append(Problem.org_id.is_(None))
-            conditions.append(Problem.visibility == ProblemVisibility.PUBLIC)
-        else:
-            conditions.append(team_arrangeable(team_id))
+        conditions = [Problem.id.in_(problem_ids), _arrangeable_filter(team_id)]
         return list(
             (await self.db.execute(select(Problem).where(*conditions))).scalars()
         )
@@ -526,18 +516,7 @@ class ContestRepository:
         page_size: int,
         team_id: uuid.UUID | None = None,
     ) -> tuple[list[Problem], int]:
-        """编排页题目搜索：已发布且全站公开，标题模糊，创建时间倒序。
-
-        团队比赛编排（team_id 非 None）额外包含该团队题目（快照）。
-        """
-        conditions: list = [
-            Problem.status == ProblemStatus.PUBLISHED,
-        ]
-        if team_id is None:
-            conditions.append(Problem.org_id.is_(None))
-            conditions.append(Problem.visibility == ProblemVisibility.PUBLIC)
-        else:
-            conditions.append(team_arrangeable(team_id))
+        conditions = [_arrangeable_filter(team_id)]
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (

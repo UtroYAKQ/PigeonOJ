@@ -333,7 +333,7 @@ async def search_contest_problems(
     keyword: str | None = Query(default=None, max_length=128),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[ContestProblemItemOut]]:
-    """编排页题目搜索（统一入口）：已发布且（全站公开 或 本人私有），标题模糊。
+    """编排页题目搜索（全站比赛含已发布的全站公开题和私有题），标题模糊。
 
     仅比赛管理角色可调（require_manage），供编排步骤从题库挑选题目。
     """

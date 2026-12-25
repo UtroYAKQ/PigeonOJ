@@ -334,10 +334,7 @@ class ContestQueryCases:
         page: int,
         page_size: int,
     ) -> tuple[list[ContestProblemItemOut], int]:
-        """编排页题目搜索：已发布全站公开题（不含私有），标题模糊。
-
-        团队比赛编排额外放开本团队题目；仅比赛管理角色可调（编排是管理动作）。
-        """
+        """仅比赛管理者可搜索，候选范围见 docs/contracts.md §3.3。"""
         contest = await self.require_manage(user, contest_id)
         rows, total = await self.repo.search_arrangeable(
             keyword=keyword,

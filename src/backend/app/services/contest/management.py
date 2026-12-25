@@ -178,7 +178,7 @@ class ContestManagementCases:
     ) -> ContestSummary:
         """创建团队比赛（团队空间端点用；团队角色校验由各域团队用例前置完成）。
 
-        contest_type='team' + team_id 落库；编排候选在公开比赛规则之上放开本团队题目。
+        contest_type='team' + team_id 落库；编排候选为已发布的全站公开题和本团队已引用题。
         """
         return await self._create_contest(user, body, team_id=team_id)
 
@@ -337,11 +337,7 @@ class ContestManagementCases:
     async def _validate_problem_ids(
         self, problem_ids: list[uuid.UUID], *, team_id: uuid.UUID | None = None
     ) -> None:
-        """编排候选校验：已发布且（全站公开）题目（docs/contracts.md §9）。
-
-        team_id 非 None（团队比赛）时额外放开本团队题目；
-        全站编排一律排除团队题目（团队是封闭空间，docs/contracts.md §6）。
-        """
+        """按比赛类型校验已发布题目，范围与候选搜索一致（docs/contracts.md §3.3）。"""
         seen = list(dict.fromkeys(problem_ids))
         found = await self.repo.list_arrangeable(seen, team_id=team_id)
         if len(found) != len(seen):

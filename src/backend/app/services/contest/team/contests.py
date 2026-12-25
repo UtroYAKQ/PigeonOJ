@@ -69,7 +69,7 @@ class TeamContestCases(TeamScopedCases):
     ) -> ContestSummary:
         """创建团队比赛（team_creator / team_admin；contest_type='team'）。
 
-        编排候选在公开比赛规则（已发布公开 / 本人私有）之上放开本团队题目；
+        编排候选为已发布的全站公开题和本团队已引用题；
         详情 / 报名 / 看题 / 交题走团队上下文端点（归属校验后复用比赛装配）。
         """
         await self.require_manager(user, team_id)

@@ -73,7 +73,7 @@ async def create_team_contest(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[ContestSummary]:
     """创建团队比赛（team_creator / team_admin；contest_type='team'）；
-    编排候选在公开比赛规则之上放开本团队题目。"""
+    编排候选为已发布的全站公开题和本团队已引用题。"""
     summary = await contest_team.create_contest(user, team_id, body)
     return ok(summary)
 

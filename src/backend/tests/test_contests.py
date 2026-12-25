@@ -85,40 +85,38 @@ async def _seed_problem(
         return str(problem.id)
 
 
-async def test_arrange_public_only(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
-    """编排候选 = 已发布全站公开题（本人私有分支随个人出题取消移除）；
-    私有题拒绝；搜索端点仅管理角色。"""
+async def test_arrange_published_global_problems(admin_headers, client: httpx.AsyncClient, user_headers) -> None:
+    """全站比赛可选已发布的公开题和其他人创建的私有题，草稿不可选。"""
     manager = admin_headers
-    own_private = await _seed_problem(
-        "管理员私有题", visibility="private", owner_email=TEST_ADMIN_EMAIL
-    )
+    other = next(email for email, _, _, roles in DEMO_USERS if "admin" not in roles)
+    private = await _seed_problem("私有赛题", visibility="private", owner_email=other)
+    draft = await _seed_problem("私有草稿", visibility="private", status="draft")
     public_p = await _seed_problem("公开赛题")
 
     payload = _contest_payload(problems=[])
     resp = await client.post("/api/v1/contests", json=payload, headers=manager)
     cid = resp.json()["data"]["id"]
 
-    # 编排：公开可以，私有 → 1001（problems 全量替换走 PUT /contests/{id}）
     resp = await client.put(
         f"/api/v1/contests/{cid}",
-        json={"problems": [{"problem_id": public_p}]},
+        json={"problems": [{"problem_id": public_p}, {"problem_id": private}]},
         headers=manager,
     )
     assert resp.json()["code"] == 0, resp.text
 
     resp = await client.put(
         f"/api/v1/contests/{cid}",
-        json={"problems": [{"problem_id": own_private}]},
+        json={"problems": [{"problem_id": draft}]},
         headers=manager,
     )
     assert resp.json()["code"] == 1001
 
-    # 编排搜索端点：仅返回公开题（私有不出现，含本人私有）
     resp = await client.get(f"/api/v1/contests/{cid}/problems/search", headers=manager)
     assert resp.json()["code"] == 0, resp.text
     titles = {it["title"] for it in resp.json()["data"]["items"]}
     assert "公开赛题" in titles
-    assert "管理员私有题" not in titles
+    assert "私有赛题" in titles
+    assert "私有草稿" not in titles
 
     # 关键字过滤
     resp = await client.get(
@@ -510,28 +508,12 @@ async def test_contest_after_end_open_to_unregistered(
     p_pub = await _seed_problem("赛后公开题")
     p_priv = await _seed_problem("赛后私有题", visibility="private")
     payload = _contest_payload(
-        problems=[{"problem_id": p_pub}],
+        problems=[{"problem_id": p_pub}, {"problem_id": p_priv}],
         start_offset=-7200, end_offset=-60,  # 已结束
     )
     resp = await client.post("/api/v1/contests", json=payload, headers=admin_headers)
     assert resp.json()["code"] == 0, resp.text
     cid = resp.json()["data"]["id"]
-
-    # 私有题经 DB 直插编排行构造「比赛含非公开题」场景
-    # （编排 API 候选已收敛为全站公开；此处仅验证赛后可见性过滤不被绕过）
-    from app.models.contest import ContestProblem as ContestProblemModel
-
-    async with SessionLocal() as db:
-        db.add(
-            ContestProblemModel(
-                contest_id=uuid_mod.UUID(cid),
-                problem_id=uuid_mod.UUID(p_priv),
-                letter="B",
-                sort_order=1,
-                score=100,
-            )
-        )
-        await db.commit()
 
     # 详情：未报名可看题、可交题，但题目列表仅公开题（私有题过滤）
     detail = (await client.get(f"/api/v1/contests/{cid}", headers=user_headers)).json()["data"]

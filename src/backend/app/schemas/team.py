@@ -247,7 +247,7 @@ class TeamProblemSetImport(BaseModel):
 class TeamContestCreate(ContestCreate):
     """创建团队比赛（team_creator / team_admin；contest_type='team'、team_id 由路径给定）。
 
-    编排候选在 ContestCreate 规则（已发布公开）之上放开本团队题目。
+    编排候选为已发布的全站公开题和本团队已引用题。
     """
 
     pass
