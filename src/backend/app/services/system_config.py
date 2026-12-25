@@ -1,44 +1,18 @@
 """系统配置读写服务：业务模块统一经本服务读取 KV 配置。"""
 from __future__ import annotations
 
-import time
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config_cache import (
+    CategoryValidator, config_cache_pending, is_secret_config_key, read_config_categories, read_config_category,
+)
+from app.core.exceptions import APIError, PARAM_FORMAT_INVALID
 from app.repositories.system_config import ConfigRepository
 from app.schemas.admin import EmailCodePolicy, SMTPConfig, SiteBanner, SitePublicConfig
-
-# 进程内 TTL 缓存：系统配置读多写少（判题回写 / 邮件 / 站点配置等热点路径每次请求
-# 都打 DB 不必要）。仅缓存标量（str/int/float/bool/None 与缺失哨兵），dict/list 直接
-# 回源，避免调用方原地修改污染缓存。admin 更新配置时按 (category, key) 主动失效；
-# 多 worker 部署下其他进程依赖 TTL 到期收敛（与 core/middlewares 的进程内缓存同款取舍）。
-_CONFIG_CACHE_TTL_SECONDS = 30.0
-_MISSING = object()  # 配置行不存在的哨兵：缓存「缺失」状态，命中时返回调用方 default
-
-_config_cache: dict[tuple[str, str], tuple[float, Any]] = {}
-_site_public_cache: tuple[float, SitePublicConfig] | None = None
-
-
-def invalidate_config_cache(category: str | None = None, key: str | None = None) -> None:
-    """失效进程内配置缓存（admin 更新配置 / 站点配置变更后调用）。
-
-    不带参数清空全部；带 category（可再带 key）精确失效。未失效的进程最迟
-    _CONFIG_CACHE_TTL_SECONDS 后读到新值。
-    """
-    global _site_public_cache
-    if category is None:
-        _config_cache.clear()
-        _site_public_cache = None
-        return
-    if key is None:
-        for cache_key in [k for k in _config_cache if k[0] == category]:
-            _config_cache.pop(cache_key, None)
-    else:
-        _config_cache.pop((category, key), None)
-    _site_public_cache = None
-
 
 # 邮箱验证码安全策略默认值（docs/contracts.md §12 auth_email 域；可经系统配置覆盖）
 EMAIL_CODE_DEFAULT = {
@@ -89,6 +63,45 @@ EMAIL_CODE_HTML_TEMPLATE_DEFAULT = """\
 """
 
 
+COMMUNITY_FEATURE_SWITCHES_KEY = "community.feature_switches"
+# 0062 已将代码广场的 codes 更名为 plaza；post 是初始种子中的旧键。
+_COMMUNITY_SWITCH_ALIASES = {
+    "plaza": ("codes", "post"),
+    "comments": ("comment",),
+    "solutions": ("solution",),
+}
+
+
+def normalize_community_feature_switches(value: Any) -> dict[str, Any]:
+    """仅在管理写入边界规范化，防止旧页面将已迁移的键重新写成旧格式。"""
+    if not isinstance(value, dict):
+        raise APIError(PARAM_FORMAT_INVALID, "社区功能开关须为对象，且已知开关须为布尔值")
+    result = value.copy()
+    for key, aliases in _COMMUNITY_SWITCH_ALIASES.items():
+        enabled = next((value[name] for name in (key, *aliases) if name in value), True)
+        if not isinstance(enabled, bool):
+            raise APIError(PARAM_FORMAT_INVALID, "社区功能开关须为对象，且已知开关须为布尔值")
+        result[key] = enabled
+        for alias in aliases:
+            result.pop(alias, None)
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class RegistrationPolicy:
+    register_enabled: bool
+    email_verify_enabled: bool
+    email_code_policy: EmailCodePolicy | None
+
+
+def _email_code_policy(kv: dict[str, Any]) -> EmailCodePolicy:
+    return EmailCodePolicy(
+        expire_seconds=int(kv.get("email.code.expire_seconds", EMAIL_CODE_DEFAULT["expire_seconds"])),
+        resend_seconds=int(kv.get("email.code.resend_seconds", EMAIL_CODE_DEFAULT["resend_seconds"])),
+        max_attempts=int(kv.get("email.code.max_attempts", EMAIL_CODE_DEFAULT["max_attempts"])),
+    )
+
+
 class ConfigService:
     """系统配置读取服务：业务模块统一经本类读取 KV 配置。"""
 
@@ -96,48 +109,52 @@ class ConfigService:
         self.db = db
         self.repo = ConfigRepository(db)
 
+    async def get_category_configs(
+        self, category: str, *, validate: CategoryValidator | None = None,
+    ) -> dict[str, Any]:
+        """读取完整分域配置快照（不含密码）；每次返回独立对象。"""
+        async def load() -> dict[str, Any]:
+            return await self.repo.values_by_category(category)
+
+        if config_cache_pending(self.db, category):
+            values = await load()
+            if validate:
+                validate(values)
+            return values
+        return await read_config_category(category, load, validate=validate)
+
+    async def get_categories_configs(self, categories: list[str]) -> dict[str, dict[str, Any]]:
+        """原子读取多个分域；部分缓存缺失时，整批回源一次 SQL。"""
+        if any(config_cache_pending(self.db, category) for category in categories):
+            return await self.repo.values_by_categories(categories)
+        return await read_config_categories(categories, self.repo.values_by_categories)
+
     async def get_value(self, category: str, key: str, default: Any) -> Any:
-        """读取系统配置（KV），缺失时返回默认值；标量值走进程内 TTL 缓存。"""
-        cache_key = (category, key)
-        now = time.monotonic()
-        cached = _config_cache.get(cache_key)
-        if cached is not None and cached[0] > now:
-            value = cached[1]
-            return default if value is _MISSING else value
-        row = await self.repo.get(category, key)
-        value = row.config_value if row is not None else _MISSING
-        if not isinstance(value, (dict, list)):
-            _config_cache[cache_key] = (now + _CONFIG_CACHE_TTL_SECONDS, value)
-        return default if value is _MISSING else value
+        """读取系统配置；密码不进入共享缓存，缺失时返回调用方默认值。"""
+        if is_secret_config_key(key):
+            row = await self.repo.get(category, key)
+            return row.config_value if row is not None else default
+        return (await self.get_category_configs(category)).get(key, default)
 
     async def should_record_get_logs(self) -> bool:
         """是否记录 GET 请求日志（log.record_get_logs，默认记录；写操作不受影响）。"""
         return bool(await self.get_value("log", "log.record_get_logs", True))
 
     async def get_email_code_policy(self) -> EmailCodePolicy:
-        """获取邮箱验证码安全策略（过期时间、重发间隔、最大尝试次数）。"""
-        category = "auth_email"
-        return EmailCodePolicy(
-            expire_seconds=int(
-                await self.get_value(
-                    category, "email.code.expire_seconds", EMAIL_CODE_DEFAULT["expire_seconds"]
-                )
-            ),
-            resend_seconds=int(
-                await self.get_value(
-                    category, "email.code.resend_seconds", EMAIL_CODE_DEFAULT["resend_seconds"]
-                )
-            ),
-            max_attempts=int(
-                await self.get_value(
-                    category, "email.code.max_attempts", EMAIL_CODE_DEFAULT["max_attempts"]
-                )
-            ),
-        )
+        """验证码安全策略使用统一共享配置缓存。"""
+        return _email_code_policy(await self.get_category_configs("auth_email"))
 
-    async def get_email_verify_enabled(self) -> bool:
-        """注册是否需要邮箱验证码（email.verify_enabled，默认开启）。"""
-        return bool(await self.get_value("auth_email", "email.verify_enabled", True))
+    async def get_registration_policy(self) -> RegistrationPolicy:
+        """注册和验证码策略与公开显示共用 Redis 优先的配置读取。"""
+        values = await self.get_categories_configs(["site", "auth_email"])
+        enabled = bool(values["site"].get("site.register_enabled", True))
+        email = values["auth_email"]
+        verify_enabled = bool(email.get("email.verify_enabled", True))
+        return RegistrationPolicy(
+            register_enabled=enabled,
+            email_verify_enabled=verify_enabled,
+            email_code_policy=_email_code_policy(email) if enabled and verify_enabled else None,
+        )
 
     async def get_email_code_html_template(self) -> str | None:
         """验证码邮件 HTML 正文模板；为空（默认内置模板也未覆盖）时回退纯文本。
@@ -152,11 +169,11 @@ class ConfigService:
     async def get_email_smtp_config(self) -> SMTPConfig:
         """SMTP 发信配置；host 为空表示未配置邮件服务。
 
-        一次取回 auth_email 全域配置（替代逐键 6-7 条单键查询）。
+        SMTP 凭据、主机、用户名在同一数据库语句快照中读取，避免新密码与旧主机混用；密码不进入 Redis。
         兼容旧部署：若未写入 email.smtp.smtp_mode，则按 legacy 的 email.smtp.use_ssl 推导
         （True → "ssl"，False → "starttls"）。
         """
-        kv = await get_category_configs(self.db, "auth_email")
+        kv = await self.repo.values_by_category("auth_email", include_secrets=True)
         host = kv.get("email.smtp.host", EMAIL_SMTP_DEFAULT["host"])
         raw_port = kv.get("email.smtp.port", EMAIL_SMTP_DEFAULT["port"])
         username = kv.get("email.smtp.username", EMAIL_SMTP_DEFAULT["username"])
@@ -180,10 +197,11 @@ class ConfigService:
         )
 
 
-async def get_category_configs(db: AsyncSession, category: str) -> dict[str, Any]:
-    """读取整个分域的 KV 配置为 {config_key: config_value}；缺失域返回空 dict。"""
-    rows = await ConfigRepository(db).list_by_category(category)
-    return {row.config_key: row.config_value for row in rows}
+async def get_category_configs(
+    db: AsyncSession, category: str, *, validate: CategoryValidator | None = None,
+) -> dict[str, Any]:
+    """读取分域共享快照；敏感密码不进入 Redis。"""
+    return await ConfigService(db).get_category_configs(category, validate=validate)
 
 
 # 公开站点配置默认值：未配置时返回，保证前端首屏有合理兜底
@@ -196,18 +214,6 @@ SITE_PUBLIC_DEFAULTS: dict[str, Any] = {
     "email_verify_enabled": True,
     "banners": [],
     "announcement": "",
-}
-
-# 配置键 → 公开字段名（site 域 + auth_email 域的注册验证开关）；仅暴露白名单，不透传整表
-_SITE_PUBLIC_KEYS = {
-    ("site", "site.name"): "name",
-    ("site", "site.logo"): "logo",
-    ("site", "site.icp"): "icp",
-    ("site", "site.default_theme"): "default_theme",
-    ("site", "site.register_enabled"): "register_enabled",
-    ("site", "site.banners"): "banners",
-    ("site", "site.announcement"): "announcement",
-    ("auth_email", "email.verify_enabled"): "email_verify_enabled",
 }
 
 # 首页轮播海报上限：防误配超大列表拖慢首屏（管理端为 JSON 文本编辑，无结构硬约束）
@@ -232,24 +238,19 @@ async def get_site_public_configs(db: AsyncSession) -> SitePublicConfig:
     """公开站点配置（GET /site-config，未登录可读）：
     站点名 / Logo / ICP / 默认主题 / 注册开关 / 注册邮箱验证开关 / 首页轮播海报 / 系统公告。
 
-    每个前端首屏都会请求且几乎不变，走进程内 TTL 缓存（admin 更新配置时失效）。
+    每个前端首屏都可复用共享分域快照，仅取公开字段。
     """
-    global _site_public_cache
-    now = time.monotonic()
-    if _site_public_cache is not None and _site_public_cache[0] > now:
-        return _site_public_cache[1]
-    rows = await ConfigRepository(db).list_by_categories(["site", "auth_email"])
-    kv = {(row.category, row.config_key): row.config_value for row in rows}
-    announcement = kv.get(("site", "site.announcement"), SITE_PUBLIC_DEFAULTS["announcement"])
-    config = SitePublicConfig(
-        name=kv.get(("site", "site.name"), SITE_PUBLIC_DEFAULTS["name"]),
-        logo=kv.get(("site", "site.logo"), SITE_PUBLIC_DEFAULTS["logo"]),
-        icp=kv.get(("site", "site.icp"), SITE_PUBLIC_DEFAULTS["icp"]),
-        default_theme=kv.get(("site", "site.default_theme"), SITE_PUBLIC_DEFAULTS["default_theme"]),
-        register_enabled=kv.get(("site", "site.register_enabled"), SITE_PUBLIC_DEFAULTS["register_enabled"]),
-        banners=_parse_banners(kv.get(("site", "site.banners"), SITE_PUBLIC_DEFAULTS["banners"])),
+    service = ConfigService(db)
+    values = await service.get_categories_configs(["site", "auth_email"])
+    site, email = values["site"], values["auth_email"]
+    announcement = site.get("site.announcement", SITE_PUBLIC_DEFAULTS["announcement"])
+    return SitePublicConfig(
+        name=site.get("site.name", SITE_PUBLIC_DEFAULTS["name"]),
+        logo=site.get("site.logo", SITE_PUBLIC_DEFAULTS["logo"]),
+        icp=site.get("site.icp", SITE_PUBLIC_DEFAULTS["icp"]),
+        default_theme=site.get("site.default_theme", SITE_PUBLIC_DEFAULTS["default_theme"]),
+        register_enabled=site.get("site.register_enabled", SITE_PUBLIC_DEFAULTS["register_enabled"]),
+        banners=_parse_banners(site.get("site.banners", SITE_PUBLIC_DEFAULTS["banners"])),
         announcement=announcement if isinstance(announcement, str) else "",
-        email_verify_enabled=kv.get(("auth_email", "email.verify_enabled"), SITE_PUBLIC_DEFAULTS["email_verify_enabled"]),
+        email_verify_enabled=email.get("email.verify_enabled", SITE_PUBLIC_DEFAULTS["email_verify_enabled"]),
     )
-    _site_public_cache = (now + _CONFIG_CACHE_TTL_SECONDS, config)
-    return config

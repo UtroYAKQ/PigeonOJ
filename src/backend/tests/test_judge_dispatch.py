@@ -230,11 +230,22 @@ async def test_send_job_rejects_non_pending(client, admin_headers):
 
 
 @pytest.mark.asyncio
-async def test_dispatch_loads_context_once(client, admin_headers, fake_storage):
+@pytest.mark.parametrize("warm_cache", [False, True])
+async def test_dispatch_loads_context_once(client, admin_headers, fake_storage, warm_cache):
     """回归（查询放大）：单次派发只查一次提交/题目/配置/测试点，题面大字段不进 SQL。"""
     pid = await _seed_problem_with_case(fake_storage)
     uid = uuid_mod.UUID(await _any_user_id())
     async with SessionLocal() as db:
+        # Multiple cases must not cause additional language/config queries.
+        problem = await db.get(Problem, uuid_mod.UUID(pid))
+        second_case_id = uuid_mod.uuid4()
+        problem.active_case_ids = [*problem.active_case_ids, str(second_case_id)]
+        input_key = f"cases/{second_case_id}.in"
+        output_key = f"cases/{second_case_id}.out"
+        db.add(TestCase(id=second_case_id, problem_id=problem.id, name="c2",
+                        input_oss_id=input_key, expected_output_oss_id=output_key, sort_order=2))
+        fake_storage.store[input_key] = (b"2\n", "text/plain")
+        fake_storage.store[output_key] = (b"3\n", "text/plain")
         sub = Submission(
             user_id=uid, problem_id=uuid_mod.UUID(pid), language="cpp17",
             code="int main(){}", status="pending",
@@ -243,6 +254,15 @@ async def test_dispatch_loads_context_once(client, admin_headers, fake_storage):
         await db.commit()
         sid = sub.id
     conn = _add_node("ctx-node")
+
+    from app.services.sandbox_config import load_sandbox_snapshot
+    from app.services.system_config import ConfigService
+    from app.core.config_cache import invalidate_config_cache
+
+    await invalidate_config_cache("sandbox")
+    if warm_cache:
+        async with SessionLocal() as db:
+            await load_sandbox_snapshot(ConfigService(db))
 
     statements: list[str] = []
 
@@ -257,9 +277,11 @@ async def test_dispatch_loads_context_once(client, admin_headers, fake_storage):
 
     msg = await asyncio.wait_for(conn.outbox.get(), timeout=5)
     assert msg.job.submission_id == str(sid)
+    assert len(msg.job.cases) == 2
     selects = [sql for sql in statements if sql.lstrip().startswith("select")]
-    for table in ("submissions", "problems", "sandbox_configs", "test_cases"):
+    for table in ("submissions", "problems", "test_cases"):
         assert len([sql for sql in selects if f"from {table}" in sql]) == 1, table
+    assert len([sql for sql in selects if "from system_configs" in sql]) == (0 if warm_cache else 1)
     problem_sql = next(sql for sql in selects if "from problems" in sql)
     assert not any(col in problem_sql for col in ("description", "solution", "samples"))
 
@@ -1122,10 +1144,15 @@ async def test_split_gateway_roundtrip(monkeypatch, fake_storage, unused_tcp_por
                 with pytest.raises(judge_gateway.GatewayUnavailableError):
                     await internal.list_nodes(strict=True)
 
+            from app.schemas.sandbox import LanguageConfig
+            from .conftest import language_config_seed
+
+            config = LanguageConfig.model_validate(language_config_seed()["cpp17"])
+
             async def run():
                 return await internal.dispatch_run_code(
                     problem=SimpleNamespace(time_limit_ms=1234, memory_limit_mb=256),
-                    sandbox_config=None, language="cpp17", code=b"test", stdin_data=b"in",
+                    sandbox_config=config, language="cpp17", code=b"test", stdin_data=b"in",
                     max_concurrent=1,
                 )
 

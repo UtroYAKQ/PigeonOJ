@@ -5,7 +5,7 @@ export function createFoldMarker(open: boolean): HTMLElement {
   const marker = document.createElement('span')
   const label = open ? 'Fold line' : 'Unfold line'
   marker.className = 'cm-foldMarker'
-  marker.title = label
+  marker.dataset.foldOpen = String(open)
   marker.setAttribute('role', 'img')
   marker.setAttribute('aria-label', label)
 

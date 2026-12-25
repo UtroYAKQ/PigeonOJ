@@ -587,7 +587,7 @@ async def test_record_get_logs_switch(
     """log.record_get_logs 开关：关闭后 GET 不落日志，POST 仍记录，恢复后 GET 恢复记录。
 
     断言口径：keyword 匹配落库 path（不含 query string），用前后计数对比；
-    中间件开关有 10s 进程内缓存，先触发一次 GET 使缓存刷新为关闭值。
+    配置写入完成后共享缓存立即失效，无需重置任何进程内缓存。
     """
     from app.models.system_config import SystemConfig
 
@@ -607,12 +607,7 @@ async def test_record_get_logs_switch(
         )
         return resp.json()["data"]["total"]
 
-    # 重置中间件 10s 开关缓存（模块级状态，上一用例可能残留 True 缓存）
-    import app.core.middlewares as _mw
-
-    _mw._record_get_cache[1] = 0.0
-
-    # 触发一次 GET 使缓存刷新为「关闭」
+    # 触发一次 GET 并记录关闭后的计数
     await client.get("/api/v1/site-config")
     await flush_audit_logs()
     get_total_before = await total_of("site-config")
@@ -630,14 +625,13 @@ async def test_record_get_logs_switch(
     assert await total_of("site-config") == get_total_before, "关闭开关后 GET 不应新增记录"
     assert await total_of("email-code") >= post_total_before + 1, "写操作始终记录"
 
-    # 恢复开启：把配置写回 true，并重置中间件缓存让后续用例立即可见
+    # 恢复开启：共享缓存应立即读取 true
     resp = await client.put(
         "/api/v1/admin/configs",
         json={"items": [{"id": switch_row["id"], "config_value": True}]},
         headers=admin_headers,
     )
     assert resp.json()["code"] == 0
-    _mw._record_get_cache[1] = 0.0
     async with SessionLocal() as db:
         row = (
             await db.execute(

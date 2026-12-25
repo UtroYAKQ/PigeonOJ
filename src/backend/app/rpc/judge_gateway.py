@@ -805,8 +805,9 @@ def _send_cancel(submission_id: str) -> None:
 
 async def _concurrency_limit(db: AsyncSession) -> int:
     from app.services.system_config import ConfigService
+    from app.services.sandbox_config import load_sandbox_concurrency
 
-    return max(1, int(await ConfigService(db).get_value("sandbox", "sandbox.judge_concurrency", 8)))
+    return await load_sandbox_concurrency(ConfigService(db))
 
 
 async def maintenance_once(scan_interval: int, now: datetime | None = None) -> None:
@@ -947,10 +948,19 @@ async def dispatch_submission(submission_id: uuid.UUID) -> str | None:
     if not nodes:
         return None
     async with SessionLocal() as db:
-        limit = await _concurrency_limit(db)
+        from app.core.exceptions import APIError
+        from app.services.sandbox_config import load_sandbox_snapshot
+        from app.services.system_config import ConfigService
+
+        try:
+            sandbox = await load_sandbox_snapshot(ConfigService(db))
+        except APIError:
+            await jobs.fail_unsupported(submission_id, "invalid judge configuration")
+            return None
+        limit = max(1, sandbox.max_concurrent)
         if not has_judge_capacity(limit):
             return None
-        context = await jobs.load_dispatch_context(db, submission_id)
+        context = await jobs.load_dispatch_context(db, submission_id, sandbox=sandbox)
         if context is None:
             return None
         language = context.submission.language

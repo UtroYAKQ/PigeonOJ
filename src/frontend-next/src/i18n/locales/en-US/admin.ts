@@ -24,6 +24,11 @@
     editTitle: 'Edit configuration: {key}',
     booleanOn: 'Enabled',
     booleanOff: 'Disabled',
+    communityFeatures: {
+      post: 'Publish plaza posts',
+      comment: 'Post comments',
+      solution: 'Publish solutions',
+    },
     manualReview: 'Manual review',
     autoApprove: 'Auto approve',
     smtpMode: {

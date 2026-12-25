@@ -50,7 +50,7 @@ jobs:
       - name: Alembic migration regression
         env:
           RUN_MIGRATION_TESTS: "1"
-        run: pytest src/backend/tests/test_personal_practice_migration.py -q
+        run: pytest src/backend/tests/test_personal_practice_migration.py src/backend/tests/test_community_switch_migration.py src/backend/tests/test_sandbox_languages_migration.py -q
 
   judge:
     runs-on: ubuntu-latest

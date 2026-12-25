@@ -5,16 +5,19 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, Field, computed_field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from app.enums import LogLevel, LoginAction, ReportAction, ReportStatus, ReportTargetType
 from app.utils.request_meta import UAInfo
+from app.schemas.sandbox import Ratio
 
 
 class LanguageRatio(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     language: str = Field(min_length=1, max_length=32)
-    time_ratio: float = Field(gt=0, le=100, allow_inf_nan=False, strict=True)
-    memory_ratio: float = Field(gt=0, le=100, allow_inf_nan=False, strict=True)
+    time_ratio: Ratio
+    memory_ratio: Ratio
 
 
 class LanguageRatiosUpdate(BaseModel):

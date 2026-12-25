@@ -5,6 +5,7 @@ import { FileCode2, ImageIcon, ImagePlus } from '@lucide/vue'
 
 import PasswordField from '@/components/auth/PasswordField.vue'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -18,6 +19,7 @@ import { formatDateTime } from '@/utils/format'
 import { isRenderableLogo } from '@/utils/logo'
 import type { SystemConfigItem } from '@/types'
 import { isSecretConfig, resolveEditorKind, selectOptionsFor } from './config-meta'
+import LanguageRatios from './LanguageRatios.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +32,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   save: [value: unknown]
   edit: []
+  refresh: []
 }>()
 
 const { t } = useI18n()
@@ -62,7 +65,7 @@ function resetDraft(): void {
   const value = props.item.config_value
   checked.value = value === true
   selected.value = String(value ?? '')
-  switches.value = toSwitchMap(value)
+  switches.value = kind.value === 'switches' ? toSwitchMap(value) : {}
   textDraft.value = typeof value === 'string' ? value : ''
   numberDraft.value = typeof value === 'number' ? String(value) : ''
 }
@@ -93,6 +96,23 @@ function onSelectChange(value: string): void {
   if (props.saving || value === selected.value) return
   selected.value = value
   emit('save', value)
+}
+
+function switchLabel(key: string): string {
+  if (props.item.config_key !== 'community.feature_switches') return key
+  switch (key) {
+    case 'post':
+    case 'plaza':
+      return t('config.communityFeatures.post')
+    case 'comment':
+    case 'comments':
+      return t('config.communityFeatures.comment')
+    case 'solution':
+    case 'solutions':
+      return t('config.communityFeatures.solution')
+    default:
+      return key
+  }
 }
 
 function onSwitchToggle(key: string, enabled: boolean): void {
@@ -144,7 +164,8 @@ function commitNumber(): void {
     </div>
 
     <div class="flex w-full min-w-0 flex-col gap-2 sm:w-[360px] sm:shrink-0 sm:items-end sm:pt-0.5">
-      <div v-if="kind === 'boolean'" class="flex items-center gap-2.5">
+      <LanguageRatios v-if="kind === 'language-ratios'" @saved="emit('refresh')" />
+      <div v-else-if="kind === 'boolean'" class="flex items-center gap-2.5">
         <span class="text-[12.5px] text-muted-foreground">
           {{ checked ? t('config.booleanOn') : t('config.booleanOff') }}
         </span>
@@ -216,21 +237,22 @@ function commitNumber(): void {
       <div v-else-if="kind === 'switches'" class="w-full">
         <div
           v-if="Object.keys(switches).length"
-          class="flex flex-wrap gap-x-4 gap-y-2.5 sm:justify-end"
+          class="flex flex-wrap gap-x-5 gap-y-3 sm:justify-end"
           :class="saving ? 'pointer-events-none opacity-60' : ''"
         >
           <label
             v-for="(enabled, key) in switches"
             :key="key"
-            class="flex items-center gap-2 text-sm"
+            class="flex items-center gap-2 text-[13px]"
             :class="saving ? 'cursor-default' : 'cursor-pointer'"
           >
-            <Switch
+            <Checkbox
               :model-value="enabled"
               :disabled="saving"
-              @update:model-value="(value) => onSwitchToggle(String(key), Boolean(value))"
+              :aria-label="switchLabel(String(key))"
+              @update:model-value="(value) => onSwitchToggle(String(key), value === true)"
             />
-            <span class="font-mono text-[12.5px]">{{ key }}</span>
+            <span>{{ switchLabel(String(key)) }}</span>
           </label>
         </div>
         <p v-else class="text-[13px] text-muted-foreground sm:text-right">

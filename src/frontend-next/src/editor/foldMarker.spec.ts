@@ -10,7 +10,8 @@ describe('fold gutter marker', () => {
     const marker = createFoldMarker(open)
     const icon = marker.querySelector('svg')!
     expect(marker.className).toBe('cm-foldMarker')
-    expect(marker.title).toBe(label)
+    expect(marker.dataset.foldOpen).toBe(String(open))
+    expect(marker.hasAttribute('title')).toBe(false)
     expect(marker.getAttribute('aria-label')).toBe(label)
     expect(marker.getAttribute('role')).toBe('img')
     expect(marker.hasAttribute('tabindex')).toBe(false)

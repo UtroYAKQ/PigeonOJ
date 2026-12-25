@@ -26,10 +26,9 @@ from app.core.exceptions import (
     SYSTEM_UPSTREAM_FAILURE,
 )
 from app.core.redis import JUDGE_COOLDOWN_KEY_PREFIX, JUDGE_SELFTEST_KEY_PREFIX, get_redis
-from app.models.judge import SandboxConfig, Submission
+from app.models.judge import Submission
 from app.models.problem import Problem, language_choices
 
-from app.repositories.sandbox_config import SandboxConfigRepository
 from app.repositories.submission import SubmissionRepository
 from app.repositories.test_case import TestCaseRepository
 from app.repositories.user import UserRepository
@@ -85,6 +84,8 @@ from app.services.ports import (
     ProblemVerificationPort,
     SubmissionDispatchPort,
 )
+from app.schemas.sandbox import LanguageConfig
+from app.services.sandbox_config import SandboxSnapshot, load_sandbox_snapshot
 from app.services.system_config import ConfigService
 
 
@@ -117,7 +118,7 @@ class SelfTestOrder:
     code: bytes
     stdin_data: bytes
     problem: object
-    sandbox_config: SandboxConfig | None
+    sandbox_config: LanguageConfig
     cooldown_seconds: int
     max_concurrent: int
 
@@ -128,7 +129,6 @@ class SelfTestService(ActorScope):
     def __init__(self, db: AsyncSession, *, config: ConfigService | None = None) -> None:
         self.db = db
         self.config_service = config or ConfigService(db)
-        self.sandbox_configs = SandboxConfigRepository(db)
         self.org_roles = RoleService(db)
         self._init_actor_scope(
             global_roles=self.org_roles,
@@ -170,9 +170,8 @@ class SelfTestService(ActorScope):
             ))
         else:
             _check_language(problem.allowed_languages, body.language)
-        config = await self.sandbox_configs.get_by_language(body.language)
-        if config is None or not config.is_enabled:
-            raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
+        sandbox = await load_sandbox_snapshot(self.config_service)
+        config = sandbox.require_enabled_language(body.language)
         content = problem
         stdin = body.input
         if stdin is None and body.language == "sqlite" and problem.samples:
@@ -184,12 +183,8 @@ class SelfTestService(ActorScope):
             stdin_data=(stdin or "").encode("utf-8"),
             problem=content,
             sandbox_config=config,
-            cooldown_seconds=int(
-                await self.config_service.get_value("sandbox", "sandbox.cooldown_seconds", 2)
-            ),
-            max_concurrent=int(
-                await self.config_service.get_value("sandbox", "sandbox.judge_concurrency", 8)
-            ),
+            cooldown_seconds=sandbox.cooldown_seconds,
+            max_concurrent=sandbox.max_concurrent,
         )
 
     async def try_claim_cooldown(self, order: SelfTestOrder, user_id: uuid.UUID) -> bool:
@@ -263,7 +258,6 @@ class SubmissionService(ActorScope):
         self.db = db
         self.submissions = SubmissionRepository(db)
         self.test_cases = TestCaseRepository(db)
-        self.sandbox_configs = SandboxConfigRepository(db)
         self.users = UserRepository(db)
         self.org_roles = RoleService(db)
         self._problem_policy = ProblemPolicy()
@@ -274,6 +268,7 @@ class SubmissionService(ActorScope):
         self._verification = verification
         self._dispatcher = dispatcher
         self._config = config
+        self._config_reader = config or ConfigService(db)
         self._capacity = capacity
 
     def _require_dispatcher(self) -> SubmissionDispatchPort:
@@ -286,13 +281,13 @@ class SubmissionService(ActorScope):
             raise RuntimeError("SubmissionService 未装配 ProblemVerificationPort（请经 deps Provider 构造）")
         return self._verification
 
-    async def _validate_language(self, language: str) -> None:
-        """语言白名单 + 启用状态（docs/contracts.md §10.7 提交校验）。"""
+    async def _validate_language(self, language: str) -> SandboxSnapshot:
+        """同次提交复用语言白名单、启用状态及频控配置快照。"""
         if not language or len(language) > 32:
             raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
-        config = await self.sandbox_configs.get_by_language(language)
-        if config is None or not config.is_enabled:
-            raise APIError(PARAM_FORMAT_INVALID, "语言不在白名单或已禁用", 400)
+        sandbox = await load_sandbox_snapshot(self._config_reader)
+        sandbox.require_enabled_language(language)
+        return sandbox
 
     async def validate_language_filter(self, language: str | None) -> None:
         """列表筛选语言校验：与交题共用白名单 / 启用状态口径。"""
@@ -380,7 +375,7 @@ class SubmissionService(ActorScope):
             user_ids=user_ids,
         )
 
-    async def _acquire_slot(self, user: object, problem_id: uuid.UUID) -> str | None:
+    async def _acquire_slot(self, user: object, problem_id: uuid.UUID, sandbox: SandboxSnapshot) -> str | None:
         """提交前置频控：全局并发上限（4002）→ user+problem 冷却（4001）。
 
         未装配配置 / 容量端口的直接构造场景跳过（测试与脚本），生产由 deps 注入。
@@ -388,14 +383,10 @@ class SubmissionService(ActorScope):
         if self._config is None:
             return None
         if self._capacity is not None:
-            max_concurrent = int(
-                await self._config.get_value("sandbox", "sandbox.judge_concurrency", 8)
-            )
+            max_concurrent = sandbox.max_concurrent
             if not await self._capacity.has_capacity(max_concurrent):
                 raise APIError(RATE_LIMITED, "全局判题并发已达上限，请稍后重试", 429)
-        cooldown = int(
-            await self._config.get_value("sandbox", "sandbox.cooldown_seconds", 2)
-        )
+        cooldown = sandbox.cooldown_seconds
         if cooldown <= 0:
             return None
         key = f"{JUDGE_COOLDOWN_KEY_PREFIX}{getattr(user, 'id', None)}:{problem_id}"
@@ -416,7 +407,7 @@ class SubmissionService(ActorScope):
         context_org_id: uuid.UUID | None = None,
         context_team_id: uuid.UUID | None = None,
     ) -> Submission:
-        await self._validate_language(body.language)
+        sandbox = await self._validate_language(body.language)
         problem = await get_problem(self.db, body.problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
@@ -443,7 +434,7 @@ class SubmissionService(ActorScope):
                 context_org_id = problem.org_id
             else:
                 context_type = SubmissionContextType.GLOBAL
-        slot = await self._acquire_slot(user, body.problem_id)
+        slot = await self._acquire_slot(user, body.problem_id, sandbox)
         try:
             submission = Submission(
                 user_id=user.id,
@@ -511,12 +502,12 @@ class SubmissionService(ActorScope):
         判题上下文不回查比赛模型（docs/architecture.md 上下文协作）。
         提交来源上下文随比赛归属传入（团队赛 → team，公开赛 → global）。
         """
-        await self._validate_language(language)
+        sandbox = await self._validate_language(language)
         problem = await get_problem(self.db, problem_id)
         if problem.status != ProblemStatus.PUBLISHED:
             raise APIError(AUTH_FORBIDDEN, "题目未发布，不可提交", 403)
         _check_standard(problem, language)
-        slot = await self._acquire_slot(user, problem_id)
+        slot = await self._acquire_slot(user, problem_id, sandbox)
         try:
             submission = Submission(
                 user_id=user.id,
@@ -792,7 +783,7 @@ class SubmissionService(ActorScope):
         await self._require_verification().authorize_verify_submission(
             user, problem_id, getattr(body, "invite_token", None)
         )
-        await self._validate_language(getattr(body, "language", "") or "")
+        sandbox = await self._validate_language(getattr(body, "language", "") or "")
         verification = await get_pending_verification(self.db, problem_id)
         if verification is None:
             raise APIError(RESOURCE_NOT_FOUND, "无进行中的验题记录", 404)
@@ -808,7 +799,7 @@ class SubmissionService(ActorScope):
                 raise APIError(PARAM_FORMAT_INVALID, "SQLite 题不支持特判程序", 400)
         elif "sqlite" in languages:
             raise APIError(PARAM_FORMAT_INVALID, "本题须使用 SQLite 提交以比较最终库", 400)
-        slot = await self._acquire_slot(user, problem_id)
+        slot = await self._acquire_slot(user, problem_id, sandbox)
         try:
             return await attach_verification_code(
                 self.db,

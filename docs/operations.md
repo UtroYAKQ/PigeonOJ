@@ -102,6 +102,8 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 
 系统配置 → 沙箱 → 语言基准比例可单独调整每种语言下一次派发的时间和内存倍率。系统基准固定为 1×，已运行的任务沿用原限制。
 
+**0086 配置迁移**：先备份 PostgreSQL，安排 API、网关、调度器与迁移一起切换（旧版进程仍读旧表，不能与新版长期混跑）。迁移在一个事务内将所有语言行写入 `sandbox.languages` 后删除原表；非法存量值或同名配置冲突会中止，不会生成默认值替代。旧配置没有修改人，迁移保留空值和有效的最近修改时间；之后通过倍率弹窗实际修改才记录管理员。退回 0085 前先停新进程，降级脚本按当前 JSON 恢复各语言的配置、ID 和时间；旧表没有修改人列，若需保留升级后的修改人请使用备份。前端与后台都应使用配套发布版本，判题节点无协议变动，无需更换节点镜像。
+
 判题节点容器安装开发依赖后，在 /opt/judge-node 执行 `ISOLATE_INTEGRATION=1 python3 -m pytest -q test_sqlite.py` 测试隔离、结构、数据、输出顺序与错误分类。正式 SQL 与初始化 SQL 均只在 isolate 内执行。
 
 - **后端进程不执行任何用户代码**；执行只发生在 `pigeonoj/judge-node` 容器内，后端仅提供 gRPC 网关（`:50051`）
@@ -207,7 +209,7 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 
 ## 6. 后台调度
 
-开发 all 合并运行。生产由 gateway 运行判题与节点相关循环，scheduler 运行比赛推进、存储维护与系统采样。每个 API Worker 独立写审计日志、同步请求统计。配置缓存跨进程最迟 30s 收敛。
+开发 all 合并运行。生产由 gateway 运行判题与节点相关循环，scheduler 运行比赛推进、存储维护与系统采样。每个 API Worker 独立写审计日志、同步请求统计。普通配置共享 Redis `system:config:v1:<category>`，包括实际派题/自测在内均优先读 Redis；缓存缺失、不可用或语言数据损坏时按域查询 PostgreSQL。保存流程先提交数据库，再用带期限的唯一标记同步最新快照，阻止旧读取/慢写覆盖新缓存。若数据库已提交而 Redis 未确认同步，不要盲目回滚：恢复 Redis 后重新保存相同配置即可重试；缓存原始硬 TTL 为 30 秒、命中不续期。手工改库不会自动同步，维护操作须遵循提交后刷新顺序或等待 TTL。
 
 - Redis 频道 `judge:notify` 只传已提交的 ID，订阅启动与重连时补扫。发布失败由 30s 巡检兜底。Pub/Sub 不按 Redis DB 编号隔离，独立环境宜用独立 Redis。
 - `system:requests:<worker UUID>` 每 5s 覆盖当前进程的秒桶和延迟样本，TTL 300s；调度器过滤窗口外数据，合并最近 10000 条样本。进程突然退出可能少计最后 5s。
@@ -326,12 +328,16 @@ docker run --rm --privileged --cgroupns=host -e ISOLATE_INTEGRATION=1 judge-test
 
 发布前备份数据库，暂停写入，先升级到 `0084_access_changes`，再同步发布后端和前端。生成列可能重写 user_roles，需预留锁表时间。确认全局角色每人唯一，组织与团队授权对象存在，角色 ID 与 0001、0039 的作用域一致。遇到重复、错域或悬空授权时迁移失败并回滚，由管理员核对修正后重试，不自动选择授权。新增角色需同步更新约束及 ORM。升级后抽查 access_changes 中角色变更前后的记录及请求标识，按平台审计要求规划备份与保留周期。降级前单独导出审计表，降级会删除该表和触发器。
 
+### 社区功能开关迁移（0085）
+
+发布前备份数据库或至少导出 `community.feature_switches` 原值，再应用 `0085_community_switch_keys`。迁移仅规范该配置行的 JSONB 键，无表结构或其他配置改动，不覆盖已有规范键。0084 后端已读取规范键，回退应用时保留迁移后的配置；降级版本号不恢复历史别名，以免功能开关再次失效。上线后检查三个规范键和原开关值，发布配套管理接口以避免旧页面回写旧键。
+
 ### 后端测试约定
 
 - `tests/conftest.py` 默认连 `pigeonoj_test` 库（自动 `drop_all` / `create_all`）+ Redis db 15
 - 通过进程环境变量 TEST_DATABASE_URL 和 TEST_REDIS_URL 指定独立可清空实例，不接受查询参数。Redis 限 DB 15，业务不得使用 DB 15。每次会话首次使用时重建表，每例重新清空表并播种，结束清空测试 Redis。不要并行共享测试库。
 - pytest async 测试共享会话级事件循环与数据库连接池，会话结束删除测试表并释放连接池
-- Alembic 真实迁移回归由 CI 独立运行，不使用 ORM 建表。本地在专用测试 PostgreSQL 实例（测试账号需有 CREATE DATABASE 权限）上设置 TEST_DATABASE_URL 及 RUN_MIGRATION_TESTS=1，执行 `.venv/Scripts/python -m pytest src/backend/tests/test_personal_practice_migration.py -q`。测试创建随机命名的独立 `*_test` 数据库，逐级迁移至旧版、播种历史记录后升级并验证约束，结束自动删除该库；不读取或改写常规测试库的业务表，不连接 Redis。
+- Alembic 真实迁移回归由 CI 独立运行，不使用 ORM 建表。本地在专用测试 PostgreSQL 实例（测试账号需有 CREATE DATABASE 权限）上设置 TEST_DATABASE_URL 及 RUN_MIGRATION_TESTS=1，执行 `.venv/Scripts/python -m pytest src/backend/tests/test_personal_practice_migration.py src/backend/tests/test_community_switch_migration.py -q`。测试创建随机命名的独立 `*_test` 数据库，逐级迁移至旧版、播种历史记录后升级并验证约束，结束自动删除该库；不读取或改写常规测试库的业务表，不连接 Redis。
 - 业务测试默认 FakeStorage；真实对象存储冒烟默认跳过，启动本地 RustFS 或旧服务，配置测试端点和凭证后使用独立的 `-smoke` 后缀桶执行：
   `STORAGE_SMOKE=1 S3_BUCKET=pigeonoj-smoke .venv/Scripts/python -m pytest src/backend/tests/test_storage_smoke.py`
 

@@ -41,10 +41,12 @@ const banners = ref<BannerDraft[]>([])
 
 const kind = computed(() => resolveEditorKind(props.item, value.value))
 
+const isEmailTemplate = computed(() => kind.value === 'multiline' && props.item?.config_key === EMAIL_TEMPLATE_KEY)
+
 const dialogClass = computed(() => {
   if (kind.value === 'banners') return 'sm:max-w-[900px]'
   if (kind.value === 'image') return 'sm:max-w-[620px]'
-  if (kind.value === 'multiline' && props.item?.config_key === EMAIL_TEMPLATE_KEY) {
+  if (isEmailTemplate.value) {
     return 'sm:max-w-[920px]'
   }
   return 'sm:max-w-[520px]'
@@ -89,13 +91,13 @@ function close(): void {
     <DialogContent :class="[dialogClass, 'max-h-[86vh] overflow-y-auto']">
       <DialogHeader>
         <DialogTitle class="pr-8 text-lg font-medium">
-          {{ t('config.editTitle', { key: item?.config_key ?? '' }) }}
+          {{ isEmailTemplate ? t('config.editTemplate') : t('config.editTitle', { key: item?.config_key ?? '' }) }}
         </DialogTitle>
         <DialogDescription v-if="item?.description" class="text-sm leading-5">
           {{ item.description }}
         </DialogDescription>
         <DialogDescription v-else class="sr-only">
-          {{ t('config.editTitle', { key: item?.config_key ?? '' }) }}
+          {{ isEmailTemplate ? t('config.editTemplate') : t('config.editTitle', { key: item?.config_key ?? '' }) }}
         </DialogDescription>
       </DialogHeader>
 

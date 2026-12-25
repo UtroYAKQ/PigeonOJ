@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 
 from app.core.database import SessionLocal
-from app.models.judge import SandboxConfig, Submission
+from app.models.judge import Submission
 from app.rpc import judge_gateway as gateway, judge_jobs as jobs
 from app.rpc.gen import judge_pb2
 from .test_problems import _create_problem, _get_cases
@@ -16,9 +16,6 @@ pytestmark = pytest.mark.asyncio
 
 @pytest_asyncio.fixture()
 async def problem(client, admin_headers, fake_storage):
-    async with SessionLocal() as db:
-        db.add(SandboxConfig(language="sqlite"))
-        await db.commit()
     item = await _create_problem(client, admin_headers)
     path = "/api/v1/problems/" + item["id"]
     assert (await client.put(path, headers=admin_headers, json={"allowed_languages": "sql"})).json()["code"] == 0

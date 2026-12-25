@@ -183,14 +183,17 @@ async def test_submission_language_and_cooldown(
 ) -> None:
     from app.services.system_config import ConfigService
 
-    original_get_value = ConfigService.get_value
+    original_get_category_configs = ConfigService.get_category_configs
 
-    async def _get_value(self, category, key, default):
-        if key == "sandbox.cooldown_seconds":
-            return 2
-        return await original_get_value(self, category, key, default)
+    async def _get_category_configs(self, category, **kwargs):
+        values = await original_get_category_configs(self, category, **kwargs)
+        if category == "sandbox":
+            values = {**values, "sandbox.cooldown_seconds": 2}
+            if validate := kwargs.get("validate"):
+                validate(values)
+        return values
 
-    monkeypatch.setattr(ConfigService, "get_value", _get_value)
+    monkeypatch.setattr(ConfigService, "get_category_configs", _get_category_configs)
     pid = await _seed_problem("提交频控题")
     body = {"problem_id": pid, "language": "cpp17", "code": "int main(){return 0;}"}
     first = await client.post("/api/v1/submissions", json=body, headers=user_headers)

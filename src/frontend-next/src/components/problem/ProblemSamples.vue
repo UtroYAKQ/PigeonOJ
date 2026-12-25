@@ -2,7 +2,7 @@
 import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Copy, TextCursorInput } from '@lucide/vue'
+import { Captions, Check, Copy } from '@lucide/vue'
 
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import { TONE_TEXT_CLASSES } from '@/components/common/tone'
@@ -60,7 +60,7 @@ async function copyText(text: string, key: string): Promise<void> {
                   :aria-label="t('problems.detail.importToSelfTest')"
                   @click="emit('import-input', sample.input)"
                 >
-                  <TextCursorInput class="size-3.5" />
+                  <Captions class="size-3.5" />
                 </Button>
               </TooltipHint>
               <Button

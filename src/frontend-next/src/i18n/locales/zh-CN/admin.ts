@@ -22,6 +22,11 @@
     editTitle: '编辑配置：{key}',
     booleanOn: '开启',
     booleanOff: '关闭',
+    communityFeatures: {
+      post: '广场发帖',
+      comment: '发表评论',
+      solution: '发布题解',
+    },
     manualReview: '人工审核',
     autoApprove: '自动通过',
     smtpMode: {

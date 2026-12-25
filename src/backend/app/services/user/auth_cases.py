@@ -73,16 +73,18 @@ class AuthCases:
 
     async def register(self, req: RegisterRequest, ip: str | None, user_agent: str | None) -> None:
         # 站点注册开关（system_configs site.register_enabled）：关闭时直接拒绝，不消耗验证码
-        if not await self.config.get_value("site", "site.register_enabled", True):
+        registration = await self.config.get_registration_policy()
+        if not registration.register_enabled:
             raise APIError(REGISTER_DISABLED, "当前站点未开放注册", 403)
         email = validate_email(req.email)
         validate_password(req.password)
         validate_nickname(req.nickname)
         # 邮箱验证开关（email.verify_enabled）：开启时校验验证码，关闭时跳过
-        if await self.config.get_email_verify_enabled():
+        if registration.email_verify_enabled:
             if not req.code:
                 raise APIError(PARAM_MISSING_REQUIRED, "请输入邮箱验证码", 400)
-            policy = await self.config.get_email_code_policy()
+            policy = registration.email_code_policy
+            assert policy is not None  # verification-enabled registration always includes its code policy
             await self._verify_code(email, "register", req.code, policy.max_attempts)
 
         if await self.users.get_by_email(email) is not None:

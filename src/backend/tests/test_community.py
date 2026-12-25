@@ -656,6 +656,9 @@ async def test_feature_switches_disable_writes(client, admin_headers, user_heade
         ).scalar_one()
         row.config_value = {"solutions": False, "comments": False}
         await db.commit()
+    from app.core.config_cache import invalidate_config_cache
+
+    await invalidate_config_cache("community")
 
     resp = await client.post(
         f"/api/v1/problems/{pid}/solutions",

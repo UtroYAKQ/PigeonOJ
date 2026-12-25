@@ -27,7 +27,7 @@ async def list_language_ratios(
 async def update_language_ratios(
     body: LanguageRatiosUpdate, service: AdminConfigServiceDep, admin: User = _admin,
 ) -> ApiResponse[list[LanguageRatio]]:
-    return ok(await service.language_ratios(body.items))
+    return ok(await service.update_language_ratios(admin, body.items))
 
 
 @router.get("/configs", response_model=ApiResponse[list[ConfigItemOut]])

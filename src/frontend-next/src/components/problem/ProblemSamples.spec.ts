@@ -74,6 +74,18 @@ describe('ProblemStatement samples', () => {
     }
   })
 
+  it('uses the captions icon for sample import without changing the action', () => {
+    const view = mountStatement('en-US', [{ name: '1', input: '1 2\n', output: '3\n' }])
+    try {
+      const button = view.host.querySelector('.lucide-captions')?.closest('button')
+      expect(button).not.toBeNull()
+      button!.click()
+      expect(view.importInput).toHaveBeenCalledExactlyOnceWith('1 2\n')
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('does not replace whitespace-only sample input or nonempty output', () => {
     const view = mountStatement('zh-CN', [{ name: '1', input: ' \n\t', output: '0\n' }])
     try {

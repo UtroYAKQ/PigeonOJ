@@ -16,7 +16,7 @@ from app.models.contest import (  # noqa: F401
     VirtualParticipant,
     VirtualSession,
 )
-from app.models.judge import SandboxConfig, Submission, SubmissionTestCaseResult  # noqa: F401
+from app.models.judge import Submission, SubmissionTestCaseResult  # noqa: F401
 from app.models.org import Organization, OrgMember  # noqa: F401
 from app.models.problem import (  # noqa: F401
     Problem,
@@ -46,7 +46,6 @@ __all__ = [
     "ExceptionLog",
     "LoginLog",
     "RequestLog",
-    "SandboxConfig",
     "Submission",
     "SubmissionTestCaseResult",
     "Problem",

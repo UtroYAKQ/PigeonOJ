@@ -28,8 +28,6 @@ import { useUserStore } from '@/stores/user'
 import StandingsPanel from '@/views/contests/components/StandingsPanel.vue'
 import SubmissionsPanel from '@/views/contests/components/SubmissionsPanel.vue'
 import PageActionLabel from '@/components/common/PageActionLabel.vue'
-import { Skeleton } from '@/components/ui/skeleton'
-import { TooltipHint } from '@/components/ui/tooltip'
 import ToneBadge from '@/components/common/ToneBadge.vue'
 import { Button } from '@/components/ui/button'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -352,28 +350,6 @@ watch([contestId, teamId], () => {
       </h1>
     </template>
 
-    <template v-if="tab !== 'registrations'" #actions>
-      <div v-if="loading && !contest" class="ml-auto flex gap-2">
-        <Skeleton class="size-9" />
-        <Skeleton class="h-9 w-24" />
-      </div>
-      <div v-else-if="contest" class="ml-auto flex flex-wrap items-center justify-end gap-2" :class="{ 'lg:hidden': tab === 'overview' && canManage }">
-        <TooltipHint :text="t('contests.tools.copyLink')">
-          <Button variant="ghost" size="icon" :aria-label="t('contests.tools.copyLink')" :disabled="actionsBusy" @click="copyContestLink">
-            <Copy class="size-4" />
-          </Button>
-        </TooltipHint>
-        <TooltipHint :text="t('contests.tools.openContest')">
-          <Button variant="outline" size="icon" class="sm:hidden" :aria-label="t('contests.tools.openContest')" :disabled="actionsBusy" @click="openContest">
-            <ExternalLink class="size-4" />
-          </Button>
-        </TooltipHint>
-        <Button variant="outline" class="hidden sm:inline-flex" :disabled="actionsBusy" @click="openContest">
-          {{ t('contests.tools.openContest') }}
-        </Button>
-      </div>
-    </template>
-
     <ContestManagementSkeleton v-if="loading && !contest" variant="overview" />
 
     <template v-else-if="contest">
@@ -443,7 +419,7 @@ watch([contestId, teamId], () => {
                 @save-freeze="saveFreezeTime"
               />
 
-              <ContestToolCard v-if="canManage" :title="t('contests.tools.shortcuts')" class="hidden lg:flex lg:flex-1">
+              <ContestToolCard v-if="canManage" :title="t('contests.tools.shortcuts')" class="flex lg:flex-1">
                 <div class="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="sm" class="justify-start" :disabled="actionsBusy" @click="openContest">
                     <ExternalLink class="size-3.5" />

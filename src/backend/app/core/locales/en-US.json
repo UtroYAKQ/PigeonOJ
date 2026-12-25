@@ -1,6 +1,11 @@
 {
   "messages": {
+    "配置已保存，但缓存同步失败，请重试": "Configuration saved, but cache synchronization failed. Please retry.",
+    "判题频控配置须为有效整数": "Judge rate-limit and concurrency settings must be valid integers",
+    "语言执行环境配置不合法": "Invalid language execution configuration",
+    "语言执行环境配置仅允许通过语言倍率接口修改": "Use the language ratios endpoint to edit language execution settings",
     "语言不存在或重复": "Unknown or duplicate language.",
+    "社区功能开关须为对象，且已知开关须为布尔值": "Community feature switches must be an object with Boolean values for known switches.",
     "本题不允许使用该语言": "This language is unavailable for this problem.",
     "缺少 .out 时可选语言须仅包含 SQLite": "Cases without .out require SQLite as the only language.",
     "SQLite 题暂不支持题目包导出": "Package export is unavailable for SQLite problems.",

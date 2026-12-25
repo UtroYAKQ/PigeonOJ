@@ -25,11 +25,15 @@ from sqlalchemy.orm import defer
 
 from app.core.database import SessionLocal
 from app.enums import RuleType, SubmissionContextType, SubmissionStatus, SubmitType
-from app.models.judge import SandboxConfig, Submission
+from app.models.judge import Submission
 from app.models.problem import Problem, TestCase, language_choices
 from app.models.team import TeamUserProblemStat
 from app.repositories.submission import SubmissionRepository
 from app.schemas.judge import CaseResultRow
+from app.schemas.sandbox import LanguageConfig
+from app.core.exceptions import APIError
+from app.services.sandbox_config import SandboxSnapshot, load_sandbox_snapshot
+from app.services.system_config import ConfigService
 from app.services import problem as problems
 from app.services.problem import ProblemService
 
@@ -168,12 +172,10 @@ class DispatchContext:
 
     submission: Submission
     problem: DispatchProblem
-    config: SandboxConfig | None
+    config: LanguageConfig | None
     cases: tuple[DispatchCase, ...]
     spj_key: str | None
     data_version: str
-    limits: ResourceLimits
-    compile_limits: ResourceLimits
 
     @property
     def is_verify(self) -> bool:
@@ -195,15 +197,15 @@ class RunCodeOutcome:
     memory_used_kb: int | None
 
 
-def resolve_limits(problem, config: SandboxConfig | None) -> tuple[ResourceLimits, ResourceLimits]:
-    """按 sandbox_configs 语言比例换算有效限制（docs/contracts.md §10.4）。"""
-    time_ratio = config.time_ratio if config else 1.0
-    memory_ratio = config.memory_ratio if config else 1.0
-    memory_min = config.memory_min_mb if config else 0
-    output_kb = (config.output_limit_kb if config else None) or 1024
-    cores = (config.cpu_cores if config else None) or 1
-    procs = (config.process_limit if config else None) or 32
-    disk_mb = (config.disk_quota_mb if config else None) or 0
+def resolve_limits(problem, config: LanguageConfig) -> tuple[ResourceLimits, ResourceLimits]:
+    """按 sandbox.languages 语言比例换算有效限制（docs/contracts.md §10.4）。"""
+    time_ratio = config.time_ratio
+    memory_ratio = config.memory_ratio
+    memory_min = config.memory_min_mb
+    output_kb = config.output_limit_kb or 1024
+    cores = config.cpu_cores or 1
+    procs = config.process_limit or 32
+    disk_mb = config.disk_quota_mb or 0
     eff_time = max(1, int(problem.time_limit_ms * time_ratio))
     eff_mem = max(int(problem.memory_limit_mb * memory_ratio), memory_min)
     limits = ResourceLimits(
@@ -277,7 +279,9 @@ async def _load_dispatch_cases(
     return tuple(rows[cid] for cid in case_ids if cid in rows)
 
 
-async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext | None:
+async def load_dispatch_context(
+    db, submission_id: uuid.UUID, *, sandbox: SandboxSnapshot | None = None,
+) -> DispatchContext | None:
     """单次会话装配派发快照：提交（含 code）/ 题目派发列 / 沙箱配置 / 判定集元数据。
 
     题目只取派发列，绝不读取 description / solution / samples；返回 None 表示
@@ -312,15 +316,17 @@ async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext
     if row is None:
         return None
     problem = DispatchProblem(*row)
-    config = await db.scalar(
-        select(SandboxConfig).where(SandboxConfig.language == submission.language)
-    )
+    try:
+        sandbox = sandbox if sandbox is not None else await load_sandbox_snapshot(ConfigService(db))
+        config = sandbox.languages.get(submission.language)
+    except APIError:
+        # 无效的持久配置不允许派发默认资源限制；认领后以 system_error 收口。
+        config = None
     is_verify = submission.submit_type == SubmitType.VERIFY
     cases = await _load_dispatch_cases(
         db, problem.id, problems.judged_case_ids(problem, verify=is_verify)
     )
     spj_key = problems.judged_spj_key(problem, verify=is_verify)
-    limits, compile_limits = resolve_limits(problem, config)
     return DispatchContext(
         submission=submission,
         problem=problem,
@@ -329,8 +335,6 @@ async def load_dispatch_context(db, submission_id: uuid.UUID) -> DispatchContext
         spj_key=spj_key,
         data_version=_version(problem, cases, spj_key, reference=is_verify and submission.language == "sqlite",
                               plain=submission.language != "sqlite"),
-        limits=limits,
-        compile_limits=compile_limits,
     )
 
 
@@ -356,7 +360,10 @@ async def build_job_bundle(
         db, submission_id, [SubmissionStatus.PENDING], clear_error=True, dispatch_token=dispatch_token
     ):
         return None
-    if context.config is not None and not context.config.is_enabled:
+    if context.config is None:
+        await _finish_with_error(db, repository, submission, "invalid judge configuration")
+        return None
+    if not context.config.is_enabled:
         await _finish_with_error(db, repository, submission, "language is disabled")
         return None
     if not context.cases:
@@ -367,7 +374,7 @@ async def build_job_bundle(
     verifying = sqlite and context.is_verify
     standards = problem.sqlite_standards or {}
     scope = (problem.pending_languages or problem.allowed_languages) if context.is_verify else problem.allowed_languages
-    if submission.language not in language_choices(scope) or (sqlite and (context.spj or not context.config)):
+    if submission.language not in language_choices(scope) or (sqlite and context.spj):
         await _finish_with_error(db, repository, submission, "invalid judge configuration")
         return None
     if sqlite:
@@ -407,13 +414,14 @@ async def build_job_bundle(
         for case in context.cases
     )
 
+    limits, compile_limits = resolve_limits(problem, context.config)
     await db.commit()
     return JobBundle(
         submission_id=str(submission_id),
         language=submission.language,
         code=code,
-        limits=context.limits,
-        compile_limits=context.compile_limits,
+        limits=limits,
+        compile_limits=compile_limits,
         problem_id=str(submission.problem_id),
         data_version=context.data_version,
         cases=case_files,

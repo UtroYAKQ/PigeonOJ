@@ -60,7 +60,7 @@
 | 4001 | 429 | 发送过频（验证码重发 / 提交冷却） |
 | 4002 | 429 | 触发限流（登录超次 / 并发上限 / 冷却） |
 | 5000 | 500 | 内部错误（不暴露详情） |
-| 5001 | 502 | 上游服务失败（对象存储 / 沙箱链路） |
+| 5001 | 502 / 503 | 上游服务失败（对象存储 / 沙箱链路）；配置已提交但 Redis 未确认同步时返回 503，可重试同一组设置 |
 
 **模块专属码**：
 
@@ -135,7 +135,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 > `─<` 一对多，`>─` 多对一。Redis 只放短生命周期数据，Key 清单见 `operations.md`。
 
-表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `sandbox_configs` `solutions` `plaza_posts` `comments` `reports` `notifications` `messages` `conversations` `conversation_members` `inbox_settings` `user_blocks` `system_events` `system_receipts` `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
+表清单：`users` `user_sessions` `roles` `user_roles` `organizations` `org_members` `teams` `team_members` `team_member_applications` `problems` `problem_counters` `problem_tags` `problem_tag_relations` `test_cases` `problem_verifications` `problem_sets` `problem_set_items` `contests` `contest_problems` `contest_registrations` `contest_rankings` `contest_board_snapshots` `submissions` `submission_test_case_results` `solutions` `plaza_posts` `comments` `reports` `notifications` `messages` `conversations` `conversation_members` `inbox_settings` `user_blocks` `system_events` `system_receipts` `posts`* `system_configs` `request_logs` `login_logs` `exception_logs`
 
 > `*` 规划中，仅建模型未实现端点。
 
@@ -1004,11 +1004,13 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 > **运行输出不保存、不在提交详情回传**（生产单点上限 5MB×20 点会形成 100MB 级 JSON，详见 §10.10）；**期望输出不记录 / 不返回**（防反推答案）。用户自测 stdout 仍按 §10.8 即时回传，不落库。
 
-### 10.3 `sandbox_configs`
+### 10.3 语言执行配置 `sandbox.languages`
+
+自 0086 起，完整语言设置保存在 `system_configs` 的 `sandbox` 域，唯一键为 `sandbox.languages`。JSONB 对象以语言标识为键；每个值存储下列字段及原有 `id`、`created_at`、`updated_at`。节点本机执行器、可用语言和 gRPC 能力协议不变；存储字段不代表可以通过管理 API 更改沙箱能力。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| language | VARCHAR(32) | UNIQUE |
+| language（对象键） | 字符串（1–32 字符） | 唯一且区分大小写 |
 | cpu_limit | INT | CPU 时间上限（ms） |
 | time_ratio / memory_ratio | REAL | 有效限制 = 题目限制 × 比例（系统基准固定为 1.0，各语言可配置） |
 | memory_min_mb | INT | 有效内存下限 |
@@ -1026,7 +1028,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 有效时间 = `problems.time_limit_ms × time_ratio`（向下取整）
 - 有效内存 = `max(memory_limit_mb × memory_ratio, memory_min_mb)`
-- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21、PHP 8.3 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 批量调整 sandbox_configs，倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
+- 固定系统基准使用题目原始时间和内存，倍率为 1。C++17、SQLite 初始 1/1，Python 3.12 初始 3/2，Java 21、PHP 8.3 初始 2/2。管理员通过 GET /admin/configs/language-ratios 获取配置，PUT 同一路径以 {items: [{language, time_ratio, memory_ratio}]} 只调整该对象中的时间、内存倍率；其他字段保持原样，通用配置 PUT 禁止替换整个对象。倍率为 (0, 100] 内的有限数，拒绝未知和重复语言。自测和正式派发共用换算。
 - 全局语言级配置，**不做 per-problem 覆盖**
 
 ### 10.5 赛制计分
@@ -1065,7 +1067,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET | /sandbox/health | admin | 沙箱节点健康 |
 | GET | /admin/submissions | admin | 全站提交面板（提交类型 / 用户 / 题目 / 状态 / 语言 / `problem_scope` 来源筛选） |
 
-**提交校验**：语言须在 `sandbox_configs` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。练习 / 比赛 / 题单 / 团队提交统一在 `SubmissionService` 前置校验。
+**提交校验**：语言须在 `sandbox.languages` 白名单且启用；代码 ≤64KB；user+problem 冷却（4001）+ 全局并发上限（4002）。练习 / 比赛 / 题单 / 团队提交统一在 `SubmissionService` 前置校验。
 **提交详情响应**：上述提交详情端点（`/submissions/{id}`、`/problems/{id}/submissions/{sid}`、比赛 / 团队 / 团队题单提交详情）统一返回提交人 `user_id` 与 `nickname`（用户记录缺失时 `nickname` 为 `null`），前端评测结果页据此展示提交人主页链接。
 
 本人提交详情先确认提交归属，再按当前个人练习资格判断实时题名访问权与锁定状态；本人验题记录在当前题目管理或有效验题邀请权限下也可显示题名，本人比赛记录复用该提交所属比赛的当前题面与提交记录权限。所有已授权的评测详情统一读取 `problem_title_snapshot`；新记录由服务端在创建时保存，旧记录由 0083 迁移一次性按迁移时可证明的题名读取资格补全（迁移时题名并非原始题名）。无法安全确定的旧记录保持 NULL，所有评测详情均不回源实时题名。失去资格时详情返回 `locked=true`，旧记录无快照则题名返回 `null`。代码与评测结果仍归本人可读。快照不刷新、不授权；仅本人通用详情可在当前题名失权后读取自身快照，其他详情仍须通过原有归属及上下文门控。邀请凭证只由验题结果入口当次提供，不保存至提交记录；这些读取资格不赋予个人练习、收藏或其他用户提交的访问权。
@@ -1075,7 +1077,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 
 - 输入：代码 + 语言 + 可选 stdin（各 ≤64KB）；输出：仅 stdout 与运行元信息（状态 / 耗时 / 内存 / 错误摘要）
 - 每次独立，无比对、无期望输出；不落库、不写对象存储
-- 限制以该题限制为基准按语言比例换算；语言范围与 sandbox_configs 启用语言取交集
+- 限制以该题限制为基准按语言比例换算；语言范围与 `sandbox.languages` 启用语言取交集
 - 频控：`judge:selftest:` 冷却 + 全局并发上限；作业仅存在于网关内存，节点断线即置错，整链路 120s 兜底
 
 ### 10.9 判题流程（gRPC 网关）
@@ -1192,6 +1194,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 ### 11.4 功能开关
 
 `community.feature_switches`（JSONB，缺省键视为开启）：`solutions=false` 拒绝题解写操作；`comments=false` 拒绝评论创建；`plaza=false` 拒绝广场内容写操作——**均只影响写，浏览不受影响**，拒绝返回 `3002`。
+迁移 `0085_community_switch_keys` 一次性将旧键 `solution/comment/post` 规范为上述键；广场的历史 `codes` 优先于初始种子 `post`，已有规范键（包括 false）优先于所有旧键。缺项补 true，保留其他字段与修改人、修改时间；非对象旧配置按原服务默认行为初始化为三个 true。管理 PUT 同样规范化输入，已知开关必须为布尔值，否则返回 `1001`；业务读取仍只使用规范键，不保留旧键读兼容。
 
 ### 11.5 端点
 
@@ -1274,13 +1277,14 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | auth_email | `email.code.expire_seconds` / `resend_seconds` / `max_attempts`；`email.verify_enabled`；`email.smtp.host/port/username/password/sender/smtp_mode`；`email.template.code_html`（占位符 `{code}` / `{purpose}`） |
 | team | `invite.expire_hours`、`team.apply.review_rule` |
 | contest | `contest.freeze_default_seconds`、`contest.penalty_factor_minutes` |
-| sandbox | `sandbox.judge_concurrency`、`sandbox.cooldown_seconds` |
+| sandbox | `sandbox.judge_concurrency`、`sandbox.cooldown_seconds`、`sandbox.languages`（结构与编辑范围见 §10.3–10.4） |
 | log | `log.retention_days`、`log.record_get_logs` |
 | community | `community.feature_switches` |
 
 - SMTP `smtp_mode`：`ssl`（465）/ `starttls`（587）/ `plain`（25）；端口 0 时按模式推导。host 为空时开发 / 测试环境打印验证码到日志，**生产返回 `5001`**（不静默失败）
 - `*.password` 类配置管理接口一律掩码返回 `******`，提交掩码值视为未修改
-- 业务侧实时读库（无缓存），保存即生效
+- PostgreSQL 是唯一配置源；普通业务读取经共享 Redis 按域缓存（硬 TTL 30 秒）。管理写入先提交 PostgreSQL，再同步将涉及域的最新已提交快照写入 Redis；同步完成才返回成功。在途旧读取和延迟写入不能把新值覆盖为旧值。Redis 不可达时回源数据库；若提交已成功但 Redis 同步失败，接口明确告知已保存但未同步，可重试相同设置。Redis 恢复时尚未过期的旧快照最多存活至原 30 秒 TTL。配置读取降级不替代其他依赖 Redis 的判题排队、频控等功能。
+- 自测和正式派发（含验题）均优先从 Redis 取一次完整的沙箱域配置，按强类型校验；冷缓存、失败或损坏时回源 PostgreSQL。一次派发的所有测试点共用同一份限制，禁用或缺失的语言不允许运行，损坏的权威配置不能退化为默认限制。管理列表仍从 PostgreSQL 读取真实修改人、时间；包含密码的 SMTP 配置直接从数据库读取，不复制密码到 Redis。
 
 ### 12.2 日志表
 

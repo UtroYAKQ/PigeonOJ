@@ -1,12 +1,21 @@
 """管理后台配置：列表查询、敏感值掩码与批量更新。"""
 from __future__ import annotations
+
+import json
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
+from app.core.config_cache import commit_config_writes, is_secret_config_key, schedule_config_cache_sync
 from app.models.user import User
+from app.schemas.sandbox import LANGUAGE_CONFIG_CATEGORY, LANGUAGE_CONFIG_KEY, LanguageConfig
+from app.services.sandbox_config import load_sandbox_snapshot, parse_language_configs, validate_sandbox_control
 from app.repositories.user import UserRepository
-from app.repositories.sandbox_config import SandboxConfigRepository
 from app.utils.datetime import utcnow
 from app.repositories.system_config import ConfigRepository
-from app.services.system_config import invalidate_config_cache
+from app.services.system_config import (
+    COMMUNITY_FEATURE_SWITCHES_KEY,
+    ConfigService,
+    normalize_community_feature_switches,
+)
 from app.schemas.admin import (
     ConfigItemOut,
     ConfigUpdateItem,
@@ -18,10 +27,7 @@ from app.core.exceptions import (
     APIError,
 )
 
-_PASSWORD_KEY_SUFFIX = ".password"
 _PASSWORD_MASK = "******"
-def _is_secret_key(config_key: str) -> bool:
-    return config_key.endswith(_PASSWORD_KEY_SUFFIX)
 
 class AdminConfigService:
     """管理后台专用的配置服务：在平台配置读取之上扩展列表查询与更新。"""
@@ -29,22 +35,52 @@ class AdminConfigService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.repo = ConfigRepository(db)
-        self.sandboxes = SandboxConfigRepository(db)
+        self.config = ConfigService(db)
         self.users = UserRepository(db)
 
-    async def language_ratios(self, changes: list[LanguageRatio] | None = None) -> list[LanguageRatio]:
-        rows = await self.sandboxes.list_languages()
-        if changes:
-            by_name = {row.language: row for row in rows}
-            for item in changes:
-                row = by_name.pop(item.language, None)
-                if row is None:
-                    raise APIError(PARAM_FORMAT_INVALID, "语言不存在或重复", 400)
-                row.time_ratio = item.time_ratio
-                row.memory_ratio = item.memory_ratio
-                row.updated_at = utcnow()
+    async def language_ratios(self) -> list[LanguageRatio]:
+        snapshot = await load_sandbox_snapshot(self.config)
+        return self._ratio_items(snapshot.languages)
+
+    @staticmethod
+    def _ratio_items(languages: dict[str, LanguageConfig]) -> list[LanguageRatio]:
+        return [
+            LanguageRatio(language=name, time_ratio=config.time_ratio, memory_ratio=config.memory_ratio)
+            for name, config in sorted(languages.items())
+        ]
+
+    async def update_language_ratios(self, admin: User, changes: list[LanguageRatio]) -> list[LanguageRatio]:
+        # 序列化同一 KV 行的并发更新，避免覆盖其他语言的变更。
+        row = await self.repo.get_for_update(LANGUAGE_CONFIG_CATEGORY, LANGUAGE_CONFIG_KEY)
+        if row is None:
+            raise APIError(RESOURCE_NOT_FOUND, "配置不存在：sandbox.languages", 404)
+        languages = parse_language_configs(row.config_value)
+        value = dict(row.config_value)
+        seen: set[str] = set()
+        now = utcnow()
+        for item in changes:
+            config = languages.get(item.language)
+            if config is None or item.language in seen:
+                raise APIError(PARAM_FORMAT_INVALID, "语言不存在或重复", 400)
+            seen.add(item.language)
+            if item.time_ratio == config.time_ratio and item.memory_ratio == config.memory_ratio:
+                continue
+            value[item.language] = {
+                **value[item.language],
+                "time_ratio": item.time_ratio,
+                "memory_ratio": item.memory_ratio,
+                "updated_at": now.isoformat(),
+            }
+        if value != row.config_value:
+            row.config_value = value
+            row.updated_by = admin.id
+            row.updated_at = now
             await self.db.flush()
-        return [LanguageRatio.model_validate(row, from_attributes=True) for row in rows]
+        # 即使是同值重试也重新同步 Redis；不改变原有更新人/更新时间。
+        schedule_config_cache_sync(self.db, row.category)
+        result = self._ratio_items(parse_language_configs(value))
+        await commit_config_writes(self.db, self.repo.values_by_categories)
+        return result
 
     async def list_configs(self, category: str | None) -> list[ConfigItemOut]:
         rows = await self.repo.list_by_category(category)
@@ -57,7 +93,7 @@ class AdminConfigService:
                 category=r.category,
                 config_key=r.config_key,
                 config_value=_PASSWORD_MASK
-                if _is_secret_key(r.config_key) and r.config_value
+                if is_secret_config_key(r.config_key) and r.config_value
                 else r.config_value,
                 description=r.description,
                 updated_by=updater_names.get(r.updated_by) if r.updated_by else None,
@@ -67,22 +103,31 @@ class AdminConfigService:
         ]
 
     async def update_configs(self, admin: User, items: list[ConfigUpdateItem]) -> list[ConfigItemOut]:
-        updated_keys: list[tuple[str, str]] = []
         rows = await self.repo.get_by_ids([item.id for item in items])
         by_id = {str(row.id): row for row in rows}
         for item in items:
             row = by_id.get(str(item.id))
             if row is None:
                 raise APIError(RESOURCE_NOT_FOUND, f"配置不存在：{item.id}", 404)
+            if (row.category, row.config_key) == (LANGUAGE_CONFIG_CATEGORY, LANGUAGE_CONFIG_KEY):
+                raise APIError(PARAM_FORMAT_INVALID, "语言执行环境配置仅允许通过语言倍率接口修改", 400)
             value = item.config_value
+            if row.category == LANGUAGE_CONFIG_CATEGORY:
+                validate_sandbox_control(row.config_key, value)
+            if row.category == "community" and row.config_key == COMMUNITY_FEATURE_SWITCHES_KEY:
+                value = normalize_community_feature_switches(value)
+            schedule_config_cache_sync(self.db, row.category)
             # 敏感键：提交掩码值视为「未修改」，避免把密文回写覆盖真实值
-            if _is_secret_key(row.config_key) and value == _PASSWORD_MASK:
+            if is_secret_config_key(row.config_key) and value == _PASSWORD_MASK:
+                continue
+            if json.dumps(value, sort_keys=True) == json.dumps(row.config_value, sort_keys=True):
+                # 同值重试只同步缓存，不伪造配置修改时间/人。
                 continue
             row.config_value = value
+            # JSONB 中布尔值和数字不同，不能用 Python 的宽松相等规则略过修改。
+            flag_modified(row, "config_value")
             row.updated_by = admin.id
-            updated_keys.append((row.category, row.config_key))
         await self.db.flush()
-        # 写后失效进程内配置缓存（ConfigService TTL 缓存与 /site-config 公共缓存）
-        for category, config_key in updated_keys:
-            invalidate_config_cache(category, config_key)
-        return await self.list_configs(None)
+        result = await self.list_configs(None)
+        await commit_config_writes(self.db, self.repo.values_by_categories)
+        return result

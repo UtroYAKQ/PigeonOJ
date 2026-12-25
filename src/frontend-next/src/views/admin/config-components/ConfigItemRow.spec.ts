@@ -6,6 +6,10 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
 
+vi.mock('./LanguageRatios.vue', () => ({
+  default: { emits: ['saved'], template: '<button @click="$emit(\'saved\')">Edit ratios</button>' },
+}))
+
 import ConfigItemRow from './ConfigItemRow.vue'
 
 function config(overrides: Partial<SystemConfigItem>): SystemConfigItem {
@@ -26,6 +30,7 @@ function mountRow(initial: SystemConfigItem) {
   const saving = ref(false)
   const saved: unknown[] = []
   const edited = vi.fn()
+  const refreshed = vi.fn()
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
@@ -36,6 +41,7 @@ function mountRow(initial: SystemConfigItem) {
           saving: saving.value,
           onSave: (value: unknown) => saved.push(value),
           onEdit: edited,
+          onRefresh: refreshed,
         })
     },
   })
@@ -46,6 +52,7 @@ function mountRow(initial: SystemConfigItem) {
     saving,
     saved,
     edited,
+    refreshed,
     async flipSaving(active: boolean) {
       saving.value = active
       await nextTick()
@@ -126,11 +133,62 @@ describe('ConfigItemRow', () => {
       }),
     )
     try {
-      const toggles = [...row.host.querySelectorAll<HTMLButtonElement>('[role=switch]')]
-      expect(toggles).toHaveLength(3)
+      const toggles = [...row.host.querySelectorAll<HTMLButtonElement>('[role=checkbox]')]
+      expect(toggles.map((toggle) => toggle.getAttribute('aria-label'))).toEqual([
+        'config.communityFeatures.solution',
+        'config.communityFeatures.comment',
+        'config.communityFeatures.post',
+      ])
       toggles[1].click()
       await nextTick()
       expect(row.saved).toEqual([{ solutions: true, comments: true, plaza: true }])
+    } finally {
+      row.unmount()
+    }
+  })
+
+  it('labels legacy community switches without renaming the saved keys', async () => {
+    const row = mountRow(
+      config({
+        category: 'community',
+        config_key: 'community.feature_switches',
+        config_value: { post: true, comment: true, solution: false, custom: false },
+      }),
+    )
+    try {
+      const toggles = [...row.host.querySelectorAll<HTMLButtonElement>('[role=checkbox]')]
+      expect(toggles.map((toggle) => toggle.getAttribute('aria-label'))).toEqual([
+        'config.communityFeatures.post',
+        'config.communityFeatures.comment',
+        'config.communityFeatures.solution',
+        'custom',
+      ])
+      toggles[0].click()
+      await nextTick()
+      expect(row.saved).toEqual([{ post: false, comment: true, solution: false, custom: false }])
+      await row.flipSaving(true)
+      expect(toggles.every((toggle) => toggle.disabled)).toBe(true)
+    } finally {
+      row.unmount()
+    }
+  })
+
+  it('renders the unified language config as a normal audited row with its specialized editor', () => {
+    const row = mountRow(config({
+      category: 'sandbox',
+      config_key: 'sandbox.languages',
+      config_value: { cpp17: { time_ratio: 1, memory_ratio: 1 } },
+      description: 'Language execution environment',
+      updated_by: 'Real admin',
+    }))
+    try {
+      expect(row.host.textContent).toContain('sandbox.languages')
+      expect(row.host.textContent).toContain('Language execution environment')
+      expect(row.host.textContent).toContain('Real admin')
+      expect(row.host.querySelector('[role=checkbox]')).toBeNull()
+      row.host.querySelector('button')!.click()
+      expect(row.refreshed).toHaveBeenCalledExactlyOnceWith()
+      expect(row.saved).toEqual([])
     } finally {
       row.unmount()
     }

@@ -4,7 +4,7 @@
  * 布尔开关、数字、枚举下拉、开关组对象、多行文本（邮箱模板带 iframe 预览）、密码、普通文本。
  * 海报列表与 Logo 上传由宿主单独渲染（需要上传能力）。
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PasswordField from '@/components/auth/PasswordField.vue'
@@ -59,12 +59,27 @@ function toggleSwitch(key: string, checked: boolean): void {
 }
 
 const multilineHint = computed(() =>
-  props.configKey === EMAIL_TEMPLATE_KEY ? t('config.htmlTemplateHint') : '',
+  props.configKey === EMAIL_TEMPLATE_KEY ? t('config.htmlTemplateHint', { code: '{code}', purpose: '{purpose}' }) : '',
 )
 
-const previewHtml = computed(() =>
-  props.configKey === EMAIL_TEMPLATE_KEY ? buildEmailPreview(text.value) : '',
-)
+const isEmailTemplate = computed(() => props.configKey === EMAIL_TEMPLATE_KEY)
+const previewHtml = ref('')
+const previewReady = ref(false)
+
+// Open the dialog before mounting the preview document; debounce subsequent
+// source edits so a large HTML template is not reloaded on every keystroke.
+watch([isEmailTemplate, text, () => t('config.previewPurpose')], ([email, value], _, onCleanup) => {
+  if (!email) {
+    previewHtml.value = ''
+    previewReady.value = false
+    return
+  }
+  const timer = window.setTimeout(() => {
+    previewHtml.value = buildEmailPreview(value)
+    previewReady.value = true
+  }, 250)
+  onCleanup(() => window.clearTimeout(timer))
+}, { immediate: true })
 </script>
 
 <template>
@@ -121,30 +136,35 @@ const previewHtml = computed(() =>
     </p>
   </div>
 
-  <div
-    v-else-if="kind === 'multiline'"
-    class="grid gap-3"
-    :class="previewHtml ? 'lg:grid-cols-2' : ''"
-  >
-    <div class="min-w-0">
-      <Textarea
-        v-model="text"
-        class="min-h-[300px] font-mono text-[12.5px] leading-6"
-        :placeholder="multilineHint"
-      />
-      <p v-if="multilineHint" class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-        {{ multilineHint }}
-      </p>
+  <div v-else-if="kind === 'multiline'" class="space-y-3">
+    <div class="grid gap-4" :class="isEmailTemplate ? 'lg:grid-cols-2' : ''">
+      <div class="min-w-0">
+        <label v-if="isEmailTemplate" for="email-template-source" class="mb-1.5 block text-[13px] font-medium text-muted-foreground">HTML</label>
+        <Textarea
+          :id="isEmailTemplate ? 'email-template-source' : undefined"
+          v-model="text"
+          :class="isEmailTemplate ? 'h-[280px] resize-none overflow-auto font-mono text-[12.5px] leading-6 lg:h-[380px]' : 'min-h-[300px] font-mono text-[12.5px] leading-6'"
+          :placeholder="multilineHint"
+          :spellcheck="isEmailTemplate ? false : undefined"
+          :wrap="isEmailTemplate ? 'off' : undefined"
+        />
+      </div>
+      <div v-if="isEmailTemplate" class="min-w-0">
+        <p class="mb-1.5 text-[13px] font-medium text-muted-foreground">{{ t('config.preview') }}</p>
+        <div class="h-[280px] overflow-hidden rounded-lg border border-border bg-white lg:h-[380px]">
+          <iframe
+            v-if="previewReady"
+            :srcdoc="previewHtml"
+            class="h-full w-full border-0"
+            sandbox=""
+            :title="t('config.preview')"
+          />
+        </div>
+      </div>
     </div>
-    <div v-if="previewHtml" class="min-w-0">
-      <p class="mb-1.5 text-[13px] font-medium text-muted-foreground">{{ t('config.preview') }}</p>
-      <iframe
-        :srcdoc="previewHtml"
-        class="h-[300px] w-full rounded-lg border border-border bg-white"
-        sandbox=""
-        :title="t('config.preview')"
-      />
-    </div>
+    <p v-if="multilineHint" class="text-[13px] leading-5 text-muted-foreground">
+      {{ multilineHint }}
+    </p>
   </div>
 
   <PasswordField v-else-if="isSecretConfig(configKey)" v-model="text" autocomplete="new-password" />

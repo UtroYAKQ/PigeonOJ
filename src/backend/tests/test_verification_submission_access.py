@@ -70,19 +70,22 @@ async def test_verify_respects_capacity_cooldown_and_releases_failed_slot(
     pid = await _seed_problem("验题频控", status="draft", visibility="private")
     path, token, _ = await _invite(client, admin_headers, pid)
     payload = {"language": "cpp17", "code": "int main(){}", "invite_token": token}
-    original_config = ConfigService.get_value
+    original_config = ConfigService.get_category_configs
 
-    async def get_value(self, category, key, default):
-        if key == "sandbox.cooldown_seconds":
-            return 60
-        return await original_config(self, category, key, default)
+    async def get_category_configs(self, category, **kwargs):
+        values = await original_config(self, category, **kwargs)
+        if category == "sandbox":
+            values = {**values, "sandbox.cooldown_seconds": 60}
+            if validate := kwargs.get("validate"):
+                validate(values)
+        return values
 
     capacity_available = False
 
     async def has_capacity(self, max_concurrent):
         return capacity_available
 
-    monkeypatch.setattr(ConfigService, "get_value", get_value)
+    monkeypatch.setattr(ConfigService, "get_category_configs", get_category_configs)
     monkeypatch.setattr(judge.GatewaySubmissionDispatcher, "has_capacity", has_capacity)
     blocked = await client.post(path, headers=user_headers, json=payload)
     assert blocked.status_code == 429 and blocked.json()["code"] == RATE_LIMITED

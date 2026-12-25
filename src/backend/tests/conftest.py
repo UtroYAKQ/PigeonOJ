@@ -92,6 +92,38 @@ CONFIG_SEEDS = [
 ]
 
 
+def language_config_seed() -> dict:
+    """测试语言环境与旧测试默认限制一致；形状由真实迁移契约定义。"""
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).isoformat()
+    return {
+        lang: {
+            "id": str(uuid.uuid4()),
+            "created_at": now,
+            "updated_at": now,
+            "cpu_limit": None,
+            "time_ratio": tr,
+            "memory_ratio": mr,
+            "memory_min_mb": mm,
+            "process_limit": procs,
+            "filesystem_readonly": True,
+            "output_limit_kb": 1024,
+            "disk_quota_mb": None,
+            "cpu_cores": 1,
+            "network_enabled": False,
+            "is_enabled": True,
+        }
+        for lang, tr, mr, mm, procs in [
+            ("python3.12", 3.0, 2.0, 128, 16),
+            ("cpp17", 1.0, 1.0, 0, 32),
+            ("java21", 2.0, 2.0, 256, 48),
+            ("php8.3", 2.0, 2.0, 64, 16),
+            ("sqlite", 1.0, 1.0, 128, 1),
+        ]
+    }
+
+
 @pytest_asyncio.fixture(scope="session")
 async def schema_state():
     """仅在实际使用数据库时建表，纯单测不连接外部服务。"""
@@ -136,20 +168,14 @@ async def prepare_db(request: pytest.FixtureRequest, schema_state):
             await db.flush()
             for code in role_codes:
                 db.add(UserRole(user_id=user.id, role_id=role_map[code], scope="global", object_id=None))
-        from app.models.judge import SandboxConfig
         from app.models.system_config import SystemConfig
 
         for category, key, value, desc in CONFIG_SEEDS:
             db.add(SystemConfig(category=category, config_key=key, config_value=value, description=desc))
-        # 沙箱语言配置种子（与 alembic 0004 默认一致；cpp17 为基准）
-        for lang, tr, mr, mm, procs in [
-            ("python3.12", 3.0, 2.0, 128, 16),
-            ("cpp17", 1.0, 1.0, 0, 32),
-            ("java21", 2.0, 2.0, 256, 48),
-            ("php8.3", 2.0, 2.0, 64, 16),
-        ]:
-            db.add(SandboxConfig(language=lang, time_ratio=tr, memory_ratio=mr, memory_min_mb=mm,
-                                 output_limit_kb=1024, cpu_cores=1, process_limit=procs))
+        db.add(SystemConfig(
+            category="sandbox", config_key="sandbox.languages", config_value=language_config_seed(),
+            description="语言执行环境配置",
+        ))
         await db.commit()
     yield
     await (await get_redis()).flushdb()

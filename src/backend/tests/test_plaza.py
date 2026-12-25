@@ -33,6 +33,9 @@ async def _set_switch(**switches) -> None:
         ).scalar_one()
         row.config_value = {"solutions": True, "comments": True, **switches}
         await db.commit()
+    from app.core.config_cache import invalidate_config_cache
+
+    await invalidate_config_cache("community")
 
 
 @pytest.mark.asyncio

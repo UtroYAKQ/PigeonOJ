@@ -17,7 +17,6 @@ import { configCategories } from '@/constants/dict'
 import { useAppStore } from '@/stores/app'
 import { message } from '@/utils/feedback'
 import type { ConfigCategory, SystemConfigItem } from '@/types'
-import LanguageRatios from './config-components/LanguageRatios.vue'
 import ConfigCategoryNav from './config-components/ConfigCategoryNav.vue'
 import ConfigEditorDialog from './config-components/ConfigEditorDialog.vue'
 import ConfigItemRow from './config-components/ConfigItemRow.vue'
@@ -153,10 +152,10 @@ onMounted(load)
               :saving="rowSaving[item.id] === true"
               @save="saveItem(item, $event)"
               @edit="openEditor(item)"
+              @refresh="load"
             />
           </template>
         </LineList>
-        <LanguageRatios v-if="activeCategory === 'sandbox' && !loading" />
       </section>
     </div>
 

@@ -36,7 +36,7 @@
 | WebSocket / SSE 实时推送 | 榜单前端轮询刷新 |
 | Celery / 外部消息队列 | 判题采用进程内 asyncio gRPC 推送网关 |
 | 子任务 / 分组加权计分 | 测试点分值一致 |
-| per-problem 语言级限制覆盖 | 题目限制以 C++ 为基准，按 `sandbox_configs` 全局比例换算 |
+| per-problem 语言级限制覆盖 | 题目限制以 C++ 为基准，按 `sandbox.languages` 全局比例换算 |
 | 独立沙箱日志表 / 独立验题判题表 | 日志归 `request_logs.extra`，验题复用 `submissions` |
 | 权限表（`permissions` / `role_permissions`） | 功能权限不落表，应用层按角色 code 分支 |
 | Kubernetes / Docker Swarm | Docker Compose 编排 |
@@ -75,7 +75,7 @@ api/v1（路由）→ services（业务）→ repositories（仓储）→ models
 - **`app/api/` 是最上层**：任何非 api 层 import `app.api` 即违规
 - **models / schemas / enums 纯净**：不依赖 services / repositories / rpc / api
 - **utils 不 import** api / services / repositories / rpc / models / schemas（允许 core）
-- **路由层依赖一律经 `app/api/deps.py`**：认证身份（get_current_user 等）与 `XxxServiceDep` 服务 Provider 均从 deps 导入；禁止直接 import `app.services` / `app.rpc`、禁止构造 Session / Service / Repository（含 `SessionLocal` / `get_db` / `REGISTRY`）、禁止路由直接 import `app.core.dependency`。deps 是路由层唯一依赖装配点（应用端口 `ContestSubmissionPort / SubmissionDispatchPort / ProblemDetailPort / UserViewPort` 在 `app/services/ports.py`，角色端口 `GlobalRolePort / TeamRolePort / OrgRolePort` 在 `app/access/ports.py`，均由 deps 装配）；同一请求内多个 Provider 共享请求级 db 会话（FastAPI 依赖缓存）。**事务提交归属 Service**：`get_db` 出口统一 commit，路由禁止 `commit/rollback/flush`；仅「commit 后派发判题」「commit 后失效榜单缓存」的用例在 Service 内先提交再执行后续动作
+- **路由层依赖一律经 `app/api/deps.py`**：认证身份（get_current_user 等）与 `XxxServiceDep` 服务 Provider 均从 deps 导入；禁止直接 import `app.services` / `app.rpc`、禁止构造 Session / Service / Repository（含 `SessionLocal` / `get_db` / `REGISTRY`）、禁止路由直接 import `app.core.dependency`。deps 是路由层唯一依赖装配点（应用端口 `ContestSubmissionPort / SubmissionDispatchPort / ProblemDetailPort / UserViewPort` 在 `app/services/ports.py`，角色端口 `GlobalRolePort / TeamRolePort / OrgRolePort` 在 `app/access/ports.py`，均由 deps 装配）；同一请求内多个 Provider 共享请求级 db 会话（FastAPI 依赖缓存）。**事务提交归属 Service**：`get_db` 出口统一 commit，路由禁止 `commit/rollback/flush`；仅「commit 后派发判题」「commit 后失效榜单缓存」「配置落库后同步 Redis」的用例在 Service 内先提交再执行后续动作
 - **服务层依赖模块顶部导入**：repository / model / enum / 协作 service 一律顶部 import；函数体内局部导入仅用于**打破真实循环依赖**或生成代码条件兜底，且必须注明原因
 - **时间统一走 UTC**：写入 `TIMESTAMPTZ` 与过期判定一律用 UTC aware 时间；新增代码优先用 `app.utils.datetime.utcnow()`，外部 / 历史 naive 时间经 `ensure_utc()` 归一，禁止无时区 `datetime.now()`
 - **组合根**：`app/__init__.py`（create_app 工厂）、`app/core/init_app.py`（路由注册）、`app/api/deps.py`（HTTP 边界唯一依赖装配点）。例外：`app/core/middlewares.py` 的独立审计会话、`tests/` 与 `scripts/`（测试与工具链可直构）
@@ -129,7 +129,7 @@ src/backend/
 | 题单（problem-sets） | 全站 / 团队题单 | `problem_sets`、`problem_set_items` |
 | 团队作业（homeworks） | 成员和题目快照、进度、评语 | `homeworks`、`homework_problems`、`homework_members` |
 | 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots`、`contest_virtual_sessions`、`contest_virtual_participants` |
-| 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`、`sandbox_configs` |
+| 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`，语言策略来自 `system_configs` |
 | 社区（community） | 官方题解展示、题解分享、广场（广场内容）、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`plaza_posts` |
 | 信箱（inbox） | 互动与系统通知、一对一私信、收信偏好和拉黑 | `notifications`、`conversations`、`conversation_members`、`messages`、`inbox_settings`、`user_blocks`、`system_events`、`system_receipts` |
 | 管理 / 运维（admin） | 站点 / 认证 / 比赛 / 沙箱配置、日志、举报处理 | `system_configs`、`request_logs`、`login_logs`、`exception_logs`、`access_changes` |
@@ -310,7 +310,7 @@ src/backend/
 
 ### 5.8 提交与频控
 
-- 提交统一在 `SubmissionService` 前置校验：语言白名单（`sandbox_configs`）→ user + problem 冷却（4001，`judge:cooldown:`）→ 全局判题并发上限（4002）；练习 / 比赛 / 题单 / 团队入口同口径；代码 ≤64KB（UTF-8 字节）
+- 提交统一在 `SubmissionService` 前置校验：语言白名单（`sandbox.languages`）→ user + problem 冷却（4001，`judge:cooldown:`）→ 全局判题并发上限（4002）；练习 / 比赛 / 题单 / 团队入口同口径；代码 ≤64KB（UTF-8 字节）
 - 密码按 UTF-8 字节校验 ≤72（bcrypt 上限），避免多字节字符触发 500
 - 登录失败超次只冻结当前状态为 `active` 的账号（`frozen` + `frozen_until = now + 15 分钟`，冻结期拒绝登录）。到期只恢复数据库中仍处于过期短时冻结的账号；不覆盖管理员封禁、人工冻结或账号注销。
 

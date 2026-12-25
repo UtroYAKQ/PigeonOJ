@@ -117,6 +117,11 @@ export const editorBaseTheme = EditorView.theme({
     height: '1.4em',
     padding: '0',
   },
+  // Follow desktop editor conventions without moving the gutter or hiding
+  // controls on touch devices. Collapsed ranges must remain discoverable.
+  '@media (hover: hover) and (pointer: fine)': {
+    '.cm-gutters:not(:hover) .cm-foldMarker[data-fold-open="true"]': { opacity: '0' },
+  },
   '.cm-foldMarker svg': {
     display: 'block',
     width: '0.85em',

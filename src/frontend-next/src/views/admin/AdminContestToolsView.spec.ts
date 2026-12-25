@@ -191,6 +191,22 @@ describe('AdminContestToolsView', () => {
     })
   })
 
+  it('keeps top-level contest header free of duplicate shortcuts on every tab', async () => {
+    vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'scheduled' })
+    await mount(async (host) => {
+      const header = host.querySelector('header')!
+      expect(header.querySelector('button')).toBeNull()
+      expect(host.textContent).toContain('contests.tools.openContest')
+      expect(host.textContent).toContain('contests.tools.copyLink')
+      for (const tab of ['registrations', 'submissions', 'basic', 'problems']) {
+        route.query = { tab }
+        await vi.waitFor(() => expect(host.querySelector('[role=tab][data-state=active]')).not.toBeNull())
+        expect(host.querySelector('header')).toBe(header)
+        expect(header.querySelector('button')).toBeNull()
+      }
+    })
+  })
+
   it('opens legacy settings on basic and exposes arrangement as a top-level tab', async () => {
     vi.mocked(getContest).mockResolvedValue({ ...contest, status: 'scheduled' })
     route.query = { tab: 'settings' }

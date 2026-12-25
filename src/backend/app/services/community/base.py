@@ -27,8 +27,7 @@ from app.schemas.community import (
 )
 from app.services.ports import ContestAccessPort
 from app.services.problem import ProblemDetailData, ProblemService
-from app.services.system_config import ConfigService
-from app.services.community.support import FEATURE_SWITCHES_KEY
+from app.services.system_config import COMMUNITY_FEATURE_SWITCHES_KEY, ConfigService
 
 
 class CommunityBase(ActorScope):
@@ -67,7 +66,7 @@ class CommunityBase(ActorScope):
         return self._contest_access
 
     async def _feature_enabled(self, name: str) -> bool:
-        raw = await self.config.get_value("community", FEATURE_SWITCHES_KEY, {})
+        raw = await self.config.get_value("community", COMMUNITY_FEATURE_SWITCHES_KEY, {})
         if isinstance(raw, dict):
             return bool(raw.get(name, True))
         return True

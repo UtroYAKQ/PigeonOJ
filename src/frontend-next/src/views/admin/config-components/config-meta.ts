@@ -6,7 +6,7 @@ import { i18n } from '@/i18n'
 import type { SystemConfigItem } from '@/types'
 
 export type ConfigEditorKind =
-  'boolean' | 'banners' | 'image' | 'multiline' | 'number' | 'select' | 'switches' | 'text'
+  'boolean' | 'banners' | 'image' | 'multiline' | 'number' | 'select' | 'switches' | 'text' | 'language-ratios'
 
 /** 首页轮播海报（site.banners，JSONB 数组，结构化编辑） */
 export const BANNERS_KEY = 'site.banners'
@@ -14,6 +14,7 @@ export const BANNERS_KEY = 'site.banners'
 export const ANNOUNCEMENT_KEY = 'site.announcement'
 /** 站点 Logo（外链 URL 或 /files/upload/site-logo 返回的站内 URL） */
 export const LOGO_KEY = 'site.logo'
+export const LANGUAGE_RATIOS_KEY = 'sandbox.languages'
 /** 邮箱验证码 HTML 模板（多行 + 沙箱 iframe 预览） */
 export const EMAIL_TEMPLATE_KEY = 'email.template.code_html'
 /** 预览用示例验证码 */
@@ -78,6 +79,7 @@ export function selectOptionsFor(configKey: string): Array<{ label: string; valu
 export function resolveEditorKind(item: SystemConfigItem | null, value: unknown): ConfigEditorKind {
   if (!item) return 'text'
   if (MULTILINE_KEYS.has(item.config_key)) return 'multiline'
+  if (item.config_key === LANGUAGE_RATIOS_KEY) return 'language-ratios'
   if (item.config_key === BANNERS_KEY) return 'banners'
   if (item.config_key === LOGO_KEY) return 'image'
   if (typeof value === 'boolean') return 'boolean'

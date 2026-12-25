@@ -42,10 +42,6 @@ from app.utils.request_meta import parse_user_agent, resolve_client_ip
 
 logger = logging.getLogger(__name__)
 
-# GET 日志降噪开关的缓存（秒）：避免每个请求都查一次 system_configs
-_RECORD_GET_CACHE_TTL = 10
-_record_get_cache: list = [True, 0.0]  # [开关值, 过期时间戳]
-
 # 批量写入参数（进程内单写协程；有界队列防止突发流量无限堆积）
 _LOG_BATCH_SIZE = 100
 _LOG_FLUSH_INTERVAL = 0.2
@@ -265,18 +261,11 @@ class RequestLoggingMiddleware:
         self._record_get_logs = record_get_logs
 
     async def _should_record_get(self) -> bool:
-        """读取 GET 日志开关（10 秒进程内缓存；读取实现由组合根注入）。"""
-        now = time.perf_counter()
-        if now < _record_get_cache[1]:
-            return bool(_record_get_cache[0])
+        """读取 GET 日志开关（共享配置缓存由组合根提供）。"""
         try:
-            value = await self._record_get_logs() if self._record_get_logs else True
-            _record_get_cache[0] = value
-            _record_get_cache[1] = now + _RECORD_GET_CACHE_TTL
-            return value
+            return await self._record_get_logs() if self._record_get_logs else True
         except Exception:  # noqa: BLE001 - 配置读取失败按默认记录处理
             logger.exception("record_get_logs 配置读取失败")
-            _record_get_cache[1] = now + _RECORD_GET_CACHE_TTL
             return True
 
     async def __call__(self, scope, receive, send) -> None:

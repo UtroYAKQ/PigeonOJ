@@ -1,4 +1,4 @@
-"""判题模块模型：沙箱配置、提交与逐测试点结果。
+"""判题模块模型：提交与逐测试点结果。
 
 表结构对应 docs/contracts.md §10；题目 / 测试点表在 problems 模块
 。
@@ -25,30 +25,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.enums import SubmissionContextType, SubmissionStatus, SubmitType
-
-
-class SandboxConfig(Base):
-    """沙箱语言级配置（docs/contracts.md §10 sandbox_configs）。
-
-    题目限制为系统基准，所有语言按本表比例换算有效限制（2026-08-15-language-limit-ratio）。
-    """
-
-    __tablename__ = "sandbox_configs"
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    language: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
-    cpu_limit: Mapped[int | None] = mapped_column(Integer)
-    time_ratio: Mapped[float] = mapped_column(nullable=False, server_default="1.0")
-    memory_ratio: Mapped[float] = mapped_column(nullable=False, server_default="1.0")
-    memory_min_mb: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    process_limit: Mapped[int | None] = mapped_column(Integer)
-    filesystem_readonly: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    output_limit_kb: Mapped[int | None] = mapped_column(Integer)
-    disk_quota_mb: Mapped[int | None] = mapped_column(Integer)
-    cpu_cores: Mapped[int | None] = mapped_column(Integer)
-    network_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class Submission(Base):
