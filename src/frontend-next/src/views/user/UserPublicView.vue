@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -22,6 +23,7 @@ const { t } = useI18n()
 
 const userId = computed(() => String(route.params.id ?? ''))
 const profile = ref<UserPublicProfile | null>(null)
+useNavigationCrumbTitle(() => profile.value?.nickname)
 const loading = ref(false)
 const notFound = ref(false)
 

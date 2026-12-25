@@ -7,6 +7,9 @@ import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
+import AppBreadcrumb from '@/layout/AppBreadcrumb.vue'
+import { buildNavigationCrumbs } from '@/router/navigationCrumbs'
+import { provideNavigationCrumbTitles } from '@/router/navigationCrumbTitles'
 import CommandPalette, { type CommandItem } from '@/layout/CommandPalette.vue'
 import LocaleMenu from '@/layout/LocaleMenu.vue'
 import InboxLink from '@/views/inbox/InboxLink.vue'
@@ -136,6 +139,9 @@ const shortcutKey = computed(() =>
 )
 
 const cacheScope = computed(() => userStore.user?.id ?? 'anon')
+const crumbTitles = provideNavigationCrumbTitles(() => cacheScope.value)
+const breadcrumbs = computed(() => buildNavigationCrumbs(route, t, (key) => crumbTitles.get(key)))
+const hideDesktopSingleCrumb = computed(() => !railCollapsed.value && allNavItems.value.some((item) => item.key === activeKey.value))
 
 /** 个人中心所有子路由共用同一个外层壳实例，避免切 tab 时重建导致左栏数据闪空 */
 const isUserRoute = computed(() => route.path === '/user' || route.path.startsWith('/user/'))
@@ -202,33 +208,35 @@ watch(
           </button>
         </TooltipHint>
 
-        <button
-          type="button"
-          class="hidden h-8 w-[224px] items-center gap-2 rounded-md border border-border bg-background px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted/50 xl:flex"
-          @click="commandOpen = true"
-        >
-          <Search class="size-3.5 shrink-0" />
-          <span class="flex-1 text-left">{{ t('app.searchMenu') }}</span>
-          <span class="flex items-center gap-1">
-            <span class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none">
-              {{ shortcutKey }}
+        <AppBreadcrumb :items="breadcrumbs" :hide-desktop-single="hideDesktopSingleCrumb" />
+
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            class="hidden h-8 w-[224px] items-center gap-2 rounded-md border border-border bg-background px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted/50 xl:flex"
+            @click="commandOpen = true"
+          >
+            <Search class="size-3.5 shrink-0" />
+            <span class="flex-1 text-left">{{ t('app.searchMenu') }}</span>
+            <span class="flex items-center gap-1">
+              <span class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none">
+                {{ shortcutKey }}
+              </span>
+              <span class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none"
+                >K</span
+              >
             </span>
-            <span class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none"
-              >K</span
-            >
-          </span>
-        </button>
+          </button>
 
-        <button
-          type="button"
-          class="grid size-8 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:hidden"
-          :aria-label="t('app.searchMenu')"
-          @click="commandOpen = true"
-        >
-          <Search class="size-3.5" />
-        </button>
+          <button
+            type="button"
+            class="grid size-8 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:hidden"
+            :aria-label="t('app.searchMenu')"
+            @click="commandOpen = true"
+          >
+            <Search class="size-3.5" />
+          </button>
 
-        <div class="ml-auto flex items-center gap-1.5">
           <LocaleMenu />
           <ThemeToggle />
           <InboxLink v-if="userStore.user" :key="userStore.user.id" />

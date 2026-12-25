@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -29,6 +30,7 @@ const tab = computed(() =>
     : 'participants',
 )
 const session = ref<AdminVirtualDetail | null>(null)
+useNavigationCrumbTitle(() => session.value?.title)
 const loading = ref(false)
 const failure = ref('')
 const draft = ref('')

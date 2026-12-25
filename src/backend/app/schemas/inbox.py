@@ -44,6 +44,15 @@ class Location(BaseModel):
 
 class Send(BaseModel):
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    client_message_id: UUID | None = None
+    reply_to_id: UUID | None = None
+
+
+class ReplyPreview(BaseModel):
+    id: UUID
+    sender_id: UUID
+    content: str | None
+    image_count: int = 0
 
 
 class Letter(BaseModel):
@@ -52,6 +61,8 @@ class Letter(BaseModel):
     sender_id: UUID
     content: str | None
     created_at: datetime
+    client_message_id: UUID | None = None
+    reply_to: ReplyPreview | None = None
 
 
 class Thread(BaseModel):

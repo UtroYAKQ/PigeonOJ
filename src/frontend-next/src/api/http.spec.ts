@@ -145,4 +145,15 @@ describe('api/http（axios 统一响应信封处理）', () => {
     expect(headers.get('Accept')).toBe('text/csv')
     expect(headers.get('Authorization')).toBe('Bearer tok-upload')
   })
+
+  it('only applies an upload timeout when the caller explicitly requests one', async () => {
+    const form = new FormData()
+    form.append('content', 'message')
+    await requestUpload('/inbox/conversations/peer', form, { timeout: 30_000 })
+    await requestUpload('/files/upload/image', form)
+    const first = adapterMock.mock.calls[0]![0] as InternalAxiosRequestConfig
+    const second = adapterMock.mock.calls[1]![0] as InternalAxiosRequestConfig
+    expect(first.timeout).toBe(30_000)
+    expect(second.timeout).toBe(0)
+  })
 })

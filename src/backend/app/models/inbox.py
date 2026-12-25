@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     String,
@@ -77,11 +78,27 @@ class Message(Base):
     seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
     conversation_id: Mapped[UUID] = mapped_column(ForeignKey("conversations.id"))
     sender_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    client_message_id: Mapped[UUID | None]
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    reply_to_id: Mapped[UUID | None]
     content: Mapped[str] = mapped_column(Text)
     image_keys: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
     removed: Mapped[bool] = mapped_column(server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
-    __table_args__ = (Index("ix_message_thread", "conversation_id", "seq"),)
+    __table_args__ = (
+        Index("ix_message_thread", "conversation_id", "seq"),
+        UniqueConstraint("sender_id", "client_message_id", name="uq_message_sender_client_id"),
+        UniqueConstraint("conversation_id", "id", name="uq_message_conversation_id"),
+        ForeignKeyConstraint(
+            ("conversation_id", "reply_to_id"),
+            ("messages.conversation_id", "messages.id"),
+            name="fk_message_reply_same_conversation",
+        ),
+        CheckConstraint(
+            "(client_message_id IS NULL) = (request_fingerprint IS NULL)",
+            name="ck_message_client_fingerprint",
+        ),
+    )
 
 
 class SystemEvent(Base):

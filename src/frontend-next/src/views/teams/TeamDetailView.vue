@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 团队详情（/teams/:id）：成员 / 团队题库 / 团队题单 / 团队比赛 / 邀请 / 设置。
  * 数据加载按面板拆分到子组件（各自维护筛选、分页与竞态守卫）；
@@ -60,6 +61,7 @@ const userStore = useUserStore()
 
 const teamId = computed(() => String(route.params.id ?? route.params.teamId))
 const team = ref<TeamDetail | null>(null)
+useNavigationCrumbTitle(() => team.value?.name)
 const loading = ref(true)
 /** 403（非团队成员）：给出「申请加入」出口而非裸错误 */
 const forbidden = ref(false)

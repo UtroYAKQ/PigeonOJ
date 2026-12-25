@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 题单详情 / 编排页（统一界面：后台题单详情、预设题单详情、团队 / 组织编排共用）：
  * 左栏 Markdown 说明，右栏题目列表。有编排权限时可拖拽 / 增删 / 重排，
@@ -76,6 +77,7 @@ const activeOrgId = computed(() => orgId.value ?? orgParam.value)
 
 const loading = ref(true)
 const detail = ref<ProblemSetDetail | null>(null)
+useNavigationCrumbTitle(() => detail.value?.title)
 const pickerShow = ref(false)
 const announcementOpen = ref(false)
 const announcementText = ref('')

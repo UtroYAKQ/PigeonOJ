@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { useRowReorder } from '@/composables/useRowReorder'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -47,6 +48,7 @@ const loadFailed = ref(false)
 const canEdit = computed(() => canManage.value && stageEditable.value && !loading.value && !saving.value && !props.busy && !loadFailed.value)
 watch(saving, (value) => emit('update:saving', value), { flush: 'sync' })
 const contestTitle = ref('')
+useNavigationCrumbTitle(() => contestTitle.value)
 /** IOI 赛制才需要逐题分值（ACM 全部测试点通过才有分，无单题分值概念） */
 const isIOI = ref(false)
 const draftProblems = ref<ContestProblemItem[]>([])

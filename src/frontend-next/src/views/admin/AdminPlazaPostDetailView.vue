@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 广场内容管理详情页（/admin/plaza/:id）：说明 + 完整说明 + 评论区治理，
  * 替代原列表内弹窗预览（原弹窗只展示代码，看不到评论）。
@@ -21,6 +22,7 @@ const { t } = useI18n()
 
 const shareId = String(route.params.id)
 const share = ref<AdminPlazaPostDetail | null>(null)
+useNavigationCrumbTitle(() => share.value?.title)
 const loading = ref(false)
 const saving = ref(false)
 

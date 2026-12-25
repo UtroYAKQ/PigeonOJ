@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -47,6 +48,8 @@ watch(saving, (value) => emit('update:saving', value), { flush: 'sync' })
 
 const form = reactive(createContestBasicForm())
 const baseline = ref('')
+const loadedCrumbTitle = ref('')
+useNavigationCrumbTitle(() => loadedCrumbTitle.value)
 function formPayload(): ContestCreatePayload | null {
   const title = form.title.trim()
   if (!title || validateContestTimes(form, { checkFreeze: true })) return null
@@ -78,6 +81,7 @@ onMounted(async () => {
       ? getTeamContest(teamId.value, editingId.value)
       : getContest(editingId.value))
     canManage.value = detail.can_manage
+    loadedCrumbTitle.value = detail.title
     stageEditable.value = detail.status === 'scheduled'
     identifierLocked.value = detail.registered_count > 0
     Object.assign(form, {

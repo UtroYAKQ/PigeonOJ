@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -38,6 +39,8 @@ const { t } = useI18n()
 const savingAction = ref<'next' | 'exit' | null>(null)
 const loading = ref(true)
 const allowed = ref(false)
+const loadedCrumbTitle = ref('')
+useNavigationCrumbTitle(() => loadedCrumbTitle.value)
 const problemId = String(route.params.id ?? route.params.problemId)
 /** 团队 / 组织上下文：回读走上下文端点，步骤跳转回上下文路由 */
 const teamId = route.params.teamId ? String(route.params.teamId) : null
@@ -113,6 +116,7 @@ async function loadExisting(): Promise<void> {
     serverCases = caseList.cases ?? []
     serverSamples = samples.value.map((item) => ({ ...item }))
     allowed.value = true
+    loadedCrumbTitle.value = loaded.title
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
     void router.push(isOrg ? `/orgs/${orgId}` : isTeam ? `/teams/${teamId}` : '/admin/problems')

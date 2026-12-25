@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 比赛详情（公开赛 / 团队比赛共用）：
  * 主页（公告 + 时间安排 + 说明）/ 题目 / 榜单 / 提交记录四个 tab。
@@ -48,6 +49,7 @@ const teamId = computed(() => (route.params.teamId ? String(route.params.teamId)
 const contextBase = computed(() => route.path.replace(/\/$/, ''))
 
 const detail = ref<ContestDetail | null>(null)
+useNavigationCrumbTitle(() => detail.value?.title)
 const loading = ref(true)
 const registering = ref(false)
 const registerOpen = ref(false)

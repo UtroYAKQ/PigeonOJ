@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +25,7 @@ const { t } = useI18n()
 const userStore = useUserStore()
 
 const share = ref<PlazaPostDetail | null>(null)
+useNavigationCrumbTitle(() => share.value?.title)
 const loading = ref(false)
 
 const reportOpen = ref(false)

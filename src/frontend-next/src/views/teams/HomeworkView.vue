@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { submissionScope } from '@/utils/submissionScope'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -38,6 +39,7 @@ const contextBase = computed(() => route.path.replace(/\/$/, ''))
 const api = computed(() => homeworkApi(teamId.value, homeworkId.value))
 
 const task = ref<HomeworkDetail | null>(null)
+useNavigationCrumbTitle(() => task.value?.title)
 const loading = ref(true)
 const nowTick = ref(Date.now())
 const refreshToken = ref(0)

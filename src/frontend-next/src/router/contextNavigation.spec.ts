@@ -8,7 +8,7 @@ import {
   profilePath,
   profileSolutionPath,
 } from './contextNavigation'
-import { buildCrumbs } from './crumbs'
+import { buildNavigationCrumbs } from './navigationCrumbs'
 import { adminRoutes } from './routes/admin'
 import { frontRoutes } from './routes/front'
 import { userRoutes } from './routes/user'
@@ -77,18 +77,18 @@ describe('上下文关联导航', () => {
       roles: ['admin'],
     })
     await router.push(preview.fullPath)
-    expect(buildCrumbs(router.currentRoute.value, (key) => key)).toContainEqual({
+    expect(buildNavigationCrumbs(router.currentRoute.value, (key) => key)).toContainEqual(expect.objectContaining({
       label: 'contests.wizard.arrange',
       to: '/admin/contests/c/tools?tab=problems',
-    })
+    }))
   })
 
   it('独立编排向导的预览面包屑返回原向导', async () => {
     await router.push('/admin/contests/c/edit/problems/p/preview?from=wizard')
-    expect(buildCrumbs(router.currentRoute.value, (key) => key)).toContainEqual({
+    expect(buildNavigationCrumbs(router.currentRoute.value, (key) => key)).toContainEqual(expect.objectContaining({
       label: 'contests.wizard.arrange',
       to: '/admin/contests/c/edit/problems',
-    })
+    }))
   })
 
   it('信箱内帖子和题解详情均为需登录的子路由，评论定位不丢失', () => {

@@ -1238,7 +1238,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET /comments/{cid} | 按公开评论列表的时间和 ID 顺序返回 page、parent_id、reply_page，一级每页 10 条，回复每页 100 条 |
 | GET /conversations | page、page_size，按最新消息倒序，含 peer、latest、unread |
 | GET /conversations/{pid} | pid 是对方用户 UUID。返回 peer、blocked（本人是否拉黑对方）、waiting_reply（是否已达到陌生人上限）、is_following（本人是否关注对方）、is_followed_by（对方是否关注本人）、items。默认最近 50 条，after 或 before 传同一会话的消息 UUID，结果按发送顺序排列 |
-| POST /conversations/{pid} | 表单字段 content 为统一的 Markdown（1–2000 字符，去首尾空白），可重复的 images 为附件，使用 multipart/form-data。返回新消息，image_count 为附件数 |
+| POST /conversations/{pid} | 表单字段 content 为统一的 Markdown（1–2000 字符，去首尾空白），可重复的 images 为附件；可选 UUID client_message_id 是本次发送的幂等标识，reply_to_id 是同一会话被引用消息 UUID。使用 multipart/form-data。返回新消息或同一发送的原记录，image_count 为附件数 |
 | GET /messages/{mid}/images/{index} | 会话双方读取未移除消息的第 index 张图片，索引从 0 起，无权或越界返回 404 |
 | POST /messages/{mid}/read | 仅推进本人在该会话的已读位置，重复和过期请求安全 |
 | GET / PUT /settings | 三个事件同名布尔开关默认开启，receive 为 all（默认）/ following（收件人关注的用户）/ none，整份保存 |
@@ -1251,6 +1251,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 - `conversations` 按排序后的用户 UUID 对 (a,b) 唯一，首次发送建会话，行锁串行化发送。`messages` 保存 UUID、递增 seq、会话、发送者、正文、时间、移除标记。last_seq 和 `conversation_members` 的 last_read 使用内部序号，未读排除本人和已移除消息。
 - `inbox_settings` 每用户一行，`user_blocks` 按用户和对方组成联合主键。禁止自发和自拉黑（3001）。对方非 active、双方任一拉黑、收信偏好拒绝时禁止发送（3002），历史仍可读。收件人未关注发件人且从未回复时最多发三条。文字、图片、图文每次发送均计一条，包含已被移除的消息，超限 3002。每人每秒一次，频控 4002。
 - 私信使用 Tiptap 编辑并保存 Markdown，0069 将旧正文转义一次，保留消息和已读位置。`messages.image_keys` 为非空 JSONB 数组，按附件顺序保存服务端生成的私有对象键，不对外返回。每条最多 4 张 JPG、PNG、WebP 或 GIF，每张 ≤5 MiB，标记为 `![image](attachment:0)` 等，上传图片和评论共享配额。读取返回图片字节，禁止共享缓存。历史已移除消息仍不在会话中提供正文与图片。
+- 新客户端每次逻辑发送生成新的 `client_message_id`，弱网重试复用原 UUID 及相同接收方、正文、附件（顺序、原始字节和 MIME）和引用。数据库按 (sender_id, client_message_id) 唯一，事务级锁串行化同标识请求；完全相同的已完成发送直接返回原记录，不再计频控、附件上传或未读，也不受之后的发送门禁变化影响。标识被不同负载或接收方重复使用时返回 409 / 3002。旧客户端可省略标识，仍按原发送规则处理。
+- 引用必须是同一会话中现存、未移除的消息，否则返回 404 / 3001。发送、历史及会话 latest 统一返回 `client_message_id` 和 `reply_to`（可空），后者仅含 id、sender_id、content、image_count，不递归、不返回对象键。引用源被移除或消息本身被移除时不返回引用内容；旧消息的新增字段为 null。数据库外键同时约束引用目标会话相同。
 - 私信不提供举报入口；管理员不通过举报访问私信正文或图片。迁移 0072 删除旧私信举报及其处理结果通知和收件记录，不修改私信、附件、会话及其他举报。
 
 ## 12. 管理 / 运维

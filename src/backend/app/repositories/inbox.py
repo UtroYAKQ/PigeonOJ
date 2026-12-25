@@ -1,3 +1,6 @@
+from hashlib import sha256
+from uuid import UUID
+
 from sqlalchemy import and_, case, delete, func, literal, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
@@ -154,10 +157,44 @@ class InboxRepository:
         third = messages.where(Message.sender_id == uid).offset(2).exists()
         return await self.db.scalar(select(and_(~followed, ~replied, third)))
 
-    async def send(self, thread, uid, content, image_keys):
+    async def lock_client_send(self, uid: UUID, client_id: UUID) -> None:
+        # Serialize the same logical request across API workers and even different
+        # peers. A hash collision only serializes unrelated requests; identity is
+        # still verified using the exact (sender_id, client_message_id) pair.
+        key = int.from_bytes(sha256(b"inbox:send:" + uid.bytes + client_id.bytes).digest()[:8], "big", signed=True)
+        await self.db.execute(select(func.pg_advisory_xact_lock(key)))
+
+    async def sent_message(self, uid, client_id):
+        return await self.db.scalar(
+            select(Message).where(Message.sender_id == uid, Message.client_message_id == client_id)
+        )
+
+    async def reply_message(self, cid, mid):
+        return await self.db.scalar(
+            select(Message).where(Message.conversation_id == cid, Message.id == mid, ~Message.removed)
+        )
+
+    async def replies(self, rows):
+        pairs = {(row.conversation_id, row.reply_to_id) for row in rows if row.reply_to_id and not row.removed}
+        if not pairs:
+            return {}
+        quoted = await self.db.scalars(
+            select(Message).where(tuple_(Message.conversation_id, Message.id).in_(pairs), ~Message.removed)
+        )
+        return {(row.conversation_id, row.id): row for row in quoted}
+
+    async def send(self, thread, uid, content, image_keys, *, client_id=None, fingerprint=None, reply_to_id=None):
         if not thread.last_seq:
             self.db.add_all([Member(conversation_id=thread.id, user_id=u) for u in (thread.a, thread.b)])
-        row = Message(conversation_id=thread.id, sender_id=uid, content=content, image_keys=image_keys)
+        row = Message(
+            conversation_id=thread.id,
+            sender_id=uid,
+            content=content,
+            image_keys=image_keys,
+            client_message_id=client_id,
+            request_fingerprint=fingerprint,
+            reply_to_id=reply_to_id,
+        )
         self.db.add(row)
         await self.db.flush()
         thread.last_seq = row.seq

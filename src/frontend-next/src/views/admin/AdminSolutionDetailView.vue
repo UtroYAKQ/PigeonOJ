@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 题解管理详情页（/admin/solutions/:id）：正文 + 评论区治理，替代原列表内弹窗预览。
  */
@@ -20,6 +21,7 @@ const { t } = useI18n()
 
 const solutionId = String(route.params.id)
 const solution = ref<AdminSolutionDetail | null>(null)
+useNavigationCrumbTitle(() => solution.value?.title)
 const loading = ref(false)
 const saving = ref(false)
 

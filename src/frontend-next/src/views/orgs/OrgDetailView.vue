@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { TooltipHint } from '@/components/ui/tooltip'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { computed, onMounted, reactive, ref, watch, type Component } from 'vue'
@@ -34,6 +35,7 @@ const userStore = useUserStore()
 const adminMode = computed(() => route.path.startsWith('/admin'))
 const orgId = String(route.params.orgId ?? route.params.id)
 const org = ref<OrgDetail | null>(null)
+useNavigationCrumbTitle(() => org.value?.name)
 const loading = ref(false)
 const failed = ref(false)
 

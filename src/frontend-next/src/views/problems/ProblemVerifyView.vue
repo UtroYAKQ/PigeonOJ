@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -42,6 +43,7 @@ const orgId = route.params.orgId ? String(route.params.orgId) : null
 const isOrg = orgId !== null
 /** 完整详情（含验题状态），驱动门禁与状态标签 */
 const detail = ref<ProblemDetail | null>(null)
+useNavigationCrumbTitle(() => detail.value?.title)
 
 // ---- 工作台状态（v-model 双向绑定给 ProblemWorkbench）----
 const code = ref('')

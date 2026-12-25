@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -65,6 +66,7 @@ const adminContextBase = computed(() =>
 )
 const loading = ref(false)
 const contest = ref<ContestDetail | null>(null)
+useNavigationCrumbTitle(() => contest.value?.title)
 const refreshToken = ref(0)
 let loadSequence = 0
 

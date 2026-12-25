@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
@@ -36,6 +37,7 @@ const { t } = useI18n()
 
 const problemId = String(route.params.id)
 const problem = ref<ProblemDetail | null>(null)
+useNavigationCrumbTitle(() => problem.value?.title, 'breadcrumb.problem')
 const loading = ref(false)
 const list = ref<ProblemSubmissionItem[]>([])
 const { page, pageSize, total, changePage, changeSize, resetPage } = usePagination()

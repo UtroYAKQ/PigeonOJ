@@ -124,7 +124,6 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
       title: '比赛',
       titleKey: 'nav.contests',
       icon: 'Trophy',
-      breadcrumbSkip: true,
     },
     children: [
       {
@@ -183,7 +182,7 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
   {
     path: 'teams',
     redirect: '/teams/mine',
-    meta: { title: '团队', titleKey: 'nav.teams', icon: 'UserFilled', breadcrumbSkip: true },
+    meta: { title: '团队', titleKey: 'nav.teams', icon: 'UserFilled' },
     children: [
       {
         path: 'mine',

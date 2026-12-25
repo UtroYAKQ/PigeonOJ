@@ -135,9 +135,12 @@ async def send(
     pid: UUID,
     content: str = Form(..., min_length=1, max_length=2000, pattern=r"\S"),
     images: list[UploadFile] = File(default=[], max_length=4),
+    client_message_id: UUID | None = Form(default=None),
+    reply_to_id: UUID | None = Form(default=None),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[Letter]:
-    return ok(await service.send(user.id, pid, Send(content=content), images))
+    body = Send(content=content, client_message_id=client_message_id, reply_to_id=reply_to_id)
+    return ok(await service.send(user.id, pid, body, images))
 
 
 def _private_response(image: tuple[bytes, str]) -> Response:

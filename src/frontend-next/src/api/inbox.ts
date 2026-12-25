@@ -6,12 +6,21 @@ export interface Person {
   nickname: string
   avatar_url: string | null
 }
-export interface Letter {
-  image_count: number
+export interface LetterPreview {
   id: string
   sender_id: string
   content: string | null
+  image_count: number
+}
+export interface Letter extends LetterPreview {
   created_at: string
+  // Optional during rolling upgrades with legacy backends.
+  client_message_id?: string | null
+  reply_to?: LetterPreview | null
+}
+export interface SendLetterOptions {
+  clientMessageId: string
+  replyToId?: string
 }
 export interface Thread {
   peer: Person
@@ -83,11 +92,17 @@ export const inbox = {
   threads: (page: number) => get<PageResult<Thread>>('conversations?page=' + page),
   history: (id: string, after?: string, before?: string) =>
     get<History>(chat(id) + (after ? '?after=' + after : before ? '?before=' + before : '')),
-  send: (id: string, content: string, images: File[]) => {
+  send: (id: string, content: string, images: readonly File[], options: SendLetterOptions) => {
     const form = new FormData()
     form.append('content', content)
+    form.append('client_message_id', options.clientMessageId)
+    if (options.replyToId) form.append('reply_to_id', options.replyToId)
     for (const image of images) form.append('images', image, 'image')
-    return requestUpload<Letter>('/inbox/' + chat(id), form)
+    // No automatic retry: the draft keeps its operation ID if acknowledgement
+    // times out. Give attachments (up to 20 MiB) extra time on slow uplinks.
+    return requestUpload<Letter>('/inbox/' + chat(id), form, {
+      timeout: images.length ? 180_000 : 30_000,
+    })
   },
   image: async (id: string, index: number, signal: AbortSignal) => {
     const response = await httpClient.get<Blob>(

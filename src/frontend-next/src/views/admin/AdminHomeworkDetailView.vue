@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +25,7 @@ const router = useRouter()
 const { t } = useI18n()
 const now = useTimestamp({ interval: 30000 })
 const task = ref<AdminHomeworkDetail | null>(null)
+useNavigationCrumbTitle(() => task.value?.title)
 const editing = ref(false)
 const loading = ref(false)
 const failure = ref('')

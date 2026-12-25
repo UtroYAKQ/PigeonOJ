@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -29,6 +30,7 @@ const allowed = ref(false)
 const saving = ref(false)
 const form = reactive({ title: '', content: '' })
 const baseline = ref<{ title: string; content: string } | null>(null)
+useNavigationCrumbTitle(() => baseline.value?.title)
 const unchanged = computed(() => baseline.value !== null && form.title.trim() === baseline.value.title && form.content === baseline.value.content)
 
 async function loadEditor(): Promise<void> {

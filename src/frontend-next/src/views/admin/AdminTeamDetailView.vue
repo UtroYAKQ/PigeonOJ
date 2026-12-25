@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -32,6 +33,7 @@ const { t } = useI18n()
 const teamId = String(route.params.id)
 
 const detail = ref<TeamAdminDetail | null>(null)
+useNavigationCrumbTitle(() => detail.value?.name)
 const loadFailed = ref(false)
 
 async function load(): Promise<void> {

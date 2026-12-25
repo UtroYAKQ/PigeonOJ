@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -17,6 +18,7 @@ const route = useRoute()
 const { t } = useI18n()
 
 const problem = ref<ProblemDetail | null>(null)
+useNavigationCrumbTitle(() => problem.value?.title)
 const loading = ref(false)
 
 const problemId = computed(() => String(route.params.problemId ?? route.params.id))

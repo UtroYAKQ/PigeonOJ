@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import OverflowText from '@/components/common/OverflowText.vue'
 /**
  * 题单详情 / 刷题页（前台浏览）：标题区 + tabs（信息 / 题目列表；
@@ -36,6 +37,7 @@ const { t } = useI18n()
 
 const loading = ref(false)
 const detail = ref<ProblemSetDetail | null>(null)
+useNavigationCrumbTitle(() => detail.value?.title)
 /** 题目列表分页（题目 tab 与服务端详情共用） */
 const problemPage = ref(1)
 const problemPageSize = ref(20)

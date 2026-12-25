@@ -124,6 +124,7 @@ export interface RequestOptions {
   /** 对象由 axios 自动 JSON 序列化；FormData 自动走 multipart（boundary 由浏览器生成） */
   body?: unknown
   headers?: Record<string, string>
+  timeout?: number
 }
 
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -132,14 +133,19 @@ export async function request<T = unknown>(path: string, options: RequestOptions
     method: options.method ?? 'GET',
     data: options.body,
     headers: options.headers,
+    timeout: options.timeout,
   })
   // 响应拦截器已校验 code=0 并解包信封
   return resp.data as T
 }
 
 /** multipart 上传统一入口：FormData 的 Content-Type 与 boundary 由 axios / 浏览器处理。 */
-export function requestUpload<T = unknown>(path: string, data: FormData): Promise<T> {
-  return request<T>(path, { method: 'POST', body: data })
+export function requestUpload<T = unknown>(
+  path: string,
+  data: FormData,
+  options: Pick<RequestOptions, 'timeout'> = {},
+): Promise<T> {
+  return request<T>(path, { ...options, method: 'POST', body: data })
 }
 
 /** 类型化 API 请求入口：对象 body 自动 JSON 序列化。 */

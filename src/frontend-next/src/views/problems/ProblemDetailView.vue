@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -42,6 +43,16 @@ const router = useRouter()
 const { t } = useI18n()
 
 const problem = ref<ProblemDetail | null>(null)
+const contestCrumbTitle = ref<string | null>(null)
+const homeworkCrumbTitle = ref<string | null>(null)
+const contestProblemLetter = ref<string | null>(null)
+useNavigationCrumbTitle(() => {
+  const title = problem.value?.title
+  const letter = contestProblemLetter.value
+  return title && letter && !title.startsWith(letter + '. ') ? letter + '. ' + title : title
+})
+useNavigationCrumbTitle(() => contestCrumbTitle.value, 'breadcrumb.contest')
+useNavigationCrumbTitle(() => homeworkCrumbTitle.value, 'breadcrumb.homework')
 const problemLoading = ref(true)
 const submitting = ref(false)
 const subsVisible = ref(false)
@@ -162,6 +173,8 @@ function fetchContestDetail(): Promise<ContestDetail> {
       : getContest(contextId.value)
   entry.promise = request.then((contest) => {
     if (disposed || key !== submissionsBase.value) return contest
+    contestCrumbTitle.value = contest.title
+    contestProblemLetter.value = contest.problems?.find((item) => item.problem_id === problemId.value)?.letter ?? null
     const firstSnapshot = contestPhase === undefined
     const changed = !firstSnapshot && contestPhase !== contest.status
     contestPhase = contest.status
@@ -256,6 +269,7 @@ async function load(): Promise<void> {
     }
     if (homework) {
       const [item, task] = await Promise.all([homework.problem(problemId.value), homework.detail()])
+      homeworkCrumbTitle.value = task.title
       homeworkOpen.value = task.can_submit
       problem.value = item
       return

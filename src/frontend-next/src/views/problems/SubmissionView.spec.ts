@@ -3,7 +3,7 @@ import { createApp, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { getSubmission } from '@/api/judge'
-import { buildCrumbs } from '@/router/crumbs'
+import { buildNavigationCrumbs } from '@/router/navigationCrumbs'
 import { frontRoutes } from '@/router/routes/front'
 import { publicRoutes } from '@/router/routes/public'
 import SubmissionView from './SubmissionView.vue'
@@ -34,9 +34,9 @@ it.each([
     const route = router.currentRoute.value
     expect(route.name).toBe('verify-invite-submission')
     expect(route.meta.requiresAuth).toBe(true)
-    expect(buildCrumbs(route, (key) => key)).toContainEqual({
+    expect(buildNavigationCrumbs(route, (key) => key)).toContainEqual(expect.objectContaining({
       label: 'problems.verify.title', to: `/verify/${token}`,
-    })
+    }))
   }
   const host = document.createElement('div')
   const app = createApp(SubmissionView)

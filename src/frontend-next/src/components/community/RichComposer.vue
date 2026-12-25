@@ -23,6 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{ send: [content: string, images: File[]] }>()
 const { t } = useI18n()
 const content = ref('')
+let revision = 0
 const drafts = new Map<string, File>()
 const IMAGE_ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -74,6 +75,7 @@ const editor = useEditor({
     },
   },
   onUpdate: ({ editor: current }) => {
+    revision++
     content.value =
       (current.storage as { markdown?: { getMarkdown(): string } }).markdown?.getMarkdown() ?? ''
   },
@@ -215,7 +217,7 @@ function submit() {
   emit('send', body, files)
 }
 onBeforeUnmount(release)
-defineExpose({ clear, focus })
+defineExpose({ clear, focus, draftRevision: () => revision })
 </script>
 <template>
   <MessageComposer

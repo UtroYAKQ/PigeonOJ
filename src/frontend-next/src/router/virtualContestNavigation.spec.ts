@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { buildCrumbs } from './crumbs'
+import { buildNavigationCrumbs } from './navigationCrumbs'
 import { frontRoutes } from './routes/front'
 import { userRoutes } from './routes/user'
 import {
@@ -35,7 +35,7 @@ describe('virtual contest problem navigation', () => {
     expect(editor.params).toMatchObject({ cid: 'c', virtualId: 'session-1', problemId: 'p' })
     expect(editor.meta).toMatchObject({ requiresAuth: true, contextPage: true, hidden: true })
     expect(router.resolve(base + '/problems/p').name).toBe(formal)
-    const parent = buildCrumbs(editor, (key) => key).find((crumb) => crumb.label === 'contests.detail.title')
+    const parent = buildNavigationCrumbs(editor, (key) => key).find((crumb) => crumb.key === base)
     const contestPath = virtualProblemContestPath(editor.path)
     expect(contestPath).toBe(base)
     expect(parent?.to).toBe(virtualContestViewPath(contestPath, 'session-1', 'problems'))
@@ -45,9 +45,9 @@ describe('virtual contest problem navigation', () => {
     expect(submission.name).toBe(`${name}-submission`)
     expect(submission.meta).toMatchObject({ requiresAuth: true, contextPage: true })
     expect(submission.params).toMatchObject({ cid: 'c', virtualId: 'session-1', problemId: 'p', id: 'record-1' })
-    const crumbs = buildCrumbs(submission, (key) => key)
-    expect(crumbs.find((crumb) => crumb.label === 'problems.detail.title')?.to).toBe(editor.path)
-    expect(crumbs.find((crumb) => crumb.label === 'contests.detail.title')?.to).toBe(parent?.to)
+    const crumbs = buildNavigationCrumbs(submission, (key) => key)
+    expect(crumbs.find((crumb) => crumb.key === editor.path)?.to).toBe(editor.path)
+    expect(crumbs.find((crumb) => crumb.key === base)?.to).toBe(parent?.to)
     const judged = router.resolve(virtualContestViewPath(contestPath, 'session-1', 'submissions', 'record-1'))
     expect(judged.path).toBe(base)
     expect(judged.query).toEqual({ virtual: 'session-1', view: 'submissions', record: 'record-1' })

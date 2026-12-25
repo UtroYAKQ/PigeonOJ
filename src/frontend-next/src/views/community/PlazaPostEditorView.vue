@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -32,6 +33,7 @@ const form = reactive({
   description: '',
 })
 const baseline = ref<{ title: string; description: string } | null>(null)
+useNavigationCrumbTitle(() => baseline.value?.title)
 const unchanged = computed(() => baseline.value !== null && form.title.trim() === baseline.value.title && form.description.trim() === baseline.value.description)
 
 async function loadExisting(): Promise<void> {

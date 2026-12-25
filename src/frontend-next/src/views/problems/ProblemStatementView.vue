@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -39,6 +40,8 @@ const saving = ref(false)
 const savingAction = ref<'next' | 'exit' | null>(null)
 const loading = ref(isEdit.value)
 const allowed = ref(!isEdit.value)
+const loadedCrumbTitle = ref('')
+useNavigationCrumbTitle(() => loadedCrumbTitle.value)
 const tagOptions = ref<ProblemTagItem[]>([])
 const noteDefaultOpen = ref(false)
 const solutionDefaultOpen = ref(false)
@@ -114,6 +117,7 @@ async function loadExisting(): Promise<void> {
     if (form.note) noteDefaultOpen.value = true
     if (form.solution) solutionDefaultOpen.value = true
     baseline = buildPayload()
+    loadedCrumbTitle.value = loaded.title
     allowed.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))

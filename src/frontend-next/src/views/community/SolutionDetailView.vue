@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -26,6 +27,7 @@ const { t } = useI18n()
 const { solutionsBase, fallback } = useSolutionContext()
 
 const solution = ref<SolutionDetail | null>(null)
+useNavigationCrumbTitle(() => solution.value?.title)
 const loading = ref(false)
 const reportOpen = ref(false)
 

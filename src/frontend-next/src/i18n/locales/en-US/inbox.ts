@@ -80,5 +80,8 @@ export default {
   start: 'If they do not follow you, you can send up to three messages before they reply.',
   removed: 'Message removed',
   send: 'Send',
+  reply: 'Reply',
+  cancelReply: 'Cancel reply',
+  replySelf: 'You',
   placeholder: 'Message · Shift + Enter for a new line',
 }

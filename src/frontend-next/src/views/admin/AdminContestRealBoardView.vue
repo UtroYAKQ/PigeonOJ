@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 后台真实榜单页（公开赛 /admin/contests/:cid/board，团队赛 /teams/:teamId/contests/:cid/board）。
  * 管理角色专用：以 submissions 为事实源展示真实榜（含封榜期成绩），不跳前台比赛详情。
@@ -26,6 +27,7 @@ const { t } = useI18n()
 const contestId = String(route.params.cid ?? route.params.id ?? '')
 const teamId = route.params.teamId ? String(route.params.teamId) : null
 const detail = ref<ContestDetail | null>(null)
+useNavigationCrumbTitle(() => detail.value?.title)
 const loading = ref(true)
 
 const contextBase = computed(() => contextRoot(route))

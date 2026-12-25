@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
  * 题单新建 / 编辑信息页（管理后台共用）：元信息（标题 / 可见性）+ Markdown 介绍。
  * 题目编排走独立的题单详情页（/admin/problem-sets/:id）。
@@ -38,6 +39,8 @@ const isEdit = computed(() => setId.value !== null)
 const loading = ref(isEdit.value)
 const canManage = ref(!isEdit.value)
 const baseline = ref('')
+const loadedCrumbTitle = ref('')
+useNavigationCrumbTitle(() => loadedCrumbTitle.value)
 const submitting = ref(false)
 
 const form = reactive({
@@ -65,6 +68,7 @@ onMounted(async () => {
       return
     }
     form.title = detail.title
+    loadedCrumbTitle.value = detail.title
     form.description = detail.description ?? ''
     // 全站题单仅 public/private；团队分支值不会出现在管理端点，防御性兜底为 public
     form.visibility = detail.visibility === 'public' ? 'public' : 'private'

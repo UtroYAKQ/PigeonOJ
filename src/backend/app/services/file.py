@@ -100,6 +100,21 @@ class FileService:
         await _ensure_upload_quota(user_id, "image")
         return content_type, content
 
+    @staticmethod
+    async def private_image_fingerprint(file: UploadFile) -> tuple[str, str]:
+        """Hash the original image without decoding or charging upload quota.
+
+        Rewind so the existing validated upload path reads the same bytes.
+        Bounded reads prevent retry validation from bypassing the image size cap.
+        """
+        try:
+            content = await file.read(_MAX_IMAGE_BYTES + 1)
+        finally:
+            await file.seek(0)
+        if len(content) > _MAX_IMAGE_BYTES:
+            raise APIError(PARAM_FORMAT_INVALID, "图片大小不能超过 5MB", 400)
+        return (file.content_type or "").lower(), hashlib.sha256(content).hexdigest()
+
     async def store_private_image(self, user_id: uuid.UUID, file: UploadFile) -> str:
         content_type, content = await self._prepare_image(user_id, file)
         try:

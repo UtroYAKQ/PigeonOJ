@@ -80,5 +80,8 @@ export default {
   start: '对方未关注你时，回复前最多可发送三条消息。',
   removed: '消息已被移除',
   send: '发送',
+  reply: '引用',
+  cancelReply: '取消引用',
+  replySelf: '我',
   placeholder: '输入消息，Shift + Enter 换行',
 }

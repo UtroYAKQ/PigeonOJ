@@ -6,11 +6,13 @@ const push = vi.fn()
 let currentPath = '/'
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: currentPath, fullPath: currentPath, meta: {} }),
+  useRoute: () => ({ path: currentPath, fullPath: currentPath, meta: {}, params: {}, query: {}, matched: [] }),
   useRouter: () => ({ push }),
 }))
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+
+vi.mock('@/components/common/OverflowText.vue', () => ({ default: { props: ['text'], template: '<span>{{ text }}</span>' } }))
 
 vi.mock('@/api/inbox', () => ({ inbox: { counts: vi.fn() } }))
 vi.mock('@/layout/icons', () => ({ resolveIcon: () => null }))
@@ -74,6 +76,7 @@ function mountLayout() {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(AppLayout)
+  app.component('RouterLink', { template: '<a><slot /></a>' })
   app.component(
     'router-view',
     defineComponent({
