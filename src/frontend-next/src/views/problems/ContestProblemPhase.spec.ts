@@ -1,6 +1,6 @@
 import { createApp, defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import { createPinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
+import { createI18n, useI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -24,24 +24,27 @@ vi.mock('@/utils/feedback', () => ({
 vi.mock('@/components/common/CodeEditorImpl.vue', () => ({ default: {} }))
 vi.mock('@/components/problem/ProblemWorkbench.vue', () => ({
   default: defineComponent({
-    props: ['code', 'language', 'selfTestInput', 'submitLabel', 'submitDisabled', 'solutionsHref'],
+    props: ['code', 'language', 'selfTestInput', 'submitDisabled', 'solutionsHref'],
     emits: ['submit', 'update:code', 'update:language', 'update:self-test-input'],
-    setup: (props, { emit }) => () => h('div', [
-      h('button', { disabled: props.submitDisabled, onClick: () => emit('submit') }, props.submitLabel),
-      h('a', { 'data-test': 'solutions', href: props.solutionsHref }),
-      h('textarea', {
-        'data-test': 'code', value: props.code,
-        onInput: (event: Event) => emit('update:code', (event.target as HTMLTextAreaElement).value),
-      }),
-      h('select', {
-        value: props.language,
-        onChange: (event: Event) => emit('update:language', (event.target as HTMLSelectElement).value),
-      }, ['cpp17', 'python3.12'].map((value) => h('option', { value }, value))),
-      h('textarea', {
-        'data-test': 'input', value: props.selfTestInput,
-        onInput: (event: Event) => emit('update:self-test-input', (event.target as HTMLTextAreaElement).value),
-      }),
-    ]),
+    setup: (props, { emit }) => {
+      const { t } = useI18n()
+      return () => h('div', [
+        h('button', { disabled: props.submitDisabled, onClick: () => emit('submit') }, t('problems.detail.submit')),
+        h('a', { 'data-test': 'solutions', href: props.solutionsHref }),
+        h('textarea', {
+          'data-test': 'code', value: props.code,
+          onInput: (event: Event) => emit('update:code', (event.target as HTMLTextAreaElement).value),
+        }),
+        h('select', {
+          value: props.language,
+          onChange: (event: Event) => emit('update:language', (event.target as HTMLSelectElement).value),
+        }, ['cpp17', 'python3.12'].map((value) => h('option', { value }, value))),
+        h('textarea', {
+          'data-test': 'input', value: props.selfTestInput,
+          onInput: (event: Event) => emit('update:self-test-input', (event.target as HTMLTextAreaElement).value),
+        }),
+      ])
+    },
   }),
 }))
 vi.mock('@/components/problem/MySubmissionsDialog.vue', () => ({ default: { render: () => null } }))
@@ -143,7 +146,7 @@ describe.each(contestRoutes)('$base', (route) => {
   it('preserves test_only in the confirmed pretest request', async () => {
     const view = await mountContest(route, 'scheduled')
     try {
-      expect(view.button().textContent).toBe('测试提交')
+      expect(view.button().textContent).toBe('提交代码')
       await view.confirm()
       expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: '测试提交', positiveText: '测试提交' }))
       view.accept()

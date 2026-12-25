@@ -929,7 +929,7 @@ CHECK (register_end_time <= end_time)
 | POST | /{sid}/problems/{pid}/submissions | 比赛期间交题，入参 language、code，返回 submission_id 和 status |
 | GET | /{sid}/submissions/{record_id} | 赛中仅本人、赛后本场参赛者可查阅本场全部提交详情；赛前、非参赛者和跨场次返回 3001 |
 
-个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、logo（原比赛头像，未配置为 null）、start_time、end_time、finished_at、status、running。虚拟参与记录不写入正式报名表。
+个人中心使用 `GET /contests/me/virtual-sessions?page=1&size=20&keyword=...` 按开始时间倒序查询本人加入的虚拟比赛。摘要包含 id、contest_id、team_id、title、logo（原比赛头像，未配置为 null）、start_time、end_time、finished_at、status、running。本接口另返回 registered_count（本虚拟场次实际参加人数，含创建者；locked=true 时为 null），不读取原比赛报名人数。虚拟参与记录不写入正式报名表。
 
 站点管理员通过 §12.3 的独立接口查看全站场次。管理员访问前台场次链接时仍受上述参赛规则限制。
 

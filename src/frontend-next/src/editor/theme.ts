@@ -107,6 +107,22 @@ export const editorBaseTheme = EditorView.theme({
   '.cm-line': { padding: '0 2px 0 0' },
   '.cm-gutters': { border: 'none' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px', minWidth: '30px' },
+  // A wrapped logical line may be taller than one row. Center the icon inside
+  // only its first visual line, rather than the entire gutter element.
+  '.cm-foldGutter .cm-foldMarker': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '0.85em',
+    height: '1.4em',
+    padding: '0',
+  },
+  '.cm-foldMarker svg': {
+    display: 'block',
+    width: '0.85em',
+    height: '0.85em',
+    flexShrink: '0',
+  },
   '.cm-cursor, .cm-dropCursor': {
     borderLeftWidth: '2px',
     marginLeft: '0',

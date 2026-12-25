@@ -39,7 +39,6 @@ const props = withDefaults(
     problem: ProblemWorkbenchProblem
     stacked?: boolean
     submitting?: boolean
-    submitLabel?: string
     submitDisabled?: boolean
     showSolution?: boolean
     hidePublishedStatus?: boolean
@@ -617,18 +616,18 @@ function importSampleInput(input: string): void {
                 </span>
               </TooltipHint>
               <div class="flex-1" />
-              <TooltipHint :text="submitLabel || t('problems.detail.submit')">
+              <TooltipHint :text="t('problems.detail.submit')">
                 <span class="inline-flex">
                   <Button
                     size="sm"
                     class="px-2"
                     :disabled="submitDisabled || submitting"
-                    :aria-label="submitLabel || t('problems.detail.submit')"
+                    :aria-label="t('problems.detail.submit')"
                     @click="emit('submit')"
                   >
                     <Loader2 v-if="submitting" class="size-4 animate-spin" />
                     <Send v-else class="size-4" />
-                    <span class="toolbar-label">{{ submitLabel || t('problems.detail.submit') }}</span>
+                    <span class="toolbar-label">{{ t('problems.detail.submit') }}</span>
                   </Button>
                 </span>
               </TooltipHint>

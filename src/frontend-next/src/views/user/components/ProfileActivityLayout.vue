@@ -7,9 +7,8 @@ import type { UserActivityDay, UserPublicSummary } from '@/types'
 import ActivityHeatmap from './ActivityHeatmap.vue'
 
 const props = defineProps<{
-  summary: UserPublicSummary | null
+  summary: UserPublicSummary
   activity: UserActivityDay[]
-  showEmptyHeatmap?: boolean
 }>()
 const { t } = useI18n()
 
@@ -17,22 +16,22 @@ const statCards = computed(() => [
   {
     key: 'solved',
     label: t('userStats.solved'),
-    value: props.summary ? String(props.summary.solved_problems) : '—',
+    value: String(props.summary.solved_problems),
   },
   {
     key: 'submissions',
     label: t('userStats.submissions'),
-    value: props.summary ? String(props.summary.total_submissions) : '—',
+    value: String(props.summary.total_submissions),
   },
   {
     key: 'passRate',
     label: t('userStats.passRate'),
-    value: props.summary ? `${props.summary.pass_rate}%` : '—',
+    value: `${props.summary.pass_rate}%`,
   },
   {
     key: 'activeDays',
     label: t('userStats.activeDays'),
-    value: props.summary ? String(props.summary.active_days) : '—',
+    value: String(props.summary.active_days),
   },
 ])
 </script>
@@ -55,10 +54,7 @@ const statCards = computed(() => [
           <CardDescription>{{ t('userStats.activityHint') }}</CardDescription>
         </CardHeader>
         <CardContent class="flex flex-1 items-center px-5 pb-5">
-          <ActivityHeatmap v-if="activity.length || showEmptyHeatmap" :activity="activity" />
-          <p v-else class="mx-auto py-6 text-sm text-muted-foreground">
-            {{ t('userStats.noActivity') }}
-          </p>
+          <ActivityHeatmap :activity="activity" />
         </CardContent>
       </Card>
 

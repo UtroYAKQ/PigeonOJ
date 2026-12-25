@@ -1,21 +1,46 @@
 <script lang="ts">
-// A single observer for tables and lists rather than one observer per cell.
+// One observer reads geometry after layout; prop changes are coalesced into one frame.
 const measurements = new WeakMap<Element, () => void>()
+const pending = new Set<Element>()
 let observer: ResizeObserver | undefined
+let frame: number | undefined
+
+function scheduleMeasurement(el: Element): void {
+  pending.add(el)
+  if (frame !== undefined) return
+  frame = requestAnimationFrame(() => {
+    frame = undefined
+    const batch = [...pending]
+    pending.clear()
+    for (const target of batch) measurements.get(target)?.()
+  })
+}
 
 function observeText(el: HTMLElement, measure: () => void): void {
   measurements.set(el, measure)
   if (typeof ResizeObserver !== 'undefined') {
     observer ??= new ResizeObserver((entries) => {
-      for (const entry of entries) measurements.get(entry.target)?.()
+      for (const entry of entries) {
+        pending.delete(entry.target)
+        measurements.get(entry.target)?.()
+      }
     })
+    // The initial notification happens after layout, rather than each mounted cell
+    // forcing synchronous layout while Vue is still inserting siblings.
     observer.observe(el)
+  } else {
+    scheduleMeasurement(el)
   }
 }
 
 function unobserveText(el: HTMLElement): void {
+  pending.delete(el)
   measurements.delete(el)
   observer?.unobserve(el)
+  if (!pending.size && frame !== undefined) {
+    cancelAnimationFrame(frame)
+    frame = undefined
+  }
 }
 </script>
 
@@ -71,14 +96,16 @@ onMounted(() => {
     focusControl?.addEventListener('focus', showOnControlFocus)
     focusControl?.addEventListener('blur', hideOnControlBlur)
   }
-  measure()
 })
 onBeforeUnmount(() => {
   if (target.value) unobserveText(target.value)
   focusControl?.removeEventListener('focus', showOnControlFocus)
   focusControl?.removeEventListener('blur', hideOnControlBlur)
 })
-watch(() => [props.text, props.lines], measure, { flush: 'post' })
+watch(() => [props.text, props.lines], () => {
+  // Text/line changes can alter scrollWidth without changing the element box.
+  if (!inTable && target.value) scheduleMeasurement(target.value)
+}, { flush: 'post' })
 </script>
 
 <template>

@@ -1,7 +1,7 @@
 <script
   setup
   lang="ts"
-  generic="T extends Pick<ContestSummary, 'title' | 'status' | 'start_time' | 'end_time' | 'logo'> & Partial<Pick<ContestSummary, 'registered_count'>>"
+  generic="T extends Pick<ContestSummary, 'title' | 'status' | 'start_time' | 'end_time' | 'logo'> & { registered_count?: number | null }"
 >
 import { useI18n } from 'vue-i18n'
 import OverflowText from '@/components/common/OverflowText.vue'

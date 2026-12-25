@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { virtualHistory, type Attempt } from '@/api/virtual'
+import { virtualHistory, type Attempt, type VirtualHistoryItem } from '@/api/virtual'
 import { listMyContests } from '@/api/contests'
 import PaginatedCardGrid from '@/components/common/PaginatedCardGrid.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
@@ -34,7 +34,7 @@ const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isC
   usePagination()
 
 const mode = ref('official')
-const attempts = ref<Attempt[]>([])
+const attempts = ref<VirtualHistoryItem[]>([])
 function openAttempt(item: Attempt) {
   const base = item.team_id ? '/user/contests/team/' + item.team_id : '/user/contests/public'
   void router.push({ path: base + '/' + item.contest_id, query: { virtual: item.id } })

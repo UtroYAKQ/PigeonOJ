@@ -12,7 +12,7 @@ from app.models.contest import VirtualSession
 from app.schemas.contest import (
     AdminVirtualDetail, AdminVirtualParticipant, AdminVirtualSummary,
     BoardCell, BoardOut, BoardRow, ContestDetail, ContestProblemItemOut, ContestSubmissionItem,
-    VirtualPreview, VirtualState, VirtualSummary,
+    VirtualHistoryItem, VirtualPreview, VirtualState, VirtualSummary,
 )
 from app.schemas.judge import SubmissionCreatedResponse
 from app.services.contest.board import DEFAULT_PENALTY_FACTOR_MINUTES, _board_cache_key
@@ -139,13 +139,15 @@ class VirtualCases:
             user.id, page, size, keyword, site_admin=await self._is_site_admin(user),
         )
         now = utcnow()
-        teams = await self.role_service.active_team_ids(user.id, {tid for _, _, tid, _ in rows if tid})
+        teams = await self.role_service.active_team_ids(user.id, {tid for _, _, tid, _, _ in rows if tid})
         items = []
-        for session, title, team_id, logo in rows:
+        for session, title, team_id, logo, participants in rows:
             locked = team_id is not None and team_id not in teams
-            item = _summary(session, title, team_id, now, logo=None if locked else logo)
-            item.locked = locked
-            items.append(item)
+            summary = _summary(session, title, team_id, now, logo=None if locked else logo)
+            summary.locked = locked
+            items.append(VirtualHistoryItem(
+                **summary.model_dump(), registered_count=None if locked else participants,
+            ))
         return items, total
 
     async def _virtual_context(self, user, cid, *, now=None):

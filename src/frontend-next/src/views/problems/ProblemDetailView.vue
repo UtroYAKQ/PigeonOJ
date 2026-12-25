@@ -56,7 +56,8 @@ const homework = route.params.homeworkId
 const homeworkOpen = ref(false)
 const contestTest = ref(false)
 const contestReady = ref(false)
-const submitLabel = computed(() => {
+// 仅确认框区分提交场景；公共工作台的主按钮始终显示「提交代码」。
+const confirmationLabel = computed(() => {
   if (virtual) return t('problems.detail.submit')
   if (contestTest.value) return t('teams.hw.test')
   if (homework) return t('teams.hw.submit')
@@ -316,9 +317,9 @@ async function submit(): Promise<void> {
     body: { language: language.value, code: code.value },
   }
   const ok = await confirmDialog({
-    title: submitLabel.value,
+    title: confirmationLabel.value,
     content: target.testOnly ? t('teams.hw.testConfirm') : t('problems.detail.submitConfirm'),
-    positiveText: submitLabel.value,
+    positiveText: confirmationLabel.value,
     negativeText: t('action.cancel'),
   })
   if (!ok || disposed || submitting.value) return
@@ -438,7 +439,6 @@ onMounted(() => {
       v-model:self-test-input="selfTestInput"
       :problem="problem"
       :submitting="submitting"
-      :submit-label="submitLabel"
       :submit-disabled="!code.trim() || (isContestContext && !contestReady) || (!!homework && !homeworkOpen)"
       :self-testing="selfTesting"
       :self-test-result="selfTestResult"

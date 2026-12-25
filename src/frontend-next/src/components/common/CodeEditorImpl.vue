@@ -3,6 +3,12 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch
 import { useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
+// Optional editor fonts travel with the lazy editor chunk, not the app shell.
+import '@fontsource/fira-code/400.css'
+import '@fontsource/cascadia-code/400.css'
+import '@fontsource/source-code-pro/400.css'
+import '@fontsource/ibm-plex-mono/400.css'
+
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import {
   EditorView,
@@ -28,6 +34,7 @@ import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } fr
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 
 import { problemCompletionSource } from '@/editor/completions'
+import { createFoldMarker } from '@/editor/foldMarker'
 import {
   DEFAULT_EDITOR_FONT_FAMILY,
   DEFAULT_EDITOR_FONT_SIZE,
@@ -154,7 +161,7 @@ function syncAutoHeight(target: EditorView): void {
 
 const baseExtensions: Extension[] = [
   lineNumbers(),
-  foldGutter(),
+  foldGutter({ markerDOM: createFoldMarker }),
   highlightActiveLine(),
   highlightActiveLineGutter(),
   highlightSpecialChars(),

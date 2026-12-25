@@ -16,6 +16,7 @@ import ProblemTagFilter from '@/components/problem/ProblemTagFilter.vue'
 import { Input } from '@/components/ui/input'
 import { usePagination } from '@/composables/usePagination'
 import { useListQuery } from '@/composables/useListQuery'
+import { canPrefetch } from '@/router/prefetch'
 import { useUserStore } from '@/stores/user'
 import { message } from '@/utils/feedback'
 import { renderSolveMark } from '@/utils/solveMark'
@@ -66,16 +67,17 @@ function onToggleMine(value: boolean): void {
 }
 
 /**
- * 行悬停 / 聚焦时预取写题页与编辑器 chunk。
- * 点击后路由组件和 CodeMirror 都已命中浏览器缓存，避免「点开才开始下载」。
- * 每个题目只预取一次；模块缓存保证重复调用无副作用。
+ * 进入题库后才按行悬停 / 聚焦意图预取共用写题页与编辑器。
+ * 省流量 / 慢网不预取；失败允许下次意图重试，不影响正常导航。
  */
-const prefetchedProblems = new Set<string>()
-function prefetchProblem(row: ProblemSummary): void {
-  if (prefetchedProblems.has(row.id)) return
-  prefetchedProblems.add(row.id)
-  void import('@/views/problems/ProblemDetailView.vue')
-  void import('@/components/common/CodeEditorImpl.vue')
+let prefetchedProblem = false
+function prefetchProblem(): void {
+  if (prefetchedProblem || !canPrefetch()) return
+  prefetchedProblem = true
+  void Promise.all([
+    import('@/views/problems/ProblemDetailView.vue'),
+    import('@/components/common/CodeEditorImpl.vue'),
+  ]).catch(() => { prefetchedProblem = false })
 }
 
 const isManager = computed(() => userStore.isAdmin)

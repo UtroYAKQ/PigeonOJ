@@ -6,6 +6,7 @@ import OverflowText from '@/components/common/OverflowText.vue'
  */
 import { computed, inject, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Loader2 } from '@lucide/vue'
 
 import {
   Card,
@@ -14,14 +15,13 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import ProfileActivityLayout from './components/ProfileActivityLayout.vue'
+import ProfileStatRing from './components/ProfileStatRing.vue'
 import type { UserStats } from '@/types'
 
 const { t } = useI18n()
 
 const stats = inject<Ref<UserStats | null>>('userStats', ref(null))
-
-const summary = computed(() => stats.value?.summary ?? null)
-const activity = computed(() => stats.value?.activity ?? [])
+const loading = inject<Ref<boolean>>('userStatsLoading', ref(false))
 const tagStats = computed(() => (stats.value?.tag_stats ?? []).slice(0, 5))
 const languageStats = computed(() => stats.value?.language_stats ?? [])
 
@@ -48,12 +48,12 @@ const tagSegments = computed(() => {
   })
 })
 
-const tagPieStyle = computed(() => {
-  if (!tagSegments.value.length) return { background: 'var(--muted)' }
+const tagGradient = computed(() => {
+  if (!tagTotal.value) return ''
   const stops = tagSegments.value
     .map((segment) => `${segment.color} ${segment.start}% ${segment.end}%`)
     .join(', ')
-  return { background: `conic-gradient(${stops})` }
+  return `conic-gradient(${stops})`
 })
 
 const languageSegments = computed(() => {
@@ -78,40 +78,27 @@ const languageTotal = computed(() =>
   languageStats.value.reduce((sum, item) => sum + item.count, 0),
 )
 
-const languagePieStyle = computed(() => {
-  if (!languageSegments.value.length) return { background: 'var(--muted)' }
+const languageGradient = computed(() => {
+  if (!languageTotal.value) return ''
   const stops = languageSegments.value
     .map((segment) => `${segment.color} ${segment.start}% ${segment.end}%`)
     .join(', ')
-  return { background: `conic-gradient(${stops})` }
+  return `conic-gradient(${stops})`
 })
 
 </script>
 
 <template>
-  <ProfileActivityLayout :summary="summary" :activity="activity">
+  <div v-if="loading && !stats" class="grid flex-1 place-items-center py-16">
+    <Loader2 class="size-5 animate-spin text-muted-foreground" />
+  </div>
+  <ProfileActivityLayout v-else-if="stats" :summary="stats.summary" :activity="stats.activity">
     <Card class="flex min-h-0 flex-col">
       <CardHeader class="p-5 pb-3">
         <CardTitle class="text-sm">{{ t('userStats.tagStats') }}</CardTitle>
       </CardHeader>
       <CardContent class="flex min-h-0 flex-1 items-center gap-4 px-5 pb-5 pt-0">
-        <div
-          v-if="tagSegments.length"
-          class="relative size-28 shrink-0 rounded-full"
-          :style="tagPieStyle"
-        >
-          <div class="absolute inset-[26%] rounded-full bg-card" />
-          <div class="absolute inset-0 grid place-items-center text-center">
-            <div>
-              <p class="text-lg font-semibold leading-none tabular-nums">
-                {{ tagTotal }}
-              </p>
-              <p class="mt-0.5 text-[10px] text-muted-foreground">
-                {{ t('userStats.total') }}
-              </p>
-            </div>
-          </div>
-        </div>
+        <ProfileStatRing :total="tagTotal" :gradient="tagGradient" />
         <ul v-if="tagSegments.length" class="min-w-0 flex-1 space-y-2">
           <li
             v-for="segment in tagSegments"
@@ -144,19 +131,7 @@ const languagePieStyle = computed(() => {
         <CardTitle class="text-sm">{{ t('userStats.languageStats') }}</CardTitle>
       </CardHeader>
       <CardContent class="flex min-h-0 flex-1 items-center gap-4 px-5 pb-5 pt-0">
-        <div v-if="languageSegments.length" class="relative size-28 shrink-0 rounded-full" :style="languagePieStyle">
-          <div class="absolute inset-[26%] rounded-full bg-card" />
-          <div class="absolute inset-0 grid place-items-center text-center">
-            <div>
-              <p class="text-lg font-semibold leading-none tabular-nums">
-                {{ languageTotal }}
-              </p>
-              <p class="mt-0.5 text-[10px] text-muted-foreground">
-                {{ t('userStats.total') }}
-              </p>
-            </div>
-          </div>
-        </div>
+        <ProfileStatRing :total="languageTotal" :gradient="languageGradient" />
         <ul v-if="languageSegments.length" class="min-w-0 flex-1 space-y-2">
           <li
             v-for="segment in languageSegments"
@@ -184,4 +159,5 @@ const languagePieStyle = computed(() => {
       </CardContent>
     </Card>
   </ProfileActivityLayout>
+  <p v-else class="py-6 text-center text-sm text-muted-foreground">{{ t('common.loadFailed') }}</p>
 </template>

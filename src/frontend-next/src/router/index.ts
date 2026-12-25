@@ -35,24 +35,4 @@ export function refreshDocumentTitle() {
   setDocumentTitle(router.currentRoute.value.meta)
 }
 
-export function warmRouteChunks() {
-  const run = () => {
-    void import('@/views/problems/ProblemListView.vue')
-    void import('@/views/problems/ProblemDetailView.vue')
-    void import('@/views/problems/ProblemSubmissionDetailView.vue')
-    void import('@/views/contests/ContestListView.vue')
-    void import('@/views/contests/ContestDetailView.vue')
-    void import('@/views/problemsets/ProblemSetListView.vue')
-    void import('@/views/problemsets/ProblemSetDetailView.vue')
-    void import('@/views/community/PlazaView.vue')
-    void import('@/views/user/ProfileView.vue')
-    void import('@/components/common/CodeEditorImpl.vue')
-  }
-  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-    ;(window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(run, { timeout: 3000 })
-  } else {
-    globalThis.setTimeout(run, 1200)
-  }
-}
-
 export default router

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { avatarImageUrl, siteImageUrl } from './image'
+import { avatarImageUrl, siteImageSrcset, siteImageUrl } from './image'
 
 const SITE_URL = '/api/v1/files/users/abc/avatar/def'
 
@@ -16,8 +16,19 @@ describe('siteImageUrl', () => {
   it('外链、已带 query 与空值不改写', () => {
     expect(siteImageUrl('https://cdn.example.com/a.png', 96)).toBe('https://cdn.example.com/a.png')
     expect(siteImageUrl(`${SITE_URL}?w=192`, 96)).toBe(`${SITE_URL}?w=192`)
+    expect(siteImageUrl(`${SITE_URL}#frame`, 96)).toBe(`${SITE_URL}#frame`)
     expect(siteImageUrl(null, 96)).toBe('')
     expect(siteImageUrl('', 96)).toBe('')
+  })
+})
+
+describe('siteImageSrcset', () => {
+  it('only emits existing backend width tiers for unsigned site-managed images', () => {
+    expect(siteImageSrcset(SITE_URL)).toBe([384, 640, 960, 1280].map(width => `${SITE_URL}?w=${width} ${width}w`).join(', '))
+    expect(siteImageSrcset('https://cdn.example.com/banner.png')).toBeUndefined()
+    expect(siteImageSrcset(`${SITE_URL}?w=192`)).toBeUndefined()
+    expect(siteImageSrcset(`${SITE_URL}#frame`)).toBeUndefined()
+    expect(siteImageSrcset(null)).toBeUndefined()
   })
 })
 

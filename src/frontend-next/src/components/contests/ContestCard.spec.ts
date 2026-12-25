@@ -1,7 +1,7 @@
 import { createApp, h } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { Attempt } from '@/api/virtual'
+import type { Attempt, VirtualHistoryItem } from '@/api/virtual'
 import { i18n } from '@/i18n'
 import ContestCard from './ContestCard.vue'
 
@@ -33,8 +33,8 @@ describe('ContestCard', () => {
     }
   })
 
-  it('accepts a virtual attempt unchanged without inventing a registration count', () => {
-    const attempt: Attempt = {
+  it('renders the true room participant count in the usual card location', () => {
+    const attempt: VirtualHistoryItem = {
       id: 'virtual-attempt',
       contest_id: 'contest',
       title: '虚拟参赛卡片',
@@ -44,6 +44,7 @@ describe('ContestCard', () => {
       finished_at: null,
       status: 'running',
       running: true,
+      registered_count: 2,
     }
     const host = document.createElement('div')
     const open = vi.fn()
@@ -55,11 +56,37 @@ describe('ContestCard', () => {
       const status = host.querySelector('h3')?.nextElementSibling
       expect(status?.textContent).toContain('进行中')
       expect(status?.querySelector('[aria-hidden="true"]')).toBeNull()
-      expect(host.textContent).not.toContain('人报名')
+      expect(host.textContent).toContain('2 人报名')
+      const count = [...host.querySelectorAll('span')].find(element => element.textContent === '2 人报名')
+      expect(count?.previousElementSibling?.getAttribute('aria-hidden')).toBe('true')
+      expect(count?.parentElement?.nextElementSibling?.classList.contains('border-t')).toBe(true)
       host
         .querySelector('[role="button"]')
         ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
       expect(open).toHaveBeenCalledWith(attempt)
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it.each([undefined, null])('does not invent a participant count when unavailable (%s)', (count) => {
+    const attempt: Attempt | VirtualHistoryItem = {
+      id: 'virtual-attempt',
+      contest_id: 'contest',
+      title: '虚拟参赛卡片',
+      team_id: null,
+      start_time,
+      end_time,
+      finished_at: null,
+      status: 'finished',
+      running: false,
+      ...(count === null ? { registered_count: null } : {}),
+    }
+    const host = document.createElement('div')
+    const app = createApp({ render: () => h(ContestCard, { contest: attempt }) }).use(i18n)
+    app.mount(host)
+    try {
+      expect(host.textContent).not.toContain('人报名')
     } finally {
       app.unmount()
     }

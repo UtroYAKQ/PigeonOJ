@@ -20,6 +20,7 @@ from app.enums import SubmissionStatus
 from app.models.user import User
 from app.schemas.contest import (
     VirtualCreate,
+    VirtualHistoryItem,
     VirtualPreview,
     VirtualState,
     VirtualSummary,
@@ -51,14 +52,14 @@ from app.utils.response import ApiResponse, ok
 router = APIRouter(prefix="/contests", tags=["contests"])
 
 
-@router.get("/me/virtual-sessions", response_model=ApiResponse[PaginatedResponse[VirtualSummary]])
+@router.get("/me/virtual-sessions", response_model=ApiResponse[PaginatedResponse[VirtualHistoryItem]])
 async def virtual_history(
     service: ContestServiceDep,
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
     keyword: str = Query("", max_length=128),
     user: User = Depends(get_current_user),
-) -> ApiResponse[PaginatedResponse[VirtualSummary]]:
+) -> ApiResponse[PaginatedResponse[VirtualHistoryItem]]:
     rows, total = await service.virtual_history(user, page, size, keyword)
     return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=size))
 

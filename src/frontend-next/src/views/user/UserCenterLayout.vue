@@ -73,19 +73,24 @@ function readCachedFollows(userId: string): FollowCounts | null {
 
 const stats = ref<UserStats | null>(readCachedStats(userStore.user?.id ?? ''))
 const follows = ref<FollowCounts | null>(readCachedFollows(userStore.user?.id ?? ''))
+const statsLoading = ref(!stats.value)
 provide('userStats', stats)
+provide('userStatsLoading', statsLoading)
 let statsRequest = 0
 async function refreshStats() {
   const request = ++statsRequest
   const userId = userStore.user?.id
   if (!userId) return
+  statsLoading.value = true
   try {
     const data = await getMyStats()
     if (request !== statsRequest || userId !== userStore.user?.id) return
     statsCache = { userId, data }
     stats.value = data
   } catch {
-    // 统计接口失败时，左栏与主页热力图都降级为空态
+    // 首次拉取失败不伪造零值；后台刷新失败保留已经加载的数据。
+  } finally {
+    if (request === statsRequest && userId === userStore.user?.id) statsLoading.value = false
   }
 }
 provide('refreshStats', refreshStats)

@@ -22,7 +22,7 @@ vi.mock('@/components/problem/ProblemWorkbench.vue', () => ({
     emits: ['submit'],
     setup: (props, { emit }) => () => h('button', {
       disabled: props.submitDisabled, onClick: () => emit('submit'),
-    }, '验题提交'),
+    }, '提交代码'),
   }),
 }))
 vi.mock('@/components/problem/MySubmissionsDialog.vue', () => ({ default: { render: () => null } }))

@@ -64,6 +64,12 @@ class VirtualRepository:
         await self.db.flush()
         await self.enroll(session, session.user_id, session.created_at)
 
+    @staticmethod
+    def _participant_count():
+        return select(func.count()).select_from(VirtualParticipant).where(
+            VirtualParticipant.session_id == VirtualSession.id
+        ).correlate(VirtualSession).scalar_subquery()
+
     async def history(self, uid, page, size, keyword, *, site_admin: bool):
         query = self._mine(uid).add_columns(Contest.title, Contest.team_id, Contest.logo).join(
             Contest, Contest.id == VirtualSession.contest_id
@@ -71,15 +77,16 @@ class VirtualRepository:
         if keyword:
             query = query.where(Contest.title.ilike(f"%{keyword}%"))
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))
-        rows = await self.db.execute(query.order_by(VirtualSession.start_time.desc())
-                                     .limit(size).offset((page - 1) * size))
+        rows = await self.db.execute(
+            query.add_columns(self._participant_count())
+            .order_by(VirtualSession.start_time.desc(), VirtualSession.id)
+            .limit(size).offset((page - 1) * size)
+        )
         return rows.all(), total
 
     @staticmethod
     def _admin_rows():
-        participants = select(func.count()).select_from(VirtualParticipant).where(
-            VirtualParticipant.session_id == VirtualSession.id
-        ).correlate(VirtualSession).scalar_subquery()
+        participants = VirtualRepository._participant_count()
         submissions = select(func.count()).select_from(Submission).where(
             Submission.virtual_session_id == VirtualSession.id
         ).correlate(VirtualSession).scalar_subquery()

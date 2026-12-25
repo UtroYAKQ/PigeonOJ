@@ -42,6 +42,12 @@ describe('public profile activity', () => {
       expect(host.querySelector(activeCell)).toBeNull()
       expect(host.textContent).toContain('题海星图')
       expect(host.textContent).not.toContain('还没有提交记录')
+      const rings = [...host.querySelectorAll<HTMLElement>('[data-slot="profile-stat-ring"]')]
+      expect(rings).toHaveLength(2)
+      for (const ring of rings) {
+        expect(ring.querySelector('.tabular-nums')?.textContent).toBe('0')
+        expect(ring.style.background).toBe('var(--muted)')
+      }
     } finally {
       app.unmount()
     }
@@ -69,13 +75,14 @@ describe('public profile activity', () => {
     }
   })
 
-  it('leaves the owner layout default empty state unchanged', () => {
+  it('uses the uncolored date grid by default in the shared layout for loaded zero stats', () => {
     const host = document.createElement('div')
     const app = createApp(ProfileActivityLayout, { summary: zero, activity: [] }).use(i18n)
     app.mount(host)
     try {
-      expect(host.textContent).toContain('还没有提交记录')
-      expect(host.querySelector(cell)).toBeNull()
+      expect(host.textContent).not.toContain('还没有提交记录')
+      expect(host.querySelectorAll(cell).length).toBeGreaterThan(360)
+      expect(host.querySelector(activeCell)).toBeNull()
     } finally {
       app.unmount()
     }

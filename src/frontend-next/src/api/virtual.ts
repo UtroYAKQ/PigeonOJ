@@ -26,6 +26,10 @@ export interface Attempt {
   running: boolean
 }
 
+export interface VirtualHistoryItem extends Attempt {
+  registered_count: number | null
+}
+
 export interface AdminVirtualSummary extends Attempt {
   creator_id: string
   creator_nickname: string
@@ -97,7 +101,7 @@ export function virtualLocation(session: Pick<Attempt, 'team_id' | 'contest_id' 
 }
 
 export function virtualHistory(query: { page: number; size: number; keyword: string }) {
-  return apiRequest<PageResult<Attempt>>('GET', '/contests/me/virtual-sessions' + buildQuery(query))
+  return apiRequest<PageResult<VirtualHistoryItem>>('GET', '/contests/me/virtual-sessions' + buildQuery(query))
 }
 
 export function virtualApi(cid: string, sid = '') {

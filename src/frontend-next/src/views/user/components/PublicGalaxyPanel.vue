@@ -6,6 +6,7 @@ import { Loader2 } from '@lucide/vue'
 import { getUserPublicActivity } from '@/api/users'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import ProfileActivityLayout from './ProfileActivityLayout.vue'
+import ProfileStatRing from './ProfileStatRing.vue'
 import type { UserPublicActivity } from '@/types'
 
 const props = defineProps<{ userId: string }>()
@@ -60,26 +61,18 @@ const charts = computed(() => {
     v-else-if="data"
     :summary="data.summary"
     :activity="data.activity"
-    show-empty-heatmap
   >
     <Card v-for="chart in charts" :key="chart.title" class="flex min-h-0 flex-col">
       <CardHeader class="p-5 pb-3">
         <CardTitle class="text-sm">{{ chart.title }}</CardTitle>
       </CardHeader>
       <CardContent class="flex min-h-0 flex-1 items-center gap-4 px-5 pb-5 pt-0">
-        <div
-          class="relative size-24 shrink-0 rounded-full sm:size-28"
-          :style="{
-            background: chart.total
-              ? `conic-gradient(${chart.color} ${chart.count / chart.total * 100}%, var(--muted) 0)`
-              : 'var(--muted)',
-          }"
-        >
-          <div class="absolute inset-[23%] grid place-content-center rounded-full bg-card text-center">
-            <span class="text-base font-semibold tabular-nums">{{ chart.total }}</span>
-            <span class="text-[10px] text-muted-foreground">{{ t('userStats.total') }}</span>
-          </div>
-        </div>
+        <ProfileStatRing
+          :total="chart.total"
+          :gradient="chart.total
+            ? `conic-gradient(${chart.color} ${chart.count / chart.total * 100}%, var(--muted) 0)`
+            : ''"
+        />
         <ul class="min-w-0 flex-1 space-y-2">
           <li
             v-for="(label, index) in chart.labels"

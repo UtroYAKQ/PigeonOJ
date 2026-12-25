@@ -1814,6 +1814,7 @@ async def test_virtual_contest(client, admin_headers, user_headers, rule):
     entry = history.json()["data"]["items"][0]
     assert entry["id"] == sid
     assert entry["logo"] == logo
+    assert entry["registered_count"] == 1
     if logo:
         async with SessionLocal() as db:
             contest = await db.get(Contest, uuid_mod.UUID(cid))
@@ -1891,7 +1892,10 @@ async def test_virtual_team_access_and_concurrent_start(client, user_headers, ad
             assert response.json()["code"] == 0
         for suffix in ("", "/virtual-sessions"):
             listing = await client.get("/api/v1/contests/me" + suffix, headers=user_headers)
-            assert listing.json()["data"]["items"][0]["locked"] is locked
+            entry = listing.json()["data"]["items"][0]
+            assert entry["locked"] is locked
+            if suffix:
+                assert entry["registered_count"] == (None if locked else 1)
     assert (await client.get(f"{root}/{sid}", headers=user_headers)).json()["code"] == 2003
     assert (await client.get(record_path, headers=user_headers)).json()["code"] == 2003
     detail = await client.get(f"/api/v1/teams/{tid}/contests/{cid}", headers=user_headers)
@@ -1946,6 +1950,23 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
         assert (await client.post(path + "/join", headers=admin_headers)).json()["code"] == 0
     waiting = await state(user_headers)
     assert waiting["detail"]["registered_count"] == 2
+    # History uses the room members, not the original contest's formal registrations.
+    history = "/api/v1/contests/me/virtual-sessions"
+    joined_history = (await client.get(history, headers=user_headers)).json()["data"]
+    assert joined_history["total"] == 2
+    by_id = {item["id"]: item["registered_count"] for item in joined_history["items"]}
+    assert by_id[sid] == 2
+    assert sum(by_id.values()) == 3
+    page_two = (await client.get(history, headers=user_headers, params={
+        "page": 2, "size": 1,
+    })).json()["data"]
+    assert page_two["total"] == 2 and len(page_two["items"]) == 1
+    assert page_two["items"][0]["id"] == sid and page_two["items"][0]["registered_count"] == 2
+    member_history = (await client.get(history, headers=admin_headers)).json()["data"]
+    assert member_history["total"] == 1
+    assert member_history["items"][0]["id"] == sid and member_history["items"][0]["registered_count"] == 2
+    formal_detail = (await client.get(f"/api/v1/contests/{cid}", headers=user_headers)).json()["data"]
+    assert formal_detail["registered_count"] == 0
     assert waiting["joined"] and not waiting["detail"]["can_submit"]
     assert not waiting["detail"]["problems"] and not waiting["rows"]
     before_start = await state(user_headers, **light)
@@ -2006,12 +2027,17 @@ async def test_shared_virtual_schedule_and_privacy(client, admin_headers, user_h
     outsider = {"Authorization": f"Bearer {await api_login(client, 'virtual-outsider@example.test', 'Pass@123')}"}
     outside = await state(outsider)
     assert outside["detail"]["submissions_scope"] == "denied" and not outside["records"]
+    outside_history = (await client.get(history, headers=outsider)).json()["data"]
+    assert outside_history["total"] == 0 and not outside_history["items"]
     assert (await client.get(f"{path}/submissions/{record}", headers=outsider)).json()["code"] == 3001
     assert (await client.post(path + "/join", headers=outsider)).json()["code"] == 3002
 
     # A completed room grants no permission over records in another room, even for the same original.
     other_session = (await create(start + timedelta(hours=4)))["data"]["id"]
     other_path = f"{root}/{other_session}"
+    all_history = (await client.get(history, headers=user_headers)).json()["data"]
+    counts = {item["id"]: item["registered_count"] for item in all_history["items"]}
+    assert counts[sid] == 2 and counts[other_session] == 1
     assert (await client.get(f"{other_path}/submissions/{record}", headers=user_headers)).json()["code"] == 3001
     async with SessionLocal() as db:
         session = await db.get(VirtualSession, uuid_mod.UUID(other_session))

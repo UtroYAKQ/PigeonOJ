@@ -22,9 +22,11 @@ import { Card } from '@/components/ui/card'
 import BrandMark from '@/layout/BrandMark.vue'
 import HomeCarousel from '@/views/home/HomeCarousel.vue'
 import { useAppStore } from '@/stores/app'
+import { useRouteIntentPrefetch } from '@/router/prefetch'
 import type { SiteBanner } from '@/types'
 
 const router = useRouter()
+const prefetch = useRouteIntentPrefetch(router)
 const { t } = useI18n()
 const appStore = useAppStore()
 
@@ -38,25 +40,25 @@ const cards = [
   {
     titleKey: 'nav.problems',
     descKey: 'home.problems',
-    to: '/problems',
+    to: '/problems/list',
     icon: Library,
     tone: 'primary',
   },
   {
     titleKey: 'nav.problemSets',
     descKey: 'home.problemSets',
-    to: '/problem-sets',
+    to: '/problem-sets/list',
     icon: Files,
     tone: 'info',
   },
   {
     titleKey: 'nav.contests',
     descKey: 'home.contests',
-    to: '/contests',
+    to: '/contests/list',
     icon: Trophy,
     tone: 'warning',
   },
-  { titleKey: 'nav.teams', descKey: 'home.teams', to: '/teams', icon: Users, tone: 'success' },
+  { titleKey: 'nav.teams', descKey: 'home.teams', to: '/teams/mine', icon: Users, tone: 'success' },
 ] as const
 
 const TIP_COUNT = 10
@@ -108,7 +110,13 @@ function openBanner(banner: SiteBanner): void {
             >
               {{ t('home.intro') }}
             </h2>
-            <Button class="mt-8" @click="router.push('/problems')">
+            <Button
+              class="mt-8"
+              @pointerenter="prefetch.hover('/problems/list', $event)"
+              @pointerleave="prefetch.cancel()"
+              @focus="prefetch.focus('/problems/list', $event)"
+              @click="router.push('/problems/list')"
+            >
               {{ t('home.explore') }}
               <ArrowRight class="size-4" />
             </Button>
@@ -145,6 +153,9 @@ function openBanner(banner: SiteBanner): void {
           <button
             type="button"
             class="flex h-full w-full items-center gap-4 px-5 py-5 text-left sm:px-6"
+            @pointerenter="prefetch.hover(card.to, $event)"
+            @pointerleave="prefetch.cancel()"
+            @focus="prefetch.focus(card.to, $event)"
             @click="router.push(card.to)"
           >
             <span

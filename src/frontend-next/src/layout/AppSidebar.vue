@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useRouteIntentPrefetch } from '@/router/prefetch'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 
@@ -46,6 +47,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const prefetch = useRouteIntentPrefetch(router)
 const { t } = useI18n()
 const appStore = useAppStore()
 const userStore = useUserStore()
@@ -121,6 +123,9 @@ async function logout(): Promise<void> {
                 : 'border-transparent text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground'
             "
             :aria-current="active === item.key ? 'page' : undefined"
+            @pointerenter="area === 'front' && item.to && prefetch.hover(item.to, $event)"
+            @pointerleave="prefetch.cancel()"
+            @focus="area === 'front' && item.to && prefetch.focus(item.to, $event)"
             @click="select(item.key)"
           >
             <component

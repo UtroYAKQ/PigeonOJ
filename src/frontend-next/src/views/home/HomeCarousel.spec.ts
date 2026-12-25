@@ -116,6 +116,48 @@ describe('HomeCarousel', () => {
     unmount()
   })
 
+  it('当前海报优先，其解码完成后才低优先级预取相邻图', async () => {
+    const items = banners(3).map((banner, index) => ({
+      ...banner, image: `/api/v1/files/blobs/public/banner${index}`,
+    }))
+    const { host, unmount } = mountCarousel(items)
+    try {
+      const first = host.querySelector('img')!
+      expect(host.querySelectorAll('img')).toHaveLength(1)
+      expect(first.getAttribute('fetchpriority')).toBe('high')
+      expect(first.getAttribute('srcset')).toContain('?w=640 640w')
+      let finishDecode!: () => void
+      Object.defineProperty(first, 'decode', { value: () => new Promise<void>(resolve => { finishDecode = resolve }) })
+      first.dispatchEvent(new Event('load'))
+      await nextTick()
+      expect(host.querySelectorAll('img')).toHaveLength(1)
+      finishDecode()
+      await Promise.resolve()
+      await nextTick()
+      expect(host.querySelectorAll('img').length).toBeGreaterThanOrEqual(2)
+      for (const image of host.querySelectorAll('img')) {
+        expect(image.getAttribute('fetchpriority')).toBe('low')
+      }
+      expect(host.querySelectorAll('button[aria-current="true"]')).toHaveLength(1)
+      expect(host.querySelector('button[aria-current="true"]')?.classList.contains('size-8')).toBe(true)
+      expect(host.querySelector('button[aria-current="true"] span')?.classList.contains('size-1.5')).toBe(true)
+    } finally { unmount() }
+  })
+
+  it('当前图失败仍可预取下一张并保留切换操作', async () => {
+    const { host, unmount } = mountCarousel(banners(3))
+    try {
+      const first = host.querySelector('img')!
+      first.dispatchEvent(new Event('error'))
+      await nextTick()
+      expect(host.querySelectorAll('img').length).toBeGreaterThanOrEqual(2)
+      const dots = host.querySelectorAll<HTMLButtonElement>('button[aria-label^="home.slideIndex"]')
+      dots[1]?.click()
+      await nextTick()
+      expect(visibleTitle(host)).toBe('banner-1')
+    } finally { unmount() }
+  })
+
   it('自动轮播会按间隔切换到下一张', async () => {
     const { host, unmount } = mountCarousel(banners(3))
     expect(visibleTitle(host)).toBe('banner-0')

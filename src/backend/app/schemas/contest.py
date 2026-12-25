@@ -353,6 +353,11 @@ class VirtualSummary(BaseModel):
     status: ContestStatus
 
 
+class VirtualHistoryItem(VirtualSummary):
+    # Current membership is room-specific; a locked history record reveals no count.
+    registered_count: int | None
+
+
 class AdminVirtualSummary(VirtualSummary):
     creator_id: uuid.UUID
     creator_nickname: str

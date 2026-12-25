@@ -4,7 +4,7 @@ import { useIntervalFn, useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import type { SiteBanner } from '@/types'
-import { siteImageUrl } from '@/utils/image'
+import { siteImageSrcset, siteImageUrl } from '@/utils/image'
 
 const props = withDefaults(defineProps<{ banners: SiteBanner[]; interval?: number }>(), {
   interval: 5000,
@@ -36,8 +36,10 @@ function restart(): void {
 }
 
 watch(
-  () => props.banners.length,
-  (length) => {
+  () => props.banners.map((banner) => banner.image),
+  (images, previous) => {
+    if (previous && images.length === previous.length && images.every((image, index) => image === previous[index])) return
+    const length = images.length
     current.value = 0
     loaded.value.clear()
     if (length > 1) resume()
@@ -49,15 +51,23 @@ watch(
 /** 首屏只解码必要海报；切过的图保持挂载，切回不会闪空白 */
 function shouldLoad(index: number): boolean {
   if (loaded.value.has(index) || index === current.value) return true
-  if (count.value <= 1) return false
+  if (count.value <= 1 || !loaded.value.has(current.value)) return false
   if (isNarrow.value) return index === (current.value + 1) % count.value
   if (count.value <= 2) return true
   const diff = Math.abs(index - current.value)
   return diff === 1 || diff === count.value - 1
 }
 
-function markLoaded(index: number): void {
-  loaded.value.add(index)
+async function markLoaded(index: number, event: Event): Promise<void> {
+  const image = event.currentTarget as HTMLImageElement
+  const imageUrl = props.banners[index]?.image
+  // Let the main image finish decoding before neighbours start competing for resources.
+  if (event.type === 'load' && typeof image.decode === 'function') {
+    try { await image.decode() } catch { /* still settle decoder errors */ }
+  }
+  if (image.isConnected && imageUrl === props.banners[index]?.image) {
+    loaded.value.add(index)
+  }
 }
 
 function select(index: number): void {
@@ -87,11 +97,16 @@ function select(index: number): void {
           >
             <img
               v-if="shouldLoad(index)"
-              :src="siteImageUrl(banner.image, isNarrow ? 960 : 1280)"
+              :key="banner.image"
+              :srcset="siteImageSrcset(banner.image)"
+              sizes="(min-width: 1024px) min(1280px, calc(66.667vw - 43px)), (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)"
+              :src="siteImageUrl(banner.image, isNarrow ? 640 : 1280)"
+              :fetchpriority="index === current && !loaded.has(index) ? 'high' : 'low'"
               :alt="banner.title"
               class="h-full w-full object-contain lg:object-cover"
               decoding="async"
-              @load="markLoaded(index)"
+              @load="markLoaded(index, $event)"
+              @error="markLoaded(index, $event)"
             />
             <div
               v-if="banner.title"
@@ -105,16 +120,22 @@ function select(index: number): void {
     </template>
 
     <template v-if="count > 1">
-      <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-center">
         <button
           v-for="(_, index) in banners"
           :key="`dot-${index}`"
           type="button"
-          class="size-1.5 rounded-full transition-all"
-          :class="index === current ? 'w-4 bg-white' : 'bg-white/50 hover:bg-white/80'"
+          class="group/dot pointer-events-auto grid size-8 shrink-0 place-items-center rounded-full"
+          :aria-current="index === current ? 'true' : undefined"
           :aria-label="t('home.slideIndex', { index: index + 1 })"
           @click.stop="select(index)"
-        />
+        >
+          <span
+            aria-hidden="true"
+            class="size-1.5 rounded-full transition-all"
+            :class="index === current ? 'w-4 bg-white' : 'bg-white/50 group-hover/dot:bg-white/80'"
+          />
+        </button>
       </div>
     </template>
   </div>
