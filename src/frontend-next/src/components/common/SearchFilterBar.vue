@@ -11,12 +11,10 @@ withDefaults(
     placeholder?: string
     searchWidth?: string
     showSearch?: boolean
-    /** 宽屏搜索框从 searchWidth 起占满本行剩余空间，默认固定宽度 */
-    fill?: boolean
     /** Keep the search input and small actions on one row, including on mobile. */
     inline?: boolean
   }>(),
-  { searchWidth: '260px', showSearch: true, fill: false },
+  { searchWidth: '260px', showSearch: true },
 )
 
 const emit = defineEmits<{
@@ -42,12 +40,10 @@ function clear(): void {
   <div class="flex items-center gap-2" :class="{ 'flex-wrap': !inline }">
     <div
       v-if="showSearch"
-      class="relative w-full"
+      class="relative w-full max-w-full"
       :class="
         inline
-          ? 'min-w-0 flex-1'
-          : fill
-          ? 'shrink-0 sm:grow sm:basis-[min(100%,var(--sf-search-w))]'
+          ? 'min-w-0 flex-1 sm:flex-initial sm:w-[var(--sf-search-w)]'
           : 'shrink-0 sm:w-[var(--sf-search-w)]'
       "
       :style="{ '--sf-search-w': searchWidth }"
@@ -76,7 +72,7 @@ function clear(): void {
     <Button v-if="showSearch" size="toolbar" @click="$emit('search')">
       {{ t('action.search') }}
     </Button>
-    <div v-if="!inline" class="flex-1" />
+    <div class="flex-1" :class="{ 'hidden sm:block': inline }" />
     <slot name="actions" />
   </div>
 </template>

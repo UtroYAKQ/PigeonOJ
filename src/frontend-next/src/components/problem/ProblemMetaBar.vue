@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Loader2, NotebookPen } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 import ToneBadge from '@/components/common/ToneBadge.vue'
+import { TONE_TEXT_CLASSES } from '@/components/common/tone'
 import { Button } from '@/components/ui/button'
 import { problemStatusLabelKey, problemStatusTone } from '@/constants/problemStatus'
 import type { ProblemMetadata } from '@/types'
@@ -108,14 +109,15 @@ function toggleTags(): void {
             <Button
               variant="ghost"
               size="xs"
-              class="px-1.5"
-              :class="bookmarked ? 'text-primary' : 'text-muted-foreground'"
+              class="px-1.5 text-muted-foreground"
               :disabled="bookmarking"
-              :aria-label="bookmarked ? t('problems.detail.bookmarked') : t('problems.detail.bookmark')"
+              :aria-label="t('wrongBook.title')"
+              :aria-pressed="Boolean(bookmarked)"
+              :aria-busy="Boolean(bookmarking)"
               @click="emit('toggle-bookmark')"
             >
-              <Loader2 v-if="bookmarking" class="size-3.5 animate-spin" />
-              <NotebookPen v-else class="size-3.5" />
+              <Loader2 v-if="bookmarking" class="size-3.5 animate-spin" aria-hidden="true" />
+              <NotebookPen v-else class="size-3.5" :class="bookmarked ? TONE_TEXT_CLASSES.primary : undefined" aria-hidden="true" />
             </Button>
           </span>
         </TooltipHint>
