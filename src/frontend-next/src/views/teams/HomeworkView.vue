@@ -149,8 +149,8 @@ watch(
   { immediate: true },
 )
 
-function openProblem(problemId: string): void {
-  void router.push(`${contextBase.value}/problems/${problemId}`)
+function problemHref(problemId: string): string {
+  return router.resolve(`${contextBase.value}/problems/${problemId}`).href
 }
 
 function openAttempt(attempt: HomeworkAttempt): void {
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
             value="problems"
             :class="tabClass('problems', 'flex min-h-0 flex-col')"
           >
-            <HomeworkProblemsPanel :task="task" :mine="mine" :now="nowTick" @open="openProblem" />
+            <HomeworkProblemsPanel :task="task" :mine="mine" :now="nowTick" :problem-href="problemHref" />
           </TabsContent>
 
           <TabsContent

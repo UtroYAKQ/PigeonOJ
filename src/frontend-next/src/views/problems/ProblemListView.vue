@@ -281,7 +281,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
       :page-size="pageSize"
       :page-sizes="[20, 50, 100]"
       :empty-text="t('problems.list.empty')"
-      :row-click="(row: ProblemSummary) => router.push(`/problems/${row.id}`)"
+      :row-href="(row: ProblemSummary) => router.resolve(`/problems/${row.id}`).href"
       :row-hover="prefetchProblem"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"

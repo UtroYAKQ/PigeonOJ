@@ -13,9 +13,8 @@ const props = defineProps<{
   task: HomeworkDetail
   mine?: Progress
   now: number
+  problemHref: (problemId: string) => string | undefined
 }>()
-
-const emit = defineEmits<{ open: [problemId: string] }>()
 
 const { t } = useI18n()
 
@@ -80,7 +79,7 @@ const columns = computed<AppTableColumn<HomeworkProblem>[]>(() => [
       <ColumnLineList
         :columns="columns"
         :items="task.problems"
-        :row-click="(item) => emit('open', item.id)"
+        :row-href="(item: HomeworkProblem) => problemHref(item.id)"
         :empty-text="t('common.noData')"
       />
     </template>

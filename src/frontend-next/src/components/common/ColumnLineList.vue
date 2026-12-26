@@ -38,6 +38,8 @@ const props = withDefaults(
     emptyText?: string
     skeletonCount?: number
     rowClick?: (row: any) => void
+    /** 题目入口：title 列使用真实链接，在新标签页打开，整行保留相同操作。 */
+    rowHref?: (row: any) => string | undefined
     rowDisabled?: (row: any) => boolean
     /** 行悬停 / 聚焦：预取详情页资源等轻量动作，不改变点击语义 */
     rowHover?: (row: any) => void
@@ -99,15 +101,40 @@ function onToggleAll(value: boolean | 'indeterminate'): void {
   toggleAll(value === true)
 }
 
+function hrefOf(row: any): string | undefined {
+  return props.rowDisabled?.(row) ? undefined : props.rowHref?.(row)
+}
+
 function canOpen(row: any): boolean {
-  return !!props.rowClick && !props.rowDisabled?.(row)
+  return !props.rowDisabled?.(row) && (!!props.rowClick || !!hrefOf(row))
+}
+
+function activateRow(event: MouseEvent | KeyboardEvent, row: any): void {
+  if (hrefOf(row)) {
+    // Reuse the row's real anchor during the user's gesture, rather than
+    // router navigation or an asynchronous popup. Its click won't bubble.
+    const element = event.currentTarget as HTMLElement
+    element.querySelector<HTMLAnchorElement>('a[data-row-link]')?.click()
+  } else {
+    props.rowClick?.(row)
+  }
+}
+
+function onRowClick(event: MouseEvent, row: any): void {
+  if (!canOpen(row)) return
+  if (hrefOf(row) && event.defaultPrevented) return
+  if (hrefOf(row) && event.target instanceof Element) {
+    const control = event.target.closest('a,button,input,select,textarea,[role="button"],[role="link"],[contenteditable="true"]')
+    if (control && control !== event.currentTarget) return
+  }
+  activateRow(event, row)
 }
 
 function onRowKeydown(event: KeyboardEvent, row: any): void {
   if (!canOpen(row) || event.target !== event.currentTarget) return
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
-  props.rowClick?.(row)
+  activateRow(event, row)
 }
 
 function renderCell(column: AppTableColumn<any>, row: any, index: number) {
@@ -191,9 +218,9 @@ function alignClass(column: AppTableColumn<any>): string {
               v-for="(item, index) in items"
               :key="keyOf(item, index)"
               :class="[canOpen(item) ? 'cursor-pointer' : '', rowClass?.(item)]"
-              :role="canOpen(item) ? 'button' : undefined"
+              :role="hrefOf(item) ? 'link' : canOpen(item) ? 'button' : undefined"
               :tabindex="canOpen(item) ? 0 : undefined"
-              @click="canOpen(item) && rowClick?.(item)"
+              @click="onRowClick($event, item)"
               @mouseenter="rowHover?.(item)"
               @focus="rowHover?.(item)"
               @keydown="onRowKeydown($event, item)"
@@ -215,7 +242,20 @@ function alignClass(column: AppTableColumn<any>): string {
                   alignClass(column),
                 ]"
               >
-                <VNodeContent :node="renderCell(column, item, index)" />
+                <a
+                  v-if="column.key === 'title' && hrefOf(item)"
+                  :href="hrefOf(item)"
+                  target="_blank"
+                  rel="noopener"
+                  data-row-link
+                  class="no-underline"
+                  @click.stop
+                  @auxclick.stop
+                  @focus="rowHover?.(item)"
+                >
+                  <VNodeContent :node="renderCell(column, item, index)" />
+                </a>
+                <VNodeContent v-else :node="renderCell(column, item, index)" />
               </TableCell>
             </TableRow>
           </template>

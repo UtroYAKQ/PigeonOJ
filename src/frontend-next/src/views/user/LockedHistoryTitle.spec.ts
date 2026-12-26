@@ -81,6 +81,7 @@ it('shows locked historical titles, opens confirmation on row/title/keyboard and
     expect(locked!.getAttribute('role')).toBe('button')
     expect(old!.getAttribute('tabindex')).toBe('0')
     expect(locked!.querySelector('td button')).toBeNull()
+    expect(locked!.querySelector('td a')).toBeNull()
     expect(locked!.querySelectorAll('td')).toHaveLength(5)
 
     let cancel!: (value: boolean) => void
@@ -120,8 +121,15 @@ it('shows locked historical titles, opens confirmation on row/title/keyboard and
     await vi.waitFor(() => expect(host.querySelectorAll('tbody tr')).toHaveLength(2))
     expect(router.currentRoute.value.path).toBe('/user/wrong-book')
     expect(host.textContent).not.toContain(snapshot)
+    const titleLink = accessible!.querySelector<HTMLAnchorElement>('td a')!
+    expect(titleLink.getAttribute('href')).toBe('/user/wrong-book/p3')
+    expect(titleLink.target).toBe('_blank')
+    expect(titleLink.rel).toBe('noopener')
+    const opened = vi.fn((event: MouseEvent) => event.preventDefault())
+    titleLink.addEventListener('click', opened)
     accessible!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/user/wrong-book/p3'))
+    expect(opened).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/user/wrong-book')
   } finally {
     cleanup()
   }
@@ -146,6 +154,7 @@ it('shows historic submission names and keeps only the own-result row navigation
       expect(title?.classList.contains('text-muted-foreground')).toBe(false)
     }
     expect(locked!.querySelector('td button')).toBeNull()
+    expect(locked!.querySelector('td a')).toBeNull()
     // Locked title itself is not a title link or keyboard button.
     locked!.querySelector<HTMLElement>('td span[data-state]')!.click()
     await nextTick()
@@ -155,10 +164,18 @@ it('shows historic submission names and keeps only the own-result row navigation
 
     await router.push('/user/submissions')
     await nextTick()
-    const problemTitle = accessible!.querySelector('td button')!
+    const problemTitle = accessible!.querySelector<HTMLAnchorElement>('td a')!
     expect(problemTitle.classList.contains('hover:underline')).toBe(false)
-    problemTitle.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/user/problems/p-s3'))
+    expect(problemTitle.getAttribute('href')).toBe('/user/problems/p-s3')
+    expect(problemTitle.target).toBe('_blank')
+    expect(problemTitle.rel).toBe('noopener')
+    const opened = vi.fn((event: MouseEvent) => event.preventDefault())
+    problemTitle.addEventListener('click', opened)
+    problemTitle.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(opened).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/user/submissions')
+    accessible!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/user/submissions/s3'))
   } finally {
     cleanup()
   }

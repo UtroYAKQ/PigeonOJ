@@ -9,7 +9,7 @@ vi.mock('@/components/common/InlineNotice.vue', () => ({
 }))
 vi.mock('@/components/common/ColumnLineList.vue', () => ({
   default: {
-    props: ['columns', 'items', 'emptyText'],
+    props: ['columns', 'items', 'emptyText', 'rowHref'],
     methods: {
       text(column: { key: string; cell?: (row: unknown) => unknown }, row: unknown) {
         const value = column.cell ? column.cell(row) : (row as Record<string, unknown>)[column.key]
@@ -17,7 +17,7 @@ vi.mock('@/components/common/ColumnLineList.vue', () => ({
       },
     },
     template:
-      '<div><div v-for="row in items" :key="row.problem_id"><div v-for="column in columns" :key="column.key" :data-key="column.key" :data-align="column.align">{{ text(column, row) }}</div></div></div>',
+      '<div><div v-for="row in items" :key="row.problem_id" :data-href="rowHref(row)"><div v-for="column in columns" :key="column.key" :data-key="column.key" :data-align="column.align">{{ text(column, row) }}</div></div></div>',
   },
 }))
 
@@ -59,7 +59,7 @@ const detail = {
 describe('ProblemsPanel', () => {
   it('shows 0/0 instead of a dash when nobody has submitted', () => {
     const host = document.createElement('div')
-    const app = createApp(ProblemsPanel, { detail })
+    const app = createApp(ProblemsPanel, { detail, problemHref: (id: string) => "/contests/c1/problems/" + id })
     document.body.append(host)
     app.mount(host)
     try {
@@ -67,6 +67,7 @@ describe('ProblemsPanel', () => {
         (node) => node.textContent,
       )
       expect(stats).toEqual(['0/0', '3/5'])
+      expect([...host.querySelectorAll('[data-href]')].map(el => el.getAttribute('data-href'))).toEqual(['/contests/c1/problems/empty', '/contests/c1/problems/used'])
       expect([...host.querySelectorAll('[data-key="stats"]')].every(el => el.getAttribute('data-align') === 'center')).toBe(true)
     } finally {
       app.unmount()
@@ -78,9 +79,11 @@ describe('ProblemsPanel', () => {
     const shared = { ...detail, rule_type: rule, status: 'running' as const }
     const original = document.createElement('div')
     const virtual = document.createElement('div')
-    const first = createApp(ProblemsPanel, { detail: shared })
+    const problemHref = (id: string) => "/contests/c1/problems/" + id
+    const first = createApp(ProblemsPanel, { detail: shared, problemHref })
     const second = createApp(ProblemsPanel, {
       detail: shared,
+      problemHref,
       virtual: true,
       active: true,
       teamId: 'team',

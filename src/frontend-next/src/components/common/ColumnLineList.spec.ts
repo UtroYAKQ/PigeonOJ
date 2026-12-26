@@ -153,3 +153,54 @@ it('gives compact headers and cells matching gutters without taking space from l
   }
   app.unmount()
 })
+
+
+it('uses one real new-tab link per openable problem row and keeps non-link actions', () => {
+  const host = document.createElement('div')
+  const fallback = vi.fn()
+  const opened = vi.fn()
+  const nestedAction = vi.fn()
+  const app = createApp({ render: () => h(ColumnLineList, {
+    columns: [
+      { key: 'title', title: 'Title' },
+      { key: 'status', title: 'Status' },
+      { key: 'action', title: 'Action', cell: () => h('button', { onClick: nestedAction }, 'Action') },
+    ],
+    items: [
+      { title: 'Available', status: 'Solved', href: '/problems/p1' },
+      { title: 'Locked', status: 'Locked', href: '/problems/p2', disabled: true },
+      { title: 'Draft', status: 'Draft' },
+    ],
+    rowHref: (row) => row.href,
+    rowDisabled: (row) => row.disabled,
+    rowClick: fallback,
+  }) }).use(i18n)
+  app.mount(host)
+  try {
+    const [available, locked, draft] = [...host.querySelectorAll<HTMLTableRowElement>('tbody tr')]
+    const link = available!.querySelector<HTMLAnchorElement>('a')!
+    link.addEventListener('click', (event) => { event.preventDefault(); opened(event) })
+    expect(link.getAttribute('href')).toBe('/problems/p1')
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toBe('noopener')
+    expect(available!.getAttribute('role')).toBe('link')
+    expect(available!.tabIndex).toBe(0)
+    expect(locked!.querySelector('a')).toBeNull()
+    expect(locked!.hasAttribute('tabindex')).toBe(false)
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect(opened.mock.calls[0]![0].ctrlKey).toBe(true)
+    available!.querySelector<HTMLElement>('td:nth-child(2)')!.click()
+    available!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    available!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    expect(opened).toHaveBeenCalledTimes(4)
+    available!.querySelector('button')!.click()
+    expect(nestedAction).toHaveBeenCalledOnce()
+    expect(opened).toHaveBeenCalledTimes(4)
+    locked!.click()
+    expect(fallback).not.toHaveBeenCalled()
+    expect(draft!.querySelector('a')).toBeNull()
+    draft!.click()
+    expect(fallback).toHaveBeenCalledOnce()
+  } finally { app.unmount() }
+})

@@ -17,12 +17,12 @@ const props = withDefaults(
     offset?: number
     loading?: boolean
     emptyText?: string
+    problemHref: (item: ProblemSetItem) => string | undefined
   }>(),
   { total: 0, page: 1, pageSize: 20, offset: 0, loading: false, emptyText: '' },
 )
 
 const emit = defineEmits<{
-  open: [item: ProblemSetItem]
   'update:page': [page: number]
   'update:pageSize': [pageSize: number]
 }>()
@@ -88,7 +88,7 @@ const columns = computed<AppTableColumn<ProblemSetItem>[]>(() => [
     :page-size="props.pageSize"
     :show-pager="true"
     :loading="props.loading"
-    :row-click="(item) => emit('open', item)"
+    :row-href="problemHref"
     :row-disabled="(item) => item.can_open === false"
     :empty-text="emptyText || t('problemSets.detail.empty')"
     @update:page="emit('update:page', $event)"

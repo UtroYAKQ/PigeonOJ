@@ -67,12 +67,13 @@ function onDraftChange(value: boolean): void {
   onSearch()
 }
 
-function openProblem(row: TeamProblemSummary): void {
-  if (draftOnly.value) {
-    void router.push(`/orgs/${props.orgId}/problems/${row.id}/edit/statement`)
-    return
-  }
-  void router.push(`/orgs/${props.orgId}/problems/${row.id}`)
+function problemHref(row: TeamProblemSummary): string | undefined {
+  if (draftOnly.value) return
+  return router.resolve(`/orgs/${props.orgId}/problems/${row.id}`).href
+}
+
+function openDraft(row: TeamProblemSummary): void {
+  if (draftOnly.value) void router.push(`/orgs/${props.orgId}/problems/${row.id}/edit/statement`)
 }
 
 function openCreate(): void {
@@ -210,7 +211,8 @@ onMounted(load)
       :page="page"
       :page-size="pageSize"
       :empty-text="t(draftOnly ? 'orgs.problems.draftsEmpty' : 'orgs.problems.empty')"
-      :row-click="openProblem"
+      :row-href="problemHref"
+      :row-click="draftOnly ? openDraft : undefined"
       @update:page="onPageChange"
     >
       <template #pager-left>

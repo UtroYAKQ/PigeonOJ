@@ -151,22 +151,17 @@ watch(
 )
 
 /** 题内跳转不跳出上下文：团队走团队题单，组织按题目归属走组织题库 / 题库 */
-function openProblem(item: ProblemSetItem): void {
+function problemHref(item: ProblemSetItem): string | undefined {
   if (!detail.value || item.can_open === false) return
-  if (orgId.value) {
-    const pid = item.problem_id
-    router.push(
-      item.org_id
-        ? `/orgs/${orgId.value}/problems/${pid}`
-        : `/problems/${pid}`,
-    )
-    return
-  }
-  router.push(
-    teamId.value
-      ? `/teams/${teamId.value}/sets/${detail.value.id}/problems/${item.problem_id}`
-      : `/problem-sets/${detail.value.id}/problems/${item.problem_id}`,
-  )
+  const pid = item.problem_id
+  const path = orgId.value
+    ? item.org_id
+      ? `/orgs/${orgId.value}/problems/${pid}`
+      : `/problems/${pid}`
+    : teamId.value
+      ? `/teams/${teamId.value}/sets/${detail.value.id}/problems/${pid}`
+      : `/problem-sets/${detail.value.id}/problems/${pid}`
+  return router.resolve(path).href
 }
 </script>
 
@@ -259,7 +254,7 @@ function openProblem(item: ProblemSetItem): void {
           :empty-text="t('problemSets.detail.empty')"
           @update:page="onProblemsPageChange"
           @update:page-size="onProblemsPageSizeChange"
-          @open="openProblem"
+          :problem-href="problemHref"
         />
       </TabsContent>
 

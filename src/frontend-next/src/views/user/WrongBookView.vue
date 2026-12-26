@@ -84,11 +84,13 @@ let active = true
 let lockedActionPending = false
 onBeforeUnmount(() => { active = false })
 
+function problemHref(row: BookmarkItem): string | undefined {
+  if (row.locked) return
+  return router.resolve(`/user/wrong-book/${row.id}`).href
+}
+
 async function openRow(row: BookmarkItem): Promise<void> {
-  if (!row.locked) {
-    void router.push(`/user/wrong-book/${row.id}`)
-    return
-  }
+  if (!row.locked) return
   if (lockedActionPending) return
   lockedActionPending = true
   try {
@@ -194,6 +196,7 @@ onMounted(load)
       :page-sizes="[20, 50, 100]"
       :empty-text="t('wrongBook.empty')"
       :row-key="(row: BookmarkItem) => row.id"
+      :row-href="problemHref"
       :row-click="openRow"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"

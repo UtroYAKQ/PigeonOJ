@@ -96,9 +96,9 @@ function navigate(view: string | number, record?: string) {
     query: { virtual: props.sid, view: view === 'home' ? undefined : String(view), record },
   })
 }
-function openProblem(id: string) {
-  if (detail.value?.can_submit) void router.push(virtualProblemPath(route.path, props.sid, id))
-  else if (detail.value?.status === 'finished') void router.push(route.path + '/problems/' + id)
+function problemHref(id: string): string | undefined {
+  if (detail.value?.can_submit) return router.resolve(virtualProblemPath(route.path, props.sid, id)).href
+  if (detail.value?.status === 'finished') return router.resolve(route.path + '/problems/' + id).href
 }
 function openRecords(id?: string) {
   navigate('submissions', id)
@@ -310,7 +310,7 @@ onBeforeUnmount(() => {
         virtual
         :detail="detail"
         active
-        @open="openProblem"
+        :problem-href="problemHref"
       />
       <StandingsPanel
         v-else-if="tab === 'board' && board"

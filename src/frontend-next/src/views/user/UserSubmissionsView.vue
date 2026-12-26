@@ -78,9 +78,9 @@ function openSubmission(row: UserRecentSubmission): void {
   void router.push(`/user/submissions/${row.id}`)
 }
 
-/** 题目名：进入个人中心的写题子路由，不跳题库 */
-function openProblem(row: UserRecentSubmission): void {
-  void router.push(`/user/problems/${row.problem_id}`)
+/** 题目名：保留个人中心写题上下文，在新标签页打开。 */
+function problemHref(row: UserRecentSubmission): string {
+  return router.resolve(`/user/problems/${row.problem_id}`).href
 }
 
 const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
@@ -90,15 +90,15 @@ const columns = computed<AppTableColumn<UserRecentSubmission>[]>(() => [
     title: t('userStats.problem'),
     cell: (row) =>
       row.locked ? h(LockedProblemTitle, { title: row.problem_title }) : h(
-        'button',
+        'a',
         {
-          type: 'button',
-          class: 'max-w-full whitespace-normal text-left font-medium',
+          href: problemHref(row),
+          target: '_blank',
+          rel: 'noopener',
+          class: 'inline-block max-w-full whitespace-normal text-left font-medium no-underline',
           onKeydown: (event: KeyboardEvent) => event.stopPropagation(),
-          onClick: (event: MouseEvent) => {
-            event.stopPropagation()
-            openProblem(row)
-          },
+          onClick: (event: MouseEvent) => event.stopPropagation(),
+          onAuxclick: (event: MouseEvent) => event.stopPropagation(),
         },
         [h(OverflowText, { text: row.problem_title ?? '', focusable: false })],
       ),

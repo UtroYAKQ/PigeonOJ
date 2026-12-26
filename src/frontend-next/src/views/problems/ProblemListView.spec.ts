@@ -3,7 +3,7 @@ import type { VNodeChild } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), resolve: (href: string) => ({ href }) }),
   useRoute: () => ({ path: '/problems/list', query: {} }),
 }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -42,10 +42,11 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
   const { h } = await import('vue')
   return {
     default: {
-      props: ['columns', 'data'],
+      props: ['columns', 'data', 'rowHref'],
       setup(props: {
         columns: Array<{ title: string; cell?: (row: unknown, index: number) => VNodeChild }>
         data: unknown[]
+        rowHref: (row: unknown) => string
       }) {
         return () =>
           h('div', [
@@ -60,7 +61,7 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
               props.data.map((row) =>
                 h(
                   'div',
-                  { class: 'row' },
+                  { class: 'row', 'data-href': props.rowHref(row) },
                   props.columns.map((column) =>
                     h('span', { class: 'cell' }, [column.cell?.(row, 0) ?? '']),
                   ),
@@ -119,6 +120,7 @@ describe('ProblemListView', () => {
     expect(labels).toContain('problems.list.solveSolved')
     expect(labels).toContain('problems.list.solveAttempted')
     expect(labels).toContain('problems.list.solveNever')
+    expect([...host.querySelectorAll('.row')].map((row) => row.getAttribute('data-href'))).toEqual(['/problems/1', '/problems/2', '/problems/3'])
 
     app.unmount()
     host.remove()

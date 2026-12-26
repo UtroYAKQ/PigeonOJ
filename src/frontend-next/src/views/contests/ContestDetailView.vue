@@ -151,8 +151,8 @@ function onTabChange(value: string | number): void {
   syncTabToUrl(next, true)
 }
 
-function openProblem(problemId: string): void {
-  void router.push(`${contextBase.value}/problems/${problemId}`)
+function problemHref(problemId: string): string {
+  return router.resolve(`${contextBase.value}/problems/${problemId}`).href
 }
 
 function goEdit(): void {
@@ -314,7 +314,7 @@ onBeforeUnmount(stopClock)
               :detail="detail"
               :team-id="teamId"
               :active="activeTab === 'problems'"
-              @open="openProblem"
+              :problem-href="problemHref"
             />
           </TabsContent>
 

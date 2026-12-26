@@ -13,6 +13,7 @@ import type { ContestDetail, ContestProblemItem } from '@/types'
 const props = withDefaults(
   defineProps<{
     detail: ContestDetail
+    problemHref: (problemId: string) => string | undefined
     /** 团队比赛上下文；非空时统计走团队端点 */
     teamId?: string | null
     /** 题目 tab 是否处于激活态：仅激活时轮询统计 */
@@ -21,10 +22,6 @@ const props = withDefaults(
   }>(),
   { teamId: null, active: false },
 )
-
-const emit = defineEmits<{
-  open: [problemId: string]
-}>()
 
 const { t } = useI18n()
 
@@ -41,10 +38,6 @@ watch(
     rows.value = value ?? []
   },
 )
-
-function openProblem(row: { problem_id: string }): void {
-  emit('open', row.problem_id)
-}
 
 /** 赛中逐题统计随提交变化；详情只在时间边界刷新，故题目 tab 单独轮询 */
 async function refreshStats(): Promise<void> {
@@ -153,7 +146,7 @@ const columns = computed<AppTableColumn<any>[]>(() => {
       v-else
       :columns="columns"
       :items="rows"
-      :row-click="openProblem"
+      :row-href="(row: ContestProblemItem) => problemHref(row.problem_id)"
       :empty-text="t('contests.list.problemsEmpty')"
     />
   </div>

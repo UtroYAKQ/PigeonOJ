@@ -59,8 +59,8 @@ function onPageChange(value: number): void {
   void load()
 }
 
-function openProblem(row: TeamProblemSummary): void {
-  void router.push(`/teams/${props.teamId}/problems/${row.id}`)
+function problemHref(row: TeamProblemSummary): string {
+  return router.resolve(`/teams/${props.teamId}/problems/${row.id}`).href
 }
 
 function openReference(): void {
@@ -167,7 +167,7 @@ onMounted(load)
       :page="page"
       :page-size="pageSize"
       :empty-text="t('teams.space.problemsEmpty')"
-      :row-click="openProblem"
+      :row-href="problemHref"
       @update:page="onPageChange"
     >
       <template #pager-left>
