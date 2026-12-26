@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { inbox } from '@/api/inbox'
+import { captureSession, requireCurrentSession, SessionChangedError } from '@/api/session'
 import { renderCommentMarkdown } from '@/utils/markdown'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 
@@ -10,75 +11,209 @@ const emit = defineEmits<{ loaded: [] }>()
 const { t } = useI18n()
 const host = ref<HTMLElement>()
 const html = computed(() => renderCommentMarkdown(props.content, props.count))
-const controller = new AbortController()
-const urls = new Map<number, Promise<string>>()
 const zoom = ref('')
-let observer: IntersectionObserver | undefined
+const retryDelays = [700, 2000]
 
-async function fetchUrl(index: number) {
-  const blob = await inbox.image(props.id, index, controller.signal)
-  controller.signal.throwIfAborted()
-  return URL.createObjectURL(blob)
+interface ImageBatch {
+  id: string
+  session: ReturnType<typeof captureSession>
+  controller: AbortController
+  urls: Map<number, Promise<string>>
+  allocated: Set<string>
+  visible: Set<HTMLImageElement>
+  loading: Set<HTMLImageElement>
+  failed: Set<HTMLImageElement>
+  observer?: IntersectionObserver
 }
-async function load(img: HTMLImageElement) {
-  if (img.dataset.loading) return
+let batch: ImageBatch | undefined
+
+function transient(error: unknown): boolean {
+  if (
+    error instanceof SessionChangedError ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+    return false
+  const status = (error as { httpStatus?: number } | null)?.httpStatus
+  // Network errors, timeouts, rate limits and server errors may recover. An
+  // authorization or missing-attachment error must not cause retry traffic.
+  return status === undefined || status === 408 || status === 429 || status >= 500
+}
+
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
+async function fetchUrl(current: ImageBatch, index: number): Promise<string> {
+  const signal = current.controller.signal
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    requireCurrentSession(current.session)
+    try {
+      const blob = await inbox.image(current.id, index, signal)
+      signal.throwIfAborted()
+      requireCurrentSession(current.session)
+      const src = URL.createObjectURL(blob)
+      current.allocated.add(src)
+      return src
+    } catch (error) {
+      if (signal.aborted || !transient(error) || attempt >= retryDelays.length) throw error
+      await delay(retryDelays[attempt]!, signal)
+    }
+  }
+}
+
+function isActive(current: ImageBatch, img: HTMLImageElement): boolean {
+  return (
+    batch === current && !current.controller.signal.aborted && Boolean(host.value?.contains(img))
+  )
+}
+
+async function load(img: HTMLImageElement, current = batch) {
+  if (!current || !isActive(current, img) || current.loading.has(img) || img.hasAttribute('src'))
+    return
   const index = Number(img.dataset.attachment)
   if (!Number.isInteger(index) || index < 0 || index >= props.count) return
-  img.dataset.loading = '1'
+  current.loading.add(img)
+  current.failed.delete(img)
+  let request = current.urls.get(index)
+  if (!request) {
+    request = fetchUrl(current, index)
+    current.urls.set(index, request)
+  }
   try {
-    let request = urls.get(index)
-    if (!request) {
-      request = fetchUrl(index)
-      urls.set(index, request)
-    }
     const src = await request
-    if (controller.signal.aborted) return
-    img.onload = () => emit('loaded')
-    img.src = src
+    if (!isActive(current, img)) return
+    requireCurrentSession(current.session)
+    img.onload = () => {
+      if (!isActive(current, img)) return
+      current.observer?.unobserve(img)
+      current.visible.delete(img)
+      current.failed.delete(img)
+      emit('loaded')
+    }
+    img.onerror = () => {
+      if (!isActive(current, img)) return
+      if (current.urls.get(index) === request) current.urls.delete(index)
+      img.onerror = null
+      img.onload = null
+      img.removeAttribute('src')
+      img.alt = t('inbox.retryImage')
+      // Invalid image bytes are not a transient network failure. Allow manual retry.
+      current.observer?.unobserve(img)
+      current.visible.delete(img)
+    }
     img.alt = t('inbox.zoom')
-  } catch {
-    urls.delete(index)
+    img.src = src
+  } catch (error) {
+    if (current.urls.get(index) === request) current.urls.delete(index)
+    if (!isActive(current, img)) return
     img.alt = t('inbox.retryImage')
+    if (transient(error)) current.failed.add(img)
+    else {
+      current.observer?.unobserve(img)
+      current.visible.delete(img)
+    }
   } finally {
-    delete img.dataset.loading
+    current.loading.delete(img)
   }
 }
 function activate(event: Event) {
   const img = event.target
-  if (!(img instanceof HTMLImageElement)) return
+  if (!(img instanceof HTMLImageElement) || img.dataset.attachment === undefined) return
   event.preventDefault()
-  if (img.src) zoom.value = img.src
+  if (img.hasAttribute('src')) zoom.value = img.src
   else void load(img)
 }
-onMounted(() => {
-  if (!props.count) return
+
+function disposeImages() {
+  const previous = batch
+  batch = undefined
+  zoom.value = ''
+  if (!previous) return
+  previous.observer?.disconnect()
+  previous.controller.abort()
+  for (const url of previous.allocated) URL.revokeObjectURL(url)
+}
+
+function observeImages() {
+  disposeImages()
+  if (!host.value || !props.count) return
+  let session: ReturnType<typeof captureSession>
+  try {
+    session = captureSession()
+  } catch {
+    return
+  }
+  const current: ImageBatch = {
+    id: props.id,
+    session,
+    controller: new AbortController(),
+    urls: new Map(),
+    allocated: new Set(),
+    visible: new Set(),
+    loading: new Set(),
+    failed: new Set(),
+  }
+  batch = current
   if (typeof IntersectionObserver !== 'undefined') {
-    observer = new IntersectionObserver(
+    current.observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries)
+        for (const entry of entries) {
+          const img = entry.target as HTMLImageElement
+          if (!isActive(current, img)) continue
           if (entry.isIntersecting) {
-            observer?.unobserve(entry.target)
-            void load(entry.target as HTMLImageElement)
-          }
+            current.visible.add(img)
+            void load(img, current)
+          } else current.visible.delete(img)
+        }
       },
       { rootMargin: '240px' },
     )
   }
-  host.value?.querySelectorAll<HTMLImageElement>('img[data-attachment]').forEach((img) => {
+  host.value.querySelectorAll<HTMLImageElement>('img[data-attachment]').forEach((img) => {
+    img.onload = null
+    img.onerror = null
+    img.removeAttribute('src')
+    img.alt = '🖼️'
     img.tabIndex = 0
     img.setAttribute('role', 'button')
-    if (observer) observer.observe(img)
-    else void load(img)
+    if (current.observer) current.observer.observe(img)
+    else {
+      current.visible.add(img)
+      void load(img, current)
+    }
   })
+}
+
+function onOnline() {
+  const current = batch
+  if (!current) return
+  for (const img of current.failed) {
+    if (current.visible.has(img)) void load(img, current)
+  }
+}
+
+onMounted(() => {
+  observeImages()
+  window.addEventListener('online', onOnline)
 })
+// v-html replaces attachment elements when message content changes. Observe
+// the actual new nodes, cancel old requests and never reuse another message's URL.
+watch([() => props.id, () => props.count, html], observeImages, { flush: 'post' })
 onBeforeUnmount(() => {
-  controller.abort()
-  observer?.disconnect()
-  for (const request of urls.values())
-    void request.then(
-      (url) => URL.revokeObjectURL(url),
-      () => {},
-    )
+  window.removeEventListener('online', onOnline)
+  disposeImages()
 })
 </script>
 <template>
@@ -111,6 +246,9 @@ onBeforeUnmount(() => {
   cursor: zoom-in;
   border-radius: 6px;
   vertical-align: middle;
+}
+.letter-body :deep(img:not([src])) {
+  min-width: 2rem;
 }
 .letter-body :deep(a) {
   text-decoration: underline;

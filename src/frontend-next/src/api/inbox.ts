@@ -107,7 +107,7 @@ export const inbox = {
   image: async (id: string, index: number, signal: AbortSignal) => {
     const response = await httpClient.get<Blob>(
       `/inbox/messages/${encodeURIComponent(id)}/images/${index}`,
-      { responseType: 'blob', signal },
+      { responseType: 'blob', signal, timeout: 60_000 },
     )
     return response.data
   },
