@@ -224,6 +224,21 @@ const solutionsHref = computed(() => {
 const code = ref('')
 const { restore: restoreDraft } = useCodeDraft({
   problemId: () => attempt ? attempt.sid + "." + attempt.pid : problemId.value,
+  cloud: () => {
+    if (attempt || !problem.value) return null
+    const team_id = String(route.params.teamId)
+    if (homework) return { context: 'homework', team_id, homework_id: String(route.params.homeworkId) }
+    if (personal.value) return { context: 'personal' }
+    switch (context.value) {
+      case 'orgs': return { context: 'orgs', org_id: orgId.value! }
+      case 'teams': return { context: 'teams', team_id }
+      case 'team-sets': return { context: 'team-sets', team_id, set_id: contextId.value }
+      case 'problem-sets': return { context: 'problem-sets', set_id: contextId.value }
+      case 'team-contests': return { context: 'team-contests', team_id, contest_id: contextId.value }
+      case 'contests': return { context: 'contests', contest_id: contextId.value }
+      default: return { context: 'problems' }
+    }
+  },
   code,
   language,
 })

@@ -65,6 +65,7 @@ from app.services.contest.team import TeamContestCases
 from app.services.problem.team import TeamProblemCases
 from app.services.team.homework import HomeworkCases
 from app.services.problem_set.team import TeamProblemSetCases
+from app.services.user.code_drafts import CodeDraftService
 from app.services.user import AuthService, UserEntryService, UserService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
@@ -345,6 +346,26 @@ def get_contest_team_cases(
 
 
 ContestTeamCasesDep = Annotated[TeamContestCases, Depends(get_contest_team_cases)]
+
+
+def get_code_draft_service(
+    db: SessionDep,
+    problems: ProblemServiceDep,
+    personal: UserEntryServiceDep,
+    organizations: OrgServiceDep,
+    teams: ProblemTeamCasesDep,
+    problem_sets: ProblemSetServiceDep,
+    team_sets: SetTeamCasesDep,
+    contests: ContestServiceDep,
+    team_contests: ContestTeamCasesDep,
+    homework: HomeworkCasesDep,
+) -> CodeDraftService:
+    return CodeDraftService(db, problems=problems, personal=personal, organizations=organizations,
+        teams=teams, problem_sets=problem_sets, team_sets=team_sets, contests=contests,
+        team_contests=team_contests, homework=homework)
+
+
+CodeDraftServiceDep = Annotated[CodeDraftService, Depends(get_code_draft_service)]
 
 
 def get_community_service(

@@ -39,6 +39,7 @@ const confirming = ref(false)
 // 验题代码本地草稿 + 语言偏好：按「用户+题目+语言」持久化，切换 / 刷新不丢
 const { restore: restoreDraft } = useCodeDraft({
   problemId: () => invite.value?.problem_id ?? '',
+  cloud: () => invite.value ? { context: 'verify-invite', inviteToken: token.value } : null,
   code,
   language,
 })

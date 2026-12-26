@@ -4,6 +4,8 @@ export default {
     language: '语言',
     localeZh: '中文',
     localeEn: '英语',
+    draftStorageFailed: '代码草稿未能可靠保存在本机，请在离开前手动保留代码。',
+    draftSyncFailed: '代码草稿同步失败，请检查网络或手动保留代码。',
     networkError: '网络异常，请稍后重试',
     badResponse: '服务响应异常（HTTP {status}）',
     searchMenu: '搜索菜单',

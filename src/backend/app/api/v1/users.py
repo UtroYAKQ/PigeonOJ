@@ -6,11 +6,13 @@ API 路径保持不变（docs/contracts.md §4.6）。
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from app.api.deps import (
     AuthServiceDep,
+    CodeDraftServiceDep,
     CommunityServiceDep,
     UserEntryServiceDep,
     UserServiceDep,
@@ -21,6 +23,7 @@ from app.api.deps import (
     get_optional_user,
 )
 from app.models.user import User
+from app.schemas.code_draft import DraftContext, DraftLanguage, DraftOut, DraftWrite
 from app.schemas.community import PlazaPostSummary, SolutionSummary
 from app.schemas.problem import ProblemDetail
 from app.schemas.user import (
@@ -54,6 +57,29 @@ _users = APIRouter(prefix="/users", tags=["users"])
 
 def _client_meta(request: Request) -> tuple[str | None, str | None]:
     return resolve_client_ip(request), request.headers.get("user-agent")
+
+
+@_users.get("/me/code-drafts/{problem_id}/{language}", response_model=ApiResponse[DraftOut | None])
+async def get_code_draft(
+    problem_id: uuid.UUID, language: DraftLanguage, context: Annotated[DraftContext, Query()],
+    service: CodeDraftServiceDep, response: Response,
+    user: User = Depends(get_current_user),
+    invite: str | None = Header(None, alias="X-Verification-Invite", max_length=512),
+) -> ApiResponse[DraftOut | None]:
+    response.headers["Cache-Control"] = "private, no-store"
+    return ok(await service.get(user, problem_id, language, context, invite))
+
+
+@_users.put("/me/code-drafts/{problem_id}/{language}", response_model=ApiResponse[DraftOut])
+async def put_code_draft(
+    problem_id: uuid.UUID, language: DraftLanguage, context: Annotated[DraftContext, Query()],
+    body: DraftWrite, service: CodeDraftServiceDep, response: Response,
+    user: User = Depends(get_current_user),
+    invite: str | None = Header(None, alias="X-Verification-Invite", max_length=512),
+    if_absent: bool = Header(False, alias="X-Draft-If-Absent"),
+) -> ApiResponse[DraftOut]:
+    response.headers["Cache-Control"] = "private, no-store"
+    return ok(await service.put(user, problem_id, language, body.code, context, invite, if_absent=if_absent))
 
 
 # ---- 认证 ----

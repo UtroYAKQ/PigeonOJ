@@ -51,6 +51,7 @@ const language = ref<ProblemLanguage>(readPreferredLanguage())
 // 验题代码本地草稿 + 语言偏好：按「用户+题目+语言」持久化，切换 / 刷新 / 提交后不丢
 const { restore: restoreDraft } = useCodeDraft({
   problemId: () => problemId,
+  cloud: () => ({ context: 'verify' }),
   code,
   language,
 })

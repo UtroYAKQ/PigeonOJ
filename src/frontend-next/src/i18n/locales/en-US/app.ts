@@ -4,6 +4,8 @@ export default {
     language: 'Language',
     localeZh: 'Chinese',
     localeEn: 'English',
+    draftStorageFailed: 'The draft could not be safely saved on this device. Please copy your code before leaving.',
+    draftSyncFailed: 'Code draft could not sync. Check your connection or save a copy manually.',
     networkError: 'Network error. Please try again later.',
     badResponse: 'Invalid server response (HTTP {status})',
     perPage: 'Per page',
