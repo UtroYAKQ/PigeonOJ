@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { XIcon } from '@lucide/vue'
+import { DialogClose } from 'reka-ui'
+import { Button } from '@/components/ui/button'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -45,7 +48,16 @@ function choose(item: CommandItem): void {
 
 <template>
   <CommandDialog v-model:open="open">
-    <CommandInput :placeholder="t('app.searchMenuPlaceholder')" />
+    <CommandInput :placeholder="t('app.searchMenuPlaceholder')">
+      <template #trailing>
+        <DialogClose as-child>
+          <Button variant="ghost" size="icon-sm" class="ml-2">
+            <XIcon />
+            <span class="sr-only">Close</span>
+          </Button>
+        </DialogClose>
+      </template>
+    </CommandInput>
     <CommandList>
       <CommandEmpty>{{ t('app.noMatchingMenu') }}</CommandEmpty>
       <CommandGroup v-for="group in grouped" :key="group.group" :heading="group.group">
