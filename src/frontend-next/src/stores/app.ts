@@ -4,7 +4,6 @@ import { applyTheme } from '@/utils/theme'
 import { applyFavicon } from '@/utils/favicon'
 import type { SiteConfig } from '@/types'
 
-const COLLAPSE_STORAGE_KEY = 'pigeonoj.sider.collapsed'
 const THEME_STORAGE_KEY = 'pigeonoj.theme'
 export const THEME_SYNC_STORAGE_KEY = 'pigeonoj.theme.sync'
 const ANONYMOUS_THEME_KEY = 'pigeonoj.theme.anonymous'
@@ -74,14 +73,6 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   announcement: '',
 }
 
-function readBool(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
-
 function readStoredTheme(): string | null {
   try {
     return localStorage.getItem(THEME_STORAGE_KEY)
@@ -102,13 +93,12 @@ function initialTheme(): ThemeMode {
 }
 
 /**
- * 应用壳 store：侧栏折叠态、主题模式与公开站点配置。
- * 折叠态与显式选择的主题持久化到 localStorage；主题同时驱动 html.dark（Tailwind / CodeMirror / CSS 变量）。
+ * 应用壳 store：主题模式与公开站点配置。
+ * 显式选择的主题持久化到 localStorage；主题同时驱动 html.dark（Tailwind / CodeMirror / CSS 变量）。
  * 站点配置来自 GET /site-config：未显式选择主题时应用站点默认主题，名称/Logo/ICP/注册开关驱动壳层展示。
  */
 export const useAppStore = defineStore('app', {
   state: () => ({
-    collapsed: readBool(COLLAPSE_STORAGE_KEY),
     themeMode: initialTheme(),
     themeOwner: undefined as string | null | undefined,
     themeUpdatedAt: undefined as string | undefined,
@@ -142,18 +132,6 @@ export const useAppStore = defineStore('app', {
       } catch {
         /* 拉取失败保持默认值 */
       }
-    },
-    toggleCollapsed() {
-      this.collapsed = !this.collapsed
-      try {
-        localStorage.setItem(COLLAPSE_STORAGE_KEY, this.collapsed ? '1' : '0')
-      } catch {
-        /* 忽略 */
-      }
-    },
-    setCollapsed(value: boolean) {
-      if (this.collapsed === value) return
-      this.toggleCollapsed()
     },
     setTheme(mode: ThemeMode, owner: string | null = null, updatedAt?: string): ThemeMode {
       const shared = readSharedTheme()

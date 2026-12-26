@@ -11,9 +11,10 @@ import router from './router'
 import { bindTabSession } from '@/api/session'
 import { useUserStore } from '@/stores/user'
 
+// 恢复语言会通知导航标题监听器读取站点名，需先注册 Pinia。
+const pinia = createPinia()
+const application = createApp(App).use(pinia)
 void restoreLocale().then(() => {
-  const pinia = createPinia()
-  const application = createApp(App).use(pinia)
   const user = useUserStore(pinia)
   bindTabSession(user.token, () => {
     // Keep stale private content inaccessible while the browser reloads.

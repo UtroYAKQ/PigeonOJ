@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import OverflowText from '@/components/common/OverflowText.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
 import {
   CommandDialog,
@@ -48,6 +49,8 @@ function choose(item: CommandItem): void {
 
 <template>
   <CommandDialog v-model:open="open">
+    <DialogTitle class="sr-only">{{ t('app.searchMenu') }}</DialogTitle>
+    <DialogDescription class="sr-only">{{ t('app.commandHint') }}</DialogDescription>
     <CommandInput :placeholder="t('app.searchMenuPlaceholder')">
       <template #trailing>
         <DialogClose as-child>

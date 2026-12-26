@@ -14,7 +14,7 @@ import OverflowText from '@/components/common/OverflowText.vue'
 import BreadcrumbAncestors from './BreadcrumbAncestors.vue'
 import type { NavigationCrumb } from '@/router/navigationCrumbs'
 
-const props = defineProps<{ items: NavigationCrumb[]; hideDesktopSingle?: boolean }>()
+const props = defineProps<{ items: NavigationCrumb[] }>()
 const { t } = useI18n()
 const current = computed(() => props.items.at(-1))
 const parent = computed(() =>
@@ -38,7 +38,6 @@ const desktopItems = computed(() =>
     v-if="current"
     :aria-label="t('breadcrumb.navigation')"
     class="min-w-0 flex-1"
-    :class="hideDesktopSingle && items.length === 1 ? 'lg:hidden' : ''"
   >
     <BreadcrumbList class="hidden min-w-0 flex-nowrap gap-1 sm:flex sm:gap-1.5">
       <template v-for="(item, index) in desktopItems" :key="item.key">

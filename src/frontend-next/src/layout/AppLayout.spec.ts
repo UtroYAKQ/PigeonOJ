@@ -28,38 +28,14 @@ vi.mock('@/layout/icons', () => ({ resolveIcon: () => null }))
 vi.mock('@/layout/LocaleMenu.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/layout/ThemeToggle.vue', () => ({ default: { template: '<div />' } }))
 
-vi.mock('@/layout/AppSidebar.vue', () => ({
-  default: {
-    props: ['groups', 'area', 'active', 'mobile'],
-    emits: ['select', 'close', 'back'],
-    setup(
-      props: { groups: Array<{ items: Array<{ key: string; label: string }> }> },
-      { emit }: { emit: (event: string, ...args: unknown[]) => void },
-    ) {
-      return () =>
-        h(
-          'div',
-          props.groups.flatMap((group) =>
-            group.items.map((item) =>
-              h(
-                'button',
-                { 'data-nav': item.key, onClick: () => emit('select', item.key) },
-                item.label,
-              ),
-            ),
-          ),
-        )
-    },
-  },
-}))
-
 vi.mock('@/layout/CommandPalette.vue', () => ({
   default: {
     props: ['items', 'open'],
-    setup(props: { items: Array<{ key: string; run: () => void }> }) {
+    setup(props: { open: boolean; items: Array<{ key: string; run: () => void }> }) {
       return () =>
         h(
           'div',
+          { 'data-palette': String(props.open) },
           props.items.map((item) =>
             h('button', { 'data-command': item.key, onClick: () => item.run() }),
           ),
@@ -68,22 +44,22 @@ vi.mock('@/layout/CommandPalette.vue', () => ({
   },
 }))
 
-vi.mock('@/components/ui/sheet', () => ({
-  Sheet: { template: '<div><slot /></div>' },
-  SheetContent: { template: '<div><slot /></div>' },
-  SheetDescription: { template: '<span />' },
-  SheetTitle: { template: '<span />' },
-}))
 vi.mock('@/components/ui/tooltip', () => ({ TooltipHint: { template: '<div><slot /></div>' } }))
 
 vi.mock('@/stores/app', () => ({
-  useAppStore: () => ({ siteConfig: { icp: '' }, siteName: 'PigeonOJ' }),
+  useAppStore: () => ({ siteConfig: { icp: '', logo: '' }, siteName: 'PigeonOJ' }),
 }))
 vi.mock('@/stores/user', () => ({
   useUserStore: () => ({ isAdmin: true, isLoggedIn: true, user: null }),
 }))
 
 import AppLayout from './AppLayout.vue'
+
+function findEntry(drawer: HTMLElement, label: string) {
+  return Array.from(drawer.querySelectorAll<HTMLButtonElement>('nav button')).find(
+    (entry) => entry.textContent === label,
+  )
+}
 
 function mountLayout() {
   const host = document.createElement('div')
@@ -99,8 +75,17 @@ function mountLayout() {
     }),
   )
   app.mount(host)
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="app.expandRail"]')!
   return {
     host,
+    trigger,
+    async openNav() {
+      trigger.click()
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-slot="sheet-content"] nav')).not.toBeNull(),
+      )
+      return document.querySelector<HTMLElement>('[data-slot="sheet-content"]')!
+    },
     unmount: () => {
       app.unmount()
       host.remove()
@@ -116,48 +101,59 @@ describe('AppLayout', () => {
     localStorage.clear()
   })
 
-  it('keeps rail preference in this tab across reload, ignoring shared storage', async () => {
-    const key = 'pigeonoj.console-rail-collapsed'
-    const match = vi
-      .spyOn(window, 'matchMedia')
-      .mockReturnValue({ matches: true } as MediaQueryList)
-    localStorage.setItem(key, 'true')
-    let view = mountLayout()
+  it('按需从左侧打开单个抽屉，忽略旧的常驻侧栏设置，重复选择当前页也会收起', async () => {
+    sessionStorage.setItem('pigeonoj.console-rail-collapsed', 'false')
+    const view = mountLayout()
     try {
-      expect(view.host.querySelector('aside')?.classList.contains('w-64')).toBe(true)
-      view.host.querySelector<HTMLButtonElement>('button[aria-label="app.collapseRail"]')!.click()
+      const main = view.host.querySelector('main')
+      expect(view.trigger.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-slot="sheet-content"] nav')).toBeNull()
+      const drawer = await view.openNav()
+      expect(drawer.dataset.side).toBe('left')
+      const entries = drawer.querySelectorAll<HTMLButtonElement>('nav button')
+      expect(Array.from(entries, (entry) => entry.textContent)).toEqual([
+        'nav.home',
+        'nav.problems',
+        'nav.problemSets',
+        'nav.contests',
+        'nav.teams',
+        'nav.plaza',
+      ])
+      expect(drawer.querySelector('nav h2')).toBeNull()
+      expect(drawer.textContent).not.toContain('app.searchMenu')
+      entries[0].click()
       await nextTick()
-      expect(sessionStorage.getItem(key)).toBe('true')
-      expect(view.host.querySelector('aside')?.classList.contains('w-0')).toBe(true)
-      view.unmount()
-      view = mountLayout()
-      await nextTick()
-      expect(view.host.querySelector('aside')?.classList.contains('w-0')).toBe(true)
-      localStorage.setItem(key, 'false')
-      window.dispatchEvent(
-        new StorageEvent('storage', { key, newValue: 'false', storageArea: localStorage }),
-      )
-      await nextTick()
-      expect(view.host.querySelector('aside')?.classList.contains('w-0')).toBe(true)
-      view.unmount()
-      sessionStorage.clear()
-      view = mountLayout()
-      expect(view.host.querySelector('aside')?.classList.contains('w-64')).toBe(true)
+      expect(view.trigger.getAttribute('aria-expanded')).toBe('false')
+      expect(view.host.querySelector('main')).toBe(main)
     } finally {
       view.unmount()
-      match.mockRestore()
+    }
+  })
+
+  it('Ctrl+K 收起抽屉并打开命令面板', async () => {
+    const view = mountLayout()
+    const shortcut = () =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, key: 'k' }))
+    try {
+      await view.openNav()
+      shortcut()
+      await nextTick()
+      expect(view.trigger.getAttribute('aria-expanded')).toBe('false')
+      expect(view.host.querySelector('[data-palette="true"]')).not.toBeNull()
+    } finally {
+      view.unmount()
     }
   })
 
   it('前台菜单和命令面板直达规范列表页', async () => {
-    const { host, unmount } = mountLayout()
-    await nextTick()
+    const { host, unmount, openNav } = mountLayout()
+    const drawer = await openNav()
 
     // 组织入口只在左下角账户菜单，不进侧栏与命令面板
-    expect(host.querySelector('[data-nav="/orgs"]')).toBeNull()
+    expect(drawer.textContent).not.toContain('nav.orgs')
     expect(host.querySelector('[data-command="/orgs"]')).toBeNull()
 
-    host.querySelector<HTMLButtonElement>('[data-nav="/teams"]')?.click()
+    findEntry(drawer, 'nav.teams')!.click()
     expect(push).toHaveBeenCalledWith('/teams/mine')
 
     host.querySelector<HTMLButtonElement>('[data-command="/teams"]')?.click()
@@ -191,29 +187,25 @@ describe('AppLayout', () => {
 
   it('后台侧栏显示系统通知和虚拟参赛', async () => {
     const front = mountLayout()
-    expect(front.host.querySelector('[data-nav="/admin/announcements"]')).toBeNull()
+    expect(findEntry(await front.openNav(), 'inbox.system')).toBeUndefined()
     front.unmount()
     currentPath = '/admin/users'
     const admin = mountLayout()
-    await nextTick()
-    expect(admin.host.querySelector('[data-nav="/admin/announcements"]')?.textContent).toBe(
-      'inbox.system',
-    )
-    expect(admin.host.querySelector('[data-nav="/admin/virtual-sessions"]')?.textContent).toBe(
-      'contests.virtual.title',
-    )
-    admin.host.querySelector<HTMLButtonElement>('[data-nav="/admin/announcements"]')?.click()
+    const drawer = await admin.openNav()
+    expect(drawer.querySelector('nav h2')?.textContent).toBe('app.groupContent')
+    expect(findEntry(drawer, 'contests.virtual.title')).toBeDefined()
+    findEntry(drawer, 'inbox.system')!.click()
     expect(push).toHaveBeenCalledWith('/admin/announcements')
     admin.unmount()
   })
 
   it('进入个人中心区保持前台导航，不再切换独立侧栏', async () => {
     currentPath = '/user/profile'
-    const { host, unmount } = mountLayout()
-    await nextTick()
+    const { openNav, unmount } = mountLayout()
+    const drawer = await openNav()
 
-    expect(host.querySelector('[data-nav="/problems"]')).not.toBeNull()
-    expect(host.querySelector('[data-nav="/user/profile"]')).toBeNull()
+    expect(findEntry(drawer, 'nav.problems')).toBeDefined()
+    expect(findEntry(drawer, 'user.profile')).toBeUndefined()
 
     unmount()
   })

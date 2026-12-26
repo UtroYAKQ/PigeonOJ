@@ -3,10 +3,12 @@ import { activeMenu } from '@/router/contextNavigation'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useEventListener, useSessionStorage } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
 import AppBreadcrumb from '@/layout/AppBreadcrumb.vue'
 import { buildNavigationCrumbs } from '@/router/navigationCrumbs'
 import { provideNavigationCrumbTitles } from '@/router/navigationCrumbTitles'
@@ -15,7 +17,13 @@ import LocaleMenu from '@/layout/LocaleMenu.vue'
 import InboxLink from '@/views/inbox/InboxLink.vue'
 import ThemeToggle from '@/layout/ThemeToggle.vue'
 import { resolveIcon } from '@/layout/icons'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
@@ -26,24 +34,41 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const userStore = useUserStore()
 
-const railCollapsed = useSessionStorage('pigeonoj.console-rail-collapsed', false)
-const mobileNavOpen = ref(false)
+const navOpen = ref(false)
 const commandOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 
 const isAdminArea = computed(() => route.path.startsWith('/admin'))
 
-
 const isStaff = computed(() => userStore.isAdmin)
 
-const frontItems = computed<NavItem[]>(() => [
-  { key: '/', to: '/', label: t('nav.home'), icon: resolveIcon('HomeFilled') },
-  { key: '/problems', to: '/problems/list', label: t('nav.problems'), icon: resolveIcon('Collection') },
-  { key: '/problem-sets', to: '/problem-sets/list', label: t('nav.problemSets'), icon: resolveIcon('Document') },
-  { key: '/contests', to: '/contests/list', label: t('nav.contests'), icon: resolveIcon('Trophy') },
-  { key: '/teams', to: '/teams/mine', label: t('nav.teams'), icon: resolveIcon('UserFilled') },
-  // 组织入口只在左下角账户菜单（/orgs/mine），不进侧栏与命令面板
-  { key: '/plaza', to: '/plaza', label: t('nav.plaza'), icon: resolveIcon('Plaza') },
+const frontGroups = computed<NavGroup[]>(() => [
+  {
+    items: [
+      { key: '/', to: '/', label: t('nav.home'), icon: resolveIcon('HomeFilled') },
+      {
+        key: '/problems',
+        to: '/problems/list',
+        label: t('nav.problems'),
+        icon: resolveIcon('Collection'),
+      },
+      {
+        key: '/problem-sets',
+        to: '/problem-sets/list',
+        label: t('nav.problemSets'),
+        icon: resolveIcon('Document'),
+      },
+      {
+        key: '/contests',
+        to: '/contests/list',
+        label: t('nav.contests'),
+        icon: resolveIcon('Trophy'),
+      },
+      // 组织入口只在左下角账户菜单（/orgs/mine），不进侧栏与命令面板
+      { key: '/teams', to: '/teams/mine', label: t('nav.teams'), icon: resolveIcon('UserFilled') },
+      { key: '/plaza', to: '/plaza', label: t('nav.plaza'), icon: resolveIcon('Plaza') },
+    ],
+  },
 ])
 
 const adminGroups = computed<NavGroup[]>(() => {
@@ -58,8 +83,16 @@ const adminGroups = computed<NavGroup[]>(() => {
           icon: resolveIcon('Document'),
         },
         { key: '/admin/contests', label: t('nav.contestsManage'), icon: resolveIcon('Trophy') },
-        { key: '/admin/virtual-sessions', label: t('contests.virtual.title'), icon: resolveIcon('Timer') },
-        { key: '/admin/homeworks', label: t('nav.homeworksManage'), icon: resolveIcon('ListChecks') },
+        {
+          key: '/admin/virtual-sessions',
+          label: t('contests.virtual.title'),
+          icon: resolveIcon('Timer'),
+        },
+        {
+          key: '/admin/homeworks',
+          label: t('nav.homeworksManage'),
+          icon: resolveIcon('ListChecks'),
+        },
         { key: '/admin/tags', label: t('nav.tags'), icon: resolveIcon('PriceTag') },
       ],
     },
@@ -103,17 +136,17 @@ const adminGroups = computed<NavGroup[]>(() => {
   return groups
 })
 
-const sidebarGroups = computed<NavGroup[]>(() => {
-  if (isAdminArea.value) return adminGroups.value
-  return [{ label: t('app.groupBrowse'), items: frontItems.value }]
-})
+const sidebarGroups = computed(() => (isAdminArea.value ? adminGroups.value : frontGroups.value))
+const allNavItems = computed<NavItem[]>(() =>
+  [...frontGroups.value, ...adminGroups.value].flatMap((group) => group.items),
+)
 
-const allNavItems = computed<NavItem[]>(() => [
-  ...frontItems.value,
-  ...adminGroups.value.flatMap((group) => group.items),
-])
-
-const activeKey = computed(() => activeMenu(route, allNavItems.value.map((item) => item.key)))
+const activeKey = computed(() =>
+  activeMenu(
+    route,
+    allNavItems.value.map((item) => item.key),
+  ),
+)
 
 const commandItems = computed<CommandItem[]>(() => {
   const items: CommandItem[] = allNavItems.value.map((item) => ({
@@ -142,9 +175,6 @@ const shortcutKey = computed(() =>
 const cacheScope = computed(() => userStore.user?.id ?? 'anon')
 const crumbTitles = provideNavigationCrumbTitles(() => cacheScope.value)
 const breadcrumbs = computed(() => buildNavigationCrumbs(route, t, (key) => crumbTitles.get(key)))
-const hideDesktopSingleCrumb = computed(
-  () => isAdminArea.value && !railCollapsed.value && allNavItems.value.some((item) => item.key === activeKey.value),
-)
 
 /** 个人中心所有子路由共用同一个外层壳实例，避免切 tab 时重建导致左栏数据闪空 */
 const isUserRoute = computed(() => route.path === '/user' || route.path.startsWith('/user/'))
@@ -154,30 +184,32 @@ const viewKeepAlive = computed(() => isUserRoute.value)
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    commandOpen.value = !commandOpen.value
+    if (event.repeat) return
+    if (commandOpen.value) commandOpen.value = false
+    else openSearch()
   }
 })
 
-function toggleRail(): void {
-  if (window.matchMedia('(min-width: 1024px)').matches) {
-    railCollapsed.value = !railCollapsed.value
-  } else {
-    mobileNavOpen.value = true
-  }
+function openSearch(): void {
+  navOpen.value = false
+  commandOpen.value = true
 }
 
 function selectNav(key: string): void {
+  navOpen.value = false
   const item = allNavItems.value.find((candidate) => candidate.key === key)
   void router.push(item?.to ?? key)
 }
 
 function backToWorkspace(): void {
+  navOpen.value = false
   router.push('/')
 }
 
 watch(
   () => route.fullPath,
   () => {
+    navOpen.value = false
     scroller.value?.scrollTo({ top: 0 })
   },
 )
@@ -185,47 +217,54 @@ watch(
 
 <template>
   <div class="flex h-dvh w-full overflow-hidden bg-background text-foreground">
-    <aside
-      class="hidden h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-linear lg:block"
-      :class="railCollapsed ? 'w-0 border-r-0' : 'w-64 border-r border-sidebar-border'"
-    >
-      <AppSidebar
-        :area="isAdminArea ? 'admin' : 'front'"
-        :groups="sidebarGroups"
-        :active="activeKey"
-        @select="selectNav"
-        @back="backToWorkspace"
-      />
-    </aside>
-
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <header class="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 sm:px-4">
-        <TooltipHint :text="railCollapsed ? t('app.expandRail') : t('app.collapseRail')">
-          <button
-            type="button"
-            class="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            :aria-label="railCollapsed ? t('app.expandRail') : t('app.collapseRail')"
-            @click="toggleRail"
+        <Sheet v-model:open="navOpen">
+          <TooltipHint :text="t('app.expandRail')" side="bottom">
+            <SheetTrigger as-child>
+              <Button type="button" variant="ghost" size="icon" :aria-label="t('app.expandRail')">
+                <PanelLeft />
+              </Button>
+            </SheetTrigger>
+          </TooltipHint>
+          <SheetContent
+            side="left"
+            :show-close-button="false"
+            class="max-w-[86vw] gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-72 data-[side=left]:sm:max-w-64 data-open:slide-in-from-left! data-closed:slide-out-to-left!"
+            @close-auto-focus="commandOpen && $event.preventDefault()"
           >
-            <PanelLeft class="size-[18px]" :stroke-width="1.8" />
-          </button>
-        </TooltipHint>
+            <SheetTitle class="sr-only">{{ t('app.navTitle') }}</SheetTitle>
+            <SheetDescription class="sr-only">{{ t('app.navDesc') }}</SheetDescription>
+            <AppSidebar
+              :area="isAdminArea ? 'admin' : 'front'"
+              :groups="sidebarGroups"
+              :active="activeKey"
+              @select="selectNav"
+              @close="navOpen = false"
+              @back="backToWorkspace"
+            />
+          </SheetContent>
+        </Sheet>
 
-        <AppBreadcrumb :items="breadcrumbs" :hide-desktop-single="hideDesktopSingleCrumb" />
+        <Separator v-if="breadcrumbs.length" orientation="vertical" class="mr-2 h-4" />
+        <AppBreadcrumb :items="breadcrumbs" />
 
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             class="hidden h-8 w-[224px] items-center gap-2 rounded-md border border-border bg-background px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted/50 xl:flex"
-            @click="commandOpen = true"
+            @click="openSearch"
           >
             <Search class="size-3.5 shrink-0" />
             <span class="flex-1 text-left">{{ t('app.searchMenu') }}</span>
             <span class="flex items-center gap-1">
-              <span class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none">
+              <span
+                class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none"
+              >
                 {{ shortcutKey }}
               </span>
-              <span class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none"
+              <span
+                class="rounded border border-border bg-muted px-1 py-0.5 text-[9px] leading-none"
                 >K</span
               >
             </span>
@@ -235,7 +274,7 @@ watch(
             type="button"
             class="grid size-8 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:hidden"
             :aria-label="t('app.searchMenu')"
-            @click="commandOpen = true"
+            @click="openSearch"
           >
             <Search class="size-3.5" />
           </button>
@@ -262,26 +301,6 @@ watch(
         {{ appStore.siteConfig.icp }}
       </footer>
     </div>
-
-    <Sheet v-model:open="mobileNavOpen">
-      <SheetContent
-        side="left"
-        :show-close-button="false"
-        class="w-[284px] max-w-[86vw] border-r border-sidebar-border bg-sidebar p-0"
-      >
-        <SheetTitle class="sr-only">{{ t('app.navTitle') }}</SheetTitle>
-        <SheetDescription class="sr-only">{{ t('app.navDesc') }}</SheetDescription>
-        <AppSidebar
-          :area="isAdminArea ? 'admin' : 'front'"
-          :groups="sidebarGroups"
-          :active="activeKey"
-          mobile
-          @select="selectNav"
-          @close="mobileNavOpen = false"
-          @back="backToWorkspace"
-        />
-      </SheetContent>
-    </Sheet>
 
     <CommandPalette v-model:open="commandOpen" :items="commandItems" />
   </div>

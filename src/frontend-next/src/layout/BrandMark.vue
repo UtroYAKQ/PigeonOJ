@@ -32,7 +32,7 @@ function onImageError(event: Event): void {
   <!-- 站点品牌 Logo 跟随主题：亮色保留原色，暗色反色并换成暗底；
        团队 / 比赛 Logo 仍固定浅色底，不受影响 -->
   <span
-    class="grid shrink-0 place-items-center rounded-md bg-muted/60 transition-colors dark:bg-muted/30"
+    class="grid shrink-0 place-items-center"
     :class="size === 'sm' ? 'size-8' : 'size-9'"
   >
     <img

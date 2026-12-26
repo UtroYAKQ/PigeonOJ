@@ -7,6 +7,7 @@ import {
   Flag,
   Gauge,
   HardDrive,
+  House,
   Image,
   LayoutDashboard,
   LayoutGrid,
@@ -28,7 +29,7 @@ import {
 
 /** 路由 meta.icon（沿用旧命名）→ lucide 图标组件 */
 const ICONS: Record<string, Component> = {
-  HomeFilled: Activity,
+  HomeFilled: House,
   Home: Activity,
   Collection: Library,
   Document: FileText,
