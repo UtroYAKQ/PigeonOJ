@@ -1134,7 +1134,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | 时间测量 | wall-clock 与 CPU 双限：`--cg --time=<秒.毫秒>` + `--wall-time=<有效时间+500ms>`；执行器另设 `有效时间+15s` 强杀。`status=TO` / CPU 超限 / wall 超 `有效时间+500ms` → TLE。展示取 meta `time`（CPU），wall 超限时取 `time-wall`（避免 sleep 类显示 0ms） |
 | 内存测量 | 峰值 RSS（含子进程）为口径。`--cg-mem=<有效内存 KB>` 限制整组 RSS；`cg-oom-killed` 或峰值超限 → MLE；C++ / Python 另以 `--mem` 封顶地址空间（Java 不加，JVM 虚拟预留大）。展示取 `max-rss`（缺失取 `cg-mem`） |
 | 入口约定 | C++ `Main.cpp`、Java 主类固定 `Main`、Python `Main.py`、PHP `Main.php`（以 `<?php` 开始） |
-| 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译；PHP CLI 8.3 使用 -n -l 对整份提交做一次语法检查。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error` |
+| 编译命令 | cpp17 `g++ -std=c++17 -O2 -o /box/out/Main`；java21 `javac -d /box/out`；python 免编译；PHP CLI 8.3 使用 -n -l 对整份提交做一次语法检查。编译内存取 `max(题目内存, 512MB)`；编译非 `system_error` 失败统一报 `compile_error`；提交编译失败立即返回编译结果，不准备 SPJ 或执行测试点（真实编译器/沙箱故障仍报 `system_error`） |
 | 运行命令 | cpp17 `/box/prog/Main`；java21 `java -Xmx<堆上限> -cp /box/prog Main`（堆上限 = 有效内存 − 48MB 非堆预留，下限 16MB）；python `python3.12 /box/prog/Main.py`；PHP CLI `php8.3 -n` 执行 Main.php，独立 stdin/stdout，PHP 诊断写 stderr，内存由沙箱限制 |
 | 标准流 | 逐点独立运行；**当前测试点 stdin 单文件**硬链接/复制到独立暂存目录后只读挂载（不挂 cases 整个目录，用户程序读不到其他 `.out`）；期望输出有文件时按 1MB 分块与 stdout 字节比较（不整份读入内存），仅长度 / 末尾空白不一致时逐行兜底；内联数据按行归一化。节点从启动前保留的文件描述符限量读取标准流；SPJ 复用同一份输出字节 |
 | 默认比对 | 忽略行尾空白、末尾换行与末尾空行，行内严格 |

@@ -1317,6 +1317,14 @@ class JudgeWorker:
             raise JudgeWorkerError("one submission cannot mix languages")
         compile_limits = compile_limits or ResourceLimits(time_limit_ms=10_000)
         with self.prepare_submission(language, cases[0].source, compile_limits) as submission:
+            # Preserve the compiler verdict before preparing a checker or
+            # touching any test data. A failed user compile is not a checker
+            # failure; a genuine compiler/sandbox system error stays SE.
+            if submission.compile_failed:
+                if cancel_event is not None and cancel_event.is_set():
+                    return []
+                _validate_case(cases[0])
+                return [submission.run_case(b"", None, cases[0].limits)]
             spj: SpjProgram | None = None
             if spj_source is not None:
                 spj = submission.prepare_spj(

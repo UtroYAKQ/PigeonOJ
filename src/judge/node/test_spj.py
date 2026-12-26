@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import threading
 import uuid as uuid_mod
 
@@ -20,6 +21,8 @@ from executor import (
     _spj_verdict,
 )
 from gen import judge_pb2
+from config import JudgeNodeConfig
+from daemon import NodeDaemon, _to_result_message
 
 SPJ_SOURCE = b"#include <bits/stdc++.h>\nint main(int c, char** v){ return 0; }\n"
 
@@ -176,6 +179,60 @@ def test_user_run_failure_skips_spj(tmp_path):
         result = submission.run_case(case.stdin, case.expected_stdout, case.limits, spj=spj, spj_limits=LIMITS)
     assert result.status == "time_limit_exceeded"
     assert len(executor.commands) == 2  # 特判未运行
+
+
+@pytest.mark.parametrize("language", ["cpp17", "java21", "php8.3"])
+@pytest.mark.parametrize("stop_on_failure", [True, False])
+@pytest.mark.parametrize(("compiler_status", "verdict"), [
+    ("runtime_error", "compile_error"),
+    ("time_limit_exceeded", "compile_error"),
+    ("system_error", "system_error"),
+])
+def test_user_compile_failure_precedes_spj_preparation(tmp_path, language, stop_on_failure, compiler_status, verdict):
+    diagnostic = b"synthetic compiler diagnostic"
+    executor = FakeExecutor(ExecutionResult(compiler_status, b"", diagnostic, 15, 1024, 1))
+    worker = _worker(executor, tmp_path)
+    case = JudgeCase(language, b"invalid program", stdin_path=tmp_path / "unread.in",
+                     expected_path=tmp_path / "unread.out", limits=LIMITS)
+    # Both ACM short-circuit and IOI/normal parallel execution must finish
+    # at the compiler result, even if the checker/data would also fail.
+    results = worker.execute_cases([case, case], compile_limits=LIMITS,
+                                   stop_on_failure=stop_on_failure, spj_source=SPJ_SOURCE,
+                                   spj_limits=LIMITS, max_parallel=4)
+    assert [r.status for r in results] == [verdict]
+    assert results[0].compile and results[0].stderr == diagnostic
+    assert len(executor.commands) == 1
+    assert not executor.checker_sources
+    assert not any("spj.cpp" in arg for arg in executor.commands[0])
+
+
+@pytest.mark.parametrize(("compiler_status", "verdict"), [
+    ("runtime_error", "compile_error"), ("system_error", "system_error"),
+])
+def test_spj_compiler_verdict_survives_daemon_result_message(tmp_path, compiler_status, verdict):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / SPJ_SOURCE_NAME).write_bytes(SPJ_SOURCE)
+    diagnostic = b"synthetic compiler diagnostic"
+    executor = FakeExecutor(ExecutionResult(compiler_status, b"", diagnostic, 15, 1024, 1))
+    daemon = object.__new__(NodeDaemon)
+    daemon.cfg = JudgeNodeConfig()
+    daemon.executor = _worker(executor, tmp_path)
+    case_ids = [str(uuid_mod.uuid4()) for _ in range(2)]
+    job = judge_pb2.SubmitJob(
+        submission_id=str(uuid_mod.uuid4()), language="cpp17", code=b"invalid program",
+        spj=True, limits=judge_pb2.ResourceLimits(time_limit_ms=1000, memory_limit_mb=256,
+                                                  output_limit_kb=64, process_limit=32, cpu_cores=1),
+        cases=[judge_pb2.TestCaseFile(test_case_id=cid) for cid in case_ids],
+    )
+    # The ordinary daemon result serialization must retain both verdict and
+    # diagnostics, rather than falling into the outer node-error handler.
+    result = asyncio.run(daemon._judge_with_data(job, data_dir))
+    message = _to_result_message(result).result
+    assert message.status == verdict
+    assert message.error_message == diagnostic.decode()
+    assert [(case.test_case_id, case.status) for case in message.cases] == [(case_ids[0], verdict)]
+    assert len(executor.commands) == 1
 
 
 def test_execute_cases_compiles_spj_once_for_all_cases(tmp_path):

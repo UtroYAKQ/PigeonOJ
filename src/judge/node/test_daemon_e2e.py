@@ -266,6 +266,23 @@ def test_compile_error_reports_compiler_output(harness):
     assert result["error_message"]  # 编译器 stderr 回传用户
 
 
+@pytest.mark.parametrize(("language", "source"), [
+    ("cpp17", b"int main() { not c++ }"),
+    ("java21", b"public class Main { public static void main(String[] args) { invalid syntax } }"),
+    ("php8.3", b"<?php if ("),
+])
+@pytest.mark.parametrize("stop_on_failure", [True, False])
+def test_spj_user_compile_error_reports_ce_over_grpc(harness, language, source, stop_on_failure):
+    sid = str(uuid.uuid4())
+    job = _job(sid, source, spj=True, stop_on_failure=stop_on_failure)
+    job.language = language
+    harness.gateway.push_job(job)
+    result = _await_result(harness.gateway, sid)
+    assert result["status"] == "compile_error", result
+    assert result["error_message"]
+    assert [case["status"] for case in result["cases"]] == ["compile_error"]
+
+
 def test_acm_stop_on_failure_short_circuits(harness):
     sid = str(uuid.uuid4())
     harness.gateway.push_job(_job(sid, CC_WA, stop_on_failure=True))
