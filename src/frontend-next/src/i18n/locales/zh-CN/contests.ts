@@ -153,6 +153,7 @@
       tabBoard: '榜单',
       tabSubmissions: '提交记录',
       about: '比赛说明',
+      information: '比赛信息',
       schedule: '时间安排',
       startTime: '开始时间',
       endTime: '结束时间',

@@ -157,6 +157,7 @@
       tabBoard: 'Scoreboard',
       tabSubmissions: 'Submissions',
       about: 'About',
+      information: 'Contest information',
       schedule: 'Schedule',
       startTime: 'Start time',
       endTime: 'End time',

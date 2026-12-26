@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarClock, FileText } from '@lucide/vue'
+import { Info, FileText } from '@lucide/vue'
 
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import { Card } from '@/components/ui/card'
@@ -9,11 +9,15 @@ import ContestAnnouncement from './ContestAnnouncement.vue'
 import { formatDateTime } from '@/utils/format'
 import type { ContestDetail } from '@/types'
 
-const props = defineProps<{ detail: ContestDetail; active?: boolean; accountId?: string }>()
+const props = defineProps<{ detail: ContestDetail; active?: boolean; accountId?: string; virtual?: boolean }>()
 const { t } = useI18n()
 
-const schedule = computed(() => {
+const information = computed(() => {
   const items = [
+    {
+      label: t(props.virtual ? 'contests.virtual.people' : 'contests.detail.registeredCount'),
+      value: String(props.detail.registered_count),
+    },
     { label: t('contests.list.startTime'), value: formatDateTime(props.detail.start_time) },
     { label: t('contests.list.endTime'), value: formatDateTime(props.detail.end_time) },
     {
@@ -62,12 +66,12 @@ const schedule = computed(() => {
       </slot>
       <Card class="shrink-0 p-4">
         <h2 class="flex items-center gap-2 text-[13.5px] font-semibold">
-          <CalendarClock class="size-4 text-muted-foreground" />
-          {{ t('contests.detail.schedule') }}
+          <Info class="size-4 text-muted-foreground" />
+          {{ t('contests.detail.information') }}
         </h2>
         <dl class="mt-3 space-y-2.5">
           <div
-            v-for="item in schedule"
+            v-for="item in information"
             :key="item.label"
             class="flex items-baseline justify-between gap-3"
           >

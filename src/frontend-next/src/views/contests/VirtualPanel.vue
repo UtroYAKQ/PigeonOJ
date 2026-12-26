@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
         v-if="tab === 'home'"
         class="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1 lg:overflow-hidden"
       >
-        <OverviewPanel :detail="detail">
+        <OverviewPanel virtual :detail="detail">
           <template #announcement>
             <Card class="flex min-h-0 flex-col gap-3 p-4 lg:flex-1 lg:overflow-auto">
               <h2 class="flex items-center gap-2 text-[13.5px] font-semibold">

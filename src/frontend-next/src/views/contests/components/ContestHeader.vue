@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { CalendarRange, Ellipsis, ListChecks, Loader2, Users } from '@lucide/vue'
+import { Ellipsis, Loader2 } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import ToneBadge from '@/components/common/ToneBadge.vue'
@@ -14,7 +14,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { formatDateTime } from '@/utils/format'
 import type { ContestDetail } from '@/types'
 
 defineProps<{
@@ -33,16 +32,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-
-/** 时间区间：同一天只显示一次日期，避免移动端整段生硬换行 */
-function formatRange(start: string, end: string): string {
-  const startText = formatDateTime(start)
-  const endText = formatDateTime(end)
-  if (startText.slice(0, 10) === endText.slice(0, 10)) {
-    return `${startText} → ${endText.slice(11)}`
-  }
-  return `${startText} → ${endText}`
-}
 </script>
 
 <template>
@@ -83,26 +72,6 @@ function formatRange(start: string, end: string): string {
           />
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground sm:text-[12.5px]">
-          <span class="inline-flex items-center gap-1.5">
-            <ListChecks class="size-3.5 shrink-0" />
-            {{ t('contests.detail.problems') }}
-            <strong class="font-semibold tabular-nums text-foreground">{{
-              detail.problem_count
-            }}</strong>
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <Users class="size-3.5 shrink-0" />
-            {{ t(virtual?'contests.virtual.people':'contests.detail.registeredCount') }}
-            <strong class="font-semibold tabular-nums text-foreground">{{
-              detail.registered_count
-            }}</strong>
-          </span>
-          <span class="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
-            <CalendarRange class="size-3.5 shrink-0" />
-            <span class="break-words">{{ formatRange(detail.start_time, detail.end_time) }}</span>
-          </span>
-        </div>
       </div>
 
       <div class="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 empty:hidden sm:w-auto sm:justify-start sm:gap-3">
