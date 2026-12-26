@@ -60,6 +60,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python docker/check_compose.py
+      - run: python -m unittest scripts.test_install_single -v
       - run: python -m pip install -r src/judge/node/requirements-dev.txt
       - run: python -m pytest -q
         working-directory: src/judge/node

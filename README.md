@@ -53,6 +53,27 @@ AI 辅助编程、编译纠错与出题功能仍在规划中。
 
 ## 生产部署
 
+### 单机一键安装（Linux）
+
+在全新的 Linux 主机（推荐 8 GiB 以上内存、cgroup v2、rootful Docker Engine、Compose v2.24.4+、Python 3.9+）下载或克隆本仓库，进入仓库后运行：
+
+```bash
+bash install.sh
+```
+
+默认使用检测到的服务器 IPv4 和 8080 端口，**域名选填**。安装器自动生成独立凭据、初始化数据库、创建管理员、启动平台和同机判题节点，并验证实际 isolate 编译运行、Web/API 和判题心跳。已有 `.env` 或安装不会被覆盖；仅首次安装，升级请参阅手动部署说明。
+
+```bash
+# 可信局域网使用指定 IP 和端口
+bash install.sh --origin http://192.168.1.10:8080 --port 8080
+# 已有 TLS 反向代理，Web 容器只绑定回环
+bash install.sh --origin https://oj.example.org --port 8080
+```
+
+公网正式使用请配置 HTTPS；本脚本不安装 Docker、不自动注册域名或签发证书。Windows Server 使用 Linux 虚拟机再运行同一脚本。恢复失败安装、持久化数据和停止服务见[单机安装指南](docs/operations.md#单机一键安装)。
+
+### 手动部署（平台与独立判题节点）
+
 平台服务和判题节点分别通过 Docker Compose 部署。以下命令均在仓库根目录执行。
 
 ### 1. 配置并启动平台

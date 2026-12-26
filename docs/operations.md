@@ -54,6 +54,40 @@ cd src/frontend-next && npm install && npm run dev
 
 ## 2. Docker 部署
 
+### 单机一键安装
+
+此安装器仅面向**新安装**，不升级旧平台、不覆盖已有 `.env`、卷或 Compose 项目，不修改宿主机防火墙/反向代理，也不安装系统级 Docker。支持 Ubuntu/Debian 等 Linux 发行版；需要 rootful Docker Engine（Linux、cgroup v2）、Compose v2.24.4+、Python 3.9+，推荐至少 8 GiB 内存、充足磁盘与稳定镜像/依赖下载网络。低于约 4 GiB 不建议构建整套服务；内存不足建议配置 swap。Windows Server 可在 Hyper-V 或其他 Linux VM 上运行同一脚本。请勿与其他活跃 isolate 判题节点共享宿主机 box ID 范围。
+
+在干净的仓库根目录执行：
+
+```bash
+bash install.sh
+# 只在本机或可信局域网体验，无须域名
+bash install.sh --origin http://localhost:8080
+bash install.sh --origin http://192.168.1.10:8080 --port 8080
+# 反代已配置时可使用 HTTPS 域名，默认只监听回环
+bash install.sh --origin https://oj.example.org --port 8080 --bind 127.0.0.1
+```
+
+默认探测本机 IPv4；公网 IP 经 NAT 时请手动输入真实访问源。指定 `--origin` 是站点完整访问源（不是 Docker 内部地址），`--port` 是实际宿主机端口。HTTPS 域名模式需自己设置 DNS、证书及反向代理至 `127.0.0.1:<port>`，安装器只验证本地 Web 入口，不自动证明公网 DNS、证书生效。HTTP 仅建议本地/可信内网使用。
+
+安装器使用固定项目 `pigeonoj-single` 及 `docker-compose-single.yml` 叠加现有平台编排，判题节点仍复用原隔离配置（同机 `gateway:50051`，1 个任务并发、1 个测试点并行、4 GiB 节点内存），只有 Web 对宿主机发布端口，其余使用 Compose 内网。PostgreSQL、Redis、RustFS、节点工作区与缓存全部为持久化命名卷，凭据随机生成到权限 600 的 `.env`；管理员密码不写入 `.env`，以交互输入及容器 stdin 传入已有管理员引导逻辑。不会创建固定演示账号。先完整迁移、通过真实 isolate C++17 编译执行 smoke、引导管理员再启动 Web；只有 API、首页和节点新鲜心跳验证通过才显示“安装完成”。
+
+如果首次安装中途失败，先检查 Docker 及下列日志，再使用 `bash install.sh --resume` 保留原 `.env`、项目及数据继续（管理员已存在时不重置密码）。修改过配置或已完成的安装不允许自动 resume，需按正常维护流程处理。严禁拿新安装器覆盖现有站点或使用 `down -v` 清除卷。
+
+```bash
+# 以下均在该安装的原仓库根执行；保留相同项目名与 .env
+docker compose --env-file .env -p pigeonoj-single -f docker/docker-compose.yml -f docker/docker-compose-single.yml ps -a
+docker compose --env-file .env -p pigeonoj-single -f docker/docker-compose.yml -f docker/docker-compose-single.yml logs --tail=100 migrate backend gateway judge-node
+docker compose --env-file .env -p pigeonoj-single -f docker/docker-compose.yml -f docker/docker-compose-single.yml stop
+docker compose --env-file .env -p pigeonoj-single -f docker/docker-compose.yml -f docker/docker-compose-single.yml start db redis rustfs backend gateway scheduler frontend judge-node
+```
+
+配置和卷需纳入常规备份；站点访问源/端口需改动时，请同步更新 `.env` 中 `CORS_ORIGINS`、`STORAGE_PUBLIC_ORIGINS`（保留仍合法的旧站点别名）及 Web 端口/绑定，并按维护流程重建相关容器，而非重跑首次安装器。测试命令：`python -m unittest scripts.test_install_single -v`；`python docker/check_compose.py`（要求 Docker Compose v2）。
+
+### 手动部署
+
+
 使用支持 `include` 的 Docker Compose。首次部署复制 `.env.example` 为 `.env`，填写 `S3_ACCESS_KEY` 和 `S3_SECRET_KEY`。已有部署保留原配置，新增 `JUDGE_INTERNAL_TOKEN`，可在仓库根目录执行 `.venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"` 生成。三个服务共享此值，与节点令牌和主密钥各自独立。生产设置 `ENVIRONMENT=production`、随机 `SECRET_KEY`、明确的 CORS 来源、数据库和对象存储凭证、`JUDGE_GATEWAY_TOKENS`。不要提交实际凭证。
 
 - Compose 由 migrate 构建共用后端镜像，先运行 `python -m scripts.check_storage` 检查 S3 端点和桶，再执行一次 `alembic upgrade head`，成功后启动 backend、gateway、scheduler。旧版升级时先停止旧一体化 backend，释放 50051，再启动全套服务。保留数据库卷。

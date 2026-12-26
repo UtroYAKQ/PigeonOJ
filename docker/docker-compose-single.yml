@@ -1,0 +1,45 @@
+# Single-host installer overlay. Always combine with docker-compose.yml and
+# use the installer-generated .env. No host-side database or gRPC ports.
+services:
+  migrate:
+    image: pigeonoj/backend:single-local
+    depends_on:
+      rustfs:
+        condition: service_healthy
+  backend:
+    image: pigeonoj/backend:single-local
+  gateway:
+    image: pigeonoj/backend:single-local
+    ports: !reset []
+  scheduler:
+    image: pigeonoj/backend:single-local
+  frontend:
+    ports: !override
+      - target: 80
+        published: "${PIGEONOJ_WEB_PORT:-8080}"
+        host_ip: ${PIGEONOJ_WEB_BIND:-127.0.0.1}
+        protocol: tcp
+  judge-node:
+    extends:
+      file: docker-compose-node.yml
+      service: judge-node
+    image: pigeonoj/judge-node:single-local
+    build:
+      context: ../src/judge
+      args:
+        UBUNTU_IMAGE: ${JUDGE_UBUNTU_IMAGE:-ubuntu:24.04}
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      SERVER_ADDRESS: gateway:50051
+      SERVER_TLS: "false"
+      JUDGE_ADMIN_PUBLISH_PORT: "0"
+    ports: !reset []
+    volumes: !override
+      - nodeworkspace:/workspace
+      - nodecache:/cache
+
+volumes:
+  nodeworkspace:
+  nodecache:

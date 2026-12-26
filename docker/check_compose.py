@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -54,3 +55,34 @@ with TemporaryDirectory() as folder:
     for config, endpoint in ((old, "minio:9000"), (new, "rustfs:9000"), (external, "s3.example.org")):
         for name in ("backend", "migrate", "gateway", "scheduler"):
             assert config[name]["environment"]["S3_ENDPOINT"] == endpoint
+
+
+# Installer uses the original platform and judge services on one isolated network.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.install_single import PROJECT, build_env, env_text, safe_env  # noqa: E402
+
+with TemporaryDirectory() as folder:
+    config = Path(folder) / ".env"
+    for origin, port, host in (("http://192.0.2.10:8080", 8080, "0.0.0.0"), ("https://oj.example.org", 18080, "127.0.0.1")):
+        values = build_env(origin, port, host)
+        config.write_text(env_text(values), encoding="utf-8")
+        result = subprocess.check_output([
+            "docker", "compose", "--env-file", str(config), "-p", PROJECT,
+            "-f", "docker/docker-compose.yml", "-f", "docker/docker-compose-single.yml",
+            "config", "--no-env-resolution", "--format", "json",
+        ], env=safe_env())
+        single = json.loads(result)["services"]
+        assert set(single) == {"db", "redis", "rustfs", "migrate", "backend", "gateway", "scheduler", "frontend", "judge-node"}
+        assert all(not service.get("ports") for name, service in single.items() if name != "frontend")
+        mapping, = single["frontend"]["ports"]
+        assert mapping["target"] == 80 and mapping["published"] == str(port) and mapping["host_ip"] == host
+        node = single["judge-node"]
+        assert Path(node["build"]["context"]).resolve() == Path("src/judge").resolve()
+        assert node["privileged"] and node["cgroup"] == "host"
+        assert node["environment"]["SERVER_ADDRESS"] == "gateway:50051"
+        assert node["environment"]["SERVER_TOKEN"] == values["JUDGE_GATEWAY_TOKENS"]
+        assert node["environment"]["JUDGE_ADMIN_PUBLISH_PORT"] == "0"
+        assert node["networks"] == single["gateway"]["networks"]
+        assert {v["source"] for v in node["volumes"]} == {"nodeworkspace", "nodecache"}
+        assert single["migrate"]["depends_on"]["rustfs"]["condition"] == "service_healthy"
+        assert all(single[n]["image"] == "pigeonoj/backend:single-local" for n in ("migrate", "backend", "gateway", "scheduler"))
