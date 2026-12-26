@@ -160,10 +160,68 @@ async def test_concurrent_duplicate_and_capacity_bound(client, user_headers, mon
         assert await db.scalar(select(func.count()).select_from(UserCodeDraft)) == 1
     assert (await client.get(url, headers=user_headers)).json()["data"]["code"] in {"first", "second"}
     pair = await asyncio.gather(*(save(client, user_headers, path(pid), "another") for pid in pids[1:]))
-    assert sorted(r.status_code for r in pair) == [200, 409], [r.text for r in pair]
-    assert (await save(client, user_headers, url, "existing slot")).status_code == 200
+    assert all(r.status_code == 200 for r in pair), [r.text for r in pair]
+    async with SessionLocal() as db:
+        assert set(await db.scalars(select(UserCodeDraft.problem_id))) == set(pids[1:])
+    assert (await client.get(url, headers=user_headers)).json()["data"] is None
+    assert (await save(client, user_headers, url, "new upload")).status_code == 200
     async with SessionLocal() as db:
         assert await db.scalar(select(func.count()).select_from(UserCodeDraft)) == 2
+        assert await db.scalar(select(func.count()).where(UserCodeDraft.problem_id == pids[0])) == 1
+
+
+async def test_capacity_evicts_oldest_modified_draft_only_for_current_owner(
+    client, admin_headers, user_headers, monkeypatch
+):
+    from app.services.user import code_drafts
+
+    monkeypatch.setattr(code_drafts, "MAX_DRAFTS", 2)
+    first, second = [await seed_problem() for _ in range(2)]
+    first_cpp, first_java, second_cpp = path(first), path(first, "java21"), path(second)
+    assert (await save(client, user_headers, first_cpp, "old cpp")).status_code == 200
+    assert (await save(client, user_headers, first_java, "old java")).status_code == 200
+    assert (await save(client, admin_headers, first_java, "other owner")).status_code == 200
+
+    # A genuine update refreshes recency; reading or saving identical bytes does not.
+    assert (await save(client, user_headers, first_cpp, "new cpp")).status_code == 200
+    unchanged = (await client.get(first_java, headers=user_headers)).json()["data"]
+    assert (await save(client, user_headers, first_java, "old java")).json()["data"] == unchanged
+    assert (await save(client, user_headers, second_cpp, "new entry")).status_code == 200
+    assert (await client.get(first_java, headers=user_headers)).json()["data"] is None
+    assert (await client.get(first_cpp, headers=user_headers)).json()["data"]["code"] == "new cpp"
+    assert (await client.get(second_cpp, headers=user_headers)).json()["data"]["code"] == "new entry"
+    assert (await client.get(first_java, headers=admin_headers)).json()["data"]["code"] == "other owner"
+
+
+async def test_capacity_ties_and_failed_insert_are_atomic(client, user_headers, monkeypatch):
+    from sqlalchemy import event
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app.core.database import engine
+    from app.services.user import code_drafts
+
+    monkeypatch.setattr(code_drafts, "MAX_DRAFTS", 2)
+    first, second, third = sorted([await seed_problem() for _ in range(3)])
+    assert (await save(client, user_headers, path(first), "first")).status_code == 200
+    assert (await save(client, user_headers, path(second), "second")).status_code == 200
+    async with SessionLocal.begin() as db:
+        for row in await db.scalars(select(UserCodeDraft)):
+            row.updated_at = datetime(2020, 1, 1, tzinfo=UTC)
+
+    def fail_insert(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("INSERT INTO USER_CODE_DRAFTS"):
+            raise SQLAlchemyError("synthetic insert failure")
+
+    event.listen(engine.sync_engine, "before_cursor_execute", fail_insert)
+    try:
+        assert (await save(client, user_headers, path(third), "failed")).status_code == 503
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", fail_insert)
+    assert (await client.get(path(first), headers=user_headers)).json()["data"]["code"] == "first"
+    assert (await client.get(path(second), headers=user_headers)).json()["data"]["code"] == "second"
+    assert (await save(client, user_headers, path(third), "third")).status_code == 200
+    assert (await client.get(path(first), headers=user_headers)).json()["data"] is None
+    assert (await client.get(path(second), headers=user_headers)).json()["data"]["code"] == "second"
 
 
 async def test_simultaneous_legacy_import_never_overwrites_normal_save(client, user_headers):

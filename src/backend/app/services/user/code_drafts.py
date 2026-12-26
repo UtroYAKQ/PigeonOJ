@@ -2,12 +2,12 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_STATE_CONFLICT, SYSTEM_UPSTREAM_FAILURE
+from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, SYSTEM_UPSTREAM_FAILURE
 from app.models.code_draft import UserCodeDraft
 from app.models.problem import Problem, language_choices
 from app.models.user import User
@@ -110,7 +110,21 @@ class CodeDraftService:
                     select(func.count()).select_from(UserCodeDraft).where(UserCodeDraft.user_id == user.id)
                 )
                 if count >= MAX_DRAFTS:
-                    raise APIError(RESOURCE_STATE_CONFLICT, "云端代码草稿数量已达上限", 409)
+                    # Remove only this owner's least recently modified drafts.
+                    # Stable tie-breakers keep selection deterministic; the owner
+                    # lock serializes deletion and insertion in one transaction.
+                    oldest = (
+                        select(UserCodeDraft.problem_id, UserCodeDraft.language)
+                        .where(UserCodeDraft.user_id == user.id)
+                        .order_by(UserCodeDraft.updated_at, UserCodeDraft.problem_id, UserCodeDraft.language)
+                        .limit(count - MAX_DRAFTS + 1)
+                    )
+                    await self.db.execute(
+                        delete(UserCodeDraft).where(
+                            UserCodeDraft.user_id == user.id,
+                            tuple_(UserCodeDraft.problem_id, UserCodeDraft.language).in_(oldest),
+                        )
+                    )
             stmt = insert(UserCodeDraft).values(
                 user_id=user.id,
                 problem_id=pid,

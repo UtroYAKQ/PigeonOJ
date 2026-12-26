@@ -723,7 +723,7 @@ FPS 导入（`POST /admin/problems/import` 与 CLI `python -m scripts.import_fps
 每条记录只属于登录用户，表 `user_code_drafts` 以 (user_id, problem_id, language) 为复合主键，保存原样 UTF-8 代码与数据库更新时间；不创建提交、评测任务或历史版本。更新采用 PostgreSQL 原子 upsert，成功写入顺序决定最终内容，相同代码不重复更新时间。
 
 - `GET /api/v1/users/me/code-drafts/{problem_id}/{language}`：不存在时 `data=null`，存在时返回 `{code,updated_at}`。
-- 同地址 `PUT`，仅接受 body `{code}`，返回保存后的 `{code,updated_at}`；允许空字符串。上限 64 KiB UTF-8、每用户 200 个题目语言组合；达到上限后可继续更新已存在记录。不自动清理。仅旧本地草稿首次导入可传 X-Draft-If-Absent: true，若并发已有云端记录则返回该记录且不覆盖；普通 PUT 始终按最后成功写入。
+- 同地址 `PUT`，仅接受 body `{code}`，返回保存后的 `{code,updated_at}`；允许空字符串。上限 64 KiB UTF-8、每用户 200 个题目语言组合；已有记录可直接更新；新增记录达到上限时，在同一个数据库事务内按 updated_at 从旧到新淘汰该用户最久未更新的草稿（同时间按题目 ID、语言决胜），再保存新草稿。无固定过期时间，不影响提交记录、其他用户或浏览器本地缓存；读取和相同内容写入不刷新更新时间。仅旧本地草稿首次导入可传 X-Draft-If-Absent: true，若并发已有云端记录则返回该记录且不覆盖；普通 PUT 始终按最后成功写入。
 - 两种请求均需 `context` 查询参数及真实上下文 ID。裸题 `problems`、个人交互 `personal`、组织 `orgs`（org_id）、团队 `teams`（team_id）、题单 `problem-sets`（set_id）、团队题单 `team-sets`（team_id/set_id）、比赛 `contests`（contest_id）、团队比赛 `team-contests`（team_id/contest_id）、作业 `homework`（team_id/homework_id）、验题 `verify`、受邀验题 `verify-invite`（凭证仅放 X-Verification-Invite 请求头）。复用各题目入口的当前授权及语言约束，历史草稿不能产生题目访问权，不接受用户 ID，管理员也只能读写本人草稿。
 - 虚拟参赛仅使用本地草稿，不提供云端入口。返回私有 no-store，草稿正文和验题令牌不进入路径或审计日志。
 
