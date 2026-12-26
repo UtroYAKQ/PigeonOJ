@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { submissionScope } from '@/utils/submissionScope'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -42,6 +43,7 @@ const { t } = useI18n()
 const api = virtualApi(props.cid, props.sid)
 const state = ref<VirtualState>()
 const detail = computed(() => state.value?.detail)
+useNavigationCrumbTitle(() => detail.value?.title)
 const joining = ref(false)
 const error = ref('')
 const now = ref(Date.now())

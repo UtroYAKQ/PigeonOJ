@@ -49,7 +49,7 @@ const teamId = computed(() => (route.params.teamId ? String(route.params.teamId)
 const contextBase = computed(() => route.path.replace(/\/$/, ''))
 
 const detail = ref<ContestDetail | null>(null)
-useNavigationCrumbTitle(() => detail.value?.title)
+useNavigationCrumbTitle(() => route.query.virtual ? null : detail.value?.title)
 const loading = ref(true)
 const registering = ref(false)
 const registerOpen = ref(false)

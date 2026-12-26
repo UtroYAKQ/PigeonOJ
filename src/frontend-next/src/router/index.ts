@@ -4,7 +4,7 @@ import { frontRoutes } from './routes/front'
 import { adminRoutes } from './routes/admin'
 import { userRoutes } from './routes/user'
 import { publicRoutes } from './routes/public'
-import { registerGuards, setDocumentTitle } from './guards'
+import { registerGuards, setRouteDocumentTitle } from './guards'
 
 export const layoutChildren = [...frontRoutes, ...adminRoutes, ...userRoutes]
 
@@ -32,7 +32,7 @@ router.onError((error, to) => {
 })
 
 export function refreshDocumentTitle() {
-  setDocumentTitle(router.currentRoute.value.meta)
+  setRouteDocumentTitle(router.currentRoute.value)
 }
 
 export default router

@@ -102,10 +102,11 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => {
     },
     {
       key: 'item_count',
-      title: t('teams.hw.problems'),
+      title: t('problemSets.list.problemCountLabel'),
       width: '84px',
-      cell: (row) => t('problemSets.list.itemCount', { count: row.item_count }),
-      cellClass: 'tabular-nums text-muted-foreground',
+      align: 'center',
+      cell: (row) => String(row.item_count),
+      cellClass: 'whitespace-nowrap tabular-nums text-muted-foreground',
     },
   ]
   if (!narrow.value)

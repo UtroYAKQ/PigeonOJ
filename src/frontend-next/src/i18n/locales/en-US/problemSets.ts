@@ -1,6 +1,7 @@
 ﻿export default {
   problemSets: {
     list: {
+      problemCountLabel: 'Problems',
       search: 'Search problem sets',
       empty: 'No problem sets yet',
       totalCount: '{count} set(s) in total',

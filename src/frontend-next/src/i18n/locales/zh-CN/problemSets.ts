@@ -1,6 +1,7 @@
 ﻿export default {
   problemSets: {
     list: {
+      problemCountLabel: '题目数',
       search: '搜索题单',
       empty: '暂无题单',
       totalCount: '共 {count} 个题单',

@@ -33,4 +33,36 @@ describe('LanguageSelect', () => {
       app.unmount()
     }
   })
+
+  it('suppresses only the focus ring restored after pointer selection, and restores keyboard focus style', async () => {
+    const host = document.createElement('div')
+    const app = createApp(LanguageSelect, { modelValue: 'cpp17', scope: 'default' })
+    app.mount(host)
+    try {
+      const trigger = host.querySelector('button')!
+      const item = host.querySelector('[data-item]')!
+      const select = async (originalEvent: Event) => {
+        item.dispatchEvent(new CustomEvent('select', { detail: { originalEvent } }))
+        await nextTick()
+      }
+
+      expect(trigger.classList.contains('focus-visible:ring-0')).toBe(false)
+      await select(new Event('pointerup'))
+      expect(trigger.classList.contains('focus-visible:ring-0')).toBe(true)
+      expect(trigger.classList.contains('focus-visible:border-input')).toBe(true)
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+      await nextTick()
+      expect(trigger.classList.contains('focus-visible:ring-0')).toBe(false)
+
+      await select(new Event('pointerup'))
+      trigger.dispatchEvent(new FocusEvent('blur'))
+      await nextTick()
+      expect(trigger.classList.contains('focus-visible:ring-0')).toBe(false)
+
+      await select(new KeyboardEvent('keydown', { key: 'Enter' }))
+      expect(trigger.classList.contains('focus-visible:ring-0')).toBe(false)
+    } finally {
+      app.unmount()
+    }
+  })
 })

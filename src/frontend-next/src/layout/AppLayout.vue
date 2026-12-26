@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { activeMenu } from '@/router/contextNavigation'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useEventListener } from '@vueuse/core'
@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import AppBreadcrumb from '@/layout/AppBreadcrumb.vue'
 import { buildNavigationCrumbs } from '@/router/navigationCrumbs'
 import { provideNavigationCrumbTitles } from '@/router/navigationCrumbTitles'
+import { applyRouteDocumentTitle, registerDocumentTitleResolver, resolveEntityDocumentTitle } from '@/router/documentTitle'
 import CommandPalette, { type CommandItem } from '@/layout/CommandPalette.vue'
 import LocaleMenu from '@/layout/LocaleMenu.vue'
 import InboxLink from '@/views/inbox/InboxLink.vue'
@@ -174,6 +175,12 @@ const shortcutKey = computed(() =>
 
 const cacheScope = computed(() => userStore.user?.id ?? 'anon')
 const crumbTitles = provideNavigationCrumbTitles(() => cacheScope.value)
+onScopeDispose(
+  registerDocumentTitleResolver((target) =>
+    target.fullPath === route.fullPath ? resolveEntityDocumentTitle(target, crumbTitles) : undefined,
+  ),
+)
+watchEffect(() => applyRouteDocumentTitle(route, appStore.siteName, t))
 const breadcrumbs = computed(() => buildNavigationCrumbs(route, t, (key) => crumbTitles.get(key)))
 
 /** 个人中心所有子路由共用同一个外层壳实例，避免切 tab 时重建导致左栏数据闪空 */

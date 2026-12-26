@@ -10,7 +10,11 @@ interface Registry {
 const registryKey: InjectionKey<Registry> = Symbol('navigation-crumb-titles')
 
 function contextIdentity(route: RouteLocationNormalizedLoaded) {
-  return JSON.stringify([route.params.orgId ?? route.query.org ?? '', route.query.scope ?? ''])
+  return JSON.stringify([
+    route.params.orgId ?? route.query.org ?? '',
+    route.query.scope ?? '',
+    route.params.virtualId ?? route.query.virtual ?? '',
+  ])
 }
 
 /** One registry per app layout; no user/global cross-session title cache. */

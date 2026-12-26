@@ -7,6 +7,7 @@ import { i18n } from '@/i18n'
 import { getContest } from '@/api/contests'
 import { getTeamContest } from '@/api/teams'
 import { message } from '@/utils/feedback'
+import { applyDocumentTitle, applyRouteDocumentTitle } from './documentTitle'
 
 function translate(key: string): string {
   return (i18n as unknown as { global: { t: (key: string) => string } }).global.t(key)
@@ -27,13 +28,11 @@ async function isContestSolutionLocked(to: RouteLocationNormalized): Promise<boo
 
 
 export function setDocumentTitle(meta: { titleKey?: string; title?: string }) {
-  const title = meta.titleKey ? translate(String(meta.titleKey)) : meta.title
-  const siteName = useAppStore().siteName
-  if (meta.titleKey === 'nav.home') {
-    document.title = `${siteName} - ${translate('home.pageTitle')}`
-    return
-  }
-  document.title = title ? `${title} · ${siteName}` : siteName
+  applyDocumentTitle(meta, useAppStore().siteName, translate)
+}
+
+export function setRouteDocumentTitle(route: Router['currentRoute']['value']) {
+  applyRouteDocumentTitle(route, useAppStore().siteName, translate)
 }
 
 export function registerGuards(router: Router) {
@@ -58,13 +57,13 @@ export function registerGuards(router: Router) {
     return isSessionAvailable()
   })
 
-  router.afterEach((to) => {
-    setDocumentTitle(to.meta)
+  router.afterEach(() => {
+    setRouteDocumentTitle(router.currentRoute.value)
   })
   window.addEventListener('pigeonoj:locale-change', () =>
-    setDocumentTitle(router.currentRoute.value.meta),
+    setRouteDocumentTitle(router.currentRoute.value),
   )
   window.addEventListener('pigeonoj:site-config-change', () =>
-    setDocumentTitle(router.currentRoute.value.meta),
+    setRouteDocumentTitle(router.currentRoute.value),
   )
 }

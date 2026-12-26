@@ -131,10 +131,11 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => {
     },
     {
       key: 'item_count',
-      title: t('admin.teams.setVisible'),
+      title: t('problemSets.list.problemCountLabel'),
       width: '90px',
-      cell: (row) => t('teams.space.itemCount', { count: row.item_count }),
-      cellClass: 'tabular-nums text-muted-foreground',
+      align: 'center',
+      cell: (row) => String(row.item_count),
+      cellClass: 'whitespace-nowrap tabular-nums text-muted-foreground',
     },
   ]
 

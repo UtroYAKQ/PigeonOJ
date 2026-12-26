@@ -73,6 +73,17 @@ describe('route-scoped authorized breadcrumb title registry', () => {
       await nextTick()
       expect(titles!.get('/problems/p')).toBe('Public page title')
       expect(titles!.has('/orgs/o/problems/p')).toBe(false)
+
+      await router.push('/contests/c?virtual=session1')
+      await nextTick()
+      result().value = 'Virtual session title'
+      await nextTick()
+      expect(titles!.get('/contests/c')).toBe('Virtual session title')
+      await router.push('/contests/c?virtual=session2')
+      expect(titles!.size).toBe(0)
+      result().value = 'Late response from first virtual session'
+      await nextTick()
+      expect(titles!.size).toBe(0)
     } finally {
       app.unmount()
     }
