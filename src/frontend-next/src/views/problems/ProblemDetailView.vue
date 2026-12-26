@@ -29,6 +29,7 @@ import MySubmissionsDialog from '@/components/problem/MySubmissionsDialog.vue'
 import ProblemWorkbench from '@/components/problem/ProblemWorkbench.vue'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCodeDraft } from '@/composables/useCodeDraft'
+import { useUserStore } from '@/stores/user'
 import { useContestNotice } from '@/composables/useContestNotice'
 import { useSelfTest } from '@/composables/useSelfTest'
 import { confirmDialog, message } from '@/utils/feedback'
@@ -40,6 +41,7 @@ const attempt = props.attempt
 const virtual = attempt && virtualApi(attempt.cid, attempt.sid)
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const { t } = useI18n()
 
 const problem = ref<ProblemDetail | null>(null)
@@ -206,6 +208,7 @@ const {
 } = useContestNotice({
   enabled: () => isContestContext.value,
   contestId: () => contextId.value,
+  accountId: () => userStore.user?.id ?? (userStore.isLoggedIn ? undefined : 'guest'),
   fetchDetail: fetchContestDetail,
 })
 

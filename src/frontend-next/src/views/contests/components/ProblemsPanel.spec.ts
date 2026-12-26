@@ -105,4 +105,34 @@ describe('ProblemsPanel', () => {
       second.unmount()
     }
   })
+  it('only polls statistics while the browser tab is visible, then refreshes on return', async () => {
+    vi.useFakeTimers()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    vi.mocked(listContestProblems).mockClear()
+    const host = document.createElement('div')
+    const app = createApp(ProblemsPanel, {
+      detail: { ...detail, status: 'running' }, active: true,
+      problemHref: (id: string) => '/contests/c1/problems/' + id,
+    })
+    app.mount(host)
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(listContestProblems).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(listContestProblems).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(listContestProblems).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(listContestProblems).toHaveBeenCalledTimes(3)
+    } finally {
+      app.unmount()
+      hidden.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
 })

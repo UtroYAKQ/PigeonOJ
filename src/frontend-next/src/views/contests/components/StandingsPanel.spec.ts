@@ -216,4 +216,25 @@ describe('StandingsPanel', () => {
       unmount()
     }
   })
+  it('pauses automatic board requests in background tabs and refreshes once in foreground', async () => {
+    vi.useFakeTimers()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const { unmount } = await mountPanel({ detail: { ...detail, status: 'running' } })
+    try {
+      expect(getContestBoard).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(getContestBoard).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(getContestBoard).toHaveBeenCalledTimes(2)
+    } finally {
+      unmount()
+      hidden.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
 })

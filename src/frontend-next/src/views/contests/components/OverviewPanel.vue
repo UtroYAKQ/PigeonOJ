@@ -9,7 +9,7 @@ import ContestAnnouncement from './ContestAnnouncement.vue'
 import { formatDateTime } from '@/utils/format'
 import type { ContestDetail } from '@/types'
 
-const props = defineProps<{ detail: ContestDetail; active?: boolean }>()
+const props = defineProps<{ detail: ContestDetail; active?: boolean; accountId?: string }>()
 const { t } = useI18n()
 
 const schedule = computed(() => {
@@ -55,6 +55,7 @@ const schedule = computed(() => {
         :source="detail.announcement"
         :updated-at="detail.announcement_updated_at"
         :contest-id="active ? detail.id : undefined"
+        :account-id="accountId"
         class="lg:min-h-0 lg:flex-1"
       />
 

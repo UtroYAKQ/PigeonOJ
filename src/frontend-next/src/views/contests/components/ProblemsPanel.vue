@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { listContestProblems } from '@/api/contests'
@@ -30,6 +30,8 @@ const POLL_INTERVAL_MS = 30_000
 const isIoi = computed(() => props.detail.rule_type === 'IOI')
 const rows = ref<ContestProblemItem[]>(props.detail.problems ?? [])
 let pollTimer: number | null = null
+let statsBusy = false
+let disposed = false
 
 
 watch(
@@ -41,18 +43,24 @@ watch(
 
 /** 赛中逐题统计随提交变化；详情只在时间边界刷新，故题目 tab 单独轮询 */
 async function refreshStats(): Promise<void> {
+  if (document.hidden || statsBusy || disposed) return
+  statsBusy = true
+  const contestId = props.detail.id
+  const teamId = props.teamId
   try {
-    rows.value = props.teamId
-      ? await listTeamContestProblems(props.teamId, props.detail.id)
-      : await listContestProblems(props.detail.id)
-
+    const latest = teamId
+      ? await listTeamContestProblems(teamId, contestId)
+      : await listContestProblems(contestId)
+    if (!disposed && contestId === props.detail.id && teamId === props.teamId) rows.value = latest
   } catch {
     // 静默失败：保留上次统计，不打断做题
+  } finally {
+    statsBusy = false
   }
 }
 
 function shouldPoll(): boolean {
-  if (props.virtual || !props.active || !props.detail.can_view_problems) return false
+  if (document.hidden || props.virtual || !props.active || !props.detail.can_view_problems) return false
   if (props.detail.status !== 'running') return false
   // 封榜期普通用户读到的统计已按封榜边界截断，不再轮询；管理角色仍看实时值
   return props.detail.can_manage || !props.detail.board_frozen
@@ -90,7 +98,18 @@ watch(
   syncPolling,
 )
 
-onBeforeUnmount(stopPolling)
+function onVisibilityChange(): void {
+  if (!document.hidden && !props.virtual && props.active && props.detail.can_view_problems) {
+    void refreshStats()
+  }
+  syncPolling()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+onBeforeUnmount(() => {
+  disposed = true
+  stopPolling()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 
 const columns = computed<AppTableColumn<any>[]>(() => {
   const cols: AppTableColumn<any>[] = [

@@ -74,9 +74,13 @@
 
     <script>
       try {
-        if (localStorage.getItem('pigeonoj.theme') === 'dark') {
-          document.documentElement.classList.add('dark')
-        }
+        const storedTheme = localStorage.getItem('pigeonoj.theme')
+        // An explicitly chosen anonymous theme is separate from account preferences.
+        const sharedTheme = localStorage.getItem('pigeonoj.theme.sync')
+        const mode = localStorage.getItem('pigeonoj.token')
+          ? storedTheme
+          : localStorage.getItem('pigeonoj.theme.anonymous') || (sharedTheme ? null : storedTheme)
+        if (mode === 'dark') document.documentElement.classList.add('dark')
       } catch {
         /* 隐私模式下忽略 */
       }

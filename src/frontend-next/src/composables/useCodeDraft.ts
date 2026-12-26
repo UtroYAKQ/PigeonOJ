@@ -1,4 +1,4 @@
-import { nextTick, watch, type Ref } from 'vue'
+import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 
 import { readPreferredLanguage, savePreferredLanguage } from '@/composables/usePreferredLanguage'
@@ -16,6 +16,7 @@ import type { LanguageScope, ProblemLanguage } from '@/types'
 
 const INDEX_KEY = 'pigeonoj.codeDrafts.index'
 const MAX_ENTRIES = 40
+const BRANCH_PREFIX = 'pigeonoj.codeDraftBranch.'
 
 function safeGet(key: string): string | null {
   try {
@@ -24,11 +25,13 @@ function safeGet(key: string): string | null {
     return null
   }
 }
-function safeSet(key: string, value: string): void {
+function safeSet(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value)
+    return true
   } catch {
     // 配额 / 隐私模式：静默降级为不持久化
+    return false
   }
 }
 function safeRemove(key: string): void {
@@ -64,62 +67,206 @@ function touchIndex(key: string): void {
   safeSet(INDEX_KEY, JSON.stringify(index))
 }
 
+interface DraftIdentity {
+  uid: string
+  problemId: string
+}
+interface DraftSnapshot extends DraftIdentity {
+  language: string
+  code: string
+}
+interface DraftBranch {
+  code: string
+  updatedAt: number
+}
+function codeKey(draft: DraftIdentity, language: string): string {
+  return `pigeonoj.codeDraft.${draft.uid}.${draft.problemId}.${language}`
+}
+function metaKey(draft: DraftIdentity): string {
+  return `pigeonoj.codeDraftMeta.${draft.uid}.${draft.problemId}`
+}
+function branchPrefix(key: string): string {
+  return BRANCH_PREFIX + key.slice('pigeonoj.codeDraft.'.length) + '.'
+}
+function readBranch(key: string | null, base: string): DraftBranch | null {
+  if (!key?.startsWith(branchPrefix(base))) return null
+  try {
+    const raw = safeGet(key)
+    if (!raw) return null
+    const branch = JSON.parse(raw)
+    return typeof branch?.code === 'string' && typeof branch.updatedAt === 'number' ? branch : null
+  } catch {
+    return null
+  }
+}
+function readSession(key: string): string | null {
+  try { return window.sessionStorage.getItem(key) }
+  catch { return null }
+}
+function removeSession(key: string): void {
+  try { window.sessionStorage.removeItem(key) }
+  catch { /* unavailable storage */ }
+}
+function writeSession(key: string, value: string): void {
+  try { window.sessionStorage.setItem(key, value) }
+  catch { /* localStorage default remains available, if permitted. */ }
+}
+function trimBranches(keep: string, limit: number): void {
+  // Branch keys are independent across documents; no racy shared read/modify/
+  // write index for branch content. Scan only when opening a new branch.
+  try {
+    const entries: Array<{ key: string; at: number }> = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (!key?.startsWith(BRANCH_PREFIX) || key === keep) continue
+      let at = 0
+      try { at = Number(JSON.parse(safeGet(key) ?? '{}').updatedAt) || 0 }
+      catch { /* invalid entries sort first for eviction */ }
+      entries.push({ key, at })
+    }
+    entries.sort((a, b) => b.at - a.at)
+    for (const entry of entries.slice(limit)) {
+      const logical = entry.key.slice(BRANCH_PREFIX.length, entry.key.lastIndexOf('.'))
+      const latest = `pigeonoj.codeDraft.${logical}.latestBranch`
+      if (safeGet(latest) === entry.key) safeRemove(latest)
+      safeRemove(entry.key)
+    }
+  } catch {
+    /* unavailable storage */
+  }
+}
+
 export function useCodeDraft(opts: {
   problemId: () => string
   code: Ref<string>
   language: Ref<ProblemLanguage>
 }) {
   const userStore = useUserStore()
-  // restore / 语言切换期间的程序性赋值不触发保存，避免互相覆盖
+  // Every document/workbench instance writes its own branch. A duplicated tab
+  // can inherit sessionStorage pointers, but can never inherit a writer ID.
+  const writerId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const baseline = new Map<string, string | null>()
   let restoring = false
+  let activeIdentity: DraftIdentity | undefined
+  let pending: DraftSnapshot | undefined
 
-  const uid = () => userStore.user?.id ?? 'guest'
-  const codeKey = (lang: string) => `pigeonoj.codeDraft.${uid()}.${opts.problemId()}.${lang}`
-  const metaKey = () => `pigeonoj.codeDraftMeta.${uid()}.${opts.problemId()}`
+  const currentIdentity = (): DraftIdentity => ({
+    uid: userStore.user?.id ?? 'guest',
+    problemId: opts.problemId(),
+  })
 
-  function saveDraft(lang: string) {
-    safeSet(codeKey(lang), opts.code.value)
-    safeSet(metaKey(), JSON.stringify({ language: lang, updatedAt: Date.now() }))
-    touchIndex(codeKey(lang))
+  function capture(lang: string): DraftSnapshot {
+    return { ...(activeIdentity ?? currentIdentity()), language: lang, code: opts.code.value }
   }
 
-  const debouncedSave = useDebounceFn(() => saveDraft(opts.language.value), 400)
+  function readDraft(identity: DraftIdentity, lang: string): string {
+    const key = codeKey(identity, lang)
+    const canonical = safeGet(key)
+    // Same-tab reload wins over the shared default, even after a second tab
+    // changes both its code and language. Fresh tabs use the most recent branch.
+    const own = readBranch(readSession(key + '.branch'), key)
+    baseline.set(key, own?.code ?? canonical)
+    if (own) return own.code
+    const shared = readBranch(safeGet(key + '.latestBranch'), key)
+    if (shared) {
+      // Retain compatibility with an older open frontend writing the legacy
+      // key after this release. A newer legacy save for this language wins.
+      try {
+        const meta = JSON.parse(safeGet(metaKey(identity)) ?? '{}')
+        if (meta.language === lang && meta.updatedAt > shared.updatedAt) return canonical ?? ''
+      } catch { /* malformed legacy meta */ }
+      return shared.code
+    }
+    return canonical ?? ''
+  }
 
-  /** 进入页面时恢复：优先本题 meta 记住的语言，其次浏览器语言偏好，再载入该语言草稿 */
+  function saveDraft(draft: DraftSnapshot): void {
+    if (!draft.problemId) return
+    const key = codeKey(draft, draft.language)
+    const branch = branchPrefix(key) + writerId
+    const updatedAt = Date.now()
+    if (safeGet(branch) === null) trimBranches(branch, MAX_ENTRIES - 1)
+    const stored = safeSet(branch, JSON.stringify({ code: draft.code, updatedAt }))
+    if (stored) {
+      writeSession(key + '.branch', branch)
+      safeSet(key + '.latestBranch', branch)
+    }
+
+    // The old raw key remains a backward-compatible default. Never overwrite
+    // it after another editor changed it since this tab loaded/saved it.
+    // Independent branch writes above also preserve both values if browser
+    // processes interleave these compare/write operations.
+    const current = safeGet(key)
+    const expected = baseline.has(key) ? baseline.get(key) : current
+    const canonicalSaved = (current === expected || current === draft.code)
+      && safeSet(key, draft.code)
+    if (canonicalSaved) {
+      baseline.set(key, draft.code)
+      touchIndex(key)
+      if (!stored) removeSession(key + '.branch')
+    }
+    if (stored || canonicalSaved) {
+      const meta = JSON.stringify({ language: draft.language, updatedAt })
+      safeSet(metaKey(draft), meta)
+      writeSession(metaKey(draft), meta)
+    }
+  }
+
+  function flushPending(): void {
+    const draft = pending
+    pending = undefined
+    if (draft) saveDraft(draft)
+  }
+  // Preserve the normal 400 ms debounce; capture identity/code/language now
+  // so a remote-account invalidation or route change cannot relabel the save.
+  const debouncedSave = useDebounceFn(flushPending, 400)
+  window.addEventListener('pagehide', flushPending)
+  onScopeDispose(() => {
+    window.removeEventListener('pagehide', flushPending)
+    flushPending()
+  })
+
+  /** Restore same-tab language first, then the durable shared default. */
   function restore(scope?: LanguageScope) {
+    flushPending()
+    activeIdentity = currentIdentity()
     restoring = true
     const allowed = choices(scope)
     let lang: ProblemLanguage = readPreferredLanguage()
-    const metaRaw = safeGet(metaKey())
+    const metaRaw = readSession(metaKey(activeIdentity)) ?? safeGet(metaKey(activeIdentity))
     if (metaRaw) {
       try {
         const meta = JSON.parse(metaRaw)
         if (meta?.language) lang = meta.language
       } catch {
-        // 忽略损坏的 meta
+        /* malformed preference */
       }
     }
     if (!allowed.includes(lang)) lang = allowed[0] ?? 'cpp17'
     opts.language.value = lang
-    opts.code.value = safeGet(codeKey(lang)) ?? ''
+    opts.code.value = readDraft(activeIdentity, lang)
     nextTick(() => {
       restoring = false
     })
   }
 
   watch(opts.code, () => {
-    if (!restoring) debouncedSave()
-  })
+    if (!restoring) {
+      pending = capture(opts.language.value)
+      debouncedSave()
+    }
+  }, { flush: 'sync' })
 
   watch(opts.language, (newLang, oldLang) => {
     if (restoring || newLang === oldLang) return
-    // 记住用户主动选择的语言（跨题目 / 刷新沿用）
     savePreferredLanguage(newLang)
-    // 先存旧语言草稿，再载入新语言草稿（无则清空），并更新 meta 语言
-    saveDraft(oldLang)
+    // As before, language switches save the old code immediately. Consume any
+    // pending timer so it cannot save that code as the newly selected language.
+    pending = undefined
+    saveDraft(capture(oldLang))
     restoring = true
-    opts.code.value = safeGet(codeKey(newLang)) ?? ''
-    saveDraft(newLang)
+    opts.code.value = readDraft(activeIdentity ?? currentIdentity(), newLang)
+    saveDraft(capture(newLang))
     nextTick(() => {
       restoring = false
     })

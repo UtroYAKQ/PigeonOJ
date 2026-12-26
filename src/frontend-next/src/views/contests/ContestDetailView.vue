@@ -204,21 +204,27 @@ let clockTimer: number | null = null
 let boundaryBusy = false
 function syncTimeBoundaries(): void {
   const current = detail.value
-  if (!boundaryBusy && current && !route.query.virtual && contestDetailRefreshDue(clock, nowTick.value, current, userStore.isLoggedIn)) {
+  if (!document.hidden && !boundaryBusy && current && !route.query.virtual && contestDetailRefreshDue(clock, nowTick.value, current, userStore.isLoggedIn)) {
     boundaryBusy = true
     void load(true).finally(() => { boundaryBusy = false })
   }
 }
 
+function tickClock(): void {
+  nowTick.value = clock.now()
+  syncTimeBoundaries()
+}
+function onVisibilityChange(): void {
+  if (!document.hidden) tickClock()
+}
 function startClock(): void {
   if (clockTimer !== null) return
-  clockTimer = window.setInterval(() => {
-    nowTick.value = clock.now()
-    syncTimeBoundaries()
-  }, 1000)
+  clockTimer = window.setInterval(tickClock, 1000)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 }
 
 function stopClock(): void {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   if (clockTimer !== null) {
     window.clearInterval(clockTimer)
     clockTimer = null
@@ -302,7 +308,7 @@ onBeforeUnmount(stopClock)
             value="home"
             :class="tabClass('home', 'flex min-h-0 flex-col overflow-y-auto pr-1 lg:overflow-hidden')"
           >
-            <OverviewPanel :detail="detail" :active="activeTab === 'home'" />
+            <OverviewPanel :detail="detail" :active="activeTab === 'home'" :account-id="userStore.user?.id ?? (userStore.isLoggedIn ? undefined : 'guest')" />
           </TabsContent>
 
           <TabsContent

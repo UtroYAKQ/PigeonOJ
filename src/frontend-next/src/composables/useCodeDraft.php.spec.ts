@@ -13,6 +13,7 @@ import { useCodeDraft } from './useCodeDraft'
 describe('PHP CLI problem editor', () => {
   beforeEach(() => {
     localStorage.clear()
+    window.sessionStorage.clear()
     setActivePinia(createPinia())
   })
 

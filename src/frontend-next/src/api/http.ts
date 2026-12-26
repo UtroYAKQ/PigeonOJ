@@ -5,11 +5,11 @@
 import axios, { AxiosError, type AxiosInstance } from 'axios'
 import { i18n } from '@/i18n'
 import type { Envelope } from '@/types'
+import { captureSession, requireCurrentSession, SessionChangedError } from './session'
+
+export { TOKEN_STORAGE_KEY } from './session'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
-
-/** 会话 Token 的本地存储 key（与 stores/user.ts 共用） */
-export const TOKEN_STORAGE_KEY = 'pigeonoj.token'
 
 export class ApiError extends Error {
   readonly code: number
@@ -37,14 +37,6 @@ function readLocale(): string {
   return global.locale.value
 }
 
-function readToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_STORAGE_KEY)
-  } catch {
-    return null
-  }
-}
-
 /** 信封体形状：code 必须为数值（docs/contracts.md §1） */
 interface EnvelopeBody {
   code: number
@@ -59,19 +51,30 @@ function isEnvelopeBody(value: unknown): value is EnvelopeBody {
 /** axios 实例：导出以便测试注入 adapter */
 export const httpClient: AxiosInstance = axios.create({ baseURL: BASE_URL })
 
-// 请求拦截器：自动携带 Bearer Token（localStorage 持久化，与 stores/user.ts 共用）；
-// 同时携带 Accept-Language，后端据此返回对应语言的错误 message（docs/contracts.md §1）
+// Bind requests to the identity that owns this document and its forms.
+const requestIdentities = new WeakMap<object, ReturnType<typeof captureSession>>()
+
+function verifyResponse(config?: object) {
+  const identity = config && requestIdentities.get(config)
+  if (identity) requireCurrentSession(identity)
+}
+
 httpClient.interceptors.request.use((config) => {
-  const token = readToken()
-  if (token && !config.headers.Authorization) {
-    config.headers.Authorization = `Bearer ${token}`
+  const identity = captureSession()
+  const token = identity.token
+  if (config.headers.Authorization && config.headers.Authorization !== `Bearer ${token}`) {
+    throw new SessionChangedError()
   }
+  if (token && !config.headers.Authorization) config.headers.Authorization = `Bearer ${token}`
   config.headers['Accept-Language'] = readLocale()
+  requestIdentities.set(config, identity)
+  config.signal ??= identity.signal
   return config
-})
+}, (error: unknown) => { throw error }, { synchronous: true })
 
 httpClient.interceptors.response.use(
   (response) => {
+    verifyResponse(response.config)
     // 二进制下载（responseType=blob）：直接透传，不做信封解包（附件无 {code,message,data} 结构）
     if (response.config.responseType === 'blob') {
       return response
@@ -92,7 +95,8 @@ httpClient.interceptors.response.use(
     return response
   },
   (error: AxiosError) => {
-    if (error instanceof ApiError) throw error
+    if (error instanceof ApiError || error instanceof SessionChangedError) throw error
+    verifyResponse(error.config)
     if (!error.response) {
       // 网络层异常（超时 / 断网 / DNS 失败）
       throw new ApiError(5000, translate('app.networkError'))
@@ -101,6 +105,7 @@ httpClient.interceptors.response.use(
     // blob 错误响应（下载接口的非 200）：服务端仍返回 JSON 信封，解出业务错误码
     if (data instanceof Blob && data.type.includes('application/json')) {
       return data.text().then((text) => {
+        verifyResponse(error.config)
         const parsed: unknown = JSON.parse(text)
         if (isEnvelopeBody(parsed) && parsed.code !== 0) {
           throw new ApiError(parsed.code, parsed.message ?? '', status)
@@ -135,6 +140,7 @@ export async function request<T = unknown>(path: string, options: RequestOptions
     headers: options.headers,
     timeout: options.timeout,
   })
+  verifyResponse(resp.config)
   // 响应拦截器已校验 code=0 并解包信封
   return resp.data as T
 }
@@ -157,6 +163,7 @@ export function apiRequest<T = unknown>(method: string, path: string, data?: unk
  * 文件名优先取响应 Content-Disposition，回退 fallbackName。 */
 export async function downloadBinary(path: string, fallbackName: string): Promise<void> {
   const resp = await httpClient.get<Blob>(path, { responseType: 'blob' })
+  verifyResponse(resp.config)
   const disposition = (resp.headers['content-disposition'] as string | undefined) ?? ''
   const match = /filename="([^"]+)"/.exec(disposition)
   const url = URL.createObjectURL(resp.data)

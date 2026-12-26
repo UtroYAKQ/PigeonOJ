@@ -6,13 +6,22 @@ const push = vi.fn()
 let currentPath = '/'
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: currentPath, fullPath: currentPath, meta: {}, params: {}, query: {}, matched: [] }),
+  useRoute: () => ({
+    path: currentPath,
+    fullPath: currentPath,
+    meta: {},
+    params: {},
+    query: {},
+    matched: [],
+  }),
   useRouter: () => ({ push }),
 }))
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
-vi.mock('@/components/common/OverflowText.vue', () => ({ default: { props: ['text'], template: '<span>{{ text }}</span>' } }))
+vi.mock('@/components/common/OverflowText.vue', () => ({
+  default: { props: ['text'], template: '<span>{{ text }}</span>' },
+}))
 
 vi.mock('@/api/inbox', () => ({ inbox: { counts: vi.fn() } }))
 vi.mock('@/layout/icons', () => ({ resolveIcon: () => null }))
@@ -32,7 +41,11 @@ vi.mock('@/layout/AppSidebar.vue', () => ({
           'div',
           props.groups.flatMap((group) =>
             group.items.map((item) =>
-              h('button', { 'data-nav': item.key, onClick: () => emit('select', item.key) }, item.label),
+              h(
+                'button',
+                { 'data-nav': item.key, onClick: () => emit('select', item.key) },
+                item.label,
+              ),
             ),
           ),
         )
@@ -99,6 +112,41 @@ describe('AppLayout', () => {
   beforeEach(() => {
     push.mockClear()
     currentPath = '/'
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
+  it('keeps rail preference in this tab across reload, ignoring shared storage', async () => {
+    const key = 'pigeonoj.console-rail-collapsed'
+    const match = vi
+      .spyOn(window, 'matchMedia')
+      .mockReturnValue({ matches: true } as MediaQueryList)
+    localStorage.setItem(key, 'true')
+    let view = mountLayout()
+    try {
+      expect(view.host.querySelector('aside')?.classList.contains('w-64')).toBe(true)
+      view.host.querySelector<HTMLButtonElement>('button[aria-label="app.collapseRail"]')!.click()
+      await nextTick()
+      expect(sessionStorage.getItem(key)).toBe('true')
+      expect(view.host.querySelector('aside')?.classList.contains('w-0')).toBe(true)
+      view.unmount()
+      view = mountLayout()
+      await nextTick()
+      expect(view.host.querySelector('aside')?.classList.contains('w-0')).toBe(true)
+      localStorage.setItem(key, 'false')
+      window.dispatchEvent(
+        new StorageEvent('storage', { key, newValue: 'false', storageArea: localStorage }),
+      )
+      await nextTick()
+      expect(view.host.querySelector('aside')?.classList.contains('w-0')).toBe(true)
+      view.unmount()
+      sessionStorage.clear()
+      view = mountLayout()
+      expect(view.host.querySelector('aside')?.classList.contains('w-64')).toBe(true)
+    } finally {
+      view.unmount()
+      match.mockRestore()
+    }
   })
 
   it('前台菜单和命令面板直达规范列表页', async () => {
@@ -148,8 +196,12 @@ describe('AppLayout', () => {
     currentPath = '/admin/users'
     const admin = mountLayout()
     await nextTick()
-    expect(admin.host.querySelector('[data-nav="/admin/announcements"]')?.textContent).toBe('inbox.system')
-    expect(admin.host.querySelector('[data-nav="/admin/virtual-sessions"]')?.textContent).toBe('contests.virtual.title')
+    expect(admin.host.querySelector('[data-nav="/admin/announcements"]')?.textContent).toBe(
+      'inbox.system',
+    )
+    expect(admin.host.querySelector('[data-nav="/admin/virtual-sessions"]')?.textContent).toBe(
+      'contests.virtual.title',
+    )
     admin.host.querySelector<HTMLButtonElement>('[data-nav="/admin/announcements"]')?.click()
     expect(push).toHaveBeenCalledWith('/admin/announcements')
     admin.unmount()

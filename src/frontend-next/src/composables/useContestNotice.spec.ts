@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { contestNoticeVersion, markContestNoticeSeen, useContestNotice } from './useContestNotice'
 
@@ -32,7 +32,7 @@ describe('useContestNotice', () => {
   let notify!: ReturnType<typeof useContestNotice>
   let fetchDetail: ReturnType<typeof vi.fn>
 
-  function mount(): () => void {
+  function mount(accountId = 'account-1'): () => void {
     fetchDetail = vi.fn()
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -41,6 +41,7 @@ describe('useContestNotice', () => {
         notify = useContestNotice({
           enabled: () => true,
           contestId: () => 'contest-1',
+          accountId: () => accountId,
           fetchDetail: () => fetchDetail() as Promise<Detail>,
         })
         return () => null
@@ -55,7 +56,14 @@ describe('useContestNotice', () => {
 
   beforeEach(() => {
     window.localStorage.clear()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   })
+  afterEach(() => vi.restoreAllMocks())
+
+  const seen = (account = 'account-1') => Object.entries(localStorage)
+    .filter(([key]) => key.startsWith('pigeonoj.contest-notice-seen.' + account + '.contest-1.'))
+    .map(([, value]) => value)
 
   it('赛中且未读时弹出通知并标记已读', async () => {
     const unmount = mount()
@@ -66,7 +74,7 @@ describe('useContestNotice', () => {
     expect(notify.open.value).toBe(true)
     expect(notify.content.value).toBe('B 题数据已修正')
     expect(notify.updatedAt.value).toBe('v1')
-    expect(window.localStorage.getItem('pigeonoj.contest-notice-seen.contest-1')).toBe('v1')
+    expect(seen()).toContain('v1')
     unmount()
   })
 
@@ -84,7 +92,7 @@ describe('useContestNotice', () => {
     const unmount = mount()
     try {
       const prior = detail('赛前公告', 'v1', minute(1), minute(2))
-      markContestNoticeSeen('contest-1', contestNoticeVersion(prior.announcement, prior.announcement_updated_at)!)
+      markContestNoticeSeen('account-1', 'contest-1', contestNoticeVersion(prior.announcement, prior.announcement_updated_at)!)
       fetchDetail.mockResolvedValue({ ...prior, status: 'running' })
       await notify.check()
       expect(notify.open.value).toBe(false)
@@ -101,7 +109,7 @@ describe('useContestNotice', () => {
       const prior = detail('赛前公告', 'v1', minute(1), minute(2))
       fetchDetail.mockResolvedValue(prior)
       await notify.check()
-      expect(window.localStorage.getItem('pigeonoj.contest-notice-seen.contest-1')).toBeNull()
+      expect(seen()).toEqual([])
       fetchDetail.mockResolvedValue({ ...prior, status: 'running' })
       await notify.check()
       expect(notify.open.value).toBe(true)
@@ -128,7 +136,7 @@ describe('useContestNotice', () => {
 
   it('已读版本不再重复弹出', async () => {
     const unmount = mount()
-    window.localStorage.setItem('pigeonoj.contest-notice-seen.contest-1', 'v1')
+    markContestNoticeSeen('account-1', 'contest-1', 'v1')
     fetchDetail.mockResolvedValue(detail('旧公告', 'v1', -minute(1), minute(1)))
 
     await notify.check()
@@ -161,4 +169,41 @@ describe('useContestNotice', () => {
     expect(notify.open.value).toBe(false)
     unmount()
   })
+  it('does not fetch or mark in a background tab, including visibility loss during fetch', async () => {
+    const unmount = mount()
+    try {
+      const visibility = vi.mocked(Object.getOwnPropertyDescriptor(document, 'visibilityState')!.get!)
+      visibility.mockReturnValue('hidden')
+      await notify.check()
+      expect(fetchDetail).not.toHaveBeenCalled()
+      visibility.mockReturnValue('visible')
+      let resolve!: (value: Detail) => void
+      fetchDetail.mockImplementationOnce(() => new Promise<Detail>(done => { resolve = done }))
+      const waiting = notify.check()
+      visibility.mockReturnValue('hidden')
+      resolve(detail('hidden notice', 'v1', -minute(1), minute(1)))
+      await waiting
+      expect(notify.open.value).toBe(false)
+      expect(seen()).toEqual([])
+      visibility.mockReturnValue('visible')
+      fetchDetail.mockResolvedValue(detail('hidden notice', 'v1', -minute(1), minute(1)))
+      await notify.check()
+      expect(notify.open.value).toBe(true)
+      expect(seen()).toContain('v1')
+    } finally { unmount() }
+  })
+
+  it('another account cannot consume my notice; both versions stay independently seen', async () => {
+    markContestNoticeSeen('account-1', 'contest-1', 'v1')
+    markContestNoticeSeen('account-1', 'contest-1', 'v2')
+    const unmount = mount('account-2')
+    try {
+      fetchDetail.mockResolvedValue(detail('notice', 'v1', -minute(1), minute(1)))
+      await notify.check()
+      expect(notify.open.value).toBe(true)
+      expect(seen('account-2')).toContain('v1')
+      expect(seen()).toEqual(expect.arrayContaining(['v1', 'v2']))
+    } finally { unmount() }
+  })
+
 })

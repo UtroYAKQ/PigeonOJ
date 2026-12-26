@@ -75,6 +75,24 @@ watch(
   { immediate: true },
 )
 
+
+// A theme synced from another tab updates only a clean theme control.
+// An unsaved local draft remains local until the user actually saves it.
+watch(
+  () => userStore.user?.theme,
+  (value, previous) => {
+    if (form.theme === (previous === 'dark' ? 'dark' : 'light')) {
+      form.theme = value === 'dark' ? 'dark' : 'light'
+    }
+  },
+)
+watch(appearanceOpen, (open) => {
+  if (!open && userStore.user) {
+    form.theme = userStore.user.theme === 'dark' ? 'dark' : 'light'
+    appStore.setThemeWithoutPersist(form.theme)
+  }
+})
+
 const dirty = computed(() => {
   const value = userStore.user
   if (!value) return false
@@ -111,7 +129,7 @@ function onFontSizeChange(value: unknown): void {
 function onThemeChange(value: unknown): void {
   const next: ThemeMode = String(value) === 'dark' ? 'dark' : 'light'
   form.theme = next
-  appStore.setTheme(next)
+  appStore.setThemeWithoutPersist(next)
 }
 
 async function onSave(): Promise<void> {

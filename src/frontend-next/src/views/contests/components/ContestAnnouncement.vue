@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useDocumentVisibility, useElementVisibility } from '@vueuse/core'
+import { useDocumentVisibility, useElementVisibility, useWindowFocus } from '@vueuse/core'
 import { contestNoticeVersion, markContestNoticeSeen } from '@/composables/useContestNotice'
 import { ChevronDown, Megaphone } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
@@ -16,6 +16,7 @@ const props = withDefaults(
     collapsible?: boolean
     /** Mark only the real contest overview, never an unseen/hidden announcement. */
     contestId?: string
+    accountId?: string
   }>(),
   { collapsible: false },
 )
@@ -28,13 +29,14 @@ const hasContent = computed(() => (props.source ?? '').trim().length > 0)
 const contentElement = ref<HTMLDivElement | null>(null)
 const visible = useElementVisibility(contentElement)
 const documentVisibility = useDocumentVisibility()
+const focused = useWindowFocus()
 const version = computed(() => contestNoticeVersion(props.source, props.updatedAt))
 
 watch(
-  [() => props.contestId, visible, documentVisibility, version],
-  ([contestId, isVisible, pageVisibility, current]) => {
-    if (contestId && isVisible && pageVisibility === 'visible' && current) {
-      markContestNoticeSeen(contestId, current)
+  [() => props.accountId, () => props.contestId, visible, documentVisibility, focused, version],
+  ([accountId, contestId, isVisible, pageVisibility, hasFocus, current]) => {
+    if (accountId && contestId && isVisible && pageVisibility === 'visible' && hasFocus && current) {
+      markContestNoticeSeen(accountId, contestId, current)
     }
   },
   { immediate: true, flush: 'post' },

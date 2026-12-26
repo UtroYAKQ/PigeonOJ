@@ -219,7 +219,13 @@ function tick() {
           (!contest.board_frozen &&
             contest.freeze_time &&
             now.value >= Date.parse(contest.freeze_time)))))
-  if (!busy && (Date.now() >= nextPoll || (!error.value && boundary))) void refresh()
+  if (!document.hidden && !busy && (Date.now() >= nextPoll || (!error.value && boundary))) void refresh()
+}
+function onVisibilityChange(): void {
+  if (document.hidden) return
+  // Finished rooms remain terminal; running/scheduled rooms refresh once.
+  if (detail.value?.status !== 'finished' && !busy) nextPoll = 0
+  tick()
 }
 onMounted(() => {
   if (!userStore.isLoggedIn) {
@@ -229,11 +235,13 @@ onMounted(() => {
   void refresh()
   timer = window.setInterval(tick, 1000)
   window.addEventListener('focus', tick)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onBeforeUnmount(() => {
   disposed = true
   window.clearInterval(timer)
   window.removeEventListener('focus', tick)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 

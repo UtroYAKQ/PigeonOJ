@@ -1,5 +1,6 @@
 import type { RouteLocationNormalized, Router } from 'vue-router'
 
+import { isSessionAvailable } from '@/api/session'
 import { useUserStore } from '@/stores/user'
 import { useAppStore } from '@/stores/app'
 import { i18n } from '@/i18n'
@@ -37,10 +38,12 @@ export function setDocumentTitle(meta: { titleKey?: string; title?: string }) {
 
 export function registerGuards(router: Router) {
   router.beforeEach(async (to) => {
+    if (!isSessionAvailable()) return false
     const userStore = useUserStore()
     if (!userStore.initialized) {
       await userStore.init()
     }
+    if (!isSessionAvailable()) return false
     if (to.meta.public) return true
     if (to.meta.requiresAuth && !userStore.isLoggedIn) {
       return { path: '/login', query: { redirect: to.fullPath } }
@@ -52,7 +55,7 @@ export function registerGuards(router: Router) {
       message.warning(translate('problems.solutions.contestLocked'))
       return to.path.replace(/\/solutions(?:\/.*)?$/, '')
     }
-    return true
+    return isSessionAvailable()
   })
 
   router.afterEach((to) => {

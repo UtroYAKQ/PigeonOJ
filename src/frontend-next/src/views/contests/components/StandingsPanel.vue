@@ -2,7 +2,7 @@
 import { submissionScope } from '@/utils/submissionScope'
 import OverflowText from '@/components/common/OverflowText.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
-import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -336,27 +336,40 @@ function openSubmission(item: ContestSubmissionItem): void {
 }
 
 
+let boardSequence = 0
+let boardInFlight = 0
+let disposed = false
+
 async function loadBoard(silent = false): Promise<void> {
   if (props.virtualBoard) {
     emit('refresh')
     return
   }
+  const seq = ++boardSequence
+  boardInFlight++
   loading.value = !silent
   try {
-    originalBoard.value = await (props.teamId
+    const latest = await (props.teamId
       ? getTeamContestBoard(props.teamId, props.detail.id, reveal.value)
       : getContestBoard(props.detail.id, reveal.value))
+    if (disposed || seq !== boardSequence) return
+    originalBoard.value = latest
     loaded.value = true
     syncPolling()
   } catch (error) {
-    if (!silent) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (!disposed && seq === boardSequence && !silent) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
-    loading.value = false
+    boardInFlight--
+    if (!disposed && seq === boardSequence) loading.value = false
   }
 }
 
+function pollBoard(): void {
+  if (!document.hidden && !boardInFlight && !disposed) void loadBoard(true)
+}
+
 function shouldPoll(): boolean {
-  if (props.virtualBoard || !props.active || !loaded.value) return false
+  if (document.hidden || props.virtualBoard || !props.active || !loaded.value) return false
   // 后台真实榜（reveal）看实时榜：进行中 / 封榜期都轮询（封榜期提交仍进实时榜）；
   // 普通榜封榜后读只读快照，不再轮询。
   if (reveal.value) return props.detail.status !== 'finished'
@@ -376,7 +389,7 @@ function syncPolling(): void {
     return
   }
   if (pollTimer === null) {
-    pollTimer = window.setInterval(() => void loadBoard(true), POLL_INTERVAL_MS)
+    pollTimer = window.setInterval(pollBoard, POLL_INTERVAL_MS)
   }
 }
 
@@ -412,7 +425,16 @@ watch(
   },
 )
 
-onBeforeUnmount(stopPolling)
+function onVisibilityChange(): void {
+  if (!document.hidden && props.active && !props.virtualBoard) pollBoard()
+  syncPolling()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+onBeforeUnmount(() => {
+  disposed = true
+  stopPolling()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 </script>
 
 <template>

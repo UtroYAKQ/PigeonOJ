@@ -4,8 +4,15 @@ import zhMessages from './locales/zh-CN'
 
 type Locale = 'zh-CN' | 'en-US'
 
-const savedLocale = localStorage.getItem('pigeonoj.locale')
-const initialLocale: Locale = savedLocale === 'en-US' ? 'en-US' : 'zh-CN'
+export const LOCALE_STORAGE_KEY = 'pigeonoj.locale'
+
+function readSavedLocale(): Locale {
+  try {
+    return localStorage.getItem(LOCALE_STORAGE_KEY) === 'en-US' ? 'en-US' : 'zh-CN'
+  } catch {
+    return 'zh-CN'
+  }
+}
 
 /**
  * 首屏只内置中文语言包；英文文案按需动态加载，
@@ -33,26 +40,46 @@ async function loadLocaleMessages(locale: Locale): Promise<void> {
   loadedLocales.add(locale)
 }
 
-// 英文按需加载；首屏挂载前即确定语言，不让中文回退进入弹窗或命令式确认文案。
-export async function restoreLocale(): Promise<void> {
-  if (initialLocale === 'en-US') {
-    try {
-      await loadLocaleMessages('en-US')
-      i18n.global.locale.value = 'en-US'
-    } catch {
-      // 首屏语言包获取失败时使用内置中文，保留偏好，下次仍可重试英文。
-    }
-  }
-  document.documentElement.lang = i18n.global.locale.value
-}
-
 let localeRequest = 0
-export async function setLocale(locale: Locale): Promise<void> {
+async function changeLocale(locale: Locale, persist: boolean): Promise<void> {
   const request = ++localeRequest
   await loadLocaleMessages(locale)
   if (request !== localeRequest) return
+  if (!persist && readSavedLocale() !== locale) {
+    // Shared preference changed while this bundle was loading.
+    await changeLocale(readSavedLocale(), false)
+    return
+  }
   i18n.global.locale.value = locale
   document.documentElement.lang = locale
-  localStorage.setItem('pigeonoj.locale', locale)
+  if (persist) {
+    try {
+      localStorage.setItem(LOCALE_STORAGE_KEY, locale)
+    } catch {
+      /* keep this tab's preference */
+    }
+  }
   window.dispatchEvent(new Event('pigeonoj:locale-change'))
+}
+
+// Never render an English locale before its dictionary has loaded.
+export async function restoreLocale(): Promise<void> {
+  try {
+    await changeLocale(readSavedLocale(), false)
+  } catch {
+    document.documentElement.lang = i18n.global.locale.value
+  }
+}
+
+export async function setLocale(locale: Locale): Promise<void> {
+  await changeLocale(locale, true)
+}
+
+/** Other tabs apply the latest committed language, without a storage write loop. */
+export async function syncLocale(): Promise<void> {
+  try {
+    await changeLocale(readSavedLocale(), false)
+  } catch {
+    /* keep loaded locale; a later event or refresh can retry */
+  }
 }

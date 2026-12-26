@@ -3,7 +3,7 @@ import { activeMenu } from '@/router/contextNavigation'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useEventListener, useLocalStorage } from '@vueuse/core'
+import { useEventListener, useSessionStorage } from '@vueuse/core'
 import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
@@ -26,7 +26,7 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const userStore = useUserStore()
 
-const railCollapsed = useLocalStorage('pigeonoj.console-rail-collapsed', false)
+const railCollapsed = useSessionStorage('pigeonoj.console-rail-collapsed', false)
 const mobileNavOpen = ref(false)
 const commandOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
