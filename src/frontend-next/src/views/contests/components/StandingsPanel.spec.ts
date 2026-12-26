@@ -144,6 +144,7 @@ describe('StandingsPanel', () => {
     const { host, unmount } = await mountPanel()
     expect(host.textContent).toContain('Me')
     expect(host.querySelectorAll('.standings-row')).toHaveLength(3)
+    expect(host.querySelector('[data-column="solved"]')?.getAttribute('data-align')).toBe('center')
     unmount()
   })
 

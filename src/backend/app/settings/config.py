@@ -88,6 +88,24 @@ class Settings(BaseSettings):
     # ---- Redis ----
     redis_url: str
 
+    # Trusted public web origins that serve this installation's /api/v1/files/.
+    # Explicit, never inferred from request Host, CORS or user-provided Markdown.
+    storage_public_origins: list[str] = Field(default_factory=list)
+
+    @field_validator("storage_public_origins")
+    @classmethod
+    def _validate_public_origins(cls, values: list[str]) -> list[str]:
+        normalized: set[str] = set()
+        for value in values:
+            parts = urlsplit(value)
+            if (parts.scheme not in {"http", "https"} or not parts.hostname
+                    or parts.username is not None or parts.password is not None
+                    or parts.path not in {"", "/"} or parts.query or parts.fragment
+                    or any(c.isspace() for c in value)):
+                raise ValueError("STORAGE_PUBLIC_ORIGINS 只接受完整站点源，不含路径或凭证")
+            normalized.add(f"{parts.scheme}://{parts.netloc.lower()}")
+        return sorted(normalized)
+
     # ---- S3 ----
     s3_endpoint: str = Field(validation_alias=AliasChoices("s3_endpoint", "minio_endpoint"))
     s3_access_key: str = Field(validation_alias=AliasChoices("s3_access_key", "minio_access_key"))

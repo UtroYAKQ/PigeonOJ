@@ -108,7 +108,6 @@ async def test_api_lifespan_only_starts_http_tasks(monkeypatch):
     monkeypatch.setattr(judge_gateway, "maintenance_loop", forbidden)
     monkeypatch.setattr(init_app, "contest_transition_loop", forbidden)
     monkeypatch.setattr(init_app, "system_status_loop", forbidden)
-    monkeypatch.setattr("app.services.storage_maintenance.storage_maintenance_loop", forbidden)
     async with init_app.lifespan(None):
         await asyncio.wait_for(started.wait(), 2)
     assert stopped.is_set()

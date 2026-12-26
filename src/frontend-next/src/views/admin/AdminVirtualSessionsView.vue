@@ -127,6 +127,7 @@ const columns = computed<AppTableColumn<AdminVirtualSummary>[]>(() => [
     key: 'submission_count',
     title: t('admin.virtual.attempts'),
     width: '76px',
+    align: 'center',
     cellClass: 'tabular-nums',
   },
   {

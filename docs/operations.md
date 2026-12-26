@@ -211,7 +211,7 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 
 ## 6. 后台调度
 
-开发 all 合并运行。生产由 gateway 运行判题与节点相关循环，scheduler 运行比赛推进、存储维护与系统采样。每个 API Worker 独立写审计日志、同步请求统计。普通配置共享 Redis `system:config:v1:<category>`，包括实际派题/自测在内均优先读 Redis；缓存缺失、不可用或语言数据损坏时按域查询 PostgreSQL。保存流程先提交数据库，再用带期限的唯一标记同步最新快照，阻止旧读取/慢写覆盖新缓存。若数据库已提交而 Redis 未确认同步，不要盲目回滚：恢复 Redis 后重新保存相同配置即可重试；缓存原始硬 TTL 为 30 秒、命中不续期。手工改库不会自动同步，维护操作须遵循提交后刷新顺序或等待 TTL。
+开发 all 合并运行。生产由 gateway 运行判题与节点相关循环，scheduler 运行比赛推进与系统采样。每个 API Worker 独立写审计日志、同步请求统计。普通配置共享 Redis `system:config:v1:<category>`，包括实际派题/自测在内均优先读 Redis；缓存缺失、不可用或语言数据损坏时按域查询 PostgreSQL。保存流程先提交数据库，再用带期限的唯一标记同步最新快照，阻止旧读取/慢写覆盖新缓存。若数据库已提交而 Redis 未确认同步，不要盲目回滚：恢复 Redis 后重新保存相同配置即可重试；缓存原始硬 TTL 为 30 秒、命中不续期。手工改库不会自动同步，维护操作须遵循提交后刷新顺序或等待 TTL。
 
 - Redis 频道 `judge:notify` 只传已提交的 ID，订阅启动与重连时补扫。发布失败由 30s 巡检兜底。Pub/Sub 不按 Redis DB 编号隔离，独立环境宜用独立 Redis。
 - `system:requests:<worker UUID>` 每 5s 覆盖当前进程的秒桶和延迟样本，TTL 300s；调度器过滤窗口外数据，合并最近 10000 条样本。进程突然退出可能少计最后 5s。
@@ -225,7 +225,7 @@ PHP 默认时间/内存倍率为 2×/2×，内存下限 64 MiB；这是可调整
 | 节点心跳桥接 | 上行 Heartbeat → 写 Redis `sandbox:node:<id>`；节点上行队列心跳优先于判题 / 自测结果；单条消息处理失败只记日志不终止流 |
 | 节点判活护栏 | 派发与并发统计跳过超过 max(2×心跳间隔, 心跳 TTL) 无上行消息的节点；上行泵退出经 watchdog 触发连接清理 |
 | 比赛状态推进 | `contest_transition`：开赛 / 自动封榜（写只读快照）/ 结束（不自动解冻）；封榜前迟到终态在结果 commit 后异步重建快照（30s 去抖） |
-| 存储维护 | 每 6h 修剪超过保留期的历史测试点行并回收无 DB 引用的 blob；首轮启动 60s 后执行，单轮失败不影响后续 |
+| 资源管理 | 不定时清理文件或测试点历史；列表读取 PostgreSQL 目录，引用随业务写入事务更新 |
 
 ## 7. S3 对象存储
 
@@ -252,26 +252,36 @@ python -m scripts.migrate_object_storage verify --check-db
 ```
 
 - 默认 4 个并发线程，`--workers` 可设 1–32。清单内存随对象数增长，单对象超过 8 MiB 时缓冲到临时文件。`sync` 会读取两端全部对象，仅写缺失或不同的对象，预留读流量与维护时间。所有命令均不删除对象。目标存在多余对象时需单独核查，`verify` 会失败。
-- `verify` 检查 key 集合、逐对象 SHA-256、普通 blob 的 key 摘要、Content-Type、Cache-Control、Content-Disposition、Content-Encoding、Content-Language、Expires 和用户元数据。`--check-db` 使用只读事务核对 GC 扫描的 blob 引用，不覆盖历史任意格式 URL。文件 ETag 和修改时间可随服务而变化。
+- `verify` 检查 key 集合、逐对象 SHA-256、普通 blob 的 key 摘要、Content-Type、Cache-Control、Content-Disposition、Content-Encoding、Content-Language、Expires 和用户元数据。`--check-db` 使用只读事务核对已完成回填的目录引用，不覆盖历史任意格式 URL。文件 ETag 和修改时间可随服务而变化。
 - 校验成功后再更新 `S3_PROVIDER=rustfs`、凭证、桶和区域，移除手动端点覆盖，设置 `S3_AUTO_CREATE_BUCKET=false`，重启各角色。检查旧题评测、SPJ、图片、私信附件、新上传与导题。保留原服务配置和备份至回滚窗口结束。尚无新写入时可恢复旧配置；已有新写入时先停写、备份两端并反向核对增量和删除差异，确认旧桶完整后再回切。
 
 ### 7.3 对象布局与回收
 
-SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_id} 逻辑键。GC 同时保留生效和暂存引用。标准库缺失或不匹配须重新验题并显式生效。
+SQLite 私有标准产物使用 problems/{pid}/standards/{submission_id}/{case_id} 逻辑键。引用表同时保留生效和暂存引用。标准库缺失或不匹配须重新验题并显式生效。
 
 | 对象 key | 说明 |
 | --- | --- |
 | `blobs/public/{sha256}` | 公开媒体（用户头像 / 题面插图 / 站点 Logo） |
 | `blobs/public/{sha256}@w{width}.webp` | 公开图片缩略图（首次生成，width ∈ 96/192/384/640/960/1280） |
-| `blobs/inbox/{sha256}` | 私信附件，仅限鉴权读取。GC 从 `messages.image_keys` 收集引用，升级至 0069 时同步更新 scheduler。 |
+| `blobs/inbox/{sha256}` | 私信附件，仅限鉴权读取。引用来自 `messages.image_keys`，不对管理员开放附件内容。 |
 | `blobs/private/{sha256}` | 私有数据（测试点 / SPJ；files 公开接口不可读） |
 | `submissions/{submission_id}/cases/{case_id}/output` | 历史遗留只读；新结果不再写入 |
 
-对象按内容 sha256 寻址：上传先 `stat`，命中直接复用（秒传 / 跨业务去重）；同一内容只占一个对象。删除不直删共享 blob，带宽与磁盘由统一 GC 回收：
+对象按内容哈希寻址并按公开、私有、私信分域。文件字节仍在对象存储，PostgreSQL 的 `storage_objects` 记录元数据，`storage_references` 的每行代表一个资源被一条业务记录引用；同一篇文章内重复引用同一张图只计一次，缩略图继承原图引用。
 
-- 应用内维护循环每 6h 执行：修剪超过 30 天、已不在生效/暂存集且无判题结果引用的历史测试点行，再回收无 DB 引用且超过保留期的 blob。
-- 手动执行：`python -m scripts.storage_gc`（试运行）/ `python -m scripts.storage_gc --apply`（实际删除）；`--retention-days N` 调整保留期。
-- 引用来源包括 `spj_oss_id`、`test_cases.*_oss_id`、`avatar_url`，以及题面 / 题解 / 广场 / 评论 / 比赛公告 / 站点配置等 Markdown 中的站内图片 URL；缩略图随其原图存活。
+**升级 0088**：先停掉仍运行旧 GC 的 scheduler/旧版 all 进程，保证同一桶没有旧写入者、旧清理脚本或独立生命周期删除规则。迁移安装事务性触发器，不访问 RustFS，也不改写业务行。设置 `STORAGE_PUBLIC_ORIGINS` 为本安装确实托管文件的公开源 JSON 数组（本部署例：`["https://www.youtro.top"]`），不使用请求 Host 或第三方 CORS 域名代替。切换域名后保留旧别名。随后在 backend 目录：
+
+```sh
+python -m scripts.backfill_storage_references --add-configured-origins
+```
+
+命令以小批事务回填，支持中断续跑。写路径在同一事务记录引用增删，游标之前新建/编辑的记录不会漏记。补充站点源会重置游标；索引未完成时不能把零条已知引用当成可删除。目录只统计平台持久化、可识别的本地引用，不跟踪外链、用户未保存的草稿、站外热链或浏览访问。每个历史测试点行都是引用来源，不按版本年龄剪枝。旧 `scripts.storage_gc --apply` 已禁用。
+
+资源引用回填后，同一 backend 环境执行 `python -m scripts.reconcile_resources --max-pages 10`，重复直到输出 `complete=True`（每页最多 200 个 S3 元数据项）。后台管理 `POST /api/v1/admin/resources/reconcile` 每次只处理一页，与 CLI 共用持久化游标。并发请求不倒退游标；兜底盘点不下载正文、不创建桶、不因一页缺席判定文件已消失。列表与翻页不触发扫描。若对象被其他 S3 客户端直接移除，已有索引条目可能暂留，人工清理前会重新 HEAD 校验。
+
+仅系统管理员可在「资源管理」逐个确认 `POST /api/v1/admin/resources/cleanup`，提交 `{"object_key":"…","confirm":true}`。不支持批量：仅限内部结构化引用可核验的私信/判题原件；公开媒体、缩略图、未知路径和有变体的原件一律不允许清理。要求历史引用和对象清单都已完成，该文件无引用，且最后上传/去重复用、解绑或首次登记、对象最后修改均已超过 30 天。首次盘点发现的旧文件也从登记时起保护 30 天。
+
+仅允许对经 `GetBucketVersioning` 确认从未启用版本控制的桶执行永久清理；Enabled、Suspended 或无法核验均拒绝。不会删除对象版本历史或更改桶策略。不要在人工清理期间切换版本设置。备份仍按独立保留策略运行。清理会取与引用写入同一把数据库锁，核对对象大小、ETag、修改时间后提交删除意图，再用同一 ETag 条件删除并 HEAD 确认不存在。如果 RustFS 不支持条件删除、网络结果不明或数据库提交失败，返回冲突/服务失败而非报告成功，保留保护状态，不会改用无条件删除。不要通过删数据库行、再次运行旧 GC 或手工清除保护状态来重试。管理员在资源管理中可对该条记录显式确认重试（同一接口提交 retry=true）。仅在原保护条件仍成立且桶明确无版本控制时重新 HEAD；确认同一 ETag、大小和修改时间后条件删除，或者已确认不存在则只完成目录状态。对象变更、权限不足或结果不明时保持保护状态。没有自动重试或解封。目录保留首次删除意图与完成记录的管理员 ID、请求 ID 和时间；请求审计日志的 extra 仅记录资源 key 与是否重试，不记录文件内容。
 
 上传经 `POST /files/upload` 校验后转存 S3，key 由服务端生成（插图解码预算 40MP、2 路并发）。**判题节点不访问 S3**：经网关按 `data_version` 流式拉取（1MB 分块、服务端并发 ≤4）到本地缓存；同题同版本并发拉取合并为一次，缓存大小增量维护、LRU 回收不再全树扫描。测试点不向前端签发预签名 URL。
 

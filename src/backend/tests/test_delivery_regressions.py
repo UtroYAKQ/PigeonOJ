@@ -27,7 +27,6 @@ from app.access import (
     Environment,
     ProblemSetPolicy,
 )
-from app.core import object_cleanup
 from app.core.database import SessionLocal
 from app.enums import ContestType, ProblemSetStatus, ProblemSetVisibility
 from app.models.contest import ContestProblem
@@ -206,29 +205,6 @@ async def test_submission_language_and_cooldown(
     assert first.status_code == 200, first.text
     assert second.status_code == 429, second.text
     assert bad.status_code == 400, bad.text
-
-
-@pytest.mark.no_db
-async def test_object_cleanup_commit_boundary(monkeypatch) -> None:
-    import app.core.storage as storage_mod
-
-    deleted: list[str] = []
-
-    class FakeStorage:
-        async def delete(self, key: str) -> None:
-            deleted.append(key)
-
-    monkeypatch.setattr(storage_mod, "get_storage", lambda: FakeStorage())
-    object_cleanup.begin_object_cleanup()
-    object_cleanup.schedule_object_cleanup(["keep-on-rollback"])
-    object_cleanup.discard_object_cleanup()
-    await object_cleanup.flush_object_cleanup()
-    assert deleted == []
-
-    object_cleanup.begin_object_cleanup()
-    object_cleanup.schedule_object_cleanup(["drop-after-commit"])
-    await object_cleanup.flush_object_cleanup()
-    assert deleted == ["drop-after-commit"]
 
 
 @pytest.mark.no_db

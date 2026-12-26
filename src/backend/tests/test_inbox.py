@@ -6,7 +6,7 @@ from app.core.database import SessionLocal
 from app.core.redis import get_redis
 from app.core.storage import _realm_of
 from app.models.community import Comment
-from app.services.storage_maintenance import scan_referenced_keys
+from app.services.storage_backfill import read_referenced_keys
 from app.utils.datetime import utcnow
 
 from .test_community import _admin_id, _user_headers
@@ -208,7 +208,7 @@ async def test_private_images(client, admin_headers, user_headers, fake_storage,
     assert letter["image_count"] == 1 and "blobs/" not in response.text
     key = next(iter(fake_storage.store))
     async with SessionLocal() as db:
-        assert key in await scan_referenced_keys(db)
+        assert key in await read_referenced_keys(db)
     path = BASE + "/messages/" + letter["id"] + "/images/0"
     for headers in (other, user_headers):
         image = await client.get(path, headers=headers)

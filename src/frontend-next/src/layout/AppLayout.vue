@@ -142,7 +142,9 @@ const shortcutKey = computed(() =>
 const cacheScope = computed(() => userStore.user?.id ?? 'anon')
 const crumbTitles = provideNavigationCrumbTitles(() => cacheScope.value)
 const breadcrumbs = computed(() => buildNavigationCrumbs(route, t, (key) => crumbTitles.get(key)))
-const hideDesktopSingleCrumb = computed(() => !railCollapsed.value && allNavItems.value.some((item) => item.key === activeKey.value))
+const hideDesktopSingleCrumb = computed(
+  () => isAdminArea.value && !railCollapsed.value && allNavItems.value.some((item) => item.key === activeKey.value),
+)
 
 /** 个人中心所有子路由共用同一个外层壳实例，避免切 tab 时重建导致左栏数据闪空 */
 const isUserRoute = computed(() => route.path === '/user' || route.path.startsWith('/user/'))

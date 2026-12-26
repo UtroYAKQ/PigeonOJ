@@ -1321,6 +1321,10 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | POST | /files/upload/site-logo | 站点 Logo（≤5MB，≤10 次/小时） |
 | GET | /files/{object_key} | 公开文件读取（仅 `blobs/public/`、`users/`、`site/logo/` 前缀；`immutable` 长缓存 + ETag；可选 `?w=96/192/384/640/960/1280` 返回 WebP 缩略图） |
 | GET/DELETE | /admin/logs/{type} | 日志查询 / 导出、一键清空（type ∈ request/login/exception） |
+| GET | /admin/resources | 管理员资源目录：从 PostgreSQL 查询和分页，不遍历对象存储、不扫描业务表。支持 keyword（对象键字面子串）、kind、status，默认 page=1、page_size=20，上限 100；按 last_modified 倒序、object_key 倒序决胜，未知时间排最后。返回全局 summary、过滤后 total、items；旧 refresh 参数不触发扫描。 |
+| GET | /admin/resources/preview | 仅预览管理员仍有管理权限的生效/暂存测试点及 SPJ；合法 UTF-8 最多前 64KiB，二进制内容不返回，历史孤儿及私信资源不可预览。 |
+| POST | /admin/resources/reconcile | 管理员主动推进一页对象元数据对账（最多 200 条），返回 processed、complete；只读取对象元数据，不下载或删除资源。 |
+| POST | /admin/resources/cleanup | 管理员必须显式提交 object_key 与 confirm=true；retry 默认为 false，仅已登记且待恢复的 deleting 行可显式提交 retry=true 按同键条件重试；仅对符合条件的 private/inbox 结构化原件执行单个永久删除，返回 removed=true。后端重新验证完整性、引用、最新元数据和并发写入条件；不满足条件返回 409，存储结果不确定返回 503。不提供自动批量删除。 |
 | GET | /admin/sandbox/status | 沙箱状态（读 Redis `sandbox:node:<id>`） |
 | GET | /admin/system/status | 服务器状态采样快照。`services.storage` 表示 S3 端点 TCP 状态，`services.minio` 为旧前端保留相同值。新快照的 `meta.degraded_sources` 使用 `storage` 标识对象存储异常。（宿主机资源 / 后端容器 / 依赖健康 / 判题节点与提交队列 / 5 分钟请求窗口。`requests` 新增 `avg_ms/p95_ms/p99_ms`（窗口内最近 10000 次，空样本为 null），`process` 新增 `db_checked_out/db_capacity`（签出连接数 / 配置上限，未采样或无上限时对应值为 null）；15s 采样。分进程时 requests 汇总所有 API Worker，process 为调度器及其容器和连接池，端点只读 Redis 快照，过期或不可读时 sampler_ok=false。本地 all 只读内存快照） |
 | GET | /admin/reports、/admin/reports/{id}，POST /admin/reports/{id}/handle | 举报列表 / 单条详情（含 `reporter_id` 和 `reporter_nickname`，仅管理员可见） / 处理（`handled` / `ignored`） |
@@ -1330,6 +1334,8 @@ KV + 分域（`category`：`site` / `auth_email` / `team` / `contest` / `sandbox
 | 见 §5.5、§6.5、§9.3、§8.2 | /admin/orgs*、/admin/teams*、/admin/contests、/admin/problem-sets | 各模块管理视图 |
 
 **图片链路**：非 GIF 上传即转 WebP（质量 82，超宽先缩）；解码前按头部尺寸校验 ≤40MP（上传与按需缩略图共用 2 路信号量）；前端按展示尺寸请求 `?w=` 缩略图；`/api/v1/files/` 带长缓存 + ETag，前端 nginx 对 `/api/v1/files/` 做 30 天边缘缓存。
+
+**资源目录契约**：`scanned_at` 为已完成的元数据对账时间（未完成过则 null）；`references_complete` / `metadata_complete` 分别表示已知引用索引和对象元数据是否完成，`scan_complete` 为两者的交集。`summary.count` 与 `summary.bytes` 是当前目录条目及已知大小之和（索引未完成时不是实际桶的完整计数/容量）；`referenced_count` / `unreferenced_count` 按当前目录状态统计。条目 `size` / `last_modified` 在尚未确认对象元数据时为 null。已知引用状态为 referenced；缺失完整性、未知对象、未配置受信任来源域名的公共资源或非标准对象在没有已知引用时保持 unknown，不误报为 unreferenced。缩略图继承原图引用。每个业务表行对同一内容只计一条引用；`reference_count` 是当前已知引用条数，`reference_sources` 按 `source_type` 分组，仅返回类型和 count，不披露引用行 ID 或私有内容。索引未完成时数量仅代表已知值。`can_cleanup` 由服务器按完整索引、无任何已知引用、资源族及 30 天保留期等清理约束计算；public、thumbnail、other 一律不是物理清理候选。cleanup_pending 标识未完成的清理意图；can_retry_cleanup 标识当前具备恢复候选条件。两类操作都必须明确确认、同键执行且重新校验，不替代删除时的实时校验。不能将「未发现引用」等同于「可安全删除」，也不得自动执行永久删除。资源列表及预览均采用 `Cache-Control: private, no-store`。
 
 ### 12.4 深分页查询
 

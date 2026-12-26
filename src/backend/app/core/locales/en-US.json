@@ -1,5 +1,7 @@
 {
   "messages": {
+    "资源当前不可清理": "This resource cannot be removed.",
+    "对象存储状态未确认，未完成清理": "Storage status is unconfirmed. Removal was not completed.",
     "资源不可预览": "Resource preview is unavailable.",
     "资源正在扫描，请稍后重试": "Resource scan is running. Please try again.",
     "资源扫描失败，请稍后重试": "Resource scan failed. Please try again later.",

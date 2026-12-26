@@ -26,15 +26,15 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
     default: {
       props: ['columns', 'data'],
       setup(props: {
-        columns: Array<{ key: string; title: string; cell?: (row: unknown) => import('vue').VNodeChild }>
+        columns: Array<{ key: string; title: string; align?: 'left' | 'center' | 'right'; cell?: (row: unknown) => import('vue').VNodeChild }>
         data: unknown[]
       }) {
         return () => h('table', [
           h('thead', [
-            h('tr', props.columns.map(column => h('th', { 'data-key': column.key }, column.title))),
+            h('tr', props.columns.map(column => h('th', { 'data-key': column.key, 'data-align': column.align }, column.title))),
           ]),
           h('tbody', props.data.map(row =>
-            h('tr', props.columns.map(column => h('td', { 'data-key': column.key }, column.cell?.(row) ?? ''))),
+            h('tr', props.columns.map(column => h('td', { 'data-key': column.key, 'data-align': column.align }, column.cell?.(row) ?? ''))),
           )),
         ])
       },
@@ -86,6 +86,10 @@ it('puts contest avatars and source types in separate columns', async () => {
   try {
     await vi.waitFor(() => expect(host.querySelectorAll('tbody tr')).toHaveLength(2))
     expect(host.querySelector('th[data-key="contest_type"]')?.textContent).toBe('contests.list.type')
+    expect(host.querySelector('th[data-key="submission_count"]')?.getAttribute('data-align')).toBe('center')
+    const submissionCells = [...host.querySelectorAll('td[data-key="submission_count"]')]
+    expect(submissionCells).toHaveLength(2)
+    expect(submissionCells.every(cell => cell.getAttribute('data-align') === 'center')).toBe(true)
     const [publicTitle, teamTitle] = [...host.querySelectorAll('td[data-key="title"]')]
     const [publicType, teamType] = [...host.querySelectorAll('td[data-key="contest_type"]')]
     expect(publicTitle?.textContent).toBe(publicRow.title)

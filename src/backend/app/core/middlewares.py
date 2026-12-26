@@ -315,6 +315,9 @@ class RequestLoggingMiddleware:
                 # GET 日志可由 log.record_get_logs 降噪关闭；写操作始终记录（审计需要）
                 if not (scope.get("method") == "GET" and not await self._should_record_get()):
                     user_agent = _header_of(scope, "user-agent")
+                    extra = {"device": parse_user_agent(user_agent).model_dump()}
+                    if "resource_cleanup_audit" in state:
+                        extra["resource_cleanup"] = state["resource_cleanup_audit"]
                     await audit_log_writer.enqueue(
                         RequestLogRecord(
                             request_id=request_id,
@@ -325,7 +328,7 @@ class RequestLoggingMiddleware:
                             ip_address=resolve_client_ip(Request(scope)),
                             user_agent=user_agent,
                             duration_ms=duration_ms,
-                            extra={"device": parse_user_agent(user_agent).model_dump()},
+                            extra=extra,
                         ),
                         required=scope.get("method") != "GET",
                     )

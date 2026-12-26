@@ -112,7 +112,7 @@ src/backend/
     enums/                    # user.py problem.py judge.py contest.py team.py org.py ...
     models/                   # __init__.py 聚合注册全部表
     schemas/                  # Pydantic 契约
-    core/                     # database / redis / storage / object_cleanup / exceptions / dependency / middlewares / i18n + locales/
+    core/                     # database / redis / storage / storage_catalog_io / exceptions / dependency / middlewares / i18n + locales/
     utils/                    # security / response / pagination / validation / datetime
 ```
 
@@ -282,7 +282,7 @@ src/backend/
 - 默认禁止网络访问（禁外网 / 禁内网元数据）
 - 代码和测试点由节点从内部存储准备到本地临时目录；不提供用户可控 URL 执行接口，不接受内联测试点 payload
 - **后端进程不执行任何用户代码**；经 gRPC 网关派发到节点执行，后端仅承担注册认证、负载均衡、结果落库
-- 生产仅扩容 API Worker。单个 gateway 保存节点连接、在途任务、自测 Future 和全局容量，单个 scheduler 执行比赛推进、存储维护与系统采样。Redis Pub/Sub 只唤醒网关，持久化队列为 PostgreSQL 的 pending 提交，原子认领规则不变。
+- 生产仅扩容 API Worker。单个 gateway 保存节点连接、在途任务、自测 Future 和全局容量，单个 scheduler 执行比赛推进与系统采样。Redis Pub/Sub 只唤醒网关，持久化队列为 PostgreSQL 的 pending 提交，原子认领规则不变。
 - API 和 scheduler 经独立内部 gRPC 端口查询节点，API 自测也走该端口。内部调用携带独立随机令牌，限受信内网，不经公网反代。判题节点仅连接原节点端口。
 - 判题网关按连接校验消息归属：判题结果 / 自测结果只接受本节点 in-flight 请求；`FetchProblemData` 只允许拉取本节点在途作业对应的题目与数据版本；节点 ID 需匹配安全格式，活跃同 ID 连接不允许被新连接顶替；公网网关未启用 TLS 时节点拒绝启动、后端启动告警
 - 节点回传结果按契约枚举 / 数值范围校验（越界或非法整体判 `system_error`）；`test_case_id` 必须属于本次下发作业；每次派发生成 `dispatch_token`，结果按 `judging + 令牌` 原子消费，重派后旧执行者的迟到结果被拒；管理页写回 `node.toml` 对字符串做完整 TOML 转义
@@ -305,7 +305,7 @@ src/backend/
 - Polygon HTML 题面在导入侧经 nh3 白名单净化；Markdown 题面保留代码块原样，由渲染侧 DOMPurify 净化。用户内容仍保持 markdown-it `html:false`，仅题面 / 官方题解等受管内容启用 HTML
 - 图片解码预算 40MP（宽×高，头部校验先于 `img.load()`），上传与按需缩略图共用 2 路解码信号量；超限拒绝（防 5MB 压缩包构造的像素炸弹）
 - 上传频控按用户 Redis 固定窗口（头像 / Logo ≤10 次/小时、公共图片和私信图片合计 ≤30 次/小时，超次 4002）；校验失败不计配额
-- 共享 blob 不随单次引用删除：测试点历史按保留期修剪后，由周期性 storage GC 扫描 DB 引用回收无引用对象（含缩略图派生 key）；事务内 `object_cleanup` 只处理非 blob 旧对象
+- 共享 blob 不随引用解除而删除。PostgreSQL 持久化对象元数据和引用来源；业务写入同一事务按来源记录维护边，历史测试点的每一行都保留引用。定时任务不再修剪历史测试点或删除存储对象。
 - 测试点文件仅判题服务内部可读，不向前端暴露下载 / 预签名 URL
 
 ### 5.8 提交与频控

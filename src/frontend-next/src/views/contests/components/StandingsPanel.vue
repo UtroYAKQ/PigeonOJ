@@ -256,6 +256,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
       key: 'solved',
       title: t('contests.board.solved'),
       width: tracks.value.solved,
+      align: 'center',
       cell: (row) =>
         h(
           'span',

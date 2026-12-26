@@ -29,7 +29,6 @@ async def runtime(role: str):
     from app.core.database import engine
     from app.core.metrics import publish_loop
     from app.rpc import internal, judge_gateway
-    from app.services.storage_maintenance import storage_maintenance_loop
 
     async with AsyncExitStack() as stack:
         stack.push_async_callback(engine.dispose)
@@ -55,7 +54,7 @@ async def runtime(role: str):
                 tasks.append(group.create_task(judge_gateway.listen_for_submissions()))
             if role in ("scheduler", "all"):
                 tasks.extend(group.create_task(loop()) for loop in (
-                    contest_transition_loop, system_status_loop, storage_maintenance_loop,
+                    contest_transition_loop, system_status_loop,
                 ))
             if role == "api":
                 tasks.append(group.create_task(publish_loop()))

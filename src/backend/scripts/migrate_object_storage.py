@@ -82,12 +82,12 @@ async def db_references() -> set[str]:
     from sqlalchemy import text
 
     from app.core.database import SessionLocal, engine
-    from app.services.storage_maintenance import scan_referenced_keys
+    from app.services.storage_backfill import read_referenced_keys
 
     try:
         async with SessionLocal() as db:
             await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-            return await scan_referenced_keys(db, strict=True)
+            return await read_referenced_keys(db)
     finally:
         await engine.dispose()
 

@@ -263,8 +263,8 @@ async def test_invalid_upload_not_consuming_quota(client, user_headers, fake_sto
     assert resp.json()["code"] == 0
 
 
-async def test_old_site_avatar_deleted_on_replace(client, user_headers, fake_storage):
-    """换头像清理被替换的站内旧头像对象（防孤儿累积）；外链不参与清理。"""
+async def test_avatar_replacement_does_not_delete_storage_objects(client, user_headers, fake_storage):
+    """更换和解绑头像只更新引用；旧的本地文件不由业务请求删除。"""
     urls = []
     for i in range(2):
         resp = await client.post(
@@ -280,7 +280,7 @@ async def test_old_site_avatar_deleted_on_replace(client, user_headers, fake_sto
         assert upd.json()["code"] == 0, upd.text
     key0 = urls[0].removeprefix("/api/v1/files/")
     key1 = urls[1].removeprefix("/api/v1/files/")
-    assert key0 not in fake_storage.store  # 被替换的旧头像已清理
+    assert key0 in fake_storage.store  # 旧头像仍可被其他内容引用
     assert key1 in fake_storage.store      # 当前头像保留
     # 外链旧值不触发删除（外链对象本就不在站内存储）
     resp = await client.put(
@@ -289,7 +289,7 @@ async def test_old_site_avatar_deleted_on_replace(client, user_headers, fake_sto
         json={"avatar_url": "https://example.com/x.png"},
     )
     assert resp.json()["code"] == 0
-    assert key1 not in fake_storage.store  # 站内旧头像换成外链后同样清理
+    assert key1 in fake_storage.store  # 换成外链也不删除本地对象
 
 async def test_thumb_generated_cached_and_reused(client, user_headers, fake_storage):
     """?w= 缩略图：首次等比生成 WebP 并写回对象存储，第二次直接命中缩略图。"""

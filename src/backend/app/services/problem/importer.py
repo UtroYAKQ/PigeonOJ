@@ -31,6 +31,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import APIError, PARAM_FORMAT_INVALID, RESOURCE_NOT_FOUND
+from app.core.storage_catalog_io import storage_transaction
 from app.core.storage import get_storage
 from app.enums import CaseStatus, ImportStatus, ProblemStatus, ProblemVisibility, TagStatus
 from app.models.problem import Problem, ProblemCounter, ProblemTag, TestCase
@@ -555,7 +556,7 @@ async def import_one(
     *,
     visibility: ProblemVisibility = ProblemVisibility.PUBLIC,
 ) -> tuple[ImportStatus, uuid_mod.UUID]:
-    """单题入库；返回 (结果状态, 题目 id)。失败时回滚并清理已上传对象。"""
+    """单题入库；返回 (结果状态, 题目 id)。失败时事务回滚，已写入对象不自动删除。"""
     tests = parsed.tests
     has_checker = bool(parsed.spj_code.strip())
     # 有测试点 → published（种子语义，含带 SPJ 的题）；无测试点 → draft
@@ -604,7 +605,6 @@ async def import_one(
     db.add(ProblemCounter(problem_id=problem.id))
     await ensure_tags(db, problem.id, parsed.tags)
 
-    uploaded: list[str] = []
     fields: dict[str, str | None] = {
         "description": parsed.description,
         "input_description": parsed.input_description,
@@ -616,11 +616,9 @@ async def import_one(
     # Package adapters carry relative image files; upload them first and rewrite
     # references before the generic base64/data-URI conversion below.
     if isinstance(parsed, ParsedProblem) and parsed.assets:
-        package_fields, asset_keys = await materialize_package_assets(storage, owner_id, parsed)
+        package_fields, _ = await materialize_package_assets(storage, owner_id, parsed)
         fields.update(package_fields)
-        uploaded.extend(asset_keys)
-    converted_fields, image_keys = await convert_import_images(storage, owner_id, fields)
-    uploaded.extend(image_keys)
+    converted_fields, _ = await convert_import_images(storage, owner_id, fields)
     problem.description = converted_fields["description"] or parsed.title
     problem.input_description = converted_fields["input_description"] or "无"
     problem.output_description = converted_fields["output_description"] or "无"
@@ -638,7 +636,6 @@ async def import_one(
             stored = await storage.put_bytes(spj_key, parsed.spj_code.encode("utf-8"),
                                             "text/x-c++src; charset=utf-8")
             spj_key = stored.object_key
-            uploaded.append(spj_key)
             # 导入即可信：checker 直接写生效集（不再走暂存 → 验题 apply）
             problem.spj_oss_id = spj_key
         for idx, case in enumerate(tests):
@@ -655,7 +652,6 @@ async def import_one(
             stored_output = await storage.put_bytes(output_key, _case_bytes(case.expected_output),
                                                     "text/plain; charset=utf-8")
             output_key = stored_output.object_key
-            uploaded += [input_key, output_key]
             row = TestCase(
                 problem_id=problem.id,
                 name=name,
@@ -670,11 +666,6 @@ async def import_one(
         await db.commit()
     except Exception:
         await db.rollback()
-        for key in uploaded:
-            try:
-                await storage.delete(key)
-            except Exception:  # noqa: S110 —— 清理尽力而为
-                pass
         raise
     return ImportStatus.PUBLISHED if tests else ImportStatus.DRAFT, problem.id
 
@@ -737,7 +728,8 @@ async def import_parsed_problems(
                 ))
                 continue
         try:
-            status, pid = await import_one(db, storage, owner.id, parsed, visibility=visibility)
+            with storage_transaction(db):
+                status, pid = await import_one(db, storage, owner.id, parsed, visibility=visibility)
             signatures.setdefault(title, set()).add(signature)
             outcomes.append(ImportOutcome(
                 title=title, status=status, problem_id=str(pid), warnings=warnings,

@@ -121,6 +121,26 @@ describe('AppLayout', () => {
     unmount()
   })
 
+  it.each([
+    ['/problems/list', 'nav.problems'],
+    ['/problem-sets/list', 'nav.problemSets'],
+    ['/contests/list', 'nav.contests'],
+    ['/teams/mine', 'nav.teams'],
+    ['/plaza', 'nav.plaza'],
+  ])('显示前台一级导航面包屑 (%s)', async (path, label) => {
+    currentPath = path
+    const { host, unmount } = mountLayout()
+    try {
+      await nextTick()
+      const crumb = host.querySelector('nav[aria-label="breadcrumb.navigation"]')
+      expect(crumb).not.toBeNull()
+      expect(crumb?.classList.contains('lg:hidden')).toBe(false)
+      expect(crumb?.querySelector('[aria-current="page"]')?.textContent).toBe(label)
+    } finally {
+      unmount()
+    }
+  })
+
   it('后台侧栏显示系统通知和虚拟参赛', async () => {
     const front = mountLayout()
     expect(front.host.querySelector('[data-nav="/admin/announcements"]')).toBeNull()

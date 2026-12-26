@@ -25,7 +25,6 @@ from app.schemas.problem import (
 )
 from app.utils.datetime import utcnow
 from app.services.problem.case_state import derive_case_status, staged_target
-from app.services.problem.support import _discard_uploaded, schedule_object_cleanup
 
 
 def _optional_output(problem: Problem) -> bool:
@@ -94,14 +93,12 @@ class ProblemTestCases:
         except Exception as exc:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "特判程序上传失败", 502) from exc
         key = stored.object_key
-        stale = [k for k in (problem.pending_spj_oss_id,) if k and k != key]
         problem.pending_spj_oss_id = key
         problem.cases_revision += 1
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
         problem.case_status = derive_case_status(problem)
         problem.updated_at = utcnow()
         await self.db.flush()
-        schedule_object_cleanup(stale)
 
     async def remove_spj(self, user: object, problem_id: uuid.UUID) -> None:
         """暂存移除特判程序（写 pending_spj_oss_id=''，apply 晋升后生效集置 NULL）。"""
@@ -110,14 +107,12 @@ class ProblemTestCases:
             raise APIError(RESOURCE_STATE_CONFLICT, "题目未配置特判程序", 409)
         if problem.pending_spj_oss_id == "":
             return  # 已处于暂存移除状态（幂等）
-        stale = [k for k in (problem.pending_spj_oss_id,) if k]
         problem.pending_spj_oss_id = ""
         problem.cases_revision += 1
         problem.pending_verified = False  # 任何新的暂存写入都会使「已验」标记失效
         problem.case_status = derive_case_status(problem)
         problem.updated_at = utcnow()
         await self.db.flush()
-        schedule_object_cleanup(stale)
 
     async def replace_cases(self, user: object, problem_id: uuid.UUID, body: TestCasesUpdate) -> None:
         """全量替换**暂存集**（PUT 语义；生效集不动，验题通过后晋升）。"""
@@ -127,7 +122,6 @@ class ProblemTestCases:
         except OSError as exc:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "对象存储服务未配置或不可用", 502) from exc
         created: list[TestCase] = []
-        uploaded_keys: list[str] = []
         try:
             for idx, item in enumerate(body.cases):
                 include_output = _include_output(item, _optional_output(problem))
@@ -135,7 +129,6 @@ class ProblemTestCases:
                 output_key = f"problems/{problem_id}/cases/{uuid.uuid4()}/output"
                 stored_input = await storage.put_bytes(input_key, (item.input or "").encode("utf-8"), "text/plain; charset=utf-8")
                 input_key = stored_input.object_key
-                uploaded_keys.append(input_key)
                 if not include_output:
                     output_key = None
                 else:
@@ -143,7 +136,6 @@ class ProblemTestCases:
                         output_key, (item.expected_output or "").encode("utf-8"), "text/plain; charset=utf-8"
                     )
                     output_key = stored_output.object_key
-                    uploaded_keys.append(output_key)
                 created.append(TestCase(
                     problem_id=problem_id,
                     name=item.name or str(idx + 1),
@@ -152,7 +144,6 @@ class ProblemTestCases:
                     sort_order=item.sort_order or idx + 1,
                 ))
         except Exception as exc:
-            await _discard_uploaded(storage, uploaded_keys)
             if isinstance(exc, APIError):
                 raise
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "测试点上传失败", 502) from exc
@@ -200,12 +191,10 @@ class ProblemTestCases:
         except OSError as exc:
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "对象存储服务未配置或不可用", 502) from exc
 
-        uploaded_keys: list[str] = []
 
         async def _upload(kind: str, content: str) -> str:
             key = f"problems/{problem_id}/cases/{uuid.uuid4()}/{'input' if kind == 'input' else 'output'}"
             stored = await storage.put_bytes(key, content.encode("utf-8"), "text/plain; charset=utf-8")
-            uploaded_keys.append(stored.object_key)
             return stored.object_key
 
         async def _resolve_side(row: TestCase, field: str, content: str | None) -> str | None:
@@ -304,7 +293,6 @@ class ProblemTestCases:
             _stage_cases(problem, [str(cid) for cid in target])
             await self.db.flush()
         except Exception as exc:
-            await _discard_uploaded(storage, uploaded_keys)
             if isinstance(exc, APIError):
                 raise
             raise APIError(SYSTEM_UPSTREAM_FAILURE, "测试点上传失败", 502) from exc
@@ -336,10 +324,8 @@ class ProblemTestCases:
         pending_spj = problem.pending_spj_oss_id
         if pending_spj is not None:
             # '' = 暂存移除特判程序（生效置 NULL）；非空 key = 暂存覆盖
-            stale = [k for k in (problem.spj_oss_id,) if k and k != (pending_spj or None)]
             problem.spj_oss_id = pending_spj or None
             problem.pending_spj_oss_id = None
-            schedule_object_cleanup(stale)
         problem.pending_verified = False
         problem.case_status = derive_case_status(problem)
         problem.cases_revision += 1

@@ -8,8 +8,13 @@ export interface ResourceItem {
   object_key: string
   kind: ResourceKind
   status: ResourceStatus
-  size: number
-  last_modified: string
+  reference_count: number
+  reference_sources: { source_type: string; count: number }[]
+  cleanup_pending: boolean
+  can_retry_cleanup: boolean
+  can_cleanup: boolean
+  size: number | null
+  last_modified: string | null
 }
 export interface ResourceSummary {
   count: number
@@ -18,7 +23,9 @@ export interface ResourceSummary {
   unreferenced_count: number
 }
 export interface ResourcePage {
-  scanned_at: string
+  scanned_at: string | null
+  references_complete: boolean
+  metadata_complete: boolean
   scan_complete: boolean
   summary: ResourceSummary
   items: ResourceItem[]
@@ -37,7 +44,6 @@ export function adminListResources(query: {
   keyword?: string
   kind?: ResourceKind
   status?: ResourceStatus
-  refresh?: boolean
 }) {
   return apiRequest<ResourcePage>('GET', `/admin/resources${buildQuery(query)}`)
 }
@@ -47,4 +53,12 @@ export function adminPreviewResource(objectKey: string) {
     'GET',
     `/admin/resources/preview${buildQuery({ object_key: objectKey })}`,
   )
+}
+
+export function adminCleanupResource(objectKey: string, retry = false) {
+  return apiRequest<{ removed: boolean }>('POST', '/admin/resources/cleanup', {
+    object_key: objectKey,
+    confirm: true,
+    ...(retry ? { retry: true } : {}),
+  })
 }

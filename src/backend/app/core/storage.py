@@ -2,18 +2,16 @@
 
 对象按内容寻址（sha256）存储，天然支持秒传与跨业务去重：
 - 同一内容只落一个 blob，上传时先 stat，命中即直接复用；
-- 删除不直接删共享 blob，由 storage_gc 扫描 DB 引用后统一回收；
+- 删除不直接删共享 blob，业务操作不物理删除对象（包括旧路径）；
 - 公开图片（头像 / 题面插图 / 站点 Logo）与私有数据（测试点 / SPJ）分域。
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
-import logging
 import socket
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from threading import Lock
 from urllib.parse import unquote, urlsplit
 
@@ -21,9 +19,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+from app.core.storage_catalog_io import register_put
 from app.settings.config import get_settings
-
-logger = logging.getLogger(__name__)
 
 _BLOB_PREFIX = "blobs"
 _PUBLIC = "public"
@@ -36,13 +33,6 @@ class StoredObject:
     object_key: str
     content_type: str
     size: int
-
-
-@dataclass(frozen=True)
-class ObjectMetadata:
-    object_key: str
-    size: int
-    last_modified: datetime
 
 
 def _realm_of(object_key: str) -> str:
@@ -142,29 +132,37 @@ class S3Storage:
     async def put_bytes(
         self, object_key: str, content: bytes, content_type: str
     ) -> StoredObject:
-        return await asyncio.to_thread(self._put, object_key, content, content_type, True)
+        digest = await asyncio.to_thread(lambda: hashlib.sha256(content).hexdigest())
+        key = f"{_BLOB_PREFIX}/{_realm_of(object_key)}/{digest}"
+        return await register_put(key, self._put, content, content_type, True)
 
     async def put_derived(
         self, object_key: str, content: bytes, content_type: str
     ) -> StoredObject:
-        """缩略图等派生对象保持固定 key，随原图引用一起被 GC。"""
-        return await asyncio.to_thread(self._put, normalize_key(object_key), content, content_type, False)
+        """缩略图等派生对象保持固定 key，归属于同一原图。"""
+        return await register_put(normalize_key(object_key), self._put, content, content_type, False)
 
-    def _put(self, key: str, content: bytes, content_type: str, deduplicate: bool) -> StoredObject:
+    def _put(self, key: str, content: bytes, content_type: str, deduplicate: bool):
         with _s3_errors():
             self._ensure_bucket()
             if deduplicate:
-                digest = hashlib.sha256(content).hexdigest()
-                key = f"{_BLOB_PREFIX}/{_realm_of(key)}/{digest}"
                 try:
                     stat = self._client.head_object(Bucket=self.bucket, Key=key)
                 except ClientError as exc:
                     if exc.response["Error"]["Code"] not in ("404", "NoSuchKey", "NotFound"):
                         raise
                 else:
-                    return StoredObject(key, stat.get("ContentType") or content_type, stat["ContentLength"])
-            self._client.put_object(Bucket=self.bucket, Key=key, Body=content, ContentType=content_type)
-            return StoredObject(key, content_type, len(content))
+                    stored = StoredObject(key, stat.get("ContentType") or content_type, stat["ContentLength"])
+                    return stored, stat.get("ETag"), stat.get("LastModified")
+            result = self._client.put_object(Bucket=self.bucket, Key=key, Body=content, ContentType=content_type)
+            # PUT has no authoritative LastModified. Obtain exact storage metadata
+            # once on a new physical write; a dedup hit already had its one HEAD.
+            stat = self._client.head_object(Bucket=self.bucket, Key=key)
+            if stat["ContentLength"] != len(content) or (
+                result.get("ETag") and stat.get("ETag") != result["ETag"]
+            ):
+                raise OSError("上传后对象校验失败")
+            return StoredObject(key, content_type, len(content)), stat.get("ETag"), stat.get("LastModified")
 
     async def get_bytes(self, object_key: str) -> tuple[bytes, str]:
         return await asyncio.to_thread(self._get_bytes, normalize_key(object_key))
@@ -185,52 +183,45 @@ class S3Storage:
                 while chunk := await asyncio.to_thread(body.read, chunk_size):
                     yield chunk
 
-    async def delete(self, object_key: str) -> None:
-        """内容寻址 blob 不直删，交给 storage_gc 统一回收。"""
-        key = normalize_key(object_key)
-        if not key.startswith(f"{_BLOB_PREFIX}/"):
-            with _s3_errors():
-                await asyncio.to_thread(self._client.delete_object, Bucket=self.bucket, Key=key)
-
-    def list_blobs(self) -> list[tuple[str, datetime]]:
+    def inspect_metadata_page(self, cursor: str | None, limit: int):
+        """Read one bounded page of object metadata. Never creates the bucket."""
         with _s3_errors():
-            pages = self._client.get_paginator("list_objects_v2").paginate(
-                Bucket=self.bucket, Prefix=f"{_BLOB_PREFIX}/"
-            )
-            return [
-                (obj["Key"], obj["LastModified"])
-                for page in pages for obj in page.get("Contents", [])
-            ]
+            options = {"ContinuationToken": cursor} if cursor else {}
+            page = self._client.list_objects_v2(Bucket=self.bucket, MaxKeys=limit, **options)
+        contents = page.get("Contents", [])
+        token = page.get("NextContinuationToken")
+        if len(contents) > limit or (page.get("IsTruncated") and (not token or token == cursor)):
+            raise OSError("对象清单分页不完整")
+        return contents, token if page.get("IsTruncated") else None
 
-    def list_resource_metadata(self, *, limit: int = 50_000) -> list[ObjectMetadata]:
-        """Inventory metadata only; never download payloads or silently truncate."""
+    def inspect_object(self, key: str):
+        """HEAD only; a missing bucket/forbidden/timeout is not absence."""
         with _s3_errors():
-            result: list[ObjectMetadata] = []
-            pages = self._client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket)
-            for page in pages:
-                for obj in page.get("Contents", []):
-                    if len(result) >= limit:
-                        raise OSError("Resource inventory exceeds the scan limit")
-                    result.append(ObjectMetadata(
-                        obj["Key"], obj["Size"], obj["LastModified"],
-                    ))
-            return result
+            try:
+                return self._client.head_object(Bucket=self.bucket, Key=key)
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] not in ("404", "NoSuchKey", "NotFound"):
+                    raise
+                return None
 
-    def remove_blobs(self, keys: list[str]) -> int:
-        """只供 GC 删除确认无引用的 blob，部分失败不计入成功数。"""
-        if any(not key.startswith(f"{_BLOB_PREFIX}/") for key in keys):
-            raise ValueError("GC 只能删除 blobs/ 下的对象")
-        removed = 0
+    def require_unversioned_bucket(self) -> None:
+        """Do not confuse a delete marker in a versioned bucket with removal."""
         with _s3_errors():
-            for idx in range(0, len(keys), 500):
-                batch = keys[idx : idx + 500]
-                result = self._client.delete_objects(
-                    Bucket=self.bucket, Delete={"Objects": [{"Key": key} for key in batch]}
-                )
-                for error in result.get("Errors", []):
-                    logger.warning("storage gc 删除失败: %s %s", error.get("Key"), error.get("Code"))
-                removed += len(result.get("Deleted", []))
-        return removed
+            result = self._client.get_bucket_versioning(Bucket=self.bucket)
+        if (result.get("ResponseMetadata", {}).get("HTTPStatusCode") != 200
+                or result.get("Status") is not None or result.get("MFADelete") == "Enabled"):
+            raise OSError("桶版本保护状态不允许永久清理")
+
+    def delete_matching(self, key: str, etag: str) -> None:
+        """Called only for one durable catalog reservation; fail closed on unsupported IfMatch."""
+        with _s3_errors():
+            self.require_unversioned_bucket()
+            deleted = self._client.delete_object(Bucket=self.bucket, Key=key, IfMatch=etag)
+            if deleted.get("DeleteMarker") or deleted.get("VersionId") is not None:
+                raise OSError("存储返回了删除标记，无法确认文件已清理")
+            if self.inspect_object(key) is not None:
+                raise OSError("对象仍然存在")
+            self.require_unversioned_bucket()
 
 
 _storage: S3Storage | None = None

@@ -43,6 +43,7 @@ from app.services.admin import (
     TeamAdminService,
 )
 from app.services.admin.resources import ResourceService
+from app.services.storage_guard import StorageInventoryService
 from app.services.community import CommunityService
 from app.services.inbox import InboxService
 from app.services.contest import ContestService
@@ -384,6 +385,13 @@ def get_resource_service(db: SessionDep, problems: ProblemServiceDep) -> Resourc
 
 
 ResourceServiceDep = Annotated[ResourceService, Depends(get_resource_service)]
+
+
+def get_storage_inventory(db: SessionDep) -> StorageInventoryService:
+    return StorageInventoryService(db)
+
+
+StorageInventoryDep = Annotated[StorageInventoryService, Depends(get_storage_inventory)]
 
 
 def get_log_service(db: SessionDep) -> LogService:

@@ -78,3 +78,5 @@ __all__ = [
     "UserRole",
     "UserSession",
 ]
+
+from app.models.storage_catalog import StorageCatalogState, StorageObject, StorageReference  # noqa: F401

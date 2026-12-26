@@ -23,6 +23,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import defer
 
+from app.core.storage_catalog_io import storage_transaction
 from app.core.database import SessionLocal
 from app.enums import RuleType, SubmissionContextType, SubmissionStatus, SubmitType
 from app.models.judge import Submission
@@ -666,10 +667,11 @@ async def _check_sqlite_outcome(db, submission: Submission, outcome: JudgeOutcom
         if (not 80 <= len(data) <= _MAX_STANDARD_BYTES or data[:6] != b"PSDB2\0"
                 or data[70:74] != b"PSQ1" or not 2 <= int.from_bytes(data[74:78]) <= len(data) - 78):
             return failed
-        stored = await storage.put_bytes(
-            f"problems/{submission.problem_id}/standards/{submission.id}/{case.test_case_id}",
-            data, "application/octet-stream",
-        )
+        with storage_transaction(db):
+            stored = await storage.put_bytes(
+                f"problems/{submission.problem_id}/standards/{submission.id}/{case.test_case_id}",
+                data, "application/octet-stream",
+            )
         standards[case.test_case_id] = {"key": stored.object_key, "sha256": hashlib.sha256(data).hexdigest()}
     # Never hold the problem lock across storage I/O. Unused private blobs are collected by GC.
     problem = await db.get(Problem, submission.problem_id, with_for_update=True, populate_existing=True)

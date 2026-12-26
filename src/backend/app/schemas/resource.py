@@ -1,4 +1,4 @@
-"""Read-only admin object-storage inventory and preview contracts."""
+"""Admin object-storage catalog and permission-checked preview contracts."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -10,18 +10,22 @@ ResourceKind = Literal["public", "private", "inbox", "thumbnail", "other"]
 ResourceStatus = Literal["referenced", "unreferenced", "unknown"]
 
 
+class ResourceReferenceSource(BaseModel):
+    source_type: str
+    count: int
+
+
 class ResourceItem(BaseModel):
     object_key: str
     kind: ResourceKind
     status: ResourceStatus
-    size: int
-    last_modified: datetime
-
-
-class ResourceSnapshot(BaseModel):
-    scanned_at: datetime
-    scan_complete: bool
-    items: list[ResourceItem]
+    size: int | None
+    last_modified: datetime | None
+    reference_count: int
+    reference_sources: list[ResourceReferenceSource]
+    can_cleanup: bool
+    cleanup_pending: bool
+    can_retry_cleanup: bool
 
 
 class ResourceSummary(BaseModel):
@@ -32,8 +36,10 @@ class ResourceSummary(BaseModel):
 
 
 class ResourcePage(BaseModel):
-    scanned_at: datetime
+    scanned_at: datetime | None
     scan_complete: bool
+    references_complete: bool
+    metadata_complete: bool
     summary: ResourceSummary
     items: list[ResourceItem]
     total: int

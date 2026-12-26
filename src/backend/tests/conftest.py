@@ -153,10 +153,14 @@ async def prepare_db(request: pytest.FixtureRequest, schema_state):
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
             await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
+            from app.data.storage_catalog_v1 import install
+            await conn.run_sync(install)
         else:
             quote = conn.dialect.identifier_preparer.format_table
             tables = ", ".join(quote(t) for t in Base.metadata.tables.values())
             await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY"))
+        from app.data.storage_catalog_v1 import initialize_state
+        await conn.run_sync(lambda c: initialize_state(c, ["https://oj.example"], empty_database=True))
     schema_state["ready"] = True
     async with SessionLocal() as db:
         for rid, code, name in ROLE_SEEDS:

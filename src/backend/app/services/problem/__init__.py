@@ -13,7 +13,7 @@ from app.services.problem.detail import (
     to_problem_detail,
 )
 from app.services.problem.service import ProblemService
-from app.services.problem.support import bump_counters, schedule_object_cleanup
+from app.services.problem.support import bump_counters
 from app.services.problem.verification_ops import (
     VerifyInvitePayload,
     attach_verification_code,
@@ -36,7 +36,6 @@ __all__ = [
     "judged_spj_key",
     "list_active_cases",
     "list_judged_cases",
-    "schedule_object_cleanup",
     "staged_target",
     "to_problem_detail",
 ]
