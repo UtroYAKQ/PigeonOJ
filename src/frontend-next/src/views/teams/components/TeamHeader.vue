@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { Copy, Link2, Settings2 } from '@lucide/vue'
 
 import BaseAvatar from '@/components/common/BaseAvatar.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
 import TeamRoleBadge from '@/components/teams/TeamRoleBadge.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
 import { Button } from '@/components/ui/button'
@@ -52,14 +51,6 @@ async function copyTeamId(): Promise<void> {
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="min-w-0 text-[20px] font-semibold leading-tight tracking-tight"><OverflowText :text="team.name" /></h1>
           <TeamRoleBadge v-if="team.my_role" :role="team.my_role" />
-          <ToneBadge
-            tone="default"
-            :label="
-              team.visibility === 'public'
-                ? t('teams.settings.visibilityPublic')
-                : t('teams.settings.visibilityPrivate')
-            "
-          />
         </div>
 
         <p

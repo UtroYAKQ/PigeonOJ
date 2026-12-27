@@ -8,7 +8,6 @@ import FilterCheckbox from '@/components/common/FilterCheckbox.vue'
 import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import RefreshButton from '@/components/common/RefreshButton.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
-import ToneBadge from '@/components/common/ToneBadge.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { safePush } from '@/utils/navigation'
@@ -102,12 +101,7 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
     minWidth: 236,
     title: t('problemSets.list.titleLabel'),
     cell: (row) =>
-      h('div', { class: 'flex flex-wrap items-center gap-2 py-0.5' }, [
-        h('span', { class: 'font-medium text-[13.5px]' }, row.title),
-        row.visibility === 'private'
-          ? h(ToneBadge, { tone: 'danger', label: t('problemSets.list.privateTag') })
-          : null,
-      ]),
+      h('div', { class: 'py-0.5 font-medium text-[13.5px]' }, row.title),
   },
   {
 

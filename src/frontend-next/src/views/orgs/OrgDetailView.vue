@@ -193,14 +193,13 @@ onMounted(load)
         <div class="min-w-0 flex-1 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="min-w-0 text-[20px] font-semibold leading-tight tracking-tight"><OverflowText :text="org.name" /></h1>
-            <ToneBadge :tone="statusTone" :label="statusLabel" />
+            <ToneBadge v-if="adminMode || org.status === 'disbanded'" :tone="statusTone" :label="statusLabel" />
             <ToneBadge
-              v-if="!siteAdmin && org.my_role"
+              v-if="org.my_role"
               :tone="org.my_role === 'admin' ? 'warning' : 'default'"
               dot
               :label="org.my_role === 'admin' ? t('orgs.role.admin') : t('orgs.role.member')"
             />
-            <ToneBadge v-if="siteAdmin" tone="primary" :label="t('orgs.role.siteAdmin')" />
           </div>
           <p
             class="max-w-[80ch] text-[13px] leading-5 text-muted-foreground"

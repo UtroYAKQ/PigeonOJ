@@ -74,13 +74,14 @@ it.each([
       },
       showTitle: true,
       showVisibility: showVisibility.value,
+      showAuthoringStatus: showVisibility.value,
     }),
   })).use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zh } }))
   app.mount(host)
   const badges = () => Array.from(host.querySelectorAll('[data-slot=badge]'), (badge) => badge.textContent?.trim())
   try {
     expect(badges()).not.toContain(label)
-    expect(badges()).toContain('草稿')
+    expect(badges()).not.toContain('草稿')
     expect(host.textContent).toContain('测试题')
     expect(host.textContent).toContain('1000 ms')
     const showTags = host.querySelector<HTMLButtonElement>('button[aria-label="展示标签"]')

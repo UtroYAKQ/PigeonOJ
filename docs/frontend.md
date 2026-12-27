@@ -27,6 +27,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 - `--surface`（浅 `#f7f7f8` / 深 `#2f2f2f`）用于内嵌表面：Markdown 表头、列表表头、次级面板、占位块；深色下与卡片同色，避免表头出现比容器更黑的条带
 - 品牌橙 `--brand`（浅 `#d9480f` / 深 `#f08a5d`）**只用于强调**：链接 hover、选中态点缀、Markdown 链接；主按钮为近黑中性色；Logo 保持透明底原色显示
 - 语义色 success / warning / info / destructive 经 `components/common/tone.ts` 统一映射，由 `StatusTag`、`ToneBadge` 消费；**禁止页面各自硬编码**
+- 前台标签仅展示当前业务中有意义的实际状态或身份（如比赛阶段、报名、评测结果、组织/团队真实角色、下线或解散）；不展示默认正常状态、普通用户身份、与当前实体无关的站点角色，以及底层公开/私有策略、出题生命周期。站点管理员身份仅在账户自身场景有意义。管理列表、设置和出题验题视图仍保留所需配置与生命周期；显示标签不得替代权限校验。
 - 令牌唯一来源：`src/assets/main.css` 的 `:root` 与 `.dark`。组件只允许引用 token，禁止硬编码色值
 - 字体：Geist + Noto Sans SC（正文 / 标题）、Geist Mono + JetBrains Mono（代码）；字号 13–15px 为主，表格与工具条 12–13.5px
 - 圆角统一取最小档：`main.css` 的 `--radius-*`（xs ~ 4xl）全部为 4px，卡片 / 按钮 / 输入框 / 弹窗 / 标签一律 4px 小圆角，保持克制一致；除头像 / 徽标等 pill 外不要写死 `rounded-full` 或任意圆角值

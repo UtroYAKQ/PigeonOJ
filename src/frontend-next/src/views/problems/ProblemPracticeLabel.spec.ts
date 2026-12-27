@@ -140,7 +140,7 @@ describe('writing-page primary submission label', () => {
       expect(button('自测运行')).not.toBeNull()
       const badgeTexts = Array.from(host.querySelectorAll('[data-slot=badge]'), (badge) => badge.textContent?.trim())
       expect(badgeTexts.includes('私有')).toBe(entry.initVerification === true)
-      expect(badgeTexts).toContain('草稿')
+      expect(badgeTexts.includes('草稿')).toBe(entry.initVerification === true)
       i18n.global.locale.value = 'en-US'
       await nextTick()
       assertLabel('Submit code', true)

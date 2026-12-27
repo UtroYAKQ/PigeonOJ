@@ -53,7 +53,6 @@ const isContextPage = computed(() => route.meta.contextPage === true)
 const role = computed(() => {
   const roles = user.value?.roles ?? []
   if (roles.includes('admin')) return 'admin'
-  if (roles.includes('user')) return 'user'
   return null
 })
 

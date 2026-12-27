@@ -41,7 +41,7 @@ const props = withDefaults(
     submitting?: boolean
     submitDisabled?: boolean
     showSolution?: boolean
-    hidePublishedStatus?: boolean
+    showAuthoringStatus?: boolean
     showVisibility?: boolean
     selfTesting?: boolean
     selfTestResult?: SelfTestResult | null
@@ -466,7 +466,7 @@ function importSampleInput(input: string): void {
           <ProblemMetaBar
             :problem="problem"
             show-title
-            :hide-published-status="hidePublishedStatus"
+            :show-authoring-status="showAuthoringStatus"
             :show-visibility="showVisibility"
             :bookmarkable="bookmarkContext !== null"
             :bookmarked="bookmarked"

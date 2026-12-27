@@ -16,7 +16,8 @@ const props = defineProps<{
   showTitle?: boolean
   /** 仅管理上下文展示题库本身的可见性策略。 */
   showVisibility?: boolean
-  hidePublishedStatus?: boolean
+  /** Authoring lifecycle is meaningful only when editing or verifying a problem. */
+  showAuthoringStatus?: boolean
   showReverifyTag?: boolean
   bookmarkable?: boolean
   bookmarked?: boolean
@@ -28,7 +29,7 @@ const emit = defineEmits<{ 'toggle-bookmark': [] }>()
 const { t } = useI18n()
 
 const statusVisible = computed(
-  () => Boolean(props.problem.status) && (!props.hidePublishedStatus || props.problem.status !== 'published'),
+  () => Boolean(props.showAuthoringStatus && props.problem.status),
 )
 const statusTone = computed(() => problemStatusTone(props.problem.status, 'warning'))
 const passRate = computed(() => {

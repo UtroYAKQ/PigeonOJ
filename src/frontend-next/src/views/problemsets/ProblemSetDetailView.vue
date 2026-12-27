@@ -23,7 +23,6 @@ import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
 import ProblemSetOverview from '@/components/problemsets/ProblemSetOverview.vue'
 import ProblemSetProblemsTable from '@/components/problemsets/ProblemSetProblemsTable.vue'
-import ProblemSetVisibilityBadge from '@/components/problemsets/ProblemSetVisibilityBadge.vue'
 import TeamProblemSetBoardPanel from '@/components/problemsets/TeamProblemSetBoardPanel.vue'
 import TeamProblemSetSubmissionsPanel from '@/components/problemsets/TeamProblemSetSubmissionsPanel.vue'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -170,7 +169,6 @@ function problemHref(item: ProblemSetItem): string | undefined {
     <template #title>
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold leading-tight tracking-tight"><OverflowText :text="detail?.title ?? t('problemSets.detail.title')" /></h1>
-        <ProblemSetVisibilityBadge v-if="detail" :visibility="detail.visibility" />
         <ToneBadge
           v-if="detail?.source_org_name"
           tone="primary"

@@ -304,6 +304,7 @@ onMounted(() => {
       v-else-if="detail"
       stacked
       show-visibility
+      show-authoring-status
       v-model:code="code"
       v-model:language="language"
       v-model:self-test-input="selfTestInput"

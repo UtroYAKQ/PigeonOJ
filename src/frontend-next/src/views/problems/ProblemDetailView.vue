@@ -501,7 +501,6 @@ onMounted(() => {
       :solutions-href="solutionsHref"
       :show-solution="false"
       :bookmark-disabled="!!virtual || (isContestContext && !contestEnded)"
-      hide-published-status
       @show-submissions="openSubs"
       @submit="submit"
       @self-test="runSelfTest"

@@ -86,7 +86,7 @@ const columns = computed<AppTableColumn<TeamSummary>[]>(() => [
           radius: 8,
         }),
         h(OverflowText, { class: 'font-medium', text: row.name }),
-        row.visibility === 'private'
+        props.adminMode && row.visibility === 'private'
           ? h(ToneBadge, { tone: 'danger', label: t('teams.settings.visibilityPrivate') })
           : null,
       ]),

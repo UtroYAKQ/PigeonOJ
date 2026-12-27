@@ -61,7 +61,7 @@ onMounted(load)
     </div>
 
     <section v-else-if="problem">
-      <ProblemMetaBar :problem="problem" show-title show-visibility show-reverify-tag />
+      <ProblemMetaBar :problem="problem" show-title show-visibility show-authoring-status show-reverify-tag />
       <div class="my-5 h-px bg-border" role="separator" />
       <ProblemStatement :problem="problem" />
     </section>

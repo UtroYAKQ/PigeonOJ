@@ -95,6 +95,12 @@ it('keeps same-account stats on refresh failure, but remounts the cache on ident
   app.mount(host)
   try {
     await vi.waitFor(() => expect(host.textContent).toContain('甲用户的私有标签'))
+    expect(host.textContent).not.toContain('普通用户')
+    store.user = { ...makeUser('account-a'), roles: ['admin'] }
+    await nextTick()
+    expect(host.textContent).toContain('系统管理员')
+    store.user = makeUser('account-a')
+    await nextTick()
     await router.push('/')
     await router.push('/user')
     await vi.waitFor(() => expect(getMyStats).toHaveBeenCalledTimes(2))
