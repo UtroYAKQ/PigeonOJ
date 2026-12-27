@@ -10,7 +10,7 @@ import { createSubmission, listMyContestProblemSubmissions, runProblemCode, runP
 import { getOrgProblem } from '@/api/orgs'
 import { getUserEnteredProblem } from '@/api/users'
 import { getProblem } from '@/api/problems'
-import { createProblemSetSubmission, getProblemSetProblem } from '@/api/problemSets'
+import { createProblemSetSubmission, getProblemSet, getProblemSetProblem } from '@/api/problemSets'
 import { createContestSubmission, getContest, getContestProblem, runContestProblemCode } from '@/api/contests'
 import {
   createTeamContestSubmission,
@@ -20,6 +20,7 @@ import {
   getTeamContestProblem,
   getTeamProblem,
   getTeamSetProblem,
+  getTeamProblemSet,
   runTeamContestProblemCode,
   runTeamProblemCode,
   runTeamSetProblemCode,
@@ -47,6 +48,7 @@ const { t } = useI18n()
 const problem = ref<ProblemDetail | null>(null)
 const contestCrumbTitle = ref<string | null>(null)
 const homeworkCrumbTitle = ref<string | null>(null)
+const setCrumbTitle = ref<string | null>(null)
 const contestProblemLetter = ref<string | null>(null)
 useNavigationCrumbTitle(() => {
   const title = problem.value?.title
@@ -55,6 +57,7 @@ useNavigationCrumbTitle(() => {
 })
 useNavigationCrumbTitle(() => contestCrumbTitle.value, 'breadcrumb.contest')
 useNavigationCrumbTitle(() => homeworkCrumbTitle.value, 'breadcrumb.homework')
+useNavigationCrumbTitle(() => setCrumbTitle.value, 'breadcrumb.problemSet')
 const problemLoading = ref(true)
 const submitting = ref(false)
 const subsVisible = ref(false)
@@ -277,6 +280,26 @@ const {
           },
 })
 
+// A new browser tab has no parent-page title registry. Retrieve the name
+// through the same authorized set endpoint, without delaying the editor.
+async function loadSetCrumbTitle(): Promise<void> {
+  const kind = context.value
+  if (kind !== 'problem-sets' && kind !== 'team-sets') return
+  const path = submissionsBase.value
+  const setId = contextId.value
+  const teamId = teamContextId.value
+  try {
+    const detail = await (kind === 'team-sets'
+      ? getTeamProblemSet(teamId, setId, { page: 1, page_size: 1 })
+      : getProblemSet(setId, { page: 1, page_size: 1 }))
+    if (!disposed && path === submissionsBase.value && detail.id === setId) {
+      setCrumbTitle.value = detail.title
+    }
+  } catch {
+    // A breadcrumb failure must not break problem solving or expose a name.
+  }
+}
+
 async function load(): Promise<void> {
   problemLoading.value = true
   try {
@@ -306,6 +329,7 @@ async function load(): Promise<void> {
               : context.value === 'teams'
                 ? await getTeamProblem(contextId.value, problemId.value)
                 : await getProblem(problemId.value)
+    if (problem.value && !disposed) void loadSetCrumbTitle()
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('problems.detail.loadFailed'))
   } finally {

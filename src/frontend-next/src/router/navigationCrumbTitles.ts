@@ -60,7 +60,7 @@ export function provideNavigationCrumbTitles(scope: () => string) {
  */
 export function useNavigationCrumbTitle(
   source: () => string | null | undefined,
-  ancestor?: 'breadcrumb.contest' | 'breadcrumb.homework' | 'breadcrumb.problem',
+  ancestor?: 'breadcrumb.contest' | 'breadcrumb.homework' | 'breadcrumb.problem' | 'breadcrumb.problemSet',
 ) {
   const registry = inject(registryKey, null)
   if (!registry) return

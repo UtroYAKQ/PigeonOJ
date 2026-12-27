@@ -202,7 +202,7 @@ export function navigationEntities(route: Route): Entity[] {
 /** The current page may publish an authorized entity title, not an arbitrary route key. */
 export function navigationEntityKey(
   route: Route,
-  ancestor?: 'breadcrumb.contest' | 'breadcrumb.homework' | 'breadcrumb.problem',
+  ancestor?: 'breadcrumb.contest' | 'breadcrumb.homework' | 'breadcrumb.problem' | 'breadcrumb.problemSet',
 ): string | undefined {
   const entities = navigationEntities(route)
   if (ancestor) return entities.find((item) => item.fallback === ancestor)?.key

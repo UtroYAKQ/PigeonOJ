@@ -1,7 +1,9 @@
 import { createApp, defineComponent, h, nextTick, ref, type Component } from 'vue'
 import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router'
+import { provideNavigationCrumbTitles } from '@/router/navigationCrumbTitles'
+import { buildNavigationCrumbs } from '@/router/navigationCrumbs'
 import { describe, expect, it, vi } from 'vitest'
 
 import en from '@/i18n/locales/en-US'
@@ -162,6 +164,58 @@ describe('writing-page primary submission label', () => {
       assertLabel('提交代码', true)
       finish({ submission_id: 's1', status: 'pending' })
       await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(resultPath))
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})
+
+
+describe('problem set breadcrumb in a fresh tab', () => {
+  it.each([
+    { path: '/problem-sets/x1/problems/p1', pattern: '/problem-sets/:setId/problems/:problemId', setKey: '/problem-sets/x1', endpoint: '/problem-sets/x1' },
+    { path: '/teams/t1/sets/x1/problems/p1', pattern: '/teams/:teamId/sets/:setId/problems/:problemId', setKey: '/teams/t1/sets/x1', endpoint: '/teams/t1/problem-sets/x1' },
+  ])('loads the authorized name without blocking the editor: $path', async (entry) => {
+    const problem = { id: 'p1', title: '实际题目名称', allowed_languages: ['cpp17'], samples: [], tags: [], visibility: 'public', status: 'published', time_limit_ms: 1000, memory_limit_mb: 256 }
+    let resolveSet!: (value: { id: string; title: string }) => void
+    const pendingSet = new Promise<{ id: string; title: string }>((resolve) => { resolveSet = resolve })
+    vi.mocked(apiRequest).mockReset().mockImplementation(async (method, url) => {
+      if (method === 'GET' && url === entry.endpoint + '/problems/p1') return problem as never
+      if (method === 'GET' && url === entry.endpoint + '?page=1&page_size=1') return pendingSet as never
+      throw new Error('Unexpected API ' + url)
+    })
+    const account = ref('user1')
+    let titles!: ReadonlyMap<string, string>
+    const root = defineComponent({
+      setup() {
+        titles = provideNavigationCrumbTitles(() => account.value)
+        const route = useRoute()
+        return () => h('div', [
+          h('nav', buildNavigationCrumbs(route, (key) => key, (key) => titles.get(key)).map((crumb) => crumb.label).join(' / ')),
+          h(RouterView, { key: route.path }),
+        ])
+      },
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: entry.pattern, component: ProblemDetailView }] })
+    await router.push(entry.path)
+    const pinia = createPinia()
+    useUserStore(pinia).token = 'test'
+    const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zh, 'en-US': en } })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(root).use(router).use(pinia).use(i18n)
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.querySelector('[data-test="editor"]')).not.toBeNull())
+      expect(titles.get(entry.setKey)).toBeUndefined()
+      expect(apiRequest).toHaveBeenCalledWith('GET', entry.endpoint + '?page=1&page_size=1')
+      resolveSet({ id: 'x1', title: '实际题单名称' })
+      await vi.waitFor(() => expect(host.querySelector('nav')?.textContent).toContain('实际题单名称 / 实际题目名称'))
+      expect(titles.get(entry.path)).toBe('实际题目名称')
+      expect(titles.get(entry.setKey)).toBe('实际题单名称')
+      account.value = 'user2'
+      expect(titles.size).toBe(0)
     } finally {
       app.unmount()
       host.remove()
