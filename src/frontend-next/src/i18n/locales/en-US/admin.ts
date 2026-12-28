@@ -1,4 +1,9 @@
 ﻿export default {
+  adminDeletion: {
+    problems: 'Permanently delete the problem “{title}”?',
+    'problem-sets': 'Permanently delete the problem set “{title}”? Its problems will be kept.',
+    contests: 'Permanently delete the contest “{title}”?',
+  },
   config: {
     ratios: 'Language multipliers',
     baseline: 'System baseline (fixed)',

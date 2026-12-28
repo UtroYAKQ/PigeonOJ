@@ -24,6 +24,7 @@ import {
 import { TooltipHint } from '@/components/ui/tooltip'
 import { problemStatusLabelKey, problemStatusTone } from '@/constants/problemStatus'
 import { useListQuery } from '@/composables/useListQuery'
+import { useAdminDeletion } from '@/composables/useAdminDeletion'
 import { usePagination } from '@/composables/usePagination'
 import { confirmAsyncDialog, message } from '@/utils/feedback'
 import type { ProblemSummary } from '@/types'
@@ -56,6 +57,8 @@ const statusTabs = [
 const fpsOpen = ref(false)
 const selectedKeys = ref<Array<string | number>>([])
 const selectedIds = computed(() => selectedKeys.value.map(String))
+
+const deleteButton = useAdminDeletion('problems', list, load)
 
 async function load(): Promise<void> {
   const seq = beginLoad()
@@ -206,7 +209,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
         row.visibility === 'private'
           ? h(ToneBadge, { tone: 'danger', label: t('problems.visibility.private') })
           : null,
-
       ]),
   },
   {
@@ -221,7 +223,6 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
       }),
   },
   {
-
     key: 'source',
     minWidth: 140,
     maxWidth: 195,
@@ -263,8 +264,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   },
   {
     key: 'actions',
-    title: t('action.edit'),
-    width: '100px',
+    title: '',
+    width: '136px',
     align: 'right',
     cell: (row) => {
       const buttons = [
@@ -272,11 +273,12 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
       ]
       if (row.status !== 'archived') {
         buttons.push(rowAction(Pencil, t('action.edit'), () => goEdit(row)))
-      }
-      if (row.status === 'published') {
         buttons.push(rowAction(Archive, t('problems.detail.archive'), () => doArchive(row)))
       }
-      return h('div', { class: 'flex items-center justify-end gap-0.5' }, buttons)
+      return h('div', { class: 'flex items-center justify-end gap-1' }, [
+        ...buttons,
+        deleteButton(row),
+      ])
     },
   },
 ])
@@ -304,7 +306,6 @@ onMounted(load)
               <SelectItem value="all">{{ t('problems.mine.ownershipAll') }}</SelectItem>
               <SelectItem value="solo">{{ t('problems.mine.ownershipSolo') }}</SelectItem>
               <SelectItem value="org">{{ t('problems.mine.ownershipOrg') }}</SelectItem>
-
             </SelectContent>
           </Select>
 
@@ -319,7 +320,7 @@ onMounted(load)
             </Button>
             <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
           </template>
-        <Select
+          <Select
             :model-value="query.status || 'all'"
             @update:model-value="(value) => switchStatus(String(value))"
           >

@@ -36,7 +36,9 @@ class Submission(Base):
     problem_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("problems.id"), nullable=False)
     # 新提交快照；迁移时一次性补当前可证题名，无法安全恢复则为 NULL。
     problem_title_snapshot: Mapped[str | None] = mapped_column(String(255))
-    contest_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # contests 模块上线后补 FK
+    contest_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("contests.id", name="fk_submissions_contest")
+    )
     verification_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("problem_verifications.id"))
     language: Mapped[str] = mapped_column(String(32), nullable=False)
     code: Mapped[str] = mapped_column(Text, nullable=False)

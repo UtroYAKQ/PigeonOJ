@@ -1,4 +1,9 @@
 ﻿export default {
+  adminDeletion: {
+    problems: '永久删除题目「{title}」？',
+    'problem-sets': '永久删除题单「{title}」？题目将保留。',
+    contests: '永久删除比赛「{title}」？',
+  },
   config: {
     ratios: '语言基准比例',
     baseline: '系统基准（固定）',

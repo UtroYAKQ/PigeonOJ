@@ -42,6 +42,7 @@ from app.services.admin import (
     SystemStatusService,
     TeamAdminService,
 )
+from app.services.admin.deletion import DeletionService, DeletionKind as DeletionKind
 from app.services.admin.resources import ResourceService
 from app.services.storage_guard import StorageInventoryService
 from app.services.community import CommunityService
@@ -467,3 +468,10 @@ async def get_site_configs(db: SessionDep) -> SitePublicConfig:
 
 
 SiteConfigsDep = Annotated[SitePublicConfig, Depends(get_site_configs)]
+
+
+def get_deletion_service(db: SessionDep) -> DeletionService:
+    return DeletionService(db)
+
+
+DeletionServiceDep = Annotated[DeletionService, Depends(get_deletion_service)]

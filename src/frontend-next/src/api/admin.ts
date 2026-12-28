@@ -396,3 +396,13 @@ export function adminUpdateTag(tagId: string, body: { name?: string; color?: str
 export function adminArchiveTag(tagId: string) {
   return apiRequest<ProblemTagItem>('POST', `/admin/tags/${tagId}/archive`)
 }
+
+export type DeletionKind = 'problems' | 'problem-sets' | 'contests'
+
+export function adminDeletableIds(kind: DeletionKind, ids: string[]) {
+  return apiRequest<string[]>('POST', `/admin/deletion/${kind}/eligible`, ids)
+}
+
+export function adminDelete(kind: DeletionKind, id: string) {
+  return apiRequest<null>('DELETE', `/admin/deletion/${kind}/${id}`)
+}

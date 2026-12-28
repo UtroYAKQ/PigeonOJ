@@ -77,6 +77,9 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 ## 3. 交互习惯
 
+后台题目、题单、比赛管理列表使用与其他行内操作同色的无边框垃圾桶图标按钮，悬停提示和无障碍名称为「删除」。按页查询删除资格，未取得资格时禁用。点击不触发行跳转，二次确认显示标题，成功后刷新列表。题目与题单保留归档入口。
+
+
 ### 3.1 列表与工作台
 
 - 页面结构：`WorkbenchShell` → `#toolbar` 放 `SearchFilterBar`，筛选条件（状态 / 类型）统一用 `ui/select` 下拉并与搜索框同行，**不用 Tabs 做筛选**（Tabs 仅用于详情页内容分区）→ `LineList` / `PaginatedTable` / `PaginatedCardGrid`

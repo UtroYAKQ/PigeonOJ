@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useListQuery } from '@/composables/useListQuery'
+import { useAdminDeletion } from '@/composables/useAdminDeletion'
 import { usePagination } from '@/composables/usePagination'
 import { confirmAsyncDialog, message } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -45,6 +46,8 @@ const keyword = ref('')
 const statusFilter = ref<'active' | 'archived' | null>(null)
 /** 来源筛选：solo=全站题单 / team=团队题单 / org=组织题单（空 = 全部来源） */
 const ownershipFilter = ref<'solo' | 'team' | 'org' | null>(null)
+
+const deleteButton = useAdminDeletion('problem-sets', sets, load)
 
 async function load(): Promise<void> {
   const seq = beginLoad()
@@ -173,17 +176,20 @@ const columns = computed<AppTableColumn<ProblemSetSummary>[]>(() => [
   {
     key: 'actions',
     title: '',
-    width: '52px',
+    width: '84px',
     align: 'right',
     cell: (row) =>
-      row.status === 'active'
-        ? h(IconActionButton, {
-            icon: Archive,
-            label: t('problemSets.detail.archive'),
-            tone: 'danger',
-            onClick: () => handleArchive(row),
-          })
-        : null,
+      h('div', { class: 'flex items-center justify-end gap-1' }, [
+        row.status === 'active'
+          ? h(IconActionButton, {
+              icon: Archive,
+              label: t('problemSets.detail.archive'),
+              tone: 'danger',
+              onClick: () => handleArchive(row),
+            })
+          : null,
+        deleteButton(row),
+      ]),
   },
 ])
 
@@ -271,7 +277,6 @@ function handleArchive(row: ProblemSetSummary): void {
             <Plus class="size-3.5" />
             {{ t('problemSets.list.create') }}
           </Button>
-
         </template>
       </SearchFilterBar>
     </template>

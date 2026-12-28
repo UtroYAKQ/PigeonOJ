@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useAdminDeletion } from '@/composables/useAdminDeletion'
 import { usePagination } from '@/composables/usePagination'
 import { formatDateTime } from '@/utils/format'
 import { message } from '@/utils/feedback'
@@ -38,6 +39,8 @@ const keyword = ref('')
 const typeFilter = ref<TypeFilter>('all')
 const { page, pageSize, total, changePage, changeSize, resetPage, beginLoad, isCurrent } =
   usePagination()
+
+const deleteButton = useAdminDeletion('contests', rows, load)
 
 async function load(): Promise<void> {
   const seq = beginLoad()
@@ -147,6 +150,7 @@ const columns = computed<AppTableColumn<ContestSummary>[]>(() => [
     cell: (row) => t('contests.list.problemCount', { count: row.problem_count }),
     cellClass: 'tabular-nums text-muted-foreground',
   },
+  { key: 'actions', title: '', width: '52px', align: 'right', cell: deleteButton },
 ])
 
 const typeTabs = computed(() => [

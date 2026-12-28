@@ -10,10 +10,13 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/admin/contests', query: {} }),
 }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock('@lucide/vue', () => ({ Plus: { template: '<span />' } }))
+vi.mock('@lucide/vue', () => ({ Plus: { template: '<span />' }, Trash2: { template: '<svg />' } }))
 vi.mock('@/utils/format', () => ({ formatDateTime: () => 'time' }))
 vi.mock('@/utils/feedback', () => ({ message: { error: vi.fn() } }))
-vi.mock('@/api/admin', () => ({ adminListContests: vi.fn() }))
+vi.mock('@/api/admin', () => ({
+  adminListContests: vi.fn(),
+  adminDeletableIds: vi.fn().mockResolvedValue([]),
+}))
 vi.mock('@/components/common/WorkbenchShell.vue', () => ({
   default: { template: '<div><slot name="toolbar" /><slot /></div>' },
 }))
@@ -54,7 +57,9 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
               h(
                 'div',
                 { class: 'row', onClick: () => props.rowClick?.(row) },
-                props.columns.map((column) => h('div', { class: 'cell' }, column.cell?.(row, 0) ?? '')),
+                props.columns.map((column) =>
+                  h('div', { class: 'cell' }, column.cell?.(row, 0) ?? ''),
+                ),
               ),
             ),
           )
@@ -98,7 +103,7 @@ describe('AdminContestsView', () => {
     vi.clearAllMocks()
   })
 
-  it('点击比赛行进入详情，列表不显示更多操作', async () => {
+  it('进行中的比赛禁用删除，点击比赛行进入详情', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const app = createApp({
@@ -107,7 +112,7 @@ describe('AdminContestsView', () => {
     app.mount(host)
     await vi.waitFor(() => expect(host.textContent).toContain('Team Contest'))
     expect(host.querySelector('.row')?.textContent).not.toContain('contests.tools.realBoard')
-    expect(host.querySelector('.row button')).toBeNull()
+    expect(host.querySelector<HTMLButtonElement>('.row button')?.disabled).toBe(true)
     host.querySelector<HTMLElement>('.row')?.click()
     expect(push).toHaveBeenCalledWith('/admin/contests/c1/tools')
     app.unmount()
