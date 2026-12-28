@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
+from app.models.contest import Contest, ContestProblem, ContestRegistration
 from app.models.judge import Submission
 from app.models.problem import Problem, ProblemVerification
 from app.models.user import User
@@ -185,13 +186,37 @@ async def test_team_set_board_and_submissions(
         created_at=now - timedelta(minutes=30),
     )
     # 比赛提交与题单外题目不进题单口径（排行榜 / 提交记录均排除）。
-    await _seed_submission(
+    # 使用真实比赛外键：直接插入随机 UUID 不再符合 submissions 的完整性约束。
+    async with SessionLocal() as db:
+        owner_id = await db.scalar(select(User.id).where(User.email == "boardmentor@pigeonoj.dev"))
+        member_id = await db.scalar(select(User.id).where(User.email == "boardmember@pigeonoj.dev"))
+        contest = Contest(
+            title="题单统计隔离测试赛",
+            owner_id=owner_id,
+            contest_type="team",
+            team_id=uuid_mod.UUID(team_id),
+            rule_type="ACM",
+            start_time=now - timedelta(hours=1),
+            end_time=now + timedelta(hours=1),
+            register_start_time=now - timedelta(hours=2),
+            register_end_time=now - timedelta(hours=1),
+            status="running",
+        )
+        db.add(contest)
+        await db.flush()
+        contest_id = contest.id
+        db.add_all([
+            ContestProblem(contest_id=contest_id, problem_id=uuid_mod.UUID(p2), letter="A"),
+            ContestRegistration(contest_id=contest_id, user_id=member_id),
+        ])
+        await db.commit()
+    contest_submission = await _seed_submission(
         team_id=team_id,
         email="boardmember@pigeonoj.dev",
         problem_id=p2,
         status="accepted",
         submit_type="contest",
-        contest_id=uuid_mod.uuid4(),
+        contest_id=contest_id,
         created_at=now - timedelta(minutes=10),
     )
     # 验题提交同样排除（管理动作，不属于题单练习成绩）。
@@ -313,7 +338,8 @@ async def test_team_set_board_and_submissions(
     assert body["data"]["code"] == "int main() {}"
 
     # 题单外题目的提交 / 比赛提交不属该题单 → 3001
-    resp = await client.get(f"{url}/{outside}", headers=mentor)
-    assert resp.json()["code"] == 3001
+    for excluded in (outside, contest_submission):
+        resp = await client.get(f"{url}/{excluded}", headers=mentor)
+        assert resp.json()["code"] == 3001
     resp = await client.get(f"{url}/{uuid_mod.uuid4()}", headers=mentor)
     assert resp.json()["code"] == 3001
