@@ -3,7 +3,7 @@ import { activeMenu } from '@/router/contextNavigation'
 import { computed, onScopeDispose, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { PanelLeft, Search } from '@lucide/vue'
 
 import AppSidebar, { type NavGroup, type NavItem } from '@/layout/AppSidebar.vue'
@@ -12,7 +12,11 @@ import { Separator } from '@/components/ui/separator'
 import AppBreadcrumb from '@/layout/AppBreadcrumb.vue'
 import { buildNavigationCrumbs } from '@/router/navigationCrumbs'
 import { provideNavigationCrumbTitles } from '@/router/navigationCrumbTitles'
-import { applyRouteDocumentTitle, registerDocumentTitleResolver, resolveEntityDocumentTitle } from '@/router/documentTitle'
+import {
+  applyRouteDocumentTitle,
+  registerDocumentTitleResolver,
+  resolveEntityDocumentTitle,
+} from '@/router/documentTitle'
 import CommandPalette, { type CommandItem } from '@/layout/CommandPalette.vue'
 import LocaleMenu from '@/layout/LocaleMenu.vue'
 import InboxLink from '@/views/inbox/InboxLink.vue'
@@ -36,6 +40,12 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 
 const navOpen = ref(false)
+const isDesktop = useMediaQuery('(min-width: 1024px)')
+const desktopOpen = ref(false)
+const desktopExpanded = computed(() => isDesktop.value && desktopOpen.value)
+watch(isDesktop, () => {
+  navOpen.value = false
+})
 const commandOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 
@@ -177,7 +187,9 @@ const cacheScope = computed(() => userStore.user?.id ?? 'anon')
 const crumbTitles = provideNavigationCrumbTitles(() => cacheScope.value)
 onScopeDispose(
   registerDocumentTitleResolver((target) =>
-    target.fullPath === route.fullPath ? resolveEntityDocumentTitle(target, crumbTitles) : undefined,
+    target.fullPath === route.fullPath
+      ? resolveEntityDocumentTitle(target, crumbTitles)
+      : undefined,
   ),
 )
 watchEffect(() => applyRouteDocumentTitle(route, appStore.siteName, t))
@@ -224,9 +236,42 @@ watch(
 
 <template>
   <div class="flex h-dvh w-full overflow-hidden bg-background text-foreground">
+    <aside
+      id="desktop-navigation"
+      data-icon-rail
+      :data-expanded="desktopExpanded"
+      class="hidden shrink-0 overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-in-out motion-reduce:transition-none lg:flex"
+      :class="desktopExpanded ? 'w-64' : 'w-14'"
+      :aria-label="t('app.navTitle')"
+    >
+      <AppSidebar
+        rail
+        :compact="!desktopExpanded"
+        :area="isAdminArea ? 'admin' : 'front'"
+        :groups="sidebarGroups"
+        :active="activeKey"
+        @select="selectNav"
+        @back="backToWorkspace"
+      />
+    </aside>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <header class="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 sm:px-4">
-        <Sheet v-model:open="navOpen">
+        <div v-if="isDesktop">
+          <TooltipHint :text="t(desktopExpanded ? 'app.closeNav' : 'app.expandRail')" side="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              :aria-label="t(desktopExpanded ? 'app.closeNav' : 'app.expandRail')"
+              :aria-expanded="desktopExpanded"
+              aria-controls="desktop-navigation"
+              @click="desktopOpen = !desktopOpen"
+            >
+              <PanelLeft />
+            </Button>
+          </TooltipHint>
+        </div>
+        <Sheet v-else v-model:open="navOpen">
           <TooltipHint :text="t('app.expandRail')" side="bottom">
             <SheetTrigger as-child>
               <Button type="button" variant="ghost" size="icon" :aria-label="t('app.expandRail')">

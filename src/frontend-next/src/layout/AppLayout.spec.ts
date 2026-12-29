@@ -130,6 +130,39 @@ describe('AppLayout', () => {
     }
   })
 
+  it('renders the compact rail with accessible icons; selecting one navigates directly', async () => {
+    currentPath = '/problem-sets/list'
+    const view = mountLayout()
+    try {
+      const rail = view.host.querySelector('[data-icon-rail]')!
+      expect(rail.classList.contains('lg:flex')).toBe(true)
+      expect(rail.querySelector('[data-rail-scroll]')?.classList.contains('scrollbar-none')).toBe(
+        true,
+      )
+      const entries = Array.from(rail.querySelectorAll<HTMLButtonElement>('nav button'))
+      expect(entries.map((entry) => entry.getAttribute('aria-label'))).toEqual([
+        'nav.home',
+        'nav.problems',
+        'nav.problemSets',
+        'nav.contests',
+        'nav.teams',
+        'nav.plaza',
+      ])
+      expect(entries[2].getAttribute('aria-current')).toBe('page')
+      expect(entries.every((entry) => entry.querySelector('[aria-hidden="true"]') !== null)).toBe(
+        true,
+      )
+      entries[1].click()
+      expect(push).toHaveBeenLastCalledWith('/problems/list')
+      expect(view.trigger.getAttribute('aria-expanded')).toBe('false')
+      const drawer = await view.openNav()
+      expect(findEntry(drawer, 'nav.problemSets')).toBeDefined()
+      expect(view.host.querySelector('[data-icon-rail]')).toBe(rail)
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('Ctrl+K 收起抽屉并打开命令面板', async () => {
     const view = mountLayout()
     const shortcut = () =>
