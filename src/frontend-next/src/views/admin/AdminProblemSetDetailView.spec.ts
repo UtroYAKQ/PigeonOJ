@@ -25,6 +25,7 @@ vi.mock('@/api/orgProblemSets', () => ({
 }))
 vi.mock('@/api/teams', () => ({
   getTeamProblemSet: vi.fn(),
+  getTeam: vi.fn(),
   arrangeTeamProblemSetItems: vi.fn(),
   searchTeamArrangeableProblems: vi.fn(),
 }))

@@ -2,18 +2,19 @@
 import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 import { useRowReorder } from '@/composables/useRowReorder'
 import OverflowText from '@/components/common/OverflowText.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
 import { ArrowDown, ArrowUp, GripVertical, Plus, Search, Trash } from '@lucide/vue'
 
 import { getContest, searchContestProblems, updateContest } from '@/api/contests'
-import { getTeamContest, searchTeamContestProblems, updateTeamContest } from '@/api/teams'
+import { getTeam, getTeamContest, searchTeamContestProblems, updateTeamContest } from '@/api/teams'
 import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Skeleton } from '@/components/ui/skeleton'
 import LineList from '@/components/common/LineList.vue'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { message } from '@/utils/feedback'
 import type { ContestProblemItem } from '@/types'
@@ -62,6 +63,10 @@ const payload = computed(() => ({
 const canSave = computed(() => canEdit.value && (!props.embedded || JSON.stringify(payload.value) !== baseline.value))
 
 const poolKeyword = ref('')
+const hasTeamOrganization = ref(false)
+const orgOnly = ref(false)
+const orgFilterId = useId()
+let poolSeq = 0
 const poolLoading = ref(false)
 const poolOptions = ref<PoolCandidate[]>([])
 const poolPage = ref(1)
@@ -73,6 +78,9 @@ function contestDetail() {
 }
 
 onMounted(async () => {
+  if (teamId.value) {
+    void getTeam(teamId.value).then((team) => { hasTeamOrganization.value = Boolean(team.org_id) }).catch(() => {})
+  }
   try {
     const detail = await contestDetail()
     canManage.value = detail.can_manage
@@ -94,14 +102,16 @@ onMounted(async () => {
 
 async function searchPool(keyword: string, page = 1): Promise<void> {
   if (!canEdit.value) return
+  const seq = ++poolSeq
   poolPage.value = page
   poolLoading.value = true
   try {
     // 编排专属搜索：公开题 + 本人私有题（已发布），排除已在列表中的
     const query = { page, page_size: poolPageSize.value, keyword: keyword || undefined }
     const result = await (teamId.value
-      ? searchTeamContestProblems(teamId.value, contestId.value, query)
+      ? searchTeamContestProblems(teamId.value, contestId.value, { ...query, ...(orgOnly.value ? { org_only: true } : {}) })
       : searchContestProblems(contestId.value, query))
+    if (seq !== poolSeq) return
     const chosen = new Set(draftProblems.value.map((item) => item.problem_id))
     poolOptions.value = result.items
       .filter((item) => !chosen.has(item.problem_id))
@@ -112,11 +122,19 @@ async function searchPool(keyword: string, page = 1): Promise<void> {
       }))
     poolTotal.value = result.total
   } catch {
+    if (seq !== poolSeq) return
     poolOptions.value = []
     poolTotal.value = 0
   } finally {
-    poolLoading.value = false
+    if (seq === poolSeq) poolLoading.value = false
   }
+}
+
+function toggleOrganization(value: boolean | "indeterminate"): void {
+  orgOnly.value = value === true
+  poolOptions.value = []
+  poolTotal.value = 0
+  void searchPool(poolKeyword.value, 1)
 }
 
 function changePoolPage(value: number): void {
@@ -335,18 +353,25 @@ function goPrev(): void {
         <section class="flex min-h-0 min-w-0 flex-col gap-3">
           <h3 class="text-sm font-medium">{{ t('contests.list.pickProblem') }}</h3>
 
-          <div class="relative">
-            <Search
-              class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              :model-value="poolKeyword"
-              :disabled="!canEdit"
-              class="h-10 pl-9 text-sm"
-              :placeholder="t('contests.list.pickProblem')"
-              @update:model-value="(value) => (poolKeyword = String(value))"
-              @keyup.enter="searchPool(poolKeyword)"
-            />
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative min-w-[140px] flex-1">
+              <Search
+                class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                :model-value="poolKeyword"
+                :disabled="!canEdit"
+                class="h-10 pl-9 text-sm"
+                :placeholder="t('contests.list.pickProblem')"
+                @update:model-value="(value) => (poolKeyword = String(value))"
+                @keyup.enter="searchPool(poolKeyword)"
+              />
+            </div>
+
+            <div v-if="hasTeamOrganization" class="ml-auto flex shrink-0 items-center gap-2">
+              <Checkbox :id="orgFilterId" :model-value="orgOnly" :disabled="!canEdit" @update:model-value="toggleOrganization" />
+              <label :for="orgFilterId" class="cursor-pointer text-[13px] text-muted-foreground">{{ t('problemSets.picker.orgOnly') }}</label>
+            </div>
           </div>
 
           <LineList

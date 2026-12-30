@@ -1061,6 +1061,14 @@ async def test_direct_org_selection_without_team_wide_grant(client):
     query = {"keyword": "分发/", "page_size": 1}
     page = (await client.get(pool, headers=mentor, params=query)).json()["data"]
     assert page["total"] == 2
+    # Filter is applied before both count and OFFSET, not to the visible page.
+    filtered = {**query, "org_only": True}
+    org_page = (await client.get(pool, headers=mentor, params=filtered)).json()["data"]
+    assert org_page["total"] == 1
+    assert [item["id"] for item in org_page["items"]] == [own]
+    next_page = (await client.get(pool, headers=mentor, params={**filtered, "page": 2})).json()["data"]
+    assert next_page["total"] == 1 and next_page["items"] == []
+    assert (await client.get(pool, headers=student, params=filtered)).json()["code"] == 2003
     assert (await client.get(pool + "/" + own, headers=mentor)).json()["data"]["title"] == "分发/本组织"
     assert (await client.get(root + "/problems/" + own, headers=student)).json()["code"] == 3001
     sid = (await client.post(root + "/problem-sets", headers=mentor, json={"title": "训练"})).json()["data"]["id"]
@@ -1081,6 +1089,15 @@ async def test_direct_org_selection_without_team_wide_grant(client):
     contest = (await client.post(root + "/contests", headers=mentor, json=_future_contest_body(own))).json()
     assert contest["code"] == 0
     cid = contest["data"]["id"]
+    contest_pool = root + "/contests/" + cid + "/problems/search"
+    combined = (await client.get(contest_pool, headers=mentor, params=query)).json()["data"]
+    assert combined["total"] == 2
+    org_page = (await client.get(contest_pool, headers=mentor, params=filtered)).json()["data"]
+    assert org_page["total"] == 1
+    assert [item["problem_id"] for item in org_page["items"]] == [own]
+    next_page = (await client.get(contest_pool, headers=mentor, params={**filtered, "page": 2})).json()["data"]
+    assert next_page["total"] == 1 and next_page["items"] == []
+    assert (await client.get(contest_pool, headers=student, params=filtered)).json()["code"] == 2003
     assert (await client.get(root + "/problems/" + own, headers=student)).json()["code"] == 3001
     async with SessionLocal() as db:
         assert await db.scalar(select(func.count()).select_from(TeamProblemRef).where(TeamProblemRef.team_id == uuid_mod.UUID(tid))) == 0
@@ -1089,6 +1106,9 @@ async def test_direct_org_selection_without_team_wide_grant(client):
     assert promote.json()["code"] == 0, promote.text
     listed = (await client.get(pool, headers=student, params={"keyword":"分发/"})).json()["data"]
     assert [item["id"] for item in listed["items"]] == [public]
+    for route in (pool, contest_pool):
+        org_page = (await client.get(route, headers=student, params=filtered)).json()["data"]
+        assert org_page["total"] == 0 and org_page["items"] == []
     assert (await client.get(pool + "/" + own, headers=student)).json()["code"] == 3001
     assert (await client.post(root + "/homeworks", headers=student, json={**hw, "problem_ids":[own]})).json()["code"] != 0
     # Existing links inside that container can be kept; they do not authorize a new assignment.

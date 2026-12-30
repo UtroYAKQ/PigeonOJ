@@ -133,19 +133,32 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-3">
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
     <p v-if="access === 'denied'" class="text-[13px] text-muted-foreground">
       {{ t('teams.hw.orgDenied') }}
     </p>
     <template v-else>
       <SearchFilterBar
         v-model:keyword="draft"
+        class="min-h-9 shrink-0"
+        inline
+        search-width="260px"
         :placeholder="t('problemSets.list.search')"
         @search="search"
         @reset="search"
       >
         <template #actions>
-          <OverflowText class="min-w-0 max-w-full truncate text-[12.5px] text-muted-foreground" :text="orgName" />
+          <OverflowText
+            class="min-w-0 max-w-[30%] truncate text-[12.5px] text-muted-foreground"
+            :text="orgName"
+            :class="{ 'max-[399px]:hidden': selected && !sets.some((row) => row.id === selected?.id) }"
+          />
+          <OverflowText
+            v-if="selected && !sets.some((row) => row.id === selected?.id)"
+            role="status"
+            class="min-w-0 max-w-[30%] truncate text-[12.5px] text-muted-foreground min-[400px]:hidden"
+            :text="t('teams.hw.selectedSet', { name: selected.title })"
+          />
         </template>
       </SearchFilterBar>
       <ErrorState v-if="error" :message="error" @retry="load" />
@@ -162,18 +175,19 @@ onMounted(load)
         :page="page"
         :page-size="pageSize"
         :min-width="narrow ? '280px' : '408px'"
-        class="max-h-[580px]"
+        class="min-h-0!"
         @update:page="onPage"
       >
-        <template #pager-left>{{ t('problemSets.list.totalCount', { count: total }) }}</template>
+        <template #pager-left>
+          <span class="shrink-0">{{ t('problemSets.list.totalCount', { count: total }) }}</span>
+          <OverflowText
+            v-if="selected && !sets.some((row) => row.id === selected?.id)"
+            role="status"
+            class="min-w-0 max-w-[180px] truncate"
+            :text="t('teams.hw.selectedSet', { name: selected.title })"
+          />
+        </template>
       </PaginatedTable>
-      <p
-        v-if="selected && !sets.some((row) => row.id === selected?.id)"
-        role="status"
-        class="break-words text-xs text-muted-foreground"
-      >
-        {{ t('teams.hw.selectedSet', { name: selected.title }) }}
-      </p>
     </template>
   </div>
 </template>

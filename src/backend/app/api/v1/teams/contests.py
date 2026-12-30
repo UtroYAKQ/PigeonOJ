@@ -157,10 +157,11 @@ async def search_team_contest_problems(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
+    org_only: bool = Query(default=False),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse]:
     rows, total = await contest_team.search_contest_problems(
-        user, team_id, contest_id, keyword=keyword, page=page, page_size=page_size
+        user, team_id, contest_id, keyword=keyword, page=page, page_size=page_size, org_only=org_only
     )
     return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=page_size))
 

@@ -28,6 +28,7 @@ import {
 import {
   arrangeTeamProblemSetItems,
   getTeamProblemSet,
+  getTeam,
   searchTeamArrangeableProblems,
 } from '@/api/teams'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -123,7 +124,13 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+const hasTeamOrganization = ref(false)
+onMounted(() => {
+  void load()
+  if (teamId.value) {
+    void getTeam(teamId.value).then((team) => { hasTeamOrganization.value = Boolean(team.org_id) }).catch(() => {})
+  }
+})
 
 function lastPageFor(total: number): number {
   return Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -328,6 +335,7 @@ async function loadArrangeable(query: {
   page: number
   page_size: number
   keyword?: string
+  org_only?: boolean
 }): Promise<PageResult<ProblemSummary>> {
   if (activeOrgId.value) {
     return searchOrgArrangeableProblems(activeOrgId.value, {
@@ -340,6 +348,7 @@ async function loadArrangeable(query: {
     page: query.page,
     page_size: query.page_size,
     keyword: query.keyword,
+    org_only: query.org_only,
   })
 }
 
@@ -500,6 +509,7 @@ onBeforeRouteLeave(async () => {
       v-model:show="pickerShow"
       :chosen-ids="chosenIds"
       :loader="teamId || activeOrgId ? loadArrangeable : undefined"
+      :organization-filter="hasTeamOrganization"
       @add="onPicked"
     />
 

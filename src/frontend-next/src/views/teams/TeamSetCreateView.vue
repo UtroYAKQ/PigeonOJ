@@ -91,6 +91,7 @@ function pickerLoader(query: {
   page_size: number
   keyword?: string
   mine?: boolean
+  org_only?: boolean
 }): Promise<PageResult<ProblemSummary>> {
   if (orgId.value) {
     return searchOrgArrangeableProblems(orgId.value, {
@@ -103,6 +104,7 @@ function pickerLoader(query: {
     page: query.page,
     page_size: query.page_size,
     keyword: query.keyword,
+    org_only: query.org_only,
   }) as Promise<PageResult<ProblemSummary>>
 }
 
@@ -284,6 +286,7 @@ async function submitCreate(): Promise<void> {
         v-model:show="pickerOpen"
         :chosen-ids="chosenIds"
         :loader="pickerLoader"
+        :organization-filter="!orgId && !!teamGate.team.value?.org_id"
         @add="addProblem"
       />
   </div>

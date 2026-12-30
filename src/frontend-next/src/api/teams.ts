@@ -132,7 +132,7 @@ export function disbandTeam(id: string): Promise<null> {
 /** 团队编排候选搜索（team_creator / team_admin）：全站公开、已授权的所属组织题，以及既有团队引用 */
 export function searchTeamArrangeableProblems(
   teamId: string,
-  query: { keyword?: string; page?: number; page_size?: number } = {},
+  query: { keyword?: string; page?: number; page_size?: number; org_only?: boolean } = {},
 ): Promise<PageResult<TeamProblemSummary>> {
   return apiRequest('GET', `/teams/${teamId}/problems/arrangeable${buildQuery(query)}`)
 }
@@ -342,7 +342,7 @@ export function listTeamContestProblems(
 export function searchTeamContestProblems(
   teamId: string,
   contestId: string,
-  query: { keyword?: string; page?: number; page_size?: number } = {},
+  query: { keyword?: string; page?: number; page_size?: number; org_only?: boolean } = {},
 ): Promise<PageResult<ContestProblemItem>> {
   return apiRequest(
     'GET',

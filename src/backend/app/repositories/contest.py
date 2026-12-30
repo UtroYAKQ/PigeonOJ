@@ -516,8 +516,14 @@ class ContestRepository:
         page: int,
         page_size: int,
         team_id: uuid.UUID | None = None, viewer_id: uuid.UUID | None = None,
+        org_only: bool = False,
     ) -> tuple[list[Problem], int]:
         conditions = [_arrangeable_filter(team_id, viewer_id)]
+        if org_only:
+            # No affiliated team means no organization candidate.
+            if team_id is None:
+                return [], 0
+            conditions.append(team_org_problem(team_id))
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (

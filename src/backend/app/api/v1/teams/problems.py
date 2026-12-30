@@ -88,12 +88,13 @@ async def search_team_arrangeable_problems(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     keyword: str | None = Query(default=None, max_length=128),
+    org_only: bool = Query(default=False),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
     """团队编排候选搜索（team_creator / team_admin）：已发布且
     （全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用）；团队题单编排挑题用。"""
     rows, total = await problem_team.list_arrangeable_problems(
-        user, team_id, keyword=keyword, page=page, page_size=page_size
+        user, team_id, keyword=keyword, page=page, page_size=page_size, org_only=org_only
     )
     return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=page_size))
 

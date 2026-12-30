@@ -54,12 +54,14 @@ function candidates({
   page,
   page_size,
   keyword,
+  org_only,
 }: {
   page: number
   page_size: number
   keyword?: string
+  org_only?: boolean
 }) {
-  return searchTeamArrangeableProblems(teamId, { page, page_size, keyword }) as Promise<
+  return searchTeamArrangeableProblems(teamId, { page, page_size, keyword, org_only }) as Promise<
     PageResult<ProblemSummary>
   >
 }
@@ -163,8 +165,8 @@ async function publish(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1360px] 2xl:max-w-[1680px] px-4 pb-12 pt-4 sm:px-6">
-    <header class="flex flex-wrap items-end justify-between gap-3 border-b pb-5">
+  <div class="mx-auto flex min-h-full w-full max-w-[1360px] flex-col px-4 pb-4 pt-4 sm:px-6 lg:h-full lg:min-h-[520px] 2xl:max-w-[1680px]">
+    <header class="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b pb-5">
       <div class="min-w-0">
         <h1 class="text-xl font-semibold tracking-tight">{{ t('teams.hw.create') }}</h1>
         <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('teams.hw.createHint') }}</p>
@@ -192,11 +194,11 @@ async function publish(): Promise<void> {
     </ErrorState>
     <template v-else>
       <div
-        class="grid min-w-0 gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8"
+        class="grid min-w-0 gap-6 pt-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8"
       >
-        <div class="min-w-0">
-          <Tabs v-model="source" class="gap-4">
-            <TabsList class="h-9 max-w-full">
+        <div class="flex min-w-0 flex-col lg:min-h-0">
+          <Tabs v-model="source" class="min-h-0 gap-3 lg:flex-1">
+            <TabsList class="h-9 max-w-full shrink-0">
               <TabsTrigger value="manual" class="px-3 text-[13px]"
                 ><ListPlus />{{ t('teams.hw.manual') }}</TabsTrigger
               >
@@ -204,11 +206,8 @@ async function publish(): Promise<void> {
                 ><Building2 />{{ t('teams.hw.orgSet') }}</TabsTrigger
               >
             </TabsList>
-            <TabsContent value="manual" class="space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[13px] font-medium">{{
-                  t('teams.pane.problemTotal', { count: chosen.length })
-                }}</span>
+            <TabsContent value="manual" class="flex h-[420px] min-h-0 flex-col gap-3 lg:h-auto">
+              <div class="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-2">
                 <Button
                   variant="outline"
                   size="toolbar"
@@ -218,16 +217,23 @@ async function publish(): Promise<void> {
                   <Plus class="size-4" />{{ t('problemSets.form.pickAdd') }}
                 </Button>
               </div>
-              <ColumnLineList
-                :items="chosen"
-                :columns="columns"
-                :row-key="(row) => row.id"
-                :empty-text="t('teams.hw.manualHint')"
-                min-width="280px"
-                class="max-h-[540px] min-h-[180px]! lg:min-h-[320px]!"
-              />
+              <div class="flex min-h-0 flex-1 flex-col">
+                <ColumnLineList
+                  :items="chosen"
+                  :columns="columns"
+                  :row-key="(row) => row.id"
+                  :empty-text="t('teams.hw.chooseProblems')"
+                  min-width="280px"
+                  class="min-h-0!"
+                />
+                <div class="shrink-0 border-t border-border pt-3">
+                  <div class="flex h-9 items-center text-xs tabular-nums text-muted-foreground">
+                    {{ t('teams.pane.problemTotal', { count: chosen.length }) }}
+                  </div>
+                </div>
+              </div>
             </TabsContent>
-            <TabsContent value="org">
+            <TabsContent value="org" class="flex h-[420px] min-h-0 flex-col gap-3 lg:h-auto">
               <HomeworkOrgSets
                 v-if="team?.org_id"
                 v-model="selected"
@@ -239,7 +245,7 @@ async function publish(): Promise<void> {
           </Tabs>
         </div>
         <aside
-          class="min-w-0 space-y-4 border-t pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:pl-8"
+          class="min-w-0 space-y-4 border-t pt-5 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:pl-8"
         >
           <div class="grid gap-2">
             <Label for="hw-name"
@@ -300,6 +306,7 @@ async function publish(): Promise<void> {
         v-model:show="pickerOpen"
         :chosen-ids="chosenIds"
         :loader="candidates"
+        :organization-filter="!!team?.org_id"
         @add="add"
       />
     </template>

@@ -129,10 +129,11 @@ class TeamContestCases(TeamScopedCases):
         keyword: str | None,
         page: int,
         page_size: int,
+        org_only: bool = False,
     ):
         await self.require_team_contest(user, team_id, contest_id, manager=True)
         return await self.contests.search_arrangeable_problems(
-            user, contest_id=contest_id, keyword=keyword, page=page, page_size=page_size
+            user, contest_id=contest_id, keyword=keyword, page=page, page_size=page_size, org_only=org_only
         )
 
     async def get_contest_problem_detail(

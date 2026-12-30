@@ -51,6 +51,7 @@
       pickAdd: 'Add problems',
     },
     picker: {
+      orgOnly: 'Organization problems only',
       title: 'Add problems from the pool',
     },
     detail: {

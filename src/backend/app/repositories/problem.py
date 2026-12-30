@@ -416,12 +416,15 @@ class ProblemRepository:
         keyword: str | None,
         page: int,
         page_size: int,
+        org_only: bool = False,
     ) -> tuple[list[Row], int]:
         """按团队与操作者授权筛选后计数、分页。"""
         conditions: list = [
             Problem.status == ProblemStatus.PUBLISHED,
             team_arrangeable(team_id, viewer_id),
         ]
+        if org_only:
+            conditions.append(team_org_problem(team_id))
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (

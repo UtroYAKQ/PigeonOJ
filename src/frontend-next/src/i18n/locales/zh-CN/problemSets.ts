@@ -47,6 +47,7 @@
       pickAdd: '添加题目',
     },
     picker: {
+      orgOnly: '仅组织题目',
       title: '从题库添加题目',
     },
     detail: {

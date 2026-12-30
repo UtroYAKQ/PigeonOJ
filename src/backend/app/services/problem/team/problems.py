@@ -105,11 +105,12 @@ class TeamProblemCases(TeamScopedCases):
         keyword: str | None,
         page: int,
         page_size: int,
+        org_only: bool = False,
     ) -> tuple[list[TeamProblemSummary], int]:
         """团队编排候选搜索：已发布且（全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用），标题模糊；仅团队管理可调。"""
         await self.require_manager(user, team_id)
         rows, total = await self.problem_repo.list_team_arrangeable_search(
-            team_id, viewer_id=user.id, keyword=keyword, page=page, page_size=page_size
+            team_id, viewer_id=user.id, keyword=keyword, page=page, page_size=page_size, org_only=org_only
         )
         return [TeamProblemSummary.model_validate(row) for row in rows], total
 

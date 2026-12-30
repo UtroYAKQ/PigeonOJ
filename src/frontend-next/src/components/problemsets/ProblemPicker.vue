@@ -7,7 +7,7 @@
  * - props: show / chosenIds? / defaultMine? / loader?
  * - emits: update:show / add
  */
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { listProblems } from '@/api/problems'
@@ -16,6 +16,7 @@ import PaginatedTable from '@/components/common/PaginatedTable.vue'
 import SearchFilterBar from '@/components/common/SearchFilterBar.vue'
 import type { AppTableColumn } from '@/components/common/table-types'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { usePagination } from '@/composables/usePagination'
@@ -28,12 +29,15 @@ const props = defineProps<{
   chosenIds?: Set<string>
   /** 进入时默认勾选「我的」（团队引用等场景：仅本人题目可被引用） */
   defaultMine?: boolean
+  /** Only affiliated-team callers expose the organization filter. */
+  organizationFilter?: boolean
   /** 自定义候选源（团队编排走 arrangeable）；缺省为全站题库 */
   loader?: (query: {
     page: number
     page_size: number
     keyword?: string
     mine?: boolean
+    org_only?: boolean
   }) => Promise<PageResult<ProblemSummary>>
 }>()
 
@@ -46,6 +50,8 @@ const { t } = useI18n()
 const userStore = useUserStore()
 
 const keyword = ref('')
+const orgOnly = ref(false)
+const orgFilterId = useId()
 const mineOnly = ref(props.defaultMine ?? false)
 const items = ref<ProblemSummary[]>([])
 const loading = ref(false)
@@ -65,6 +71,7 @@ async function load(): Promise<void> {
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
       mine: mineOnly.value,
+      ...(props.organizationFilter && orgOnly.value ? { org_only: true } : {}),
     }
     const result = await (props.loader ? props.loader(query) : listProblems(query))
     if (current !== seq || !isCurrent(guard)) return
@@ -84,7 +91,8 @@ const isManager = computed(() => userStore.isAdmin)
 watch(
   () => props.show,
   (show) => {
-    if (!show) return
+    if (!show) { ++seq; return }
+    orgOnly.value = false
     keyword.value = ''
     mineOnly.value = props.defaultMine ?? false
     resetPage()
@@ -100,6 +108,13 @@ function onSearch(): void {
 
 function toggleMine(value: boolean): void {
   mineOnly.value = value
+  onSearch()
+}
+
+function toggleOrganization(value: boolean | "indeterminate"): void {
+  orgOnly.value = value === true
+  items.value = []
+  total.value = 0
   onSearch()
 }
 
@@ -191,6 +206,12 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
               {{ t('problems.list.mineOnly') }}
             </label>
           </div>
+          <template #actions>
+            <div v-if="organizationFilter" class="flex items-center gap-2">
+              <Checkbox :id="orgFilterId" :model-value="orgOnly" @update:model-value="toggleOrganization" />
+              <label :for="orgFilterId" class="cursor-pointer text-[13px] text-muted-foreground">{{ t('problemSets.picker.orgOnly') }}</label>
+            </div>
+          </template>
         </SearchFilterBar>
 
         <PaginatedTable

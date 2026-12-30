@@ -333,6 +333,7 @@ class ContestQueryCases:
         keyword: str | None,
         page: int,
         page_size: int,
+        org_only: bool = False,
     ) -> tuple[list[ContestProblemItemOut], int]:
         """仅比赛管理者可搜索，候选范围见 docs/contracts.md §3.3。"""
         contest = await self.require_manage(user, contest_id)
@@ -342,6 +343,7 @@ class ContestQueryCases:
             page=page,
             page_size=page_size,
             team_id=contest.team_id if contest.contest_type == ContestType.TEAM else None,
+            org_only=org_only,
         )
         return [
             ContestProblemItemOut(
