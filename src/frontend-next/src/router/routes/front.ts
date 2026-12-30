@@ -263,8 +263,8 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
         name: 'team-contest-tools',
         component: () => import('@/views/admin/AdminContestToolsView.vue'),
         meta: {
-          title: '赛时工具',
-          titleKey: 'contests.tools.title',
+          title: '赛事设置',
+          titleKey: 'contests.detail.manage',
           requiresAuth: true,
           hidden: true,
           contextPage: true,
@@ -275,28 +275,14 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
         },
       },
       {
-        // 团队后台真实榜单：独立管理页（含封榜期成绩），不跳前台比赛详情
+        // 旧团队真实榜单链接：统一进入赛事工具的真实榜单 tab。
         path: ':teamId/contests/:cid/board',
-        name: 'team-contest-board',
-        component: () => import('@/views/admin/AdminContestRealBoardView.vue'),
-        meta: {
-          title: '真实榜单',
-          titleKey: 'contests.tools.realBoard',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: [
-            {
-              titleKey: 'teams.detail.title',
-              path: (route) => `/teams/${String(route.params.teamId)}`,
-            },
-            {
-              titleKey: 'contests.tools.title',
-              path: (route) =>
-                `/teams/${String(route.params.teamId)}/contests/${String(route.params.cid)}/tools`,
-            },
-          ],
-        },
+        redirect: (to) => ({
+          name: 'team-contest-tools',
+          params: { teamId: to.params.teamId, cid: to.params.cid },
+          query: { ...to.query, tab: 'board' },
+          hash: to.hash,
+        }),
       },
       {
         path: ':teamId/contests/:cid/edit/basic',

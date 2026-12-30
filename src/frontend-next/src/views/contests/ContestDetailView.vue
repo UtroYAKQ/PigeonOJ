@@ -156,12 +156,12 @@ function problemHref(problemId: string): string {
 }
 
 function goEdit(): void {
+  if (teamId.value) {
+    void router.push(`/teams/${teamId.value}/contests/${contestId.value}/tools`)
+    return
+  }
   if (detail.value?.status !== 'scheduled') return
-  void router.push(
-    teamId.value
-      ? `/teams/${teamId.value}/contests/${contestId.value}/edit/basic`
-      : `/admin/contests/${contestId.value}/edit/basic`,
-  )
+  void router.push(`/admin/contests/${contestId.value}/edit/basic`)
 }
 
 function goTools(): void {
@@ -170,11 +170,6 @@ function goTools(): void {
       ? `/teams/${teamId.value}/contests/${contestId.value}/tools`
       : `/admin/contests/${contestId.value}/tools`,
   )
-}
-
-function goRealBoard(): void {
-  if (!teamId.value) return
-  void router.push(`/teams/${teamId.value}/contests/${contestId.value}/board`)
 }
 
 async function register(value?: string): Promise<void> {
@@ -269,11 +264,9 @@ onBeforeUnmount(stopClock)
           :detail="detail"
           :now="nowTick"
           :registering="registering"
-          :can-view-real-board="Boolean(teamId) && Boolean(detail.can_manage)"
           @register="registerOpen = true"
           @edit="goEdit"
           @tools="goTools"
-          @view-real-board="goRealBoard"
         >
           <VirtualEntry v-if="userStore.isLoggedIn && detail.can_submit && !detail.board_frozen && detail.status === 'finished'" :detail="detail" />
         </ContestHeader>

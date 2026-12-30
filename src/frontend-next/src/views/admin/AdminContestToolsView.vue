@@ -348,7 +348,7 @@ watch([contestId, teamId], () => {
     <template #title>
       <h1 class="min-w-0 text-xl font-semibold leading-tight tracking-tight">
         <OverflowText v-if="contest" :text="contest.title" class="min-w-0" />
-        <template v-else>{{ t('contests.tools.title') }}</template>
+        <template v-else>{{ t(teamId ? 'contests.detail.manage' : 'contests.tools.title') }}</template>
       </h1>
     </template>
 

@@ -59,20 +59,22 @@ const detail: ContestDetail = {
   problems: [],
 }
 
-function mountHeader(canViewRealBoard: boolean) {
+function mountHeader(canManage: boolean, contestType: ContestDetail['contest_type'] = 'team') {
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const onViewRealBoard = vi.fn()
+  const onTools = vi.fn()
+  const onEdit = vi.fn()
   const app = createApp(ContestHeader, {
-    detail,
+    detail: { ...detail, can_manage: canManage, contest_type: contestType },
     now: Date.now(),
-    canViewRealBoard,
-    onViewRealBoard,
+    onTools,
+    onEdit,
   })
   app.mount(host)
   return {
     host,
-    onViewRealBoard,
+    onTools,
+    onEdit,
     unmount: () => {
       app.unmount()
       host.remove()
@@ -81,19 +83,34 @@ function mountHeader(canViewRealBoard: boolean) {
 }
 
 describe('ContestHeader', () => {
-  it('团队管理视角展示真实榜单入口并触发事件', () => {
-    const { host, onViewRealBoard, unmount } = mountHeader(true)
+  it('团队进行中赛事通过唯一赛事设置入口管理，不再单独展示真实榜单或赛时工具', () => {
+    const { host, onEdit, unmount } = mountHeader(true)
+    expect(host.textContent).not.toContain('contests.tools.realBoard')
+    expect(host.textContent).not.toContain('contests.tools.title')
     const button = [...host.querySelectorAll('button')].find((item) =>
-      item.textContent?.includes('contests.tools.realBoard'),
+      item.textContent?.includes('contests.detail.manage'),
     )
-    expect(button).toBeTruthy()
+    expect(button?.disabled).toBe(false)
     button?.dispatchEvent(new Event('select'))
-    expect(onViewRealBoard).toHaveBeenCalled()
+    expect(onEdit).toHaveBeenCalled()
     unmount()
   })
 
-  it('非团队管理视角隐藏真实榜单入口', () => {
+  it('公开赛继续保留原赛时工具入口', () => {
+    const { host, onTools, unmount } = mountHeader(true, 'public')
+    const button = [...host.querySelectorAll('button')].find((item) =>
+      item.textContent?.includes('contests.tools.title'),
+    )
+    expect(button).toBeTruthy()
+    button?.dispatchEvent(new Event('select'))
+    expect(onTools).toHaveBeenCalled()
+    unmount()
+  })
+
+  it('非管理视角不展示赛事设置、赛时工具或真实榜单入口', () => {
     const { host, unmount } = mountHeader(false)
+    expect(host.textContent).not.toContain('contests.detail.manage')
+    expect(host.textContent).not.toContain('contests.tools.title')
     expect(host.textContent).not.toContain('contests.tools.realBoard')
     unmount()
   })

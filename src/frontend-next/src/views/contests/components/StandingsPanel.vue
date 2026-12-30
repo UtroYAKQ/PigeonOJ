@@ -231,7 +231,7 @@ const columns = computed<AppTableColumn<BoardRowView>[]>(() => {
     {
       key: 'user',
       title: t('contests.board.user'),
-      ...(headerCells.value.length ? { width: '128px' } : tracks.value.name),
+      ...(headerCells.value.length ? { width: tracks.value.contestName } : tracks.value.name),
       cell: (row) =>
         h('div', { class: 'flex min-w-0 items-center gap-1.5' }, [
           h(
@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
 
     <PaginatedTable
       :columns="columns"
-      :min-width="showIdentifier ? `${580 + headerCells.length * 84}px` : headerCells.length ? undefined : tracks.metadataMinWidth"
+      :min-width="showIdentifier ? `${580 + headerCells.length * 84}px` : headerCells.length ? tracks.contestMinWidth : tracks.metadataMinWidth"
       :data="displayRows"
       :loading="loading"
       :total="filteredRows.length"

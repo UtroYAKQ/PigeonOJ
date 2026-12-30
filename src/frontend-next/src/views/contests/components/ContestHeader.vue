@@ -21,14 +21,12 @@ defineProps<{
   now: number
   virtual?: boolean
   registering?: boolean
-  canViewRealBoard?: boolean
 }>()
 
 const emit = defineEmits<{
   register: []
   edit: []
   tools: []
-  viewRealBoard: []
 }>()
 
 const { t } = useI18n()
@@ -102,14 +100,11 @@ const { t } = useI18n()
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-44">
-            <DropdownMenuItem :disabled="detail.status !== 'scheduled'" @select="emit('edit')">
+            <DropdownMenuItem :disabled="detail.contest_type !== 'team' && detail.status !== 'scheduled'" @select="emit('edit')">
               {{ t('contests.detail.manage') }}
             </DropdownMenuItem>
-            <DropdownMenuItem @select="emit('tools')">
+            <DropdownMenuItem v-if="detail.contest_type !== 'team'" @select="emit('tools')">
               {{ t('contests.tools.title') }}
-            </DropdownMenuItem>
-            <DropdownMenuItem v-if="canViewRealBoard" @select="emit('viewRealBoard')">
-              {{ t('contests.tools.realBoard') }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -26,25 +26,58 @@ describe('scoreboard tracks', () => {
     }
   })
 
-  it('keeps compact problem matrices and their horizontal-scroll minimum when data arrives', () => {
-    const count = ref(0)
+  it('fills the scoreboard width through problem tracks and preserves the original scroll minimum', () => {
+    const count = ref(3)
     const tracks = useScoreboardTracks(count)
     const layout = () => tableLayout([
       { key: 'rank', width: tracks.value.rank },
-      { key: 'user', ...tracks.value.name },
-      { key: 'identifier', ...tracks.value.identifier },
+      { key: 'user', width: tracks.value.contestName },
       { key: 'solved', width: tracks.value.solved },
       { key: 'metric', width: tracks.value.metric },
       ...Array.from({ length: count.value }, (_, i) => ({ key: `p${i}`, ...tracks.value.problem })),
-    ])
+    ], false, tracks.value.contestMinWidth)
+
+    expect(layout().widths.slice(0, 4)).toEqual(['54px', '128px', '64px', '72px'])
+    expect(layout().minWidth).toBe('522px')
     expect(layout().maxWidth).toBeUndefined()
-    count.value = 3
-    expect(layout().maxWidth).toBe('1037px')
-    expect(layout().widths[2]).toBe('155px')
+    expect(new Set(layout().widths.slice(4)).size).toBe(1)
+    expect(layout().widths[4]).toBe('calc((100cqi - 318px) * 0.3333333333333333)')
+    count.value = 1
+    expect(layout().minWidth).toBe('386px')
+    expect(layout().widths[4]).toBeUndefined()
+    expect(layout().maxWidth).toBeUndefined()
     count.value = 30
-    expect(parseFloat(layout().minWidth)).toBeGreaterThan(2000)
-    expect(new Set(layout().widths.slice(5)).size).toBe(1)
-    count.value = 0
+    expect(layout().minWidth).toBe('2358px')
     expect(layout().maxWidth).toBeUndefined()
+    expect(new Set(layout().widths.slice(4)).size).toBe(1)
+  })
+
+  it('fills the width when a fixed participant identifier is present', () => {
+    const tracks = useScoreboardTracks(3).value
+    const layout = tableLayout([
+      { key: 'rank', width: tracks.rank },
+      { key: 'user', width: tracks.contestName },
+      { key: 'identifier', ...tracks.identifier },
+      { key: 'solved', width: tracks.solved },
+      { key: 'metric', width: tracks.metric },
+      ...Array.from({ length: 3 }, (_, i) => ({ key: String(i), ...tracks.problem })),
+    ], false, '832px')
+    expect(layout.maxWidth).toBeUndefined()
+    expect(layout.minWidth).toBe('832px')
+    expect(layout.widths.slice(0, 5)).toEqual(['54px', '128px', '155px', '64px', '72px'])
+    expect(new Set(layout.widths.slice(5)).size).toBe(1)
+    expect(layout.widths[5]).toBe('calc((100cqi - 473px) * 0.3333333333333333)')
+  })
+
+  it('retains compact score-only matrices for other teaching views', () => {
+    const tracks = useScoreboardTracks(3).value
+    const layout = tableLayout([
+      { key: 'rank', width: tracks.rank },
+      { key: 'user', ...tracks.name },
+      { key: 'metric', width: tracks.metric },
+      ...Array.from({ length: 3 }, (_, i) => ({ key: String(i), ...tracks.scoreOnly })),
+    ])
+    expect(layout.maxWidth).toBeDefined()
+    expect(tracks.scoreOnly.maxWidth).toBe(128)
   })
 })

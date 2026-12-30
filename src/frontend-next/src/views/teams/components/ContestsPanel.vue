@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Plus } from '@lucide/vue'
@@ -15,8 +15,6 @@ import { Button } from '@/components/ui/button'
 import { usePagination } from '@/composables/usePagination'
 import { message } from '@/utils/feedback'
 import type { ContestSummary } from '@/types'
-
-type ContestAction = 'manage' | 'tools'
 
 const props = defineProps<{
   teamId: string
@@ -71,23 +69,11 @@ function openCreate(): void {
   void router.push(`/teams/${props.teamId}/contests/new`)
 }
 
-function actionsFor(row: ContestSummary): RowAction[] {
-  return [
-    {
-      key: 'manage',
-      label: t('contests.detail.manage'),
-      disabled: row.status !== 'scheduled',
-    },
-    { key: 'tools', label: t('contests.tools.title') },
-  ]
-}
+const contestActions = computed<RowAction[]>(() => [
+  { key: 'manage', label: t('contests.detail.manage') },
+])
 
-function onAction(key: ContestAction, row: ContestSummary): void {
-  if (key === 'manage') {
-    if (row.status !== 'scheduled') return
-    void router.push(`/teams/${props.teamId}/contests/${row.id}/edit/basic`)
-    return
-  }
+function openSettings(row: ContestSummary): void {
   void router.push(`/teams/${props.teamId}/contests/${row.id}/tools`)
 }
 
@@ -129,9 +115,9 @@ watch(() => [props.teamId, props.isAdmin] as const, () => {
           <ContestCard :contest="item" @open="openContest" />
           <div v-if="isAdmin" class="absolute bottom-1.5 right-1.5">
             <RowActions
-              :actions="actionsFor(item)"
+              :actions="contestActions"
               :label="t('teams.detail.more')"
-              @select="(key) => onAction(key as ContestAction, item)"
+              @select="openSettings(item)"
             />
           </div>
         </div>

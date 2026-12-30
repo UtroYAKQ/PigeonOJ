@@ -287,11 +287,13 @@ describe('AdminContestToolsView', () => {
   it('omits management actions when the server denies management', async () => {
     route.params = { cid: 'contest-a', teamId: 'team-a' }
     roles.isAdmin = false
+    route.query = { tab: 'board' }
     vi.mocked(getTeamContest).mockResolvedValue({ ...contest, contest_type: 'team', can_manage: false })
     await mount(async (host) => {
       expect(host.textContent).not.toContain('Manage announcement')
       expect(host.textContent).not.toContain('Manage schedule')
       expect(host.textContent).not.toContain('contests.tools.realBoard')
+      expect(host.querySelector('[data-board-path]')).toBeNull()
       expect(host.textContent).not.toContain('contests.wizard.basic')
     })
   })
@@ -307,7 +309,25 @@ describe('AdminContestToolsView', () => {
       expect(host.textContent).toContain('contests.tools.registrations')
       expect(adminListContestRegistrations).not.toHaveBeenCalled()
       route.query = { tab: 'board' }
-      await vi.waitFor(() => expect(host.querySelector('[data-board-path="/teams/team-a/contests/contest-a"]')).toBeTruthy())
+      await vi.waitFor(() => expect(host.querySelector('[data-board-path="/teams/team-a/contests/contest-a"][data-reveal="true"]')).toBeTruthy())
     })
   })
+
+  it('only reveals the embedded team board after the contest starts and only in its selected tab', async () => {
+    route.params = { cid: 'contest-a', teamId: 'team-a' }
+    route.query = { tab: 'board' }
+    roles.isAdmin = false
+    vi.mocked(getTeamContest).mockResolvedValue({ ...contest, contest_type: 'team', status: 'scheduled' })
+    await mount(async (host) => {
+      expect(host.querySelector('[data-board-path]')).toBeNull()
+      expect(host.textContent).not.toContain('contests.tools.realBoard')
+    })
+    vi.mocked(getTeamContest).mockResolvedValue({ ...contest, contest_type: 'team', board_frozen: true })
+    await mount(async (host) => {
+      expect(host.querySelector('[data-board-path="/teams/team-a/contests/contest-a"][data-reveal="true"]')).toBeTruthy()
+      route.query = {}
+      await vi.waitFor(() => expect(host.querySelector('[data-board-path]')).toBeNull())
+    })
+  })
+
 })
