@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UserAvatarNameLinks from '@/components/common/UserAvatarNameLinks.vue'
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, ref, watch } from 'vue'
+import { useVisiblePolling } from '@/composables/useVisiblePolling'
 import { useI18n } from 'vue-i18n'
 import { UserPlus, Loader2 } from '@lucide/vue'
 
@@ -15,9 +16,9 @@ import { formatDateTime } from '@/utils/format'
 import type { TeamApplicationItem } from '@/types'
 import InviteLinkDialog from './InviteLinkDialog.vue'
 
-const props = defineProps<{ teamId: string }>()
+const props = defineProps<{ teamId: string; active?: boolean }>()
 
-const emit = defineEmits<{ 'members-changed': [] }>()
+const emit = defineEmits<{ 'members-changed': []; 'pending-count': [count: number] }>()
 
 const { t } = useI18n()
 
@@ -26,12 +27,13 @@ const inviteOpen = ref(false)
 // ---- 待审申请 ----
 const applications = ref<TeamApplicationItem[]>([])
 const loading = ref(false)
+const loaded = ref(false)
 const reviewingId = ref('')
 const { page, pageSize, total, changePage, beginLoad, isCurrent } = usePagination()
 
-async function loadApplications(): Promise<void> {
+async function loadApplications(silent = false): Promise<void> {
   const seq = beginLoad()
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     const result = await listTeamApplications(props.teamId, {
       page: page.value,
@@ -40,9 +42,15 @@ async function loadApplications(): Promise<void> {
     if (!isCurrent(seq)) return
     applications.value = result.items
     total.value = result.total
+    loaded.value = true
+    emit('pending-count', result.total)
+    if (result.items.length === 0 && page.value > 1) {
+      changePage(Math.max(1, Math.ceil(result.total / pageSize.value)))
+      await loadApplications(silent)
+    }
   } catch (error) {
     if (!isCurrent(seq)) return
-    message.error(error instanceof Error ? error.message : t('common.loadFailed'))
+    if (!silent) message.error(error instanceof Error ? error.message : t('common.loadFailed'))
   } finally {
     if (isCurrent(seq)) loading.value = false
   }
@@ -135,7 +143,11 @@ const columns = computed<AppTableColumn<TeamApplicationItem>[]>(() => [
   },
 ])
 
-onMounted(loadApplications)
+watch(() => props.active, (active) => {
+  if (active && !reviewingId.value) void loadApplications(true)
+})
+useVisiblePolling(() => props.active === false || reviewingId.value || loading.value
+  ? Promise.resolve() : loadApplications(loaded.value), 30_000)
 </script>
 
 <template>

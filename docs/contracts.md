@@ -1254,7 +1254,8 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 | GET / PUT /settings | 三个事件同名布尔开关默认开启，receive 为 all（默认）/ following（收件人关注的用户）/ none，整份保存 |
 | GET /blocks，PUT / DELETE /blocks/{pid} | 本人的私信黑名单、添加、移除 |
 
-- `system_events` 保存 kind、created_at、可空的唯一来源 source_id（申请或举报 ID）、公告发布者 publisher_id 和展示字段。一次审批或处理只生成一个事件。收件表 `system_receipts` 主键为 (user_id, event_id)，read_at 为空表示未读。系统通知不受互动偏好、拉黑或私信设置影响。
+- `system_events` 保存 kind、created_at、可空的来源 source_id（申请或举报 ID）、公告发布者 publisher_id 和展示字段。一次加入申请与一次审批分别生成一个事件，共用申请 ID 但独立唯一约束；其他处理只生成一个事件。收件表 `system_receipts` 主键为 (user_id, event_id)，read_at 为空表示未读。系统通知不受互动偏好、拉黑或私信设置影响。
+- 团队加入申请（公开申请与邀请链接申请）成功写入时，同事务投递 team_join_requested 给当前在册的团队创建者和管理员，共享事件、独立收件记录。只有当前仍拥有团队管理权限的收件人获得审批入口 team_id；团队摘要/详情的 pending_application_count 仅向该团队创建者和管理员返回真实待审核数量，其他用户恒为 0。通知已读不影响申请状态。历史待审申请纳入计数，不补发通知。
 - 团队审批仅投递给申请人，team_join_approved / team_join_rejected 带审批时团队名称 title，仅通过时返回 team_id。团队详情继续校验当前成员权限。举报处理仅投递给举报人，report_handled / report_ignored 带 report_type，不回显被举报正文、身份或处理人。上述通知仅针对上线后的处理操作。
 - system_notice 平台公告在发布时向所有 active、frozen 账号写入独立收件记录，含发布者，不补发给后注册账号。公告正文只保存一次，不支持撤回。响应不含 source_id、publisher_id 或其他收件人信息。
 - `notifications` 按 (user_id, comment_id) 唯一，保存 kind、created_at、read_at。创建题解或广场评论时分别通知原作者（solution_comment、plaza_comment），回复通知被回复评论的作者（comment_reply；回复一级评论时即一级评论作者，点名回复某条回复时通知该回复作者）。跳过自己，同一人优先使用启用的回复提醒。开关只影响后续事件。删除评论仅返回删除标志和通知元数据，原文下架或失权不返回原文、评论、作者及关联 ID。

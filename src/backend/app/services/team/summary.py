@@ -13,6 +13,7 @@ def to_summaries(
     rows: list[Team],
     counts: dict[uuid.UUID, int],
     role_map: dict[uuid.UUID, set[str]],
+    pending_counts: dict[uuid.UUID, int] | None = None,
 ) -> list[TeamSummary]:
     """仅展示已同时校验团队状态、在册身份和角色的结果。"""
     items: list[TeamSummary] = []
@@ -28,6 +29,8 @@ def to_summaries(
                 visibility=TeamVisibility(team.visibility),
                 member_count=counts.get(team.id, 0),
                 my_role=my_role,
+                pending_application_count=(pending_counts or {}).get(team.id, 0)
+                if my_role in {"creator", "admin"} else 0,
             )
         )
     return items

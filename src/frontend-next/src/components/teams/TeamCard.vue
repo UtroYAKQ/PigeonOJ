@@ -39,6 +39,13 @@ const { t } = useI18n()
           <TeamRoleBadge v-if="team.my_role" :role="team.my_role" />
         </div>
       </div>
+      <span
+        v-if="(team.my_role === 'creator' || team.my_role === 'admin') && (team.pending_application_count ?? 0) > 0"
+        class="size-2 shrink-0 self-start rounded-full bg-destructive"
+        :title="t('teams.pendingApplications', { count: team.pending_application_count })"
+        :aria-label="t('teams.pendingApplications', { count: team.pending_application_count })"
+        role="status"
+      />
     </div>
 
     <div class="mt-2.5 flex items-center gap-1.5 text-[12px] tabular-nums text-muted-foreground">

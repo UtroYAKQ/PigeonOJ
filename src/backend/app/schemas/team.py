@@ -74,6 +74,7 @@ class TeamSummary(BaseModel):
     avatar_url: str | None
     created_at: datetime
     member_count: int = 0
+    pending_application_count: int = 0
 
     # 可见性：public 团队中心可见；private 仅邀请链接申请
     visibility: TeamVisibility = TeamVisibility.PRIVATE

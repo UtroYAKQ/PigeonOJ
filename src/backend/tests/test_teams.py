@@ -610,4 +610,87 @@ async def test_rejection_notifies_applicant_only(client, user_headers):
     assert data["total"] == 1
     notice = data["items"][0]
     assert notice["kind"] == "team_join_rejected" and notice["team_id"] is None
-    assert (await client.get("/api/v1/inbox/system", headers=mentor)).json()["data"]["total"] == 0
+    mentor_notices = (await client.get("/api/v1/inbox/system", headers=mentor)).json()["data"]["items"]
+    assert [n["kind"] for n in mentor_notices] == ["team_join_requested"]
+
+
+async def test_join_application_reminders_are_scoped_and_independent_of_read_state(client: httpx.AsyncClient):
+    mentor, org_id = await _org_admin_headers(client)
+    team = await _create_team(client, mentor, org_id, {"name": "通知测试队", "visibility": "public"})
+    tid = team["id"]
+    admin = await _extra_user_headers(client, "reminder-admin@pigeonoj.dev")
+    member = await _extra_user_headers(client, "reminder-member@pigeonoj.dev")
+    applicant = await _extra_user_headers(client, "reminder-applicant@pigeonoj.dev")
+    url = f"/api/v1/teams/{tid}/applications"
+
+    async def submit(headers, payload=None):
+        result = await client.post(url, headers=headers, json=payload or {})
+        assert result.json()["code"] == 0, result.text
+
+    async def pending(headers):
+        response = await client.get(url, headers=headers)
+        return response.json()["data"]["items"]
+
+    async def decide(headers, item, approve):
+        result = await client.post(f"{url}/{item['id']}/review", headers=headers, json={"approve": approve})
+        assert result.json()["code"] == 0, result.text
+
+    async def notices(headers):
+        response = await client.get("/api/v1/inbox/system", headers=headers)
+        return response.json()["data"]["items"]
+
+    async def count(headers):
+        response = await client.get(f"/api/v1/teams/{tid}", headers=headers)
+        return response.json()["data"]["pending_application_count"]
+
+    for new_member in (admin, member):
+        await submit(new_member)
+        await decide(mentor, (await pending(mentor))[0], True)
+
+    admin_id = await _uid_of(client, admin)
+    # Match the production authorization path via the public team API.
+    response = await client.put(f"/api/v1/teams/{tid}/members/{admin_id}/admin", headers=mentor, json={"is_admin": True})
+    assert response.json()["code"] == 0, response.text
+
+    before = len(await notices(mentor))
+    response = await client.post(f"/api/v1/teams/{tid}/invites", headers=mentor)
+    token = response.json()["data"]["token"]
+    await submit(applicant, {"invite_token": token})
+    response = await client.post(url, headers=applicant, json={"invite_token": token})
+    assert response.json()["code"] == 3003
+
+    creator_notices = await notices(mentor)
+    assert len(creator_notices) == before + 1
+    requested = creator_notices[0]
+    assert requested["kind"] == "team_join_requested"
+    assert requested["team_id"] == tid
+    assert requested["read_at"] is None
+    assert (await notices(admin))[0]["id"] == requested["id"]
+    assert not any(n["kind"] == "team_join_requested" for n in await notices(member))
+    assert await notices(applicant) == []
+    assert await count(mentor) == await count(admin) == 1
+    assert await count(member) == 0
+    for headers, expected in ((mentor, 1), (admin, 1), (member, 0), (applicant, 0), ({}, 0)):
+        result = await client.get("/api/v1/teams", headers=headers)
+        row = next(row for row in result.json()["data"]["items"] if row["id"] == tid)
+        assert row["pending_application_count"] == expected
+    result = await client.get("/api/v1/teams/mine", headers=admin)
+    assert result.json()["data"]["items"][0]["pending_application_count"] == 1
+
+    result = await client.post(f"/api/v1/inbox/system/read?nid={requested['id']}", headers=mentor)
+    assert result.json()["code"] == 0
+    assert (await notices(mentor))[0]["read_at"] is not None
+    assert (await notices(admin))[0]["read_at"] is None
+    assert await count(mentor) == 1
+    await decide(admin, (await pending(admin))[0], False)
+    assert await count(mentor) == await count(admin) == 0
+    assert (await notices(applicant))[0]["kind"] == "team_join_rejected"
+
+    # A new direct application is a new event; revocation suppresses admin link and count.
+    await submit(applicant)
+    response = await client.put(f"/api/v1/teams/{tid}/members/{admin_id}/admin", headers=mentor, json={"is_admin": False})
+    assert response.json()["code"] == 0, response.text
+    assert await count(admin) == 0
+    assert all(n["team_id"] is None for n in await notices(admin) if n["kind"] == "team_join_requested")
+    await decide(mentor, (await pending(mentor))[0], True)
+    assert await count(mentor) == 0

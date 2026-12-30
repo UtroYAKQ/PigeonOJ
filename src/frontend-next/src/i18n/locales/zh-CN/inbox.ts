@@ -27,6 +27,8 @@ export default {
   bodyLabel: '通知正文',
   system: '系统通知',
   systemEmpty: '暂无系统通知',
+  team_join_requested: '有人申请加入「{team}」',
+  reviewTeamApplications: '审核申请',
   team_join_approved: '你加入「{team}」的申请已通过',
   team_join_rejected: '你加入「{team}」的申请未通过',
   report_handled: '你的举报已通过，相关内容已移除（{type}）',

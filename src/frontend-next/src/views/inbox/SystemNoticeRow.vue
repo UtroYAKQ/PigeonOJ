@@ -48,10 +48,10 @@ const heading = computed(() => {
       <div v-if="notice.team_id || !notice.read_at" class="mt-2 flex items-center gap-3">
         <RouterLink
           v-if="notice.team_id"
-          :to="{ name: 'team-detail', params: { id: notice.team_id } }"
+          :to="{ name: 'team-detail', params: { id: notice.team_id }, query: notice.kind === 'team_join_requested' ? { tab: 'invites' } : undefined }"
           class="text-primary"
           @click="$emit('read')"
-          >{{ t('inbox.openTeam') }}</RouterLink
+          >{{ t(notice.kind === 'team_join_requested' ? 'inbox.reviewTeamApplications' : 'inbox.openTeam') }}</RouterLink
         >
         <Button
           v-if="!notice.read_at"

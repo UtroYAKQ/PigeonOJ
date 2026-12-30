@@ -16,6 +16,7 @@ export interface TeamSummary {
   avatar_url: string | null
   created_at: string
   member_count: number
+  pending_application_count?: number
 
   visibility?: TeamVisibilityType
   my_role: TeamRoleType | null

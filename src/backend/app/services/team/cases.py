@@ -216,7 +216,17 @@ class TeamApplicationCases:
             )
             if payload is None or payload.team_id != str(team.id):
                 raise APIError(RESOURCE_NOT_FOUND, "邀请链接无效或已过期", 404)
-        await self.teams.create_application(team.id, user.id, invite_token)
+        application = await self.teams.create_application(team.id, user.id, invite_token)
+        recipients = await self.roles.get_active_team_manager_ids(team.id)
+        await self.inbox.deliver_many(
+            recipients - {user.id},
+            SystemEvent(
+                kind="team_join_requested",
+                source_id=application.id,
+                title=team.name,
+                team_id=team.id,
+            ),
+        )
 
     async def list_applications(
         self, user: User, team_id: uuid.UUID, status: str | None, page: int, page_size: int

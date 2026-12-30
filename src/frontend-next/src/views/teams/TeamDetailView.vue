@@ -5,7 +5,8 @@ import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
  * 数据加载按面板拆分到子组件（各自维护筛选、分页与竞态守卫）；
  * 本页只负责团队详情、角色门控、tab 编排与退出 / 解散后的成员关系脏标记。
  */
-import { computed, onMounted, ref, watch, type Component } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue'
+import { useVisiblePolling } from '@/composables/useVisiblePolling'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -96,12 +97,35 @@ async function loadTeam(): Promise<void> {
   }
 }
 
+let refreshSequence = 0
+let pendingSequence = 0
+onUnmounted(() => { refreshSequence++ })
 async function refreshTeam(): Promise<void> {
+  const id = teamId.value
+  const seq = ++refreshSequence
+  const countSeq = pendingSequence
   try {
-    team.value = await getTeam(teamId.value)
-  } catch {
-    /* 静默：成员数等次要信息刷新失败不打断当前操作 */
+    const result = await getTeam(id)
+    if (seq !== refreshSequence || id !== teamId.value) return
+    if (countSeq !== pendingSequence && (result.my_role === 'creator' || result.my_role === 'admin')) {
+      result.pending_application_count = team.value?.pending_application_count
+    }
+    team.value = result
+  } catch (error) {
+    if (seq === refreshSequence && id === teamId.value && error instanceof ApiError && error.code === 2003) {
+      team.value = null
+      forbidden.value = true
+    }
   }
+}
+
+useVisiblePolling(async () => {
+  if (team.value && isAdmin.value) await refreshTeam()
+}, 30_000)
+
+function updatePendingCount(count: number): void {
+  pendingSequence++
+  if (team.value) team.value.pending_application_count = count
 }
 
 async function applyFromForbidden(): Promise<void> {
@@ -289,6 +313,11 @@ onMounted(() => {
             >
               <component :is="tab.icon" class="size-4 shrink-0" :stroke-width="1.8" />
               {{ tab.label }}
+              <span
+                v-if="tab.key === 'invites' && (team.pending_application_count ?? 0) > 0"
+                class="ml-auto min-w-5 rounded-full bg-destructive px-1.5 text-center text-[11px] leading-5 text-white tabular-nums"
+                :aria-label="t('teams.pendingApplications', { count: team.pending_application_count })"
+              >{{ team.pending_application_count }}</span>
             </Button>
           </nav>
 
@@ -336,8 +365,10 @@ onMounted(() => {
               <InvitesPanel
                 v-if="isAdmin && mountedTabs.has('invites')"
                 v-show="activeTab === 'invites'"
+                :active="activeTab === 'invites'"
                 :team-id="teamId"
                 @members-changed="onRosterChanged"
+                @pending-count="updatePendingCount"
               />
               <SettingsPanel
                 v-if="mountedTabs.has('settings')"

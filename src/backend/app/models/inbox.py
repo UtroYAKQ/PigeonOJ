@@ -105,7 +105,7 @@ class SystemEvent(Base):
     __tablename__ = "system_events"
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     kind: Mapped[str] = mapped_column(String(24))
-    source_id: Mapped[UUID | None] = mapped_column(unique=True)
+    source_id: Mapped[UUID | None]
     publisher_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     title: Mapped[str | None] = mapped_column(String(120))
     content: Mapped[str | None] = mapped_column(Text)
@@ -114,8 +114,12 @@ class SystemEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         CheckConstraint(
-            "kind in ('team_join_approved','team_join_rejected','report_handled','report_ignored','system_notice')"
+            "kind in ('team_join_requested','team_join_approved','team_join_rejected','report_handled','report_ignored','system_notice')"
         ),
+        Index("uq_system_events_source_result", "source_id", unique=True,
+              postgresql_where=(kind != "team_join_requested")),
+        Index("uq_system_events_source_request", "source_id", unique=True,
+              postgresql_where=(kind == "team_join_requested")),
     )
 
 

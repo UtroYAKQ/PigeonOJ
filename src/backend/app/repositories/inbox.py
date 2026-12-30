@@ -244,9 +244,16 @@ class InboxRepository:
             )
 
     async def deliver(self, uid, event: SystemEvent) -> None:
+        await self.deliver_many({uid}, event)
+
+    async def deliver_many(self, recipients: set[UUID], event: SystemEvent) -> None:
+        if not recipients:
+            return
         self.db.add(event)
         await self.db.flush()
-        self.db.add(SystemReceipt(user_id=uid, event_id=event.id))
+        await self.db.execute(insert(SystemReceipt), [
+            {"user_id": uid, "event_id": event.id} for uid in recipients
+        ])
 
     async def broadcast(self, event: SystemEvent, statuses: tuple[str, ...]) -> None:
         self.db.add(event)

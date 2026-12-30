@@ -36,6 +36,7 @@ from app.schemas.inbox import (
 )
 from app.services.community import CommunityService
 from app.services.file import FileService
+from app.services.roles import RoleService
 from app.utils.pagination import PaginatedResponse
 
 
@@ -71,6 +72,7 @@ class InboxService:
         self.follows = UserFollowRepository(db)
         self.repo = InboxRepository(db)
         self.users = UserRepository(db)
+        self.roles = RoleService(db)
         self.community = community
 
     async def preferences(self, uid: UUID) -> Preferences:
@@ -244,13 +246,20 @@ class InboxService:
 
     async def system_page(self, uid: UUID, page: int, size: int, unread: bool) -> PaginatedResponse[SystemNotice]:
         rows, total = await self.repo.system_page(uid, page, size, unread)
+        pending_teams = {
+            e.team_id for e, _ in rows
+            if e.kind == "team_join_requested" and e.team_id is not None
+        }
+        managed = await self.roles.managed_team_ids(uid, pending_teams)
         items = [
             SystemNotice(
                 id=e.id,
                 kind=e.kind,
                 title=e.title,
                 content=e.content,
-                team_id=e.team_id,
+                team_id=e.team_id if e.kind != "team_join_requested" or (
+                    e.team_id in managed
+                ) else None,
                 report_type=e.report_type,
                 created_at=e.created_at,
                 read_at=read_at,

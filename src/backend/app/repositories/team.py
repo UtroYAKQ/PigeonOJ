@@ -47,14 +47,13 @@ class TeamRepository:
 
     async def create_application(
         self, team_id: uuid.UUID, user_id: uuid.UUID, invite_token: str | None
-    ) -> None:
-        """写入待审批加入申请。"""
-        self.db.add(
-            TeamMemberApplication(
-                team_id=team_id, user_id=user_id, invite_token=invite_token
-            )
+    ) -> TeamMemberApplication:
+        application = TeamMemberApplication(
+            team_id=team_id, user_id=user_id, invite_token=invite_token
         )
+        self.db.add(application)
         await self.db.flush()
+        return application
 
     async def exit_active_members(
         self, team_ids: list[uuid.UUID], left_at: datetime
@@ -180,6 +179,21 @@ class TeamRepository:
             )
         ).all()
         return [(application, user) for application, user in rows], int(total)
+
+    async def count_pending_applications_by_team(
+        self, team_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, int]:
+        if not team_ids:
+            return {}
+        stmt = (
+            select(TeamMemberApplication.team_id, func.count())
+            .where(
+                TeamMemberApplication.team_id.in_(team_ids),
+                TeamMemberApplication.status == TeamApplicationStatus.PENDING,
+            )
+            .group_by(TeamMemberApplication.team_id)
+        )
+        return {tid: int(count) for tid, count in (await self.db.execute(stmt)).all()}
 
     async def count_active_members_by_team(
         self, team_ids: list[uuid.UUID]

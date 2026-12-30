@@ -158,6 +158,7 @@ export default {
       approveSuccess: '已通过申请',
       rejectSuccess: '已拒绝申请',
     },
+    pendingApplications: '{count} 条待审核申请',
     stats: {
       pending: '待审申请',
     },

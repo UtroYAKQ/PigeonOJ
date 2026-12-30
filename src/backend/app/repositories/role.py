@@ -104,6 +104,24 @@ class RoleRepository:
                 result[team_id].add(code)
         return result
 
+    async def get_active_team_manager_ids(self, team_id: uuid.UUID) -> set[uuid.UUID]:
+        """仅当前在册的创建者、管理员能够收到加入申请。"""
+        stmt = (
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .join(TeamMember, (TeamMember.team_id == UserRole.object_id)
+                  & (TeamMember.user_id == UserRole.user_id))
+            .join(Team, Team.id == UserRole.object_id)
+            .where(
+                UserRole.scope == UserRoleScope.TEAM,
+                UserRole.object_id == team_id,
+                Role.code.in_((RoleCode.TEAM_CREATOR, RoleCode.TEAM_ADMIN)),
+                TeamMember.status == TeamMemberStatus.ACTIVE,
+                Team.status == TeamStatus.ACTIVE,
+            )
+        )
+        return set((await self.db.execute(stmt)).scalars().all())
+
     async def get_team_admin_ids(self, team_id: uuid.UUID) -> set[uuid.UUID]:
         """团队的管理员授权用户 id 集合（不含创建者，创建者由 team.creator_id 标识）。"""
         stmt = (

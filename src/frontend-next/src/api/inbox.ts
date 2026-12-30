@@ -59,6 +59,7 @@ export interface Notice {
 export interface SystemNotice {
   id: string
   kind:
+    | 'team_join_requested'
     | 'team_join_approved'
     | 'team_join_rejected'
     | 'report_handled'

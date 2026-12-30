@@ -41,3 +41,19 @@ describe('TeamCard grid', () => {
     }
   })
 })
+
+describe('TeamCard application reminders', () => {
+  it.each([['creator', 2, true], ['admin', 1, true], ['member', 3, false], [null, 3, false], ['admin', 0, false]] as const)(
+    'renders a dot only for a managing member with pending requests (%s, %s)',
+    (role, count, visible) => {
+      const host = document.createElement('div')
+      const app = createApp({ render: () => h(TeamCard, {
+        team: { ...baseTeam, my_role: role, pending_application_count: count }, mineOnly: false, applied: false,
+      }) })
+      app.use(i18n)
+      app.mount(host)
+      try { expect(Boolean(host.querySelector('[role="status"].bg-destructive'))).toBe(visible) }
+      finally { app.unmount() }
+    },
+  )
+})

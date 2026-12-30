@@ -4,6 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
+from app.access import team_level
 from app.core.exceptions import (
     APIError,
     AUTH_FORBIDDEN,
@@ -467,7 +468,11 @@ class OrgTeamCases:
         rows, total = await self.orgs.list_teams_of_org(org.id, page, page_size, keyword, status)
         counts = await self.teams.count_active_members_by_team([t.id for t in rows])
         role_map = await self.roles.get_team_roles_for_teams(user.id, [t.id for t in rows])
-        return to_summaries(rows, counts, role_map), total
+        pending = await self.teams.count_pending_applications_by_team([
+            tid for tid, codes in role_map.items()
+            if team_level(codes) in {RoleLevel.CREATOR, RoleLevel.ADMIN}
+        ])
+        return to_summaries(rows, counts, role_map, pending), total
 
     async def admin_assign_team(self, team_id: uuid.UUID, body: OrgTeamAssign) -> None:
         """存量团队指派组织（admin 迁移用；组织必须 active）。"""

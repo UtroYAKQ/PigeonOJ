@@ -27,6 +27,8 @@ export default {
   bodyLabel: 'Notification content',
   system: 'System notifications',
   systemEmpty: 'No system notifications',
+  team_join_requested: 'Someone requested to join {team}',
+  reviewTeamApplications: 'Review requests',
   team_join_approved: 'Your request to join {team} was approved',
   team_join_rejected: 'Your request to join {team} was declined',
   report_handled: 'Your report was upheld and the content was removed ({type})',

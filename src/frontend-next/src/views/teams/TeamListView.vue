@@ -5,6 +5,7 @@
  * 退出 / 解散团队后回退本页会重新挂载并加载，角色标签不会过期。
  */
 import { onMounted, ref } from 'vue'
+import { useVisiblePolling } from '@/composables/useVisiblePolling'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -27,6 +28,7 @@ const { t } = useI18n()
 
 const teams = ref<TeamSummary[]>([])
 const loading = ref(false)
+const loaded = ref(false)
 const keyword = ref('')
 const mineOnly = ref(false)
 const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
@@ -36,9 +38,9 @@ const appliedIds = ref(new Set<string>())
 const joinOpen = ref(false)
 const joinTarget = ref<TeamSummary | null>(null)
 
-async function load(): Promise<void> {
+async function load(silent = false): Promise<void> {
   const seq = beginLoad()
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     const query = {
       page: page.value,
@@ -49,9 +51,10 @@ async function load(): Promise<void> {
     if (!isCurrent(seq)) return
     teams.value = result.items
     total.value = result.total
+    loaded.value = true
   } catch (error) {
     if (!isCurrent(seq)) return
-    message.error(error instanceof Error ? error.message : t('teams.list.loadFailed'))
+    if (!silent) message.error(error instanceof Error ? error.message : t('teams.list.loadFailed'))
   } finally {
     if (isCurrent(seq)) loading.value = false
   }
@@ -106,7 +109,12 @@ function onApplied(teamId: string): void {
   appliedIds.value.add(teamId)
 }
 
-onMounted(load)
+onMounted(() => void load())
+useVisiblePolling(async () => {
+  if (loaded.value && !loading.value && teams.value.some(
+    (team) => team.my_role === 'creator' || team.my_role === 'admin',
+  )) await load(true)
+}, 30_000)
 
 </script>
 
@@ -128,7 +136,7 @@ onMounted(load)
             :label="t('teams.list.myTeams')"
             @update:model-value="onToggleMine"
           />
-          <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
+          <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load()" />
         </template>
       </SearchFilterBar>
     </template>

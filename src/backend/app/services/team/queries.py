@@ -44,6 +44,9 @@ class TeamQueryCases:
         actor = await self._actor_for(user)
         my_role = team_level(set(await actor.team_role_codes(team.id)))
         count = await self.teams.count_active_members_by_team([team.id])
+        pending = await self.teams.count_pending_applications_by_team(
+            [team.id] if my_role in {RoleLevel.CREATOR, RoleLevel.ADMIN} else []
+        )
         org_name = None
         if team.org_id is not None:
             org = await self.db.get(Organization, team.org_id)
@@ -57,6 +60,7 @@ class TeamQueryCases:
             visibility=TeamVisibility(team.visibility),
             member_count=count.get(team.id, 0),
             my_role=my_role,
+            pending_application_count=pending.get(team.id, 0),
             creator_id=team.creator_id,
             status=TeamStatus(team.status),
             disbanded_at=team.disbanded_at,
@@ -98,7 +102,11 @@ class TeamQueryCases:
         role_map = {}
         if user is not None and rows:
             role_map = await self.roles.get_team_roles_for_teams(user.id, [t.id for t in rows])
-        return to_summaries(rows, counts, role_map), total
+        pending = await self.teams.count_pending_applications_by_team([
+            tid for tid, codes in role_map.items()
+            if team_level(codes) in {RoleLevel.CREATOR, RoleLevel.ADMIN}
+        ])
+        return to_summaries(rows, counts, role_map, pending), total
 
     async def admin_list_teams(
         self,
@@ -162,7 +170,11 @@ class TeamViewCases:
         team_ids = [t.id for t in rows]
         counts = await self.teams.count_active_members_by_team(team_ids)
         role_map = await self.roles.get_team_roles_for_teams(user.id, team_ids)
-        return to_summaries(rows, counts, role_map)
+        pending = await self.teams.count_pending_applications_by_team([
+            tid for tid, codes in role_map.items()
+            if team_level(codes) in {RoleLevel.CREATOR, RoleLevel.ADMIN}
+        ])
+        return to_summaries(rows, counts, role_map, pending)
 
     async def _assemble_members(
         self, team: Team, status: str | None, page: int, page_size: int, keyword: str | None = None

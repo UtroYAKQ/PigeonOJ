@@ -130,6 +130,7 @@ export default {
         'Disbanding cannot be undone; all members will lose their membership. Disband now?',
       disbandSuccess: 'Team disbanded',
     },
+    pendingApplications: '{count} pending requests',
     stats: {
       pending: 'Pending applications',
     },
