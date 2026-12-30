@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useNavigationCrumbTitle } from '@/router/navigationCrumbTitles'
 /**
- * 团队详情（/teams/:id）：成员 / 团队题库 / 团队题单 / 团队比赛 / 邀请 / 设置。
+ * 团队详情（/teams/:id）：成员 / 团队题单 / 团队比赛 / 邀请 / 设置。
  * 数据加载按面板拆分到子组件（各自维护筛选、分页与竞态守卫）；
  * 本页只负责团队详情、角色门控、tab 编排与退出 / 解散后的成员关系脏标记。
  */
@@ -9,7 +9,6 @@ import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
-  BookOpen,
   Layers,
   ClipboardList,
   Loader2,
@@ -33,15 +32,13 @@ import HomeworkPanel from './components/HomeworkPanel.vue'
 import ContestsPanel from './components/ContestsPanel.vue'
 import InvitesPanel from './components/InvitesPanel.vue'
 import MembersPanel from './components/MembersPanel.vue'
-import ProblemsPanel from './components/ProblemsPanel.vue'
 import SetsPanel from './components/SetsPanel.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import TeamHeader from './components/TeamHeader.vue'
 
-type TeamTab = 'members' | 'problems' | 'sets' | 'homework' | 'contests' | 'invites' | 'settings'
+type TeamTab = 'members' | 'sets' | 'homework' | 'contests' | 'invites' | 'settings'
 const TEAM_TAB_KEYS: TeamTab[] = [
   'members',
-  'problems',
   'sets',
   'homework',
   'contests',
@@ -50,6 +47,7 @@ const TEAM_TAB_KEYS: TeamTab[] = [
 ]
 
 function tabFromQuery(raw: unknown): TeamTab {
+  if (raw === 'problems') return 'sets'
   const value = typeof raw === 'string' ? raw : ''
   return (TEAM_TAB_KEYS as string[]).includes(value) ? (value as TeamTab) : 'members'
 }
@@ -138,7 +136,6 @@ function onSettingsUpdated(updated: TeamDetail): void {
 const tabs = computed<Array<{ key: TeamTab; label: string; icon: Component }>>(() => {
   const items: Array<{ key: TeamTab; label: string; icon: Component }> = [
     { key: 'members', label: t('teams.detail.tabMembers'), icon: Users },
-    { key: 'problems', label: t('teams.modules.problems'), icon: BookOpen },
     { key: 'sets', label: t('teams.modules.sets'), icon: Layers },
     { key: 'homework', label: t('teams.hw.title'), icon: ClipboardList },
     { key: 'contests', label: t('teams.modules.contests'), icon: Trophy },
@@ -201,7 +198,10 @@ watch(
   },
 )
 
-onMounted(loadTeam)
+onMounted(() => {
+  if (route.query.tab === 'problems') syncTeamTabToUrl('sets', true)
+  void loadTeam()
+})
 </script>
 
 <template>
@@ -312,12 +312,6 @@ onMounted(loadTeam)
                 :current-user-id="currentUserId"
                 :refresh-signal="membersSignal"
                 @changed="refreshTeam"
-              />
-              <ProblemsPanel
-                v-if="mountedTabs.has('problems')"
-                v-show="activeTab === 'problems'"
-                :team-id="teamId"
-                :is-admin="isAdmin"
               />
               <SetsPanel
                 v-if="mountedTabs.has('sets')"

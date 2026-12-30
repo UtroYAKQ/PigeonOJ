@@ -88,7 +88,7 @@ async def replace_team_problem_set_items(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[None]:
     """编排团队题单（team_creator / team_admin）：候选 = 已发布且
-    （本团队题目 ∪ 全站公开）；同一题单内不得重复。"""
+    （全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用）；同一题单内不得重复。"""
     await set_team.replace_set_items(user, team_id, set_id, body.items)
     return ok(None)
 

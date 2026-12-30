@@ -498,7 +498,7 @@ class TeamProblemSetCases(TeamScopedCases):
         if await self.set_repo.get_item(problem_set.id, problem_id) is not None:
             raise APIError(RESOURCE_DUPLICATE, "题目在题单中重复", 409)
         found = await self.problem_repo.list_team_arrangeable(
-            team_id, [problem_id]
+            team_id, [problem_id], viewer_id=user.id
         )
         if not found:
             raise APIError(PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入题单", 400)
@@ -550,14 +550,14 @@ class TeamProblemSetCases(TeamScopedCases):
     ) -> None:
         """增量编排团队题单：按页整页批量提交（统一保存）。
 
-        删除 / 本页重排 / 末尾追加在单事务内落库；候选 = 本团队题目 ∪ 全站公开，
+        删除 / 本页重排 / 末尾追加在单事务内落库；候选 = 全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用，
         只移动当前页内相对顺序，不触碰其他页题目。
         """
         await self.require_manager(user, team_id)
         problem_set = await self._team_set_or_404(team_id, set_id)
         if body.appended_problem_ids:
             found = await self.problem_repo.list_team_arrangeable(
-                team_id, list(body.appended_problem_ids)
+                team_id, list(body.appended_problem_ids), viewer_id=user.id
             )
             if len(found) != len(body.appended_problem_ids):
                 raise APIError(
@@ -576,7 +576,7 @@ class TeamProblemSetCases(TeamScopedCases):
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, items: list
     ) -> None:
         """编排团队题单题目（team_creator / team_admin）：候选 = 已发布且
-        （本团队题目 ∪ 全站公开）；同一题单内不得重复。"""
+        （全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用）；同一题单内不得重复。"""
         await self.require_manager(user, team_id)
         problem_set = await self._team_set_or_404(team_id, set_id)
         seen: set[uuid.UUID] = set()
@@ -587,7 +587,7 @@ class TeamProblemSetCases(TeamScopedCases):
         found = {
             problem.id: problem
             for problem in await self.problem_repo.list_team_arrangeable(
-                team_id, list(seen)
+                team_id, list(seen), viewer_id=user.id, set_id=problem_set.id
             )
         }
         missing = seen - set(found)

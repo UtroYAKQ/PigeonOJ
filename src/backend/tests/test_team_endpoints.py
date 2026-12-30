@@ -361,7 +361,7 @@ async def test_team_problem_reference_batch(client: httpx.AsyncClient) -> None:
 
 async def test_team_arrangeable_search_excludes_others(client: httpx.AsyncClient) -> None:
     """团队编排候选：本团队题目 ∪ 全站公开；他人私有题不出现；
-    组织题未引用进团队前不直接入编排（快照边界）；成员 2003。"""
+    有组织权限时无需先引用，普通成员 2003。"""
     mentor, org_id = await _org_admin_headers(client)
     team_id = await _create_team(client, mentor, org_id, "候选队")
     admin_pub = await _seed_problem("公开题A")
@@ -375,7 +375,7 @@ async def test_team_arrangeable_search_excludes_others(client: httpx.AsyncClient
     ids = {it["id"] for it in resp.json()["data"]["items"]}
     assert admin_pub in ids
     assert admin_priv not in ids
-    assert org_problem_id not in ids  # 组织题须先引用进团队
+    assert org_problem_id in ids  # 组织管理者无需先引用
 
     # 引用后快照题进入编排候选
     resp = await client.post(
@@ -509,7 +509,7 @@ async def test_team_problem_set_lifecycle(
     client: httpx.AsyncClient, admin_headers: dict[str, str], monkeypatch
 ) -> None:
     """团队题单：成员创建 2003；管理员创建 / 编排 / 下线；编排候选 = 本团队题 ∪ 全站公开
-    （组织题须先引用；本人私有分支随个人出题取消移除）；团队题单不进题单中心；成员可见详情。"""
+    （有权的组织题无需先引用；本人私有分支随个人出题取消移除）；团队题单不进题单中心；成员可见详情。"""
     mentor, org_id = await _org_admin_headers(client)
     team_id = await _create_team(client, mentor, org_id, "题单队")
 
@@ -520,7 +520,7 @@ async def test_team_problem_set_lifecycle(
     )
     assert resp.json()["code"] == 2003
 
-    # 团队自建题单 + 编排（公开题 + 团队题目候选；组织题未引用不可编排）
+    # 团队自建题单 + 编排（公开题 + 团队题目候选；同组织有权管理者可直接编排）
     resp = await client.post(
         f"/api/v1/teams/{team_id}/problem-sets", json={"title": "队内训练"}, headers=mentor
     )
@@ -539,13 +539,13 @@ async def test_team_problem_set_lifecycle(
     )
     assert resp.json()["code"] == 0, resp.text
 
-    # 组织题未引用进团队 → 编排 1001（快照边界）
+    # 未引用的本组织题也可由有权管理者直接编排
     resp = await client.put(
         f"/api/v1/teams/{team_id}/problem-sets/{team_set_id}/items",
         json={"items": [{"problem_id": pub}, {"problem_id": org_problem_id}]},
         headers=mentor,
     )
-    assert resp.json()["code"] == 1001
+    assert resp.json()["code"] == 0, resp.text
 
     # 全站题单编排不得引入团队题目（封闭空间隔离；全站题单仅 admin 可建可编排）
     solo_set = (
@@ -1026,8 +1026,74 @@ async def test_registered_member_org_problem_across_team_contexts(client):
         ref = await db.scalar(select(TeamProblemRef).where(TeamProblemRef.problem_id == uuid_mod.UUID(pid)))
         await db.delete(ref)
         await db.commit()
+    # 已分配的具体上下文不依赖旧题库引用，裸团队练习入口不放开。
+    for path in (task, problem, virtual):
+        assert (await client.get(path, headers=member)).json()["code"] == 0
+    assert (await client.get(team + "/problems/" + pid, headers=member)).json()["code"] == 3001
+    async with SessionLocal() as db:
+        current_team = await db.get(Team, uuid_mod.UUID(tid))
+        current_team.org_id = None
+        await db.commit()
     for path in (task, problem):
         assert (await client.get(path, headers=member)).json()["code"] == 3001
         assert (await client.post(path + "/submissions", headers=member, json=body)).json()["code"] == 3001
     assert (await client.get(virtual, headers=member)).json()["code"] == 3002
     assert (await client.get(contest + "/problems", headers=member)).json()["data"] == []
+
+
+async def test_direct_org_selection_without_team_wide_grant(client):
+    mentor, org = await _org_admin_headers(client)
+    _, foreign = await _org_admin_headers(client, "foreign@pigeonoj.dev")
+    tid = await _create_team(client, mentor, org, "直接选题")
+    root = f"/api/v1/teams/{tid}"
+    publisher = "mentor@pigeonoj.dev"
+    own = await _seed_org_problem("分发/本组织", org_id=org, owner_email=publisher)
+    outsider = await _seed_org_problem("分发/其他组织", org_id=foreign, owner_email=publisher)
+    draft = await _seed_org_problem("分发/草稿", org_id=org, owner_email=publisher, status="draft")
+    archived = await _seed_org_problem("分发/归档", org_id=org, owner_email=publisher, status="archived")
+    private = await _seed_problem("分发/私有", visibility="private")
+    public = await _seed_problem("分发/公开")
+    student = await _user_headers(client, "student-direct@pigeonoj.dev")
+    await client.post(root + "/applications", headers=student, json={})
+    await _approve_all(client, tid, mentor)
+    pool = root + "/problems/arrangeable"
+    assert (await client.get(pool + "/" + own, headers=student)).json()["code"] == 2003
+    query = {"keyword": "分发/", "page_size": 1}
+    page = (await client.get(pool, headers=mentor, params=query)).json()["data"]
+    assert page["total"] == 2
+    assert (await client.get(pool + "/" + own, headers=mentor)).json()["data"]["title"] == "分发/本组织"
+    assert (await client.get(root + "/problems/" + own, headers=student)).json()["code"] == 3001
+    sid = (await client.post(root + "/problem-sets", headers=mentor, json={"title": "训练"})).json()["data"]["id"]
+    train = root + "/problem-sets/" + sid
+    hw = {"title": "作业", "due_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}
+    for invalid in [outsider, private, draft, archived]:
+        assert (await client.get(pool + "/" + invalid, headers=mentor)).json()["code"] == 3001
+        assert (await client.put(train + "/items", headers=mentor, json={"items": [{"problem_id": invalid}]})).json()["code"] != 0
+        assert (await client.post(root + "/homeworks", headers=mentor, json={**hw, "problem_ids": [invalid]})).json()["code"] != 0
+        assert (await client.post(root + "/contests", headers=mentor, json=_future_contest_body(invalid))).json()["code"] != 0
+    assert (await client.put(train + "/items", headers=mentor, json={"items": [{"problem_id": own}]})).json()["code"] == 0
+    assert (await client.get(train + "/problems/" + own, headers=student)).json()["code"] == 0
+    r = await client.post(root + "/homeworks", headers=mentor, json={**hw, "problem_ids": [own, public]})
+    assert r.json()["code"] == 0, r.text
+    hw_path = root + "/homeworks/" + r.json()["data"]["id"] + "/problems/" + own
+    assert (await client.get(hw_path, headers=student)).json()["code"] == 0
+    assert (await client.post(hw_path + "/submissions", headers=student, json={"language":"cpp17", "code":"int main(){}"})).json()["code"] == 0
+    contest = (await client.post(root + "/contests", headers=mentor, json=_future_contest_body(own))).json()
+    assert contest["code"] == 0
+    cid = contest["data"]["id"]
+    assert (await client.get(root + "/problems/" + own, headers=student)).json()["code"] == 3001
+    async with SessionLocal() as db:
+        assert await db.scalar(select(func.count()).select_from(TeamProblemRef).where(TeamProblemRef.team_id == uuid_mod.UUID(tid))) == 0
+    uid = (await client.get("/api/v1/users/me", headers=student)).json()["data"]["id"]
+    promote = await client.put(root + "/members/" + uid + "/admin", headers=mentor, json={"is_admin": True})
+    assert promote.json()["code"] == 0, promote.text
+    listed = (await client.get(pool, headers=student, params={"keyword":"分发/"})).json()["data"]
+    assert [item["id"] for item in listed["items"]] == [public]
+    assert (await client.get(pool + "/" + own, headers=student)).json()["code"] == 3001
+    assert (await client.post(root + "/homeworks", headers=student, json={**hw, "problem_ids":[own]})).json()["code"] != 0
+    # Existing links inside that container can be kept; they do not authorize a new assignment.
+    assert (await client.put(train + "/items", headers=student, json={"items":[{"problem_id": public}, {"problem_id": own}]})).json()["code"] == 0
+    assert (await client.put(root + "/contests/" + cid, headers=student, json={"problems":[{"problem_id": own}]})).json()["code"] == 0
+    assert (await client.get(pool + "/" + own, headers=student, params={"contest_id":cid})).json()["code"] == 0
+    assert (await client.get(pool + "/" + own, headers=student, params={"contest_id":str(uuid_mod.uuid4())})).json()["code"] == 3001
+    assert (await client.post(root + "/contests", headers=student, json=_future_contest_body(own))).json()["code"] != 0

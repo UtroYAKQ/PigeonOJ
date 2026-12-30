@@ -337,6 +337,7 @@ class ContestQueryCases:
         """仅比赛管理者可搜索，候选范围见 docs/contracts.md §3.3。"""
         contest = await self.require_manage(user, contest_id)
         rows, total = await self.repo.search_arrangeable(
+            viewer_id=user.id,
             keyword=keyword,
             page=page,
             page_size=page_size,

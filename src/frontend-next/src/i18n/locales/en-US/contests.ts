@@ -71,8 +71,6 @@
       signInHint: 'Sign in to open the contest. Register separately from its contest page.',
       invalid: 'This invitation link is invalid, or you do not have access to this contest.',
       noStorage: 'This browser cannot keep the invitation. Sign in, then reopen the original invitation link.',
-      manageList: 'Management list',
-      normalList: 'Regular list',
     },
     statusScheduled: 'Upcoming',
     statusRunning: 'Running',

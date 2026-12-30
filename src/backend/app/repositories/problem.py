@@ -8,12 +8,17 @@ from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.access.filters import ProblemVisibilityFilter
 from app.enums import (
+    OrgMemberStatus, OrgStatus, RoleCode, TeamStatus, UserRoleScope,
     ProblemScope,
     ProblemStatus,
     ProblemVisibility,
     SubmissionStatus,
 )
+from app.models.contest import Contest, ContestProblem
+from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.models.judge import Submission
+from app.models.org import Organization, OrgMember
+from app.models.user import Role, UserRole
 from app.models.problem import (
     Problem,
     ProblemCounter,
@@ -54,10 +59,49 @@ def same_org_reference(team_id: uuid.UUID):
     )
 
 
-def team_arrangeable(team_id: uuid.UUID):
+def team_org_problem(team_id, *, correlate=()):
+    """A distributed organization problem must still belong to the team's active organization."""
+    return and_(
+        Problem.visibility == ProblemVisibility.ORG_VISIBLE,
+        select(Team.id).join(Organization, Organization.id == Team.org_id)
+        .where(Team.id == team_id, Team.org_id == Problem.org_id,
+               Team.status == TeamStatus.ACTIVE, Organization.status == OrgStatus.ACTIVE)
+        .correlate(Problem, *correlate).exists(),
+    )
+
+
+def team_arrangeable(team_id: uuid.UUID, viewer_id: uuid.UUID | None, *,
+                     set_id: uuid.UUID | None = None, contest_id: uuid.UUID | None = None):
+    """Discovery and writes share the same authority. A team role alone cannot publish org assets."""
+    own_org = false()
+    if viewer_id is not None:
+        grant = select(UserRole.id).join(Role, Role.id == UserRole.role_id).where(UserRole.user_id == viewer_id)
+        admin = grant.where(UserRole.scope == UserRoleScope.GLOBAL, UserRole.object_id.is_(None),
+                            Role.code == RoleCode.ADMIN).exists()
+        member = (grant.join(OrgMember, and_(OrgMember.org_id == UserRole.object_id,
+                                             OrgMember.user_id == UserRole.user_id))
+                  .where(UserRole.scope == UserRoleScope.ORG, UserRole.object_id == Problem.org_id,
+                         Role.code.in_([RoleCode.ORG_MEMBER, RoleCode.ORG_ADMIN]),
+                         OrgMember.status == OrgMemberStatus.ACTIVE).correlate(Problem).exists())
+        # A manager may keep an existing assignment in its own container, but cannot
+        # discover/use an unassigned org asset or reuse the assignment in another team.
+        retained = false()
+        if set_id is not None:
+            retained = (select(ProblemSetItem.problem_id)
+                        .join(ProblemSet, ProblemSet.id == ProblemSetItem.problem_set_id)
+                        .where(ProblemSet.team_id == team_id, ProblemSet.id == set_id,
+                               ProblemSetItem.problem_id == Problem.id).correlate(Problem).exists())
+        elif contest_id is not None:
+            retained = (select(ContestProblem.problem_id)
+                        .join(Contest, Contest.id == ContestProblem.contest_id)
+                        .where(Contest.team_id == team_id, Contest.id == contest_id,
+                               ContestProblem.problem_id == Problem.id).correlate(Problem).exists())
+        own_org = and_(team_org_problem(team_id), or_(admin, member, retained))
+
     return or_(
         and_(Problem.org_id.is_(None), Problem.visibility == ProblemVisibility.PUBLIC),
-        same_org_reference(team_id),
+        and_(same_org_reference(team_id), or_(Problem.org_id.is_(None), team_org_problem(team_id))),
+        own_org,
     )
 
 
@@ -70,6 +114,7 @@ class ProblemRepository:
             select(
                 Problem.status, Problem.org_id, Problem.visibility,
                 same_org_reference(team_id).label("referenced"),
+                team_org_problem(team_id).label("in_team_org"),
             )
             .where(Problem.id == problem_id)
         )).first()
@@ -345,18 +390,19 @@ class ProblemRepository:
     async def list_team_arrangeable(
         self,
         team_id: uuid.UUID,
-        problem_ids: list[uuid.UUID],
+        problem_ids: list[uuid.UUID], *, viewer_id: uuid.UUID,
+        set_id: uuid.UUID | None = None, contest_id: uuid.UUID | None = None,
     ) -> list[Row]:
-        """团队上下文编排候选校验：已发布且（全站公开 或 已被本团队引用）。"""
+        """校验与候选搜索共用团队、组织和发布范围。"""
         if not problem_ids:
             return []
         return list(
             (
                 await self.db.execute(
-                    select(Problem.id).where(
+                    select(Problem.id, Problem.org_id).where(
                         Problem.id.in_(problem_ids),
                         Problem.status == ProblemStatus.PUBLISHED,
-                        team_arrangeable(team_id),
+                        team_arrangeable(team_id, viewer_id, set_id=set_id, contest_id=contest_id),
                     )
                 )
             ).all()
@@ -366,14 +412,15 @@ class ProblemRepository:
         self,
         team_id: uuid.UUID,
         *,
+        viewer_id: uuid.UUID,
         keyword: str | None,
         page: int,
         page_size: int,
     ) -> tuple[list[Row], int]:
-        """团队编排候选搜索（列表）：已发布且（已被本团队引用 ∪ 全站公开），标题模糊。"""
+        """按团队与操作者授权筛选后计数、分页。"""
         conditions: list = [
             Problem.status == ProblemStatus.PUBLISHED,
-            team_arrangeable(team_id),
+            team_arrangeable(team_id, viewer_id),
         ]
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))

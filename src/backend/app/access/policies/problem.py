@@ -55,11 +55,11 @@ class ProblemPolicy:
 
     @staticmethod
     def distributed_gates(problem, *, full_access: bool = True) -> frozenset[str] | None:
-        """题单、比赛或作业已确认容器权限与题目归属，组织题还须核实团队引用。"""
+        """题单、比赛或作业已确认容器权限与题目归属，组织题还须属于团队当前组织。"""
         if problem is None or problem.status != ProblemStatus.PUBLISHED:
             return None
         if problem.org_id is not None:
-            if not full_access or not problem.referenced:
+            if not full_access or not getattr(problem, "in_team_org", False):
                 return None
             return ProblemPolicy.distribution(organization=True)
         if not full_access and problem.visibility != ProblemVisibility.PUBLIC:

@@ -21,6 +21,7 @@ import ToneBadge from '@/components/common/ToneBadge.vue'
 import UserProfileLink from '@/components/common/UserProfileLink.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
 import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import ProblemSetOverview from '@/components/problemsets/ProblemSetOverview.vue'
 import ProblemSetProblemsTable from '@/components/problemsets/ProblemSetProblemsTable.vue'
 import TeamProblemSetBoardPanel from '@/components/problemsets/TeamProblemSetBoardPanel.vue'
@@ -57,12 +58,17 @@ const setId = computed(() => String(route.params.setId ?? route.params.id ?? '')
 
 /** 团队题单才有的模块：排行榜全体成员可见，提交记录仅团队管理者可见 */
 const isTeamSet = computed(() => teamId.value !== null)
-const canViewSubmissions = computed(() => isTeamSet.value && detail.value?.can_manage === true)
+const canManageTeamSet = computed(() => isTeamSet.value && detail.value?.can_manage === true)
+
+function openArrangement(): void {
+  if (!teamId.value || !canManageTeamSet.value || detail.value?.status !== 'active' || loading.value) return
+  void router.push({ name: 'team-set-arrange', params: { teamId: teamId.value, setId: setId.value } })
+}
 
 /** 不可见 tab 回落：非团队题单无排行榜，非管理者无提交记录 */
 function clampTab(tab: DetailTab): DetailTab {
   if (tab === 'board' && !isTeamSet.value) return 'info'
-  if (tab === 'submissions' && !canViewSubmissions.value) return 'info'
+  if (tab === 'submissions' && !canManageTeamSet.value) return 'info'
   return tab
 }
 
@@ -131,7 +137,7 @@ function onTabChange(value: unknown): void {
     syncTabToUrl('board')
     return
   }
-  if (next === 'submissions' && canViewSubmissions.value) {
+  if (next === 'submissions' && canManageTeamSet.value) {
     activeTab.value = 'submissions'
     syncTabToUrl('submissions')
     return
@@ -197,6 +203,14 @@ function problemHref(item: ProblemSetItem): string | undefined {
     </template>
 
     <template #actions>
+      <Button
+        v-if="canManageTeamSet"
+        variant="outline"
+        :disabled="loading || detail?.status !== 'active'"
+        @click="openArrangement"
+      >
+        {{ t('problemSets.detail.arrangeTitle') }}
+      </Button>
       <RefreshButton :loading="loading" :label="t('action.refresh')" @click="load" />
     </template>
 
@@ -227,7 +241,7 @@ function problemHref(item: ProblemSetItem): string | undefined {
         <TabsTrigger v-if="isTeamSet" value="board" class="px-3 text-[12px]">
           {{ t('problemSets.board.tab') }}
         </TabsTrigger>
-        <TabsTrigger v-if="canViewSubmissions" value="submissions" class="px-3 text-[12px]">
+        <TabsTrigger v-if="canManageTeamSet" value="submissions" class="px-3 text-[12px]">
           {{ t('problemSets.submissions.tab') }}
         </TabsTrigger>
       </TabsList>
@@ -265,7 +279,7 @@ function problemHref(item: ProblemSetItem): string | undefined {
       </TabsContent>
 
       <TabsContent
-        v-if="canViewSubmissions"
+        v-if="canManageTeamSet"
         value="submissions"
         class="flex min-h-0 flex-col pb-1"
       >

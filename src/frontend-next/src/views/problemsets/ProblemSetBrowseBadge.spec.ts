@@ -75,3 +75,42 @@ describe('browse pages omit internal access settings', () => {
     }
   })
 })
+
+
+describe('team set arrangement entry', () => {
+  it.each([
+    { team: true, canManage: true, status: 'active', expected: 'enabled' },
+    { team: true, canManage: true, status: 'archived', expected: 'disabled' },
+    { team: true, canManage: false, status: 'active', expected: 'absent' },
+    { team: false, canManage: true, status: 'active', expected: 'absent' },
+  ])('respects context and authorization: $expected ($team, $canManage, $status)', async (entry) => {
+    vi.mocked(apiRequest).mockReset().mockResolvedValue({ ...set, can_manage: entry.canManage, status: entry.status } as never)
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/teams/:teamId/sets/:setId', component: ProblemSetDetailView },
+      { path: '/teams/:teamId/sets/:setId/arrange', name: 'team-set-arrange', component: { template: '<div>Arrangement</div>' } },
+      { path: '/problem-sets/:id', component: ProblemSetDetailView },
+    ] })
+    await router.push(entry.team ? '/teams/t1/sets/s1?tab=problems' : '/problem-sets/s1')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp({ render: () => h(TooltipProvider, null, { default: () => h(ProblemSetDetailView) }) })
+      .use(router).use(createPinia()).use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zh } }))
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.textContent).toContain(set.title))
+      const arrange = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.trim() === zh.problemSets.detail.arrangeTitle)
+      if (entry.expected === 'absent') {
+        expect(arrange).toBeUndefined()
+      } else {
+        expect(arrange?.disabled).toBe(entry.expected === 'disabled')
+        if (entry.expected === 'enabled') {
+          arrange!.click()
+          await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/teams/t1/sets/s1/arrange'))
+        }
+      }
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})

@@ -14,7 +14,6 @@ import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import InlineNotice from '@/components/common/InlineNotice.vue'
 import WorkbenchShell from '@/components/common/WorkbenchShell.vue'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useUserStore } from '@/stores/user'
@@ -71,16 +70,16 @@ onMounted(load)
 </script>
 
 <template>
-  <WorkbenchShell :title="t('teams.invite.title')">
-    <div class="grid min-h-0 flex-1 place-items-center">
-      <div v-if="loading" class="flex items-center gap-2 text-[13px] text-muted-foreground">
+  <WorkbenchShell>
+    <div class="flex flex-1 flex-col items-center py-6">
+      <div v-if="loading" class="my-auto flex items-center gap-2 text-[13px] text-muted-foreground">
         <Loader2 class="size-5 animate-spin" />
         {{ t('common.loading') }}
       </div>
 
       <Card
         v-else-if="!invite"
-        class="flex w-full max-w-[520px] flex-col items-center gap-3 px-6 py-12 text-center"
+        class="my-auto flex w-full max-w-[440px] shrink-0 flex-col items-center gap-3 px-6 py-12 text-center"
       >
         <EmptyState :icon="Users" :text="t('teams.invite.invalid')">
           <Button variant="outline" size="sm" @click="load">
@@ -92,37 +91,32 @@ onMounted(load)
 
       <Card
         v-else
-        class="w-full max-w-[520px] px-6 py-8 text-center sm:px-8"
+        class="my-auto flex w-full max-w-[440px] shrink-0 flex-col items-center px-6 py-8 text-center sm:px-8"
       >
-        <Badge variant="outline" class="h-6 border px-2.5 text-[11.5px] font-medium">
-          {{ t('teams.invite.badge') }}
-        </Badge>
-
         <BaseAvatar
           kind="team"
           :src="invite.avatar_url"
           :name="invite.team_name"
           :size="72"
           :round="false"
-          :radius="16"
           bordered
-          class="mt-5"
+          class="shrink-0"
         />
 
         <p class="mt-4 text-[13px] text-muted-foreground">{{ t('teams.invite.subtitle') }}</p>
-        <h1 class="mt-1 break-words text-[24px] font-semibold leading-tight tracking-tight">
+        <h1 class="mt-1 w-full break-words text-xl font-semibold leading-tight tracking-tight">
           {{ invite.team_name }}
         </h1>
 
         <p
-          class="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1 text-[12px] tabular-nums text-muted-foreground"
+          class="mt-3 flex max-w-full items-center justify-center gap-1.5 text-[12px] leading-5 tabular-nums text-muted-foreground"
         >
-          <AlarmClock class="size-3.5" />
+          <AlarmClock class="size-3.5 shrink-0" aria-hidden="true" />
           {{ t('teams.invite.expires', { time: formatDateTime(invite.expires_at) }) }}
         </p>
 
         <template v-if="userStore.isLoggedIn">
-          <InlineNotice v-if="submitted" tone="success" class="mt-6">
+          <InlineNotice v-if="submitted" tone="success" class="mt-6 w-full">
             {{ t('teams.invite.submittedHint') }}
           </InlineNotice>
           <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
@@ -137,10 +131,10 @@ onMounted(load)
         </template>
 
         <template v-else>
-          <InlineNotice tone="info" class="mt-6">
+          <p class="mt-6 text-[13px] leading-5 text-muted-foreground">
             {{ t('teams.invite.loginRequired') }}
-          </InlineNotice>
-          <div class="mt-4 flex justify-center">
+          </p>
+          <div class="mt-3 flex justify-center">
             <Button size="lg" @click="goLogin">
               <LogIn class="size-4" />
               {{ t('teams.invite.goLogin') }}

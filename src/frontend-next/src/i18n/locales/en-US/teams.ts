@@ -36,7 +36,7 @@ export default {
       orgDenied: 'Only administrators of the parent organization can use its sets.',
       selectedSet: 'Selected “{name}”',
       noOrg: 'This team has no parent organization. Pick problems individually.',
-      manualHint: 'Choose up to 200 problems from the team library or public catalog.',
+      manualHint: 'Choose up to 200 problems.',
       chooseProblems: 'Add at least one problem',
       up: 'Move up',
       down: 'Move down',
@@ -274,7 +274,6 @@ export default {
     },
     invite: {
       title: 'Team invite',
-      badge: 'Team invite',
       subtitle: 'You are invited to join a team',
       expires: 'Valid until {time}',
       apply: 'Apply to join',

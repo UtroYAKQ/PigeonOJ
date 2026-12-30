@@ -17,7 +17,7 @@ from app.enums import (
 from app.models.problem import Problem
 from app.models.org import Organization
 from app.models.team import TeamProblemRef
-from app.repositories.problem import same_org_reference, team_arrangeable
+from app.repositories.problem import team_arrangeable, team_org_problem
 from app.models.problem_set import ProblemSet, ProblemSetItem
 from app.schemas.problem_set import ProblemSetSummary
 
@@ -289,7 +289,7 @@ class ProblemSetRepository:
                 Problem.status,
                 Problem.visibility,
                 Problem.owner_id,
-                (same_org_reference(team_id) if team_id is not None else false()).label("referenced"),
+                (team_org_problem(team_id) if team_id is not None else false()).label("in_team_org"),
             )
             .join(Problem, Problem.id == ProblemSetItem.problem_id)
             .where(ProblemSetItem.problem_set_id == set_id)
@@ -313,7 +313,7 @@ class ProblemSetRepository:
                     status=status,
                     visibility=visibility,
                     owner_id=owner_id,
-                    referenced=referenced,
+                    in_team_org=in_team_org,
                 ),
             )
             for (
@@ -327,7 +327,7 @@ class ProblemSetRepository:
                 status,
                 visibility,
                 owner_id,
-                referenced,
+                in_team_org,
             ) in rows.all()
         ]
 
@@ -413,6 +413,7 @@ class ProblemSetRepository:
         viewer_id: uuid.UUID | None = None,
         see_all: bool = False,
         *,
+        set_id: uuid.UUID | None = None,
         team_id: uuid.UUID | None = None,
         org_id: uuid.UUID | None = None,
     ) -> list[Problem]:
@@ -430,7 +431,7 @@ class ProblemSetRepository:
             Problem.status == ProblemStatus.PUBLISHED,
         ]
         if team_id is not None:
-            conditions.append(team_arrangeable(team_id))
+            conditions.append(team_arrangeable(team_id, viewer_id, set_id=set_id))
         elif org_id is not None:
             # 组织题单：本组织组织题 + 全站公开题（隔离不因 admin 放开）
             conditions.append(

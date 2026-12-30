@@ -28,7 +28,6 @@ const { t } = useI18n()
 
 const contests = ref<ContestSummary[]>([])
 const loading = ref(false)
-const managing = ref(false)
 const keyword = ref('')
 const { page, pageSize, total, changePage, resetPage, beginLoad, isCurrent } = usePagination()
 
@@ -40,7 +39,7 @@ async function load(): Promise<void> {
       page: page.value,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
-      manage: props.isAdmin && managing.value ? true : undefined,
+      manage: props.isAdmin ? true : undefined,
     })
     if (!isCurrent(seq)) return
     contests.value = result.items
@@ -56,12 +55,6 @@ async function load(): Promise<void> {
 function onSearch(): void {
   resetPage()
   void load()
-}
-
-function toggleManage(): void {
-  managing.value = !managing.value
-  contests.value = []
-  onSearch()
 }
 
 function onPageChange(value: number): void {
@@ -99,7 +92,6 @@ function onAction(key: ContestAction, row: ContestSummary): void {
 }
 
 watch(() => [props.teamId, props.isAdmin] as const, () => {
-  managing.value = false
   contests.value = []
   onSearch()
 }, { immediate: true })
@@ -115,15 +107,6 @@ watch(() => [props.teamId, props.isAdmin] as const, () => {
       @reset="onSearch"
     >
       <template #actions>
-        <Button
-          v-if="isAdmin"
-          size="toolbar"
-          variant="outline"
-          :aria-pressed="managing"
-          @click="toggleManage"
-        >
-          {{ t(managing ? 'contests.invite.normalList' : 'contests.invite.manageList') }}
-        </Button>
         <Button v-if="isAdmin" size="toolbar" @click="openCreate">
           <Plus class="size-4" />
           {{ t('teams.space.createContest') }}

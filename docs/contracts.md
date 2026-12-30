@@ -185,7 +185,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | --- | --- |
 | 全站比赛 | 已发布的全站公开题和私有题，不限创建者，排除组织题。编入比赛不改变题库可见性 |
 | 全站题单 | 已发布 ∧ 全站公开；**一律排除**团队题与组织题（admin 亦然） |
-| 团队题单 / 团队比赛 | 已发布 ∧（本团队题目 ∪ 全站公开）；组织题须先引用进团队 |
+| 团队题单 / 作业 / 团队比赛 | 已发布 ∧（全站公开 ∪ 合法历史团队引用 ∪ 所属组织中操作者有权使用的题目）；同组织无需预先引用，不创建团队范围的隐式授权 |
 | 预设题单 | 已发布 ∧（本组织组织题 ∪ 全站公开）；**一律排除**他组织题与私有全站题（admin 亦然） |
 | 组织题库内 | 不设比赛；预设题单见 §8 |
 
@@ -491,6 +491,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
+| GET | /teams/{tid}/problems/arrangeable/{pid} | 团队管理者 | 只读选题预览；使用与搜索、写入一致的来源池。 |
 | GET | /teams/{tid}/problems | team 角色 | 团队题库（该团队引用的真实题，已发布；带 `needs_reverification` / 计数） |
 | POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（不可见题目与不存在统一 3001、可见但不符资格时按原因拒绝、二次引用 3003） |
 | POST | /teams/{tid}/problems/references/batch | 管理者 | 批量引用（1~50 题；部分成功，返回 `referenced` + `failed`） |
@@ -520,7 +521,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 创建时以下两种来源必须且只能选一种，均不创建团队题单或新增团队题库引用。旧创建参数 `set_id` 不再接受。
 
 - `problem_ids` 按传入顺序保存 1–200 个不重复的题目 ID，候选与团队题单编排一致（已发布的团队引用题或全站公开题）。
-- `org_set_id` 选择本团队所属组织的启用中非空预设题单。须同时具有该组织管理权限，按题单顺序复制已发布且团队已引用的本组织题或全站公开题。存在未引用的组织题时整单拒绝（3002），不自动授权。题单可重复用于不同作业，后续编排不改变既有作业。跨组织、团队题单、已下线题单返回 3001，题目不可用或空题单返回 3002。
+- `org_set_id` 选择本团队所属组织的启用中非空预设题单。须同时具有该组织管理权限，按题单顺序选择已发布的本组织题或全站公开题，不要求先建立团队引用，也不自动授予团队裸题权限。题单可重复用于不同作业，后续编排不改变既有作业。跨组织、团队题单、已下线题单返回 3001，题目不可用或空题单返回 3002。
 
 - `homeworks` 保存 id、team_id、creator_id、set_id、title、instructions、starts_at、due_at、allow_late、show_editorial、created_at。响应中的 set_id 为来源组织题单 ID，自主组题为 null，历史作业保留原来源 ID。
 - `homework_problems` 主键 (homework_id, problem_id)，position 从 0 开始。

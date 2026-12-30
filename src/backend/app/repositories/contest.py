@@ -27,14 +27,14 @@ from app.models.contest import (
 from app.models.judge import Submission
 from app.models.problem import Problem
 from app.models.user import Role, User, UserRole
-from app.repositories.problem import same_org_reference, team_arrangeable
+from app.repositories.problem import team_arrangeable, team_org_problem
 from app.repositories.role import RoleRepository
 from app.utils.datetime import utcnow
 
 
-def _arrangeable_filter(team_id: uuid.UUID | None):
+def _arrangeable_filter(team_id: uuid.UUID | None, viewer_id: uuid.UUID | None, *, contest_id: uuid.UUID | None = None):
     """全站比赛可选已发布的全站公开题和私有题，团队比赛沿用团队引用范围。"""
-    scope = Problem.org_id.is_(None) if team_id is None else team_arrangeable(team_id)
+    scope = Problem.org_id.is_(None) if team_id is None else team_arrangeable(team_id, viewer_id, contest_id=contest_id)
     return and_(Problem.status == ProblemStatus.PUBLISHED, scope)
 
 
@@ -392,10 +392,10 @@ class ContestRepository:
         比赛详情 / 榜单 / 滚榜只用 id / title / difficulty / visibility，
         不读取题面、样例、测试点集合等大字段（docs/architecture.md §4）。
         """
-        reference = same_org_reference(team_id) if team_id else false()
+        in_team_org = team_org_problem(team_id) if team_id else false()
         stmt = (
             select(ContestProblem, Problem.id, Problem.title, Problem.difficulty,
-                   Problem.visibility, Problem.status, Problem.org_id, reference.label("referenced"))
+                   Problem.visibility, Problem.status, Problem.org_id, in_team_org.label("in_team_org"))
             .join(Problem, Problem.id == ContestProblem.problem_id)
             .where(ContestProblem.contest_id == contest_id)
             .order_by(ContestProblem.sort_order)
@@ -405,8 +405,8 @@ class ContestRepository:
         rows = await self.db.execute(stmt)
         return [
             (cp, SimpleNamespace(id=pid, title=title, difficulty=difficulty, visibility=visibility,
-                                 status=status, org_id=org_id, referenced=referenced))
-            for cp, pid, title, difficulty, visibility, status, org_id, referenced in rows
+                                 status=status, org_id=org_id, in_team_org=same_org))
+            for cp, pid, title, difficulty, visibility, status, org_id, same_org in rows
         ]
 
     async def get_contest_problem(
@@ -499,11 +499,12 @@ class ContestRepository:
 
     async def list_arrangeable(
         self, problem_ids: list[uuid.UUID],
-        *, team_id: uuid.UUID | None = None,
+        *, team_id: uuid.UUID | None = None, viewer_id: uuid.UUID | None = None,
+        contest_id: uuid.UUID | None = None,
     ) -> list[Problem]:
         if not problem_ids:
             return []
-        conditions = [Problem.id.in_(problem_ids), _arrangeable_filter(team_id)]
+        conditions = [Problem.id.in_(problem_ids), _arrangeable_filter(team_id, viewer_id, contest_id=contest_id)]
         return list(
             (await self.db.execute(select(Problem).where(*conditions))).scalars()
         )
@@ -514,9 +515,9 @@ class ContestRepository:
         keyword: str | None,
         page: int,
         page_size: int,
-        team_id: uuid.UUID | None = None,
+        team_id: uuid.UUID | None = None, viewer_id: uuid.UUID | None = None,
     ) -> tuple[list[Problem], int]:
-        conditions = [_arrangeable_filter(team_id)]
+        conditions = [_arrangeable_filter(team_id, viewer_id)]
         if keyword:
             conditions.append(Problem.title.ilike(f"%{keyword}%"))
         total = (

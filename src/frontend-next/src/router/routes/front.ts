@@ -237,21 +237,9 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
         },
       },
       {
-        // 团队题目引用页：团队题目 = 引用制（tutor / admin 引用本人题目）
+        // 旧的引用页已合并到团队选题流程；保留收藏链接。
         path: ':teamId/problems/new',
-        name: 'team-problem-reference',
-        component: () => import('@/views/teams/TeamProblemReferenceView.vue'),
-        meta: {
-          title: '引用题目',
-          titleKey: 'teams.space.referenceProblem',
-          requiresAuth: true,
-          hidden: true,
-          contextPage: true,
-          breadcrumbParent: {
-            titleKey: 'teams.detail.title',
-            path: (route) => `/teams/${String(route.params.teamId)}`,
-          },
-        },
+        redirect: (to) => ({ name: 'team-detail', params: { id: to.params.teamId }, query: { tab: 'sets' } }),
       },
       {
         // 团队比赛创建页：精简表单，编排题目在比赛编辑页进行
@@ -325,6 +313,12 @@ export const frontRoutes: RouteRecordRaw[] = withRelatedPages([
             path: (route) => `/teams/${String(route.params.teamId)}`,
           },
         },
+      },
+      {
+        path: ':teamId/contests/:cid/edit/problems/:problemId/preview',
+        name: 'team-contest-arrange-preview',
+        component: () => import('@/views/problems/ProblemPreviewView.vue'),
+        meta: { titleKey: 'problems.preview.title', requiresAuth: true, hidden: true, contextPage: true },
       },
       {
         path: ':teamId/contests/:cid/edit/problems',

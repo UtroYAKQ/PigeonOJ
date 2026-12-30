@@ -71,8 +71,6 @@
       signInHint: '登录后可打开比赛详情。报名仍需在比赛页单独完成。',
       invalid: '此邀请链接无效，或你没有权限访问这场比赛。',
       noStorage: '当前浏览器无法保留邀请。请先登录，再重新打开原邀请链接。',
-      manageList: '管理列表',
-      normalList: '普通列表',
     },
     statusScheduled: '未开始',
     statusRunning: '进行中',

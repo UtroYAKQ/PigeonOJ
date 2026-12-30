@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Loader2 } from '@lucide/vue'
 
+import { previewTeamArrangeableProblem } from '@/api/teams'
 import { getOrgProblem } from '@/api/orgs'
 import { getProblem } from '@/api/problems'
 import ErrorState from '@/components/common/ErrorState.vue'
@@ -20,6 +21,7 @@ const { t } = useI18n()
 const problem = ref<ProblemDetail | null>(null)
 useNavigationCrumbTitle(() => problem.value?.title)
 const loading = ref(false)
+const teamPreview = computed(() => route.name === 'team-contest-arrange-preview')
 
 const problemId = computed(() => String(route.params.problemId ?? route.params.id))
 const orgId = computed(() => {
@@ -36,6 +38,10 @@ const scope = computed<'org' | 'global'>(() => {
 async function load(): Promise<void> {
   loading.value = true
   try {
+    if (teamPreview.value) {
+      problem.value = await previewTeamArrangeableProblem(String(route.params.teamId), problemId.value, String(route.params.cid))
+      return
+    }
     problem.value =
       scope.value === 'org' && orgId.value
         ? await getOrgProblem(orgId.value, problemId.value)
@@ -61,7 +67,7 @@ onMounted(load)
     </div>
 
     <section v-else-if="problem">
-      <ProblemMetaBar :problem="problem" show-title show-visibility show-authoring-status show-reverify-tag />
+      <ProblemMetaBar :problem="problem" show-title :show-visibility="!teamPreview" :show-authoring-status="!teamPreview" :show-reverify-tag="!teamPreview" />
       <div class="my-5 h-px bg-border" role="separator" />
       <ProblemStatement :problem="problem" />
     </section>

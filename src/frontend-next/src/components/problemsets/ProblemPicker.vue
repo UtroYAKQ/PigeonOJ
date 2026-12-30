@@ -116,7 +116,7 @@ function onPageSize(value: number): void {
 const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
   {
     key: 'title',
-    title: t('problemSets.list.titleLabel'),
+    title: t('problems.list.name'),
     cell: (row) =>
       h('div', { class: 'grid gap-0.5 py-0.5' }, [
         h('span', { class: 'font-medium text-[13px]' }, row.title),
@@ -207,7 +207,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => [
         >
           <template #pager-left>
             <span class="tabular-nums">{{
-              t('problemSets.list.totalCount', { count: total })
+              t('problems.list.totalCount', { count: total })
             }}</span>
           </template>
         </PaginatedTable>

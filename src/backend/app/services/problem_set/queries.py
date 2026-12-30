@@ -122,7 +122,7 @@ class ProblemSetQueryCases:
         items: list[ProblemSetItemOut] = []
         for item, problem in rows:
             if problem_set.team_id is not None:
-                # 团队题单的单题详情先校验发布和当前组织引用。
+                # 团队题单的单题详情先校验发布和当前团队的所属组织。
                 can_open = ProblemPolicy.distributed_gates(problem) is not None
             elif problem_set.org_id is not None and problem.org_id not in (None, problem_set.org_id):
                 can_open = False

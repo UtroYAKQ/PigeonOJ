@@ -26,9 +26,6 @@ import type {
   TeamInviteResolved,
   TeamListQuery,
   TeamMemberItem,
-  TeamProblemListQuery,
-  TeamProblemReferenceBatchPayload,
-  TeamProblemReferenceBatchResult,
   TeamProblemSetImportPayload,
   TeamProblemSummary,
   TeamSetCreatePayload,
@@ -132,23 +129,7 @@ export function disbandTeam(id: string): Promise<null> {
 
 /* ==================== 团队空间（题库 / 题单 / 比赛，docs/contracts.md §6.4） ==================== */
 
-/** 团队题库列表：成员 / 管理同见该团队已引用的已发布真实题（团队侧只读） */
-export function listTeamProblems(
-  teamId: string,
-  query: TeamProblemListQuery = {},
-): Promise<PageResult<TeamProblemSummary>> {
-  return apiRequest('GET', `/teams/${teamId}/problems${buildQuery(query)}`)
-}
-
-/** 批量引用（一次 1~50 题，部分成功逐题返回失败项） */
-export function referenceTeamProblemsBatch(
-  teamId: string,
-  body: TeamProblemReferenceBatchPayload,
-): Promise<TeamProblemReferenceBatchResult> {
-  return apiRequest('POST', `/teams/${teamId}/problems/references/batch`, body)
-}
-
-/** 团队编排候选搜索（team_creator / team_admin）：本团队题目 ∪ 全站公开 ∪ 本人私有 */
+/** 团队编排候选搜索（team_creator / team_admin）：全站公开、已授权的所属组织题，以及既有团队引用 */
 export function searchTeamArrangeableProblems(
   teamId: string,
   query: { keyword?: string; page?: number; page_size?: number } = {},
@@ -156,13 +137,8 @@ export function searchTeamArrangeableProblems(
   return apiRequest('GET', `/teams/${teamId}/problems/arrangeable${buildQuery(query)}`)
 }
 
-/** 团队题目引用候选搜索（team_creator / team_admin）：本人创建 + 已发布 +
- * 全站题 + 未被该团队引用过（同团队同源仅一份快照） */
-export function searchTeamReferenceableProblems(
-  teamId: string,
-  query: { keyword?: string; page?: number; page_size?: number } = {},
-): Promise<PageResult<TeamProblemSummary>> {
-  return apiRequest('GET', `/teams/${teamId}/problems/referenceable${buildQuery(query)}`)
+export function previewTeamArrangeableProblem(teamId: string, problemId: string, contestId: string): Promise<ProblemDetail> {
+  return apiRequest('GET', `/teams/${teamId}/problems/arrangeable/${problemId}${buildQuery({ contest_id: contestId })}`)
 }
 
 /** 团队题库内题目详情（统一入口）：团队可见 + 归属校验后与题库详情装配一致 */
@@ -283,7 +259,7 @@ export function createTeamProblemSet(
   return apiRequest('POST', `/teams/${teamId}/problem-sets`, body)
 }
 
-/** 编排团队题单（team_creator / team_admin）：候选 = 本团队题目 ∪ 全站公开 ∪ 本人私有 */
+/** 编排团队题单（team_creator / team_admin）：候选 = 全站公开、已授权的所属组织题，以及既有团队引用 */
 export function replaceTeamProblemSetItems(
   teamId: string,
   setId: string,

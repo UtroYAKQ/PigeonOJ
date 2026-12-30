@@ -94,7 +94,7 @@ class ProblemSetCrudCases:
         found = {
             problem.id: problem
             for problem in await self.repo.list_accessible_problems(
-                list(seen), viewer_id=user.id, see_all=see_all,
+                list(seen), viewer_id=user.id, see_all=see_all, set_id=problem_set.id,
                 team_id=problem_set.team_id,
                 org_id=problem_set.org_id,
             )

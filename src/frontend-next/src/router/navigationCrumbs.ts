@@ -91,9 +91,7 @@ export function navigationEntities(route: Route): Entity[] {
         ? 'sets'
         : rest.startsWith('/homeworks/')
           ? 'homework'
-          : rest.startsWith('/problems/')
-            ? 'problems'
-            : ''
+          : ''
     add(team[0], 'breadcrumb.team', team[0] + (!inAdmin && tab ? '?tab=' + tab : ''))
   }
   if (org && org[1] !== 'mine') {

@@ -40,7 +40,7 @@ class ContestManagementCases:
             body.start_time, body.end_time, body.register_start_time, body.register_end_time
         )
         await self._validate_problem_ids(
-            [p.problem_id for p in body.problems], team_id=team_id
+            [p.problem_id for p in body.problems], viewer_id=user.id, team_id=team_id
         )
         contest = await self.repo.create(
             Contest(
@@ -137,7 +137,7 @@ class ContestManagementCases:
         contest.freeze_time = freeze_at
         if body.problems is not None:
             await self._validate_problem_ids(
-                [p.problem_id for p in body.problems], team_id=contest.team_id
+                [p.problem_id for p in body.problems], viewer_id=user.id, team_id=contest.team_id, contest_id=contest.id
             )
             await self._replace_problems(
                 contest.id, body.problems, rule_type=body.rule_type or contest.rule_type
@@ -338,10 +338,11 @@ class ContestManagementCases:
             raise APIError(PARAM_FORMAT_INVALID, "报名截止不能晚于比赛结束", 400)
 
     async def _validate_problem_ids(
-        self, problem_ids: list[uuid.UUID], *, team_id: uuid.UUID | None = None
+        self, problem_ids: list[uuid.UUID], *, viewer_id: uuid.UUID, team_id: uuid.UUID | None = None,
+        contest_id: uuid.UUID | None = None,
     ) -> None:
         """按比赛类型校验已发布题目，范围与候选搜索一致（docs/contracts.md §3.3）。"""
         seen = list(dict.fromkeys(problem_ids))
-        found = await self.repo.list_arrangeable(seen, team_id=team_id)
+        found = await self.repo.list_arrangeable(seen, team_id=team_id, viewer_id=viewer_id, contest_id=contest_id)
         if len(found) != len(seen):
             raise APIError(PARAM_FORMAT_INVALID, "题目未发布或不可见，不可加入比赛", 400)

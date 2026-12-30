@@ -108,32 +108,6 @@ export interface TeamProblemSummary {
 
 }
 
-/** 团队题库列表查询 */
-export interface TeamProblemListQuery {
-  page?: number
-  page_size?: number
-  keyword?: string
-  visibility?: 'private' | 'public' | 'org_visible'
-}
-
-/** 批量引用题目进团队载荷（一次 1~50 题） */
-export interface TeamProblemReferenceBatchPayload {
-  problem_ids: string[]
-}
-
-/** 批量引用失败项（成功项照常落库） */
-export interface TeamProblemReferenceFailure {
-  problem_id: string
-  code: number
-  message: string
-}
-
-/** 批量引用结果：部分成功语义 */
-export interface TeamProblemReferenceBatchResult {
-  referenced: TeamProblemSummary[]
-  failed: TeamProblemReferenceFailure[]
-}
-
 /** 团队题单列表查询 */
 export interface TeamSetListQuery {
   page?: number

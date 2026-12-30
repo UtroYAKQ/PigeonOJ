@@ -50,13 +50,9 @@ async def _expected_access(actor, problem, teams, refs, contests, regs, invite_g
             AccessRequest(actor, contest, Action.VIEW_PROBLEMS, environment=state)
         )
         team = next((team for team in teams if team.id == contest.team_id), None)
-        referenced = bool(
-            team and (team.id, problem.id) in refs
-            and (problem.org_id is None or team.org_id == problem.org_id)
-        )
         candidate = SimpleNamespace(
             status=problem.status, org_id=problem.org_id, visibility=problem.visibility,
-            referenced=referenced,
+            in_team_org=bool(team and team.org_id == problem.org_id and team.status == "active"),
         )
         if decision.allowed:
             gates = policy.distributed_gates(candidate, full_access=decision.can(Capability.VIEW_ALL_PROBLEMS))

@@ -91,11 +91,19 @@ async def search_team_arrangeable_problems(
     user: User = Depends(get_current_user),
 ) -> ApiResponse[PaginatedResponse[TeamProblemSummary]]:
     """团队编排候选搜索（team_creator / team_admin）：已发布且
-    （本团队题目 ∪ 全站公开）；团队题单编排挑题用。"""
+    （全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用）；团队题单编排挑题用。"""
     rows, total = await problem_team.list_arrangeable_problems(
         user, team_id, keyword=keyword, page=page, page_size=page_size
     )
     return ok(PaginatedResponse(items=rows, total=total, page=page, page_size=page_size))
+
+@router.get("/{team_id}/problems/arrangeable/{problem_id}", response_model=ApiResponse[ProblemDetail])
+async def preview_team_arrangeable_problem(
+    team_id: uuid.UUID, problem_id: uuid.UUID, problem_team: ProblemTeamCasesDep,
+    user: User = Depends(get_current_user), contest_id: uuid.UUID | None = None,
+) -> ApiResponse[ProblemDetail]:
+    return ok(await problem_team.preview_arrangeable_problem(user, team_id, problem_id, contest_id=contest_id))
+
 
 @router.get(
     "/{team_id}/problems/referenceable",

@@ -264,7 +264,7 @@ async def test_admin_homeworks(client, admin_headers):
     assert (await client.get(detail, headers=admin_headers)).json()["data"]["team_status"] == "disbanded"
 
 
-async def test_homework_template_needs_team_reference(client):
+async def test_homework_template_direct_org_problem_does_not_grant_team_wide_access(client):
     email = "template-hw@pigeonoj.dev"
     owner, org = await _org_admin_headers(client, email, "教练")
     team = await _create_team(client, owner, org, "练习")
@@ -275,8 +275,9 @@ async def test_homework_template_needs_team_reference(client):
     body = {"title": "作业", "org_set_id": source,
             "due_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}
     tasks = root + "/homeworks"
-    assert (await client.post(tasks, headers=owner, json=body)).json()["code"] == 3002
-    assert (await client.get(tasks, headers=owner)).json()["data"]["total"] == 0
-    ref = await client.post(root + "/problems/references", headers=owner, json={"problem_id": pid})
-    assert ref.json()["code"] == 0
-    assert (await client.post(tasks, headers=owner, json=body)).json()["code"] == 0
+    result = await client.post(tasks, headers=owner, json=body)
+    assert result.json()["code"] == 0, result.text
+    assert (await client.get(tasks, headers=owner)).json()["data"]["total"] == 1
+    item = tasks + "/" + result.json()["data"]["id"] + "/problems/" + pid
+    assert (await client.get(item, headers=owner)).json()["code"] == 0
+    assert (await client.get(root + "/problems/" + pid, headers=owner)).json()["code"] == 3001

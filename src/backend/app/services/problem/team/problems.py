@@ -106,12 +106,24 @@ class TeamProblemCases(TeamScopedCases):
         page: int,
         page_size: int,
     ) -> tuple[list[TeamProblemSummary], int]:
-        """团队编排候选搜索：已发布且（本团队题目 ∪ 全站公开），标题模糊；仅团队管理可调。"""
+        """团队编排候选搜索：已发布且（全站公开 ∪ 有权使用的所属组织题目 ∪ 合法历史团队引用），标题模糊；仅团队管理可调。"""
         await self.require_manager(user, team_id)
         rows, total = await self.problem_repo.list_team_arrangeable_search(
-            team_id, keyword=keyword, page=page, page_size=page_size
+            team_id, viewer_id=user.id, keyword=keyword, page=page, page_size=page_size
         )
         return [TeamProblemSummary.model_validate(row) for row in rows], total
+
+    async def preview_arrangeable_problem(self, user: User, team_id: uuid.UUID, problem_id: uuid.UUID,
+                                         *, contest_id: uuid.UUID | None = None) -> ProblemDetail:
+        await self.require_manager(user, team_id)
+        rows = await self.problem_repo.list_team_arrangeable(team_id, [problem_id], viewer_id=user.id, contest_id=contest_id)
+        if not rows:
+            raise APIError(RESOURCE_NOT_FOUND, "题目不存在", 404)
+        return to_problem_detail(
+            await self.problems.get_detail(problem_id, user, grant=ProblemGrant(
+                user.id, problem_id, Action.VIEW, ProblemPolicy.distribution(rows[0].org_id is not None), team_id,
+            )), direct_editorial_only=True,
+        )
 
     async def list_referenceable_problems(
         self,

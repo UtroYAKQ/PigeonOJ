@@ -36,7 +36,7 @@ export default {
       orgDenied: '仅所属组织的管理员可以选用组织题单。',
       selectedSet: '已选「{name}」',
       noOrg: '当前团队未归属组织，请使用自主组题。',
-      manualHint: '可从团队题库和全站公开题目中选择，最多 200 题。',
+      manualHint: '最多选择 200 道题。',
       chooseProblems: '请至少添加一道题目',
       up: '上移',
       down: '下移',
@@ -261,7 +261,6 @@ export default {
     },
     invite: {
       title: '团队邀请',
-      badge: '团队邀请',
       subtitle: '邀请你加入团队',
       expires: '链接有效期至 {time}',
       apply: '申请加入',

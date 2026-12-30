@@ -165,7 +165,7 @@ const { dragIndex, overIndex, resetDrag, onDragStart, onDragOver, onDrop } = use
 
 function previewTarget(problemId: string) {
   return teamId.value
-    ? `/teams/${teamId.value}/problems/${problemId}`
+    ? { name: 'team-contest-arrange-preview', params: { teamId: teamId.value, cid: contestId.value, problemId } }
     : {
         name: 'admin-contest-arrange-preview',
         params: { cid: contestId.value, problemId },

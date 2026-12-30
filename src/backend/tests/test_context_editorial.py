@@ -186,7 +186,7 @@ async def _editorial_policy_probe(*, org_problem, referenced, registered, runnin
     pid, cid = uuid4(), uuid4()
     now = datetime.now(timezone.utc)
     problem = N(id=pid, owner_id=uuid4(), status="published", visibility="org_visible" if org_problem else "private",
-                org_id=uuid4() if org_problem else None, referenced=referenced)
+                org_id=uuid4() if org_problem else None, in_team_org=referenced)
     contest = N(id=cid, owner_id=uuid4(), contest_type="public", team_id=None, visibility="listed",
                 start_time=now-timedelta(hours=1), end_time=now+timedelta(hours=1) if running else now-timedelta(minutes=1))
     cases = ContestBase.__new__(ContestBase)

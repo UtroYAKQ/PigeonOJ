@@ -19,6 +19,7 @@ from app.models.problem import Problem
 from app.models.team import Team, TeamProblemRef
 from app.models.user import Role
 from app.repositories.role import RoleRepository
+from app.repositories.problem import team_org_problem
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ def practice_predicates(criteria: PracticeEligibilityFilter) -> PracticePredicat
     )
     # Same as ContestPolicy's ended VIEW_PROBLEMS decision with full access.
     # An invitation alone is insufficient. An organization problem also needs
-    # a valid same-organization team reference, already covered by referenced.
+    # a contest in the same active organization.
     registered = select(ContestRegistration.id).where(
         ContestRegistration.contest_id == Contest.id,
         ContestRegistration.user_id == visible.viewer_id,
@@ -79,12 +80,12 @@ def practice_predicates(criteria: PracticeEligibilityFilter) -> PracticePredicat
     ).correlate(Contest).exists()
     public_contest = Contest.contest_type == ContestType.PUBLIC
     team_contest = Contest.contest_type == ContestType.TEAM
-    contest_source = and_(
-        Problem.org_id.is_(None),
+    contest_source = (
         select(ContestProblem.problem_id)
         .join(Contest, Contest.id == ContestProblem.contest_id)
         .where(
             ContestProblem.problem_id == Problem.id,
+            or_(Problem.org_id.is_(None), and_(team_contest, team_org_problem(Contest.team_id, correlate=(Contest,)))),
             Contest.end_time <= criteria.now,
             or_(public_contest, and_(team_contest, contest_team_role)),
             or_(
@@ -93,7 +94,7 @@ def practice_predicates(criteria: PracticeEligibilityFilter) -> PracticePredicat
                 and_(team_contest, contest_team_manager),
             ),
         )
-        .correlate(Problem).exists(),
+        .correlate(Problem).exists()
     )
     return PracticePredicates(direct, and_(published, or_(direct, referenced, contest_source)))
 

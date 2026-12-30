@@ -61,6 +61,19 @@ describe('上下文关联导航', () => {
     }
   })
 
+  it('旧团队引用页转到题单，比赛编排预览走只读路由', () => {
+    const route = router.resolve('/teams/t/problems/new')
+    const redirect = route.matched.at(-1)?.redirect
+    expect(typeof redirect === 'function' && redirect(route, router.currentRoute.value)).toEqual({
+      name: 'team-detail', params: { id: 't' }, query: { tab: 'sets' },
+    })
+    const preview = router.resolve({
+      name: 'team-contest-arrange-preview', params: { teamId: 't', cid: 'c', problemId: 'p' },
+    })
+    expect(preview.fullPath).toBe('/teams/t/contests/c/edit/problems/p/preview')
+    expect(preview.meta.requiresAuth).toBe(true)
+  })
+
   it('后台比赛编排题目预览属于当前比赛，并保留管理门禁和编排返回目标', async () => {
     const arrangement = router.resolve('/admin/contests/c/edit/problems')
     expect(arrangement.name).toBe('admin-contest-edit-problems')
