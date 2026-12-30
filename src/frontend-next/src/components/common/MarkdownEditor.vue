@@ -11,6 +11,7 @@ import {
   Italic,
   Link as LinkIcon,
   List,
+  ListIndentIncrease,
   ListOrdered,
   Pencil,
   Quote,
@@ -23,6 +24,7 @@ import { Card } from '@/components/ui/card'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { uploadImage } from '@/api/files'
 import { message } from '@/utils/feedback'
+import { firstLineIndent } from '@/utils/markdownIndent'
 
 const props = withDefaults(
   defineProps<{
@@ -90,6 +92,42 @@ function prefixLines(prefix: string): void {
     .join('\n')
   const next = text.slice(0, lineStart) + nextBlock + text.slice(end)
   commit(next, lineStart, lineStart + nextBlock.length)
+}
+
+function indentParagraph(): void {
+  const el = textarea.value
+  if (!el || tab.value !== 'write') return
+  const edit = firstLineIndent(el.value, el.selectionStart, el.selectionEnd)
+  if (!edit) return
+  const direction = el.selectionDirection
+  const scrollTop = el.scrollTop
+  const next = el.value.slice(0, edit.from) + edit.replacement + el.value.slice(edit.to)
+  el.focus({ preventScroll: true })
+  el.setSelectionRange(edit.from, edit.to)
+  // A native text edit on the textarea keeps Ctrl+Z / Ctrl+Y functional.
+  // The existing input listener synchronizes v-model without replacing the field.
+  let inputFired = false
+  const markInput = () => { inputFired = true }
+  el.addEventListener('input', markInput)
+  try {
+    if (typeof document.execCommand === 'function') {
+      document.execCommand('insertText', false, edit.replacement)
+    }
+  } catch {
+    // A browser without the native editing command uses the fallback below.
+  } finally {
+    el.removeEventListener('input', markInput)
+  }
+  if (el.value !== next) {
+    el.value = next
+    emit('update:modelValue', next)
+  } else if (!inputFired) {
+    emit('update:modelValue', next)
+  }
+  void nextTick(() => {
+    el.setSelectionRange(edit.selectionStart, edit.selectionEnd, direction)
+    el.scrollTop = scrollTop
+  })
 }
 
 function insertImageMarkup(name: string, url: string): void {
@@ -184,6 +222,19 @@ function withSelectionLink(): void {
           @click="prefixLines('## ')"
         >
           <Heading2 class="size-3.5" />
+        </Button>
+      </TooltipHint>
+      <TooltipHint :text="t('editor.firstLineIndent')">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :aria-label="t('editor.firstLineIndent')"
+          :disabled="tab !== 'write'"
+          @mousedown.prevent
+          @click="indentParagraph"
+        >
+          <ListIndentIncrease class="size-3.5" />
         </Button>
       </TooltipHint>
       <TooltipHint :text="t('editor.quote')">

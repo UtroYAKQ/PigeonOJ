@@ -16,6 +16,7 @@ import {
 } from '@lucide/vue'
 
 import SimpleMarkdownView from '@/components/common/SimpleMarkdownView.vue'
+import { trimMarkdownSource } from '@/utils/markdownSource'
 import { TONE_SURFACE_CLASSES } from '@/components/common/tone'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -33,7 +34,7 @@ const appStore = useAppStore()
 const banners = computed<SiteBanner[]>(() =>
   (appStore.siteConfig.banners ?? []).filter((b) => !!b.image),
 )
-const announcement = computed(() => (appStore.siteConfig.announcement ?? '').trim())
+const announcement = computed(() => trimMarkdownSource(appStore.siteConfig.announcement ?? ''))
 
 /** 快捷入口按语义色区分，颜色仅承担识别作用 */
 const cards = [

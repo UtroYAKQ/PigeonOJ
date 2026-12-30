@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import PageActionLabel from '@/components/common/PageActionLabel.vue'
 import { Skeleton } from '@/components/ui/skeleton'
 import { message } from '@/utils/feedback'
+import { trimMarkdownSource } from '@/utils/markdownSource'
 import { useTeamAdminGate } from './useTeamAdminGate'
 
 const route = useRoute()
@@ -60,7 +61,7 @@ async function submit(): Promise<void> {
     const contest = await createTeamContest(teamId, {
       title: form.title.trim(),
       identifier_prompt: form.identifierPrompt,
-      description: form.description.trim() || undefined,
+      description: trimMarkdownSource(form.description) || undefined,
       rule_type: form.rule_type,
       visibility: form.visibility,
       start_time: new Date(form.start!).toISOString(),

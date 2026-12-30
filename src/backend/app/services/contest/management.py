@@ -1,6 +1,7 @@
 """比赛域管理：建赛 / 编辑 / 编排 / 团队比赛 / 赛时生命周期。"""
 from __future__ import annotations
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta
 from app.access import contest_phase
@@ -210,7 +211,9 @@ class ContestManagementCases:
         空字符串 = 清空公告（详情页公告条随之隐藏）。
         """
         contest = await self.require_manage(user, contest_id)
-        content = body.announcement.strip()
+        # Preserve intentional Markdown first-line ideographic spacing, while
+        # still trimming ordinary whitespace and treating blank content as empty.
+        content = re.sub(r"^[^\S\u3000]+", "", body.announcement.rstrip())
         contest.announcement = content or None
         contest.announcement_updated_at = _now()
         await self.db.flush()

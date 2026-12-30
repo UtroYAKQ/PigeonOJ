@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { useUserStore } from '@/stores/user'
 import { postPath, postFallback } from '@/router/contextNavigation'
 import { message } from '@/utils/feedback'
+import { trimMarkdownSource } from '@/utils/markdownSource'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,7 +35,7 @@ const form = reactive({
 })
 const baseline = ref<{ title: string; description: string } | null>(null)
 useNavigationCrumbTitle(() => baseline.value?.title)
-const unchanged = computed(() => baseline.value !== null && form.title.trim() === baseline.value.title && form.description.trim() === baseline.value.description)
+const unchanged = computed(() => baseline.value !== null && form.title.trim() === baseline.value.title && trimMarkdownSource(form.description) === baseline.value.description)
 
 async function loadExisting(): Promise<void> {
   if (!shareId) return
@@ -49,7 +50,7 @@ async function loadExisting(): Promise<void> {
     form.title = share.title
     form.description = share.description ?? ''
     removed.value = share.status === 'removed'
-    baseline.value = { title: form.title.trim(), description: form.description.trim() }
+    baseline.value = { title: form.title.trim(), description: trimMarkdownSource(form.description) }
     allowed.value = true
   } catch (error) {
     message.error(error instanceof Error ? error.message : t('common.loadFailed'))
@@ -77,7 +78,7 @@ async function submit(): Promise<void> {
   try {
     const payload = {
       title: form.title.trim(),
-      description: form.description.trim(),
+      description: trimMarkdownSource(form.description),
     }
     const share =
       isEdit.value && shareId

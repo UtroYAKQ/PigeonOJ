@@ -53,7 +53,7 @@ it('exposes a shared tooltip trigger for every toolbar icon in both modes', asyn
   try {
     app.mount(host)
     const buttons = [...host.querySelectorAll('button')]
-    expect(buttons).toHaveLength(12)
+    expect(buttons).toHaveLength(13)
     for (const button of buttons) {
       expect(button.hasAttribute('aria-label')).toBe(true)
       expect(button.getAttribute('data-state')).toBe('closed')
@@ -121,7 +121,7 @@ it('keeps fixed edit and preview content heights equal while retaining long cont
     expect(editor.style.height).toBe('420px')
     expect(editor.classList.contains('resize-none')).toBe(true)
     expect(editor.classList.contains('overflow-y-auto')).toBe(true)
-    const toggle = host.querySelectorAll('button')[11]!
+    const toggle = [...host.querySelectorAll('button')].at(-1)!
     toggle.click()
     await nextTick()
     const preview = host.querySelector('.markdown')?.parentElement
@@ -157,12 +157,54 @@ it.each([
     expect(editor.style.minHeight).toBe(options.expectedMin)
     expect(editor.classList.contains('resize-y')).toBe(!options.fill)
     expect(editor.classList.contains('flex-1')).toBe(options.fill)
-    host.querySelectorAll('button')[11]!.click()
+    const toggle = [...host.querySelectorAll('button')].at(-1)!
+    toggle.click()
     await nextTick()
     const preview = host.querySelector('.markdown')?.parentElement
     expect(preview?.style.height).toBe('')
     expect(preview?.style.minHeight).toBe(options.expectedMin)
     expect(preview?.classList.contains('flex-1')).toBe(options.fill)
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+
+it('indents the paragraph from the toolbar, preserves selection, and renders it without a code block', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const content = ref('first paragraph\n\n    indented code')
+  const app = createApp({
+    render: () => h(MarkdownEditor, {
+      modelValue: content.value,
+      'onUpdate:modelValue': (value: string) => { content.value = value },
+    }),
+  }).use(i18n)
+  app.mount(host)
+  try {
+    const textarea = host.querySelector('textarea')!
+    const button = [...host.querySelectorAll('button')].find((item) =>
+      ['First-line indent', '首行缩进'].includes(item.getAttribute('aria-label') ?? ''),
+    )!
+    textarea.setSelectionRange(6, 15)
+    button.click()
+    await nextTick()
+    expect(content.value).toBe('\u3000\u3000first paragraph\n\n    indented code')
+    expect(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)).toBe('paragraph')
+    button.click()
+    await nextTick()
+    expect(content.value).toBe('\u3000\u3000first paragraph\n\n    indented code')
+    textarea.setSelectionRange(content.value.length, content.value.length)
+    button.click()
+    await nextTick()
+    expect(content.value).toBe('\u3000\u3000first paragraph\n\n    indented code')
+    const toggle = [...host.querySelectorAll('button')].at(-1)!
+    toggle.click()
+    await nextTick()
+    expect(button.disabled).toBe(true)
+    expect(host.querySelector('.markdown p')?.textContent).toBe('\u3000\u3000first paragraph')
+    expect(host.querySelectorAll('.markdown pre')).toHaveLength(1)
   } finally {
     app.unmount()
     host.remove()

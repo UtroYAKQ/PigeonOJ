@@ -27,6 +27,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { message } from '@/utils/feedback'
+import { trimMarkdownSource } from '@/utils/markdownSource'
 import type { PageResult, ProblemSummary } from '@/types'
 import { getOrg } from '@/api/orgs'
 import { ApiError } from '@/api/http'
@@ -127,11 +128,11 @@ async function submitCreate(): Promise<void> {
     const created = orgId.value
       ? await createOrgProblemSet(orgId.value, {
           title: form.title.trim(),
-          description: form.description.trim() || undefined,
+          description: trimMarkdownSource(form.description) || undefined,
         })
       : await createTeamProblemSet(teamId.value, {
           title: form.title.trim(),
-          description: form.description.trim() || undefined,
+          description: trimMarkdownSource(form.description) || undefined,
         })
     if (chosen.value.length) {
       const body = {

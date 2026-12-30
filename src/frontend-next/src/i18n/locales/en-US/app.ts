@@ -38,6 +38,7 @@ export default {
     italic: 'Italic',
     heading: 'Heading',
     quote: 'Quote',
+    firstLineIndent: 'First-line indent',
     unorderedList: 'Bullet list',
     orderedList: 'Numbered list',
     inlineCode: 'Inline code',

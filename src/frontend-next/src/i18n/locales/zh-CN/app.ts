@@ -38,6 +38,7 @@ export default {
     italic: '斜体',
     heading: '标题',
     quote: '引用',
+    firstLineIndent: '首行缩进',
     unorderedList: '无序列表',
     orderedList: '有序列表',
     inlineCode: '行内代码',

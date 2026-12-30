@@ -1204,9 +1204,29 @@ async def test_announcement_roundtrip(admin_headers, client: httpx.AsyncClient, 
     assert detail["announcement"] == "注意：B 题数据已修正"
     assert detail["announcement_updated_at"] is not None
 
+    # The editor's full-width first-line spaces must survive persistence.
+    indented = "\u3000\u3000Indented paragraph"
+    resp = await client.put(
+        f"/api/v1/contests/{cid}/announcement",
+        json={"announcement": " \n" + indented + " \n"},
+        headers=manager,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    detail = (await client.get(f"/api/v1/contests/{cid}")).json()["data"]
+    assert detail["announcement"] == indented
+
+    resp = await client.put(
+        f"/api/v1/contests/{cid}/announcement",
+        json={"announcement": " \n ordinary \n"},
+        headers=manager,
+    )
+    assert resp.json()["code"] == 0, resp.text
+    detail = (await client.get(f"/api/v1/contests/{cid}")).json()["data"]
+    assert detail["announcement"] == "ordinary"
+
     # 置空 = 清除
     resp = await client.put(
-        f"/api/v1/contests/{cid}/announcement", json={"announcement": ""}, headers=manager
+        f"/api/v1/contests/{cid}/announcement", json={"announcement": "\u3000 \n\u3000"}, headers=manager
     )
     assert resp.json()["code"] == 0
     detail = (await client.get(f"/api/v1/contests/{cid}")).json()["data"]

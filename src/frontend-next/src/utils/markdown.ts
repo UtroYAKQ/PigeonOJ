@@ -289,6 +289,15 @@ sanitizeRawStylePlugin(statementMd)
 installImageRule(md)
 installImageRule(statementMd)
 
+
+// Use the HTML-aware parser conservatively even for plain Markdown: the
+// editor action must not turn a raw HTML block or other block structure into text.
+export function markdownParagraphLines(source: string): Array<[number, number]> {
+  return statementMd.parse(source, formulaEnv()).flatMap((token) =>
+    token.type === 'paragraph_open' && token.level === 0 && token.map ? [token.map] : [],
+  )
+}
+
 // Strip dangerous CSS declarations from every inline style; KaTeX layout survives.
 DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
   if (data.attrName === 'style') {
