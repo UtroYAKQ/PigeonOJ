@@ -34,6 +34,12 @@ export default {
     hidePassword: 'Hide password',
   },
   editor: {
+    codeLanguage: 'Code language',
+    table: 'Table',
+    linkUrl: 'Link URL',
+    visualEdit: 'Visual editing',
+    sourceEdit: 'Markdown source',
+    visualUnavailable: 'Edit this content in source mode to preserve its format',
     bold: 'Bold',
     italic: 'Italic',
     heading: 'Heading',

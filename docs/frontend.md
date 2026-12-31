@@ -179,7 +179,7 @@ Vue 3 · Vue Router 4 · Pinia · **shadcn-vue**（reka-ui 无头组件）· Tai
 
 - 渲染统一 `MarkdownView`（默认 markdown-it `html:false`；题面 / 官方题解等受管内容通过 `enable-html` 开启 HTML，仍经 DOMPurify 严格白名单 + KaTeX）
 - LibreOJ FPS 的预渲染旧版 KaTeX HTML 会由 `upgradeLegacyKatex()` 优先抽取 LaTeX 源并用当前 KaTeX 重新渲染；无法抽取时回退到 `scriptstyle` / `baseline-fix` 兼容 CSS，再经 DOMPurify inline-style 过滤
-- 编辑统一 `MarkdownEditor`（textarea + 工具栏 + 写 / 预览切换 + 粘贴 / 选择图片上传）；存储为 Markdown + sanitized HTML 子集；首行缩进按钮向普通段落添加两个全角空格 U+3000，重复操作不叠加，不修改代码块、列表、引用和数学块，保存时保留有效缩进
+- 编辑统一 `MarkdownEditor`（Tiptap 可视化编辑、Markdown 源码与最终预览三种视图）；正文存储仍为 Markdown + sanitized HTML 子集，展示继续使用 MarkdownView 原渲染器。支持 KaTeX 行内 / 块级公式、带语言的代码块（共享 Highlight.js）、表格、图片节点，图片粘贴 / 选择仍经已有上传接口。切换视图不改写未编辑源码；含原生 HTML、引用定义或无法无损渲染往返的内容自动保留源码编辑，避免结构丢失。首行缩进向普通段落（包括空段落）添加两个全角空格 U+3000，重复操作不叠加，不修改代码块、列表、引用和数学块，保存时保留有效缩进
 - 比赛基本信息的比赛说明编辑器固定内容区高度为 320px（编辑与预览等高，长内容内部滚动）；比赛公告的桌面卡片与移动全屏弹窗沿用填满剩余空间模式，切换预览不改变高度。
 - 评论输入用 Tiptap 所见即所得（`@tiptap/vue-3` + `tiptap-markdown`）：图片内联在文字流，提交仍输出 Markdown；展示统一 `renderCommentMarkdown`（图片仅允许站内 `/api/v1/files/`，外部图床退回 alt）
 - 插图：`POST /files/upload/image`（登录用户，≤5MB）；Markdown 正文和编辑器预览共用图片显示约束，宽高最多 400px、宽度不超过内容区，保持比例且不放大小图；不修改原始图片文件

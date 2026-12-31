@@ -34,6 +34,12 @@ export default {
     hidePassword: '隐藏密码',
   },
   editor: {
+    codeLanguage: '代码语言',
+    table: '表格',
+    linkUrl: '链接地址',
+    visualEdit: '可视化编辑',
+    sourceEdit: 'Markdown 源码',
+    visualUnavailable: '为保留原有格式，请在源码模式编辑此内容',
     bold: '加粗',
     italic: '斜体',
     heading: '标题',

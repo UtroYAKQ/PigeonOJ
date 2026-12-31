@@ -10,6 +10,14 @@ vi.mock('@/utils/feedback', () => ({
   message: { loading: () => ({ destroy: vi.fn() }), error: vi.fn() },
 }))
 
+async function sourceMode(host: HTMLElement) {
+  const button = [...host.querySelectorAll('button')].find((item) =>
+    ['Markdown 源码', 'Markdown source'].includes(item.getAttribute('aria-label') ?? ''),
+  )
+  button?.click()
+  await nextTick()
+}
+
 describe('MarkdownEditor', () => {
   it('does not submit a surrounding form when editing or toggling preview', () => {
     const onSubmit = vi.fn()
@@ -52,8 +60,9 @@ it('exposes a shared tooltip trigger for every toolbar icon in both modes', asyn
   app.use(i18n)
   try {
     app.mount(host)
+    await sourceMode(host)
     const buttons = [...host.querySelectorAll('button')]
-    expect(buttons).toHaveLength(13)
+    expect(buttons).toHaveLength(15)
     for (const button of buttons) {
       expect(button.hasAttribute('aria-label')).toBe(true)
       expect(button.getAttribute('data-state')).toBe('closed')
@@ -93,6 +102,7 @@ it('inserts an uploaded image exactly once, without a stray filename', async () 
   try {
     vi.mocked(uploadImage).mockResolvedValue({ url: '/api/v1/files/demo.png' } as Awaited<ReturnType<typeof uploadImage>>)
     app.mount(host)
+    await sourceMode(host)
     const textarea = host.querySelector('textarea')!
     textarea.setSelectionRange(7, 7)
     const input = host.querySelector<HTMLInputElement>('input[type=file]')!
@@ -117,6 +127,7 @@ it('keeps fixed edit and preview content heights equal while retaining long cont
   }).use(i18n)
   app.mount(host)
   try {
+    await sourceMode(host)
     const editor = host.querySelector('textarea')!
     expect(editor.style.height).toBe('420px')
     expect(editor.classList.contains('resize-none')).toBe(true)
@@ -152,6 +163,7 @@ it.each([
   }).use(i18n)
   app.mount(host)
   try {
+    await sourceMode(host)
     const editor = host.querySelector('textarea')!
     expect(editor.style.height).toBe('')
     expect(editor.style.minHeight).toBe(options.expectedMin)
@@ -183,6 +195,7 @@ it('indents the paragraph from the toolbar, preserves selection, and renders it 
   }).use(i18n)
   app.mount(host)
   try {
+    await sourceMode(host)
     const textarea = host.querySelector('textarea')!
     const button = [...host.querySelectorAll('button')].find((item) =>
       ['First-line indent', '首行缩进'].includes(item.getAttribute('aria-label') ?? ''),
@@ -205,6 +218,60 @@ it('indents the paragraph from the toolbar, preserves selection, and renders it 
     expect(button.disabled).toBe(true)
     expect(host.querySelector('.markdown p')?.textContent).toBe('\u3000\u3000first paragraph')
     expect(host.querySelectorAll('.markdown pre')).toHaveLength(1)
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('defaults to a Tiptap visual document, preserving Markdown and the shared preview until edits', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const original = '# 标题\n\n公式 $x^2$。\n\n```cpp\nint x = 1;\n```'
+  const content = ref(original)
+  const app = createApp({ render: () => h(MarkdownEditor, {
+    modelValue: content.value, 'onUpdate:modelValue': (value: string) => { content.value = value },
+  }) }).use(i18n)
+  app.mount(host)
+  try {
+    await nextTick()
+    await vi.waitFor(() => expect(host.querySelector('.tiptap h1')?.textContent).toBe('标题'))
+    expect(host.querySelector('.tiptap .katex')).toBeTruthy()
+    expect(host.querySelector('.tiptap pre code')?.textContent).toBe('int x = 1;')
+    expect(content.value).toBe(original)
+    await sourceMode(host)
+    expect(host.querySelector('textarea')?.value).toBe(original)
+    const visual = [...host.querySelectorAll('button')].find((b) =>
+      ['可视化编辑','Visual editing'].includes(b.getAttribute('aria-label') ?? ''))!
+    visual.click()
+    await nextTick()
+    await vi.waitFor(() => expect(host.querySelector('.tiptap h1')).toBeTruthy())
+    expect(content.value).toBe(original)
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('does not rewrite raw HTML or switch an unsafe historical document into visual mode', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const source = '<div style="display:none">保留原文</div>\n\n普通内容'
+  const emit = vi.fn()
+  const app = createApp({ render: () => h(MarkdownEditor, {
+    modelValue: source, enableHtml: true, 'onUpdate:modelValue': emit,
+  }) }).use(i18n)
+  app.mount(host)
+  try {
+    await nextTick()
+    expect(host.querySelector('.tiptap')).toBeNull()
+    expect(host.querySelector('textarea')?.value).toBe(source)
+    const visual = [...host.querySelectorAll('button')].find((b) =>
+      ['可视化编辑','Visual editing'].includes(b.getAttribute('aria-label') ?? ''))!
+    visual.click()
+    await nextTick()
+    expect(host.querySelector('.tiptap')).toBeNull()
+    expect(emit).not.toHaveBeenCalled()
   } finally {
     app.unmount()
     host.remove()
