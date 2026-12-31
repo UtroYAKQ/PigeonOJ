@@ -258,6 +258,7 @@ function problemHref(item: ProblemSetItem): string | undefined {
       <TabsContent value="problems" class="flex min-h-0 flex-col pb-1">
         <ProblemSetProblemsTable
           :items="detail.items"
+          :show-team-stats="isTeamSet"
           :total="totalCount"
           :page="problemPage"
           :page-size="problemPageSize"

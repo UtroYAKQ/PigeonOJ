@@ -1,11 +1,11 @@
 # PigeonOJ 项目指南
 
-本仓库所有 AI 工具的统·一入口。`docs/` 下的文档是产品契约，代码、测试与文档保持同步。
+本仓库开发与维护的统一入口。`docs/` 下的文档是产品契约，代码、测试与文档保持同步。
 
 ## 必读顺序
 
 1. `README.md` — 项目定位与快速开始
-2. `docs/architecture.md` — 技术栈、分层架构、编码规范、**安全与权限**、AI 协作工作流
+2. `docs/architecture.md` — 技术栈、分层架构、编码规范、**安全与权限**、开发协作工作流
 3. `docs/contracts.md` — 数据模型、API 契约、错误码（含跨域的所有权 / 可见性 / 编排规则）
 4. `docs/operations.md` — 运行、测试、部署、Redis/调度/存储约定、判题节点部署
 5. `docs/frontend.md` — 前端设计系统（改前端时必读）
@@ -29,7 +29,7 @@
 - 不在代码中硬编码密钥、token、密码或环境 URL
 - API 统一信封 `{ code, message, data }`，`code=0` 表示成功（见 `contracts.md` §1.1）
 - 越权规则、沙箱规则、凭证规则见 `architecture.md` §5
-- 代码执行仅在 isolate 沙箱进行；AI 修改代码必须用户确认后应用
+- 用户代码执行仅在 isolate 沙箱进行；不得未经用户确认覆盖其代码
 
 ## 验证
 
@@ -39,4 +39,4 @@
 
 ## 领域约定
 
-PigeonOJ 是 OJ 平台，判题采用「后端 gRPC 网关 + 判题节点容器内 isolate 执行」架构，后端进程不执行用户代码；首批支持 Python 3.12、C++17、Java 21；AI 能力暂缓实现。
+PigeonOJ 是 OJ 平台，判题采用「后端 gRPC 网关 + 判题节点容器内 isolate 执行」架构，后端进程不执行用户代码；支持 C++17、Python 3.12、Java 21、PHP 8.3 和 SQLite。

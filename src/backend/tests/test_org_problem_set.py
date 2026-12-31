@@ -233,6 +233,7 @@ async def test_org_problem_set_content_scope_and_permissions(
         site_problem,
     ]
     assert detail["items"][0]["org_id"] == org_id
+    assert all(item["submission_count"] is None and item["accepted_count"] is None for item in detail["items"])
 
     outsider_headers = await _login_headers(client, "org-set-outsider@pigeonoj.dev")
     outsider = await client.get(

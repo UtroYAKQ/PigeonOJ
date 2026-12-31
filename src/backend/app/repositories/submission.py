@@ -46,6 +46,20 @@ def learning_history(user_id: uuid.UUID):
     )
 
 
+def team_set_practice_scope(
+    team_id: uuid.UUID, problem_ids: list[uuid.UUID], user_ids: list[uuid.UUID],
+):
+    """统一团队题单的提交列表、榜单和次数统计口径。"""
+    return (
+        Submission.problem_id.in_(problem_ids),
+        Submission.user_id.in_(user_ids),
+        Submission.context_type == SubmissionContextType.TEAM,
+        Submission.context_team_id == team_id,
+        Submission.submit_type == SubmitType.PRACTICE,
+        Submission.contest_id.is_(None),
+    )
+
+
 class SubmissionRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -201,14 +215,7 @@ class SubmissionRepository:
         """
         if not problem_ids or not user_ids:
             return [], 0
-        conditions: list = [
-            Submission.problem_id.in_(problem_ids),
-            Submission.user_id.in_(user_ids),
-            Submission.context_type == SubmissionContextType.TEAM,
-            Submission.context_team_id == team_id,
-            Submission.submit_type == SubmitType.PRACTICE,
-            Submission.contest_id.is_(None),
-        ]
+        conditions = list(team_set_practice_scope(team_id, problem_ids, user_ids))
         if problem_id:
             conditions.append(Submission.problem_id == problem_id)
         if status:
@@ -261,14 +268,7 @@ class SubmissionRepository:
                     Submission.problem_id,
                     func.max(Submission.score).label("score"),
                 )
-                .where(
-                    Submission.user_id.in_(user_ids),
-                    Submission.problem_id.in_(problem_ids),
-                    Submission.context_type == SubmissionContextType.TEAM,
-                    Submission.context_team_id == team_id,
-                    Submission.submit_type == SubmitType.PRACTICE,
-                    Submission.contest_id.is_(None),
-                )
+                .where(*team_set_practice_scope(team_id, problem_ids, user_ids))
                 .group_by(Submission.user_id, Submission.problem_id)
             )
         ).all()
@@ -276,6 +276,29 @@ class SubmissionRepository:
             (user_id, problem_id): int(score or 0)
             for user_id, problem_id, score in rows
         }
+
+    async def team_set_problem_counts(
+        self,
+        *,
+        team_id: uuid.UUID,
+        problem_ids: list[uuid.UUID],
+        user_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, tuple[int, int]]:
+        """按当前页题目聚合提交次数和 AC 次数（不按用户去重）。"""
+        if not problem_ids or not user_ids:
+            return {}
+        rows = (
+            await self.db.execute(
+                select(
+                    Submission.problem_id,
+                    func.count(),
+                    func.count().filter(Submission.status == SubmissionStatus.ACCEPTED),
+                )
+                .where(*team_set_practice_scope(team_id, problem_ids, user_ids))
+                .group_by(Submission.problem_id)
+            )
+        ).all()
+        return {problem_id: (int(total), int(accepted)) for problem_id, total, accepted in rows}
 
     @staticmethod
     def _problem_management_scope(access: ManagementSubmissionFilter):

@@ -41,3 +41,35 @@ it('keeps archived items visible but only opens an authorized row', () => {
     app.unmount()
   }
 })
+
+
+it('shows centered team attempt counts, distinguishes zero from missing and preserves authorization', () => {
+  const host = document.createElement('div')
+  const rows = [
+    { problem_id: 'a', title: 'A', sort_order: 0, accepted_count: 2, submission_count: 5 },
+    { problem_id: 'b', title: 'B', sort_order: 1, accepted_count: 0, submission_count: 0 },
+    { problem_id: 'c', title: 'C', sort_order: 2 },
+    { problem_id: 'd', title: 'D', sort_order: 3, can_open: false, accepted_count: 4, submission_count: 8 },
+  ]
+  for (const showTeamStats of [true, false]) {
+    const app = createApp({ render: () => h(ProblemSetProblemsTable, {
+      items: rows, total: rows.length, showTeamStats, problemHref: () => undefined,
+    }) }).use(i18n)
+    app.mount(host)
+    try {
+      const headers = [...host.querySelectorAll('th')]
+      const index = headers.findIndex((el) => /^(通过次数 \/ 提交次数|Accepted \/ Submissions)$/.test(el.textContent?.trim() ?? ''))
+      if (showTeamStats) {
+        expect(index).toBeGreaterThan(0)
+        expect(headers[index]?.classList).toContain('text-center')
+        const cells = [...host.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[index])
+        expect(cells.map((cell) => cell?.textContent?.trim())).toEqual(['2/5', '0/0', '--', '--'])
+        expect(cells.every((cell) => cell?.classList.contains('text-center'))).toBe(true)
+      } else {
+        expect(index).toBe(-1)
+      }
+    } finally {
+      app.unmount()
+    }
+  }
+})

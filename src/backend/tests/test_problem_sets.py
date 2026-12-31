@@ -170,10 +170,12 @@ async def test_detail_items_limits_and_solve_status(
     assert items[p3]["solved"] is None
     assert items[p1]["time_limit_ms"] > 0
     assert items[p1]["memory_limit_mb"] > 0
+    assert all(item["submission_count"] is None and item["accepted_count"] is None for item in items.values())
 
     # 匿名：solved 恒 null
     resp = await client.get(f"/api/v1/problem-sets/{sid}")
     assert all(i["solved"] is None for i in resp.json()["data"]["items"])
+    assert all(i["submission_count"] is None and i["accepted_count"] is None for i in resp.json()["data"]["items"])
 
 
 async def test_detail_items_pagination(

@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import type { VNodeChild } from 'vue'
+import { tableLayout } from '@/components/common/table-layout'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-router', () => ({
@@ -44,7 +45,7 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
     default: {
       props: ['columns', 'data', 'rowHref'],
       setup(props: {
-        columns: Array<{ title: string; cell?: (row: unknown, index: number) => VNodeChild }>
+        columns: Array<{ key: string; title: string; width?: string; minWidth?: number; maxWidth?: number; cell?: (row: unknown, index: number) => VNodeChild }>
         data: unknown[]
         rowHref: (row: unknown) => string
       }) {
@@ -53,7 +54,7 @@ vi.mock('@/components/common/PaginatedTable.vue', async () => {
             h(
               'div',
               { class: 'headers' },
-              props.columns.map((column) => h('span', { class: 'header' }, column.title)),
+              props.columns.map((column, index) => h('span', { class: 'header', 'data-width': tableLayout(props.columns.map(({ key, width, minWidth, maxWidth }) => ({ key, width, minWidth, maxWidth }))).widths[index] }, column.title)),
             ),
             h(
               'div',
@@ -117,6 +118,8 @@ describe('ProblemListView', () => {
     )
 
     expect(headers).toContain('action.status')
+    const tagHeader = [...host.querySelectorAll('.header')].find((node) => node.textContent === 'problems.list.tags')
+    expect(tagHeader?.getAttribute('data-width')).toMatch(/^min\(560px, .*100cqi/)
     expect(labels).toContain('problems.list.solveSolved')
     expect(labels).toContain('problems.list.solveAttempted')
     expect(labels).toContain('problems.list.solveNever')

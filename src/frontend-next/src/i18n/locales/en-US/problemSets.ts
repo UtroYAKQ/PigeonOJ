@@ -72,6 +72,7 @@
       pickProblem: 'Search problems',
       add: 'Add',
       remove: 'Remove',
+      teamStats: 'Accepted / Submissions',
       orderLabel: 'Order',
       difficulty: 'Difficulty',
       noResult: 'No matching problems',

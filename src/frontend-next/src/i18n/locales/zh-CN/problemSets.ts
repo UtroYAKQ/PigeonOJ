@@ -68,6 +68,7 @@
       pickProblem: '搜索题库题目',
       add: '添加',
       remove: '移除',
+      teamStats: '通过次数 / 提交次数',
       orderLabel: '顺序',
       difficulty: '难度',
       noResult: '没有匹配的题目',

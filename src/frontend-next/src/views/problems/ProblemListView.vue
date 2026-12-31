@@ -172,7 +172,7 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
     },
     {
       key: 'title',
-      minWidth: 264,
+      minWidth: 300,
       title: t('problems.list.name'),
       cell: (row) => row.title,
       cellClass: 'font-medium text-[13.5px] whitespace-normal break-words',
@@ -182,7 +182,8 @@ const columns = computed<AppTableColumn<ProblemSummary>[]>(() => {
   if (showTags.value) {
     list.push({
       key: 'tags',
-      width: '176px',
+      minWidth: 260,
+      maxWidth: 560,
       title: t('problems.list.tags'),
       cell: (row) => {
         const items = row.tags ?? []

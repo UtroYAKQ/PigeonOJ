@@ -331,6 +331,21 @@ watch(
             <Search class="size-3.5" />
           </button>
 
+          <TooltipHint v-if="!isAdminArea" text="GitHub" side="bottom">
+            <Button
+              as="a"
+              href="https://github.com/UtroYAKQ/PigeonOJ"
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="GitHub"
+            >
+              <svg viewBox="0 0 16 16" fill="currentColor" class="size-4" aria-hidden="true">
+                <path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.16-.89-1.16-.73-.5.06-.49.06-.49.81.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.58.82-2.14-.08-.2-.36-1.01.08-2.11 0 0 .67-.21 2.2.82A7.6 7.6 0 0 1 8 3.91c.68 0 1.36.09 2 .27 1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.91.08 2.11.51.56.82 1.27.82 2.14 0 3.07-1.87 3.74-3.65 3.94.29.25.54.73.54 1.48l-.01 2.18c0 .21.15.46.55.38A8 8 0 0 0 8 0Z" />
+              </svg>
+            </Button>
+          </TooltipHint>
           <LocaleMenu />
           <ThemeToggle />
           <InboxLink v-if="userStore.user" :key="userStore.user.id" />

@@ -152,8 +152,8 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 资源 | 归属 | 管理权判定 |
 | --- | --- | --- |
 | 全站题目 / 题单 / 比赛 | `org_id` 为空 | `admin` 管全站；其余用户仅管**本人创建**（`owner_id`） |
-| 组织题库题目 | `org_id` 非空 | 组织成员**全员读写**（含他人题与全组织草稿）；`owner_id` 仅为署名、无权限语义；非组织成员（含团队成员 / 团队管理者）不可见、不可引用；站点 admin 全权 |
-| 团队题库（引用） | `team_problem_refs`（team_id × problem_id） | 团队角色判定（team_creator ⊇ team_admin）；团队题库=引用全站 / 组织真实题，**引用即授权**成员作答（不复制题目、无独立团队题） |
+| 组织题库题目 | `org_id` 非空 | 组织成员**全员读写**（含他人题与全组织草稿）；`owner_id` 仅为署名、无权限语义；非组织成员（含团队成员 / 团队管理者）不能从组织题库裸路径访问或新增组织题引用，但可通过已授权容器访问；站点 admin 具组织管理权 |
+| 团队题目引用（兼容） | `team_problem_refs`（team_id × problem_id） | 团队角色判定（team_creator ⊇ team_admin）；有效引用授权成员经团队上下文作答，不复制题目。团队题单 / 作业 / 比赛直接编排不新增团队引用 |
 
 - 全站内容创建入口仅 `admin`（`tutor` 已下线，公开内容收归 admin）
 - 一个用户的**全局角色恰好一个**（`admin` / `user` 互斥）
@@ -173,7 +173,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 组织题 | 非空 | `org_visible` | 否（封闭上下文） |
 
 - `status` 表达生命周期（`draft` / `published` / `archived`），`visibility` 表达开放范围；草稿仅管理者可见（组织题草稿对全组织可见可编辑，无个人私稿）
-- 题目仅**全站 / 组织**两种，无团队题；团队题库不产生独立题目，仅以 `team_problem_refs` 引用真实题（引用即授权，团队侧只读、题面编辑走题库管理）
+- 题目仅**全站 / 组织**两种，无独立团队题。保留 `team_problem_refs` 中的有效引用（引用即授权，团队侧只读）；团队题单 / 作业 / 比赛可直接使用授权候选，不创建团队范围的隐式授权。题面编辑走题库管理
 - 跨可见性分支切换（public ↔ private）以外的改动返回 `1001`
 - 题目被题单 / 比赛引用时不物理删除，下线走 `archived`
 
@@ -184,12 +184,12 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | 容器 | 候选集 |
 | --- | --- |
 | 全站比赛 | 已发布的全站公开题和私有题，不限创建者，排除组织题。编入比赛不改变题库可见性 |
-| 全站题单 | 已发布 ∧ 全站公开；**一律排除**团队题与组织题（admin 亦然） |
-| 团队题单 / 作业 / 团队比赛 | 已发布 ∧（全站公开 ∪ 合法历史团队引用 ∪ 所属组织中操作者有权使用的题目）；同组织无需预先引用，不创建团队范围的隐式授权 |
+| 全站题单 | 已发布 ∧ 全站公开；**一律排除**组织题（admin 亦然） |
+| 团队题单 / 作业 / 团队比赛 | 已发布 ∧（全站公开 ∪ 合法历史团队引用 ∪ 所属组织中操作者有权使用的题目）；组织题必须属于团队的启用组织且为 org_visible；对未获有效团队引用的新选组织题，操作者须为有效组织成员或站点 admin（另须团队管理权限）。直接编排无需预先引用，不创建团队范围的隐式授权 |
 | 预设题单 | 已发布 ∧（本组织组织题 ∪ 全站公开）；**一律排除**他组织题与私有全站题（admin 亦然） |
 | 组织题库内 | 不设比赛；预设题单见 §8 |
 
-- 编排保存与编排搜索端点按同一规则校验
+- 新增编排和候选搜索按同一授权来源池校验。团队题单和比赛保存已有编排时，允许管理者保留或调序本容器内仍属有效所属组织的已发布题目；不因此获得该组织其他题目的发现权限或将已有题目编入其他容器。候选的 `org_only=true` 仅在授权范围内筛选本组织题，先过滤再计数分页（默认 false）。
 - 私有题编入题单 / 比赛即视为经该上下文分发：**引用上下文内**（详情 / 交题）放行，**题库裸路径**仍按可见性门控
 
 ### 3.4 上下文隔离（限界上下文）
@@ -435,13 +435,13 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | creator_id | UUID | NOT NULL, FK → users.id | 自动成为 team_creator |
 | status | VARCHAR(16) | NOT NULL DEFAULT 'active' | `active` / `disbanded` |
 | visibility | VARCHAR(16) | NOT NULL DEFAULT 'private' | `public`（团队中心可见、可直接申请）/ `private`（仅凭邀请链接申请） |
-| org_id | UUID | NULL, FK → organizations.id | 新建必填；存量可空，由 admin 指派后方可引用组织题库 |
+| org_id | UUID | NULL, FK → organizations.id | 新建必填；存量可空，由 admin 指派后方可使用所属组织题目 |
 | disbanded_at | TIMESTAMPTZ | NULL | |
 | created_at / updated_at | TIMESTAMPTZ | NOT NULL DEFAULT now() | |
 
 索引：INDEX(`creator_id`)、INDEX(`status`)、INDEX(`visibility`, `status`)
 
-> 团队列表 / 摘要响应额外带 `member_count` 与 `my_role`（非成员视图为 null）。
+> 团队列表 / 摘要及详情中的 `member_count`、`my_role` 表示成员数及本人角色（非成员角色为 null）；`pending_application_count` 仅向当前在册团队创建者与管理员返回真实待审数，其余为 0，通知已读不改变申请状态（信箱契约）。
 
 ### 6.2 `team_members` / `team_member_applications`
 
@@ -459,11 +459,11 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 团队空间用**独立端点**（`/teams/{team_id}/...`），与公开上下文互相隔离。
 
-- **团队题库 = 引用真实题**：`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 本组织组织题库 ∪ 全站公开已发布；**引用人必须同时是本组织成员**（团队管理者非组织成员不可引用，引用候选也不返回组织题）。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
-- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情页另设**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）：二者同口径 = 题单内题目 × 当前在册成员 × 本团队来源的练习提交，排除比赛、作业与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
-- **组织模板导入**：`POST /teams/{tid}/problem-sets/import`（团队管理者 + 来源组织管理员双门）；目标团队必须归属来源组织（跨组织不互通）；同团队同来源题单只导入一次（3003）；导入为**快照复制**（组织题先引用进团队 `team_problem_refs`，再生成团队题单条目），团队题单落 `source_org_id` / `source_set_id` 并在列表 / 详情标注来源组织。源题单须 active，题目须全部仍可引用，否则整体回退（1001）不落任何团队题单。
+- **历史团队题目引用与兼容接口**：前台不再提供独立团队题库列表和引用页；已有引用仍可使用，相关后端接口保留。`POST /teams/{team_id}/problems/references` 在 `team_problem_refs` 落 `(team_id, problem_id)` 引用关系，**不复制**题面 / 测试点 / 标签；题目本身仍是全站 / 组织真实题（团队不产生独立题目）。来源池 = 有权使用的本组织题 ∪ 全站公开题，均须已发布；新增组织题引用须具有效组织成员权限（站点 admin 同权），团队角色本身不授予组织题的新增引用资格。同一团队同源唯一（重复 3003）。**引用即授权**：团队成员可经团队上下文读题 / 交题 / 自测（绕过组织题的组织成员校验）；题面编辑走题库管理。团队统计（团队 × 成员 × 题）独立累计于 `team_user_problem_stats`。**批量引用**：`POST /teams/{team_id}/problems/references/batch`（一次 1~50 题；逐题校验、部分成功照常落库，失败项逐题随响应返回，批内重复 id 去重）
+- **团队题单**：团队管理者直接创建，恒 `team_visible`（无可见性入参）；编排候选见 §3.3。详情的当前页可访问题目额外返回 `submission_count`（提交次数）、`accepted_count`（AC 次数，同一用户重复通过不去重），无符合记录时返回 0/0、不可访问的历史题返回 null/null。全站及组织题单这两个字段为 null，不执行团队统计。**排行榜**（团队成员可见）与**提交记录**（仅团队管理者可见）共用上述次数统计口径，三者均限定为：题单内题目 × 当前在册成员 × 本团队来源的练习提交，排除比赛、作业与验题提交；排行榜按用户总分排行（排名 / 用户 / 总分 + 各题最高分，题号 1..N 随题目数量递增），成员按 `page/page_size` 分页；各题最高分为与 `problems` 顺序对齐的分数数组（不重复题目 id），不返回代码 / 提交明细；提交详情同权限（管理者可看代码与逐测试点）。
+- **组织模板导入**：`POST /teams/{tid}/problem-sets/import`（团队管理者 + 来源组织管理员双门）；目标团队必须归属来源组织（跨组织不互通）；同团队同来源题单只导入一次（3003）；导入为**快照复制**（该一键导入接口保留建立 `team_problem_refs` 后生成团队题单条目的行为，区别于直接选题编排及布置作业），团队题单落 `source_org_id` / `source_set_id` 并在列表 / 详情标注来源组织。源题单须 active，题目须全部仍可引用，否则整体回退（1001）不落任何团队题单。
 - **团队比赛**：`contest_type='team'`，创建 / 编排走团队端点；报名叠加团队成员校验
-- **隔离**：团队题不得编入全站题单 / 公开比赛；团队题单 / 比赛不出现在公开中心
+- **隔离**：组织题不得编入全站题单 / 公开比赛；全站题目仍按自身公开、私有等属性执行全站编排规则；团队题单 / 比赛不出现在公开中心。
 
 ### 6.5 端点
 
@@ -478,7 +478,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 | GET | /teams/{id}/members | team 角色 | 成员列表 |
 | POST | /teams/{id}/invites | team_creator / team_admin | 生成邀请链接（Redis） |
 | GET | /teams/invites/{token} | public | 解析邀请链接 |
-| POST | /teams/{id}/applications | auth | 提交申请（private 团队无 token 返回 2003） |
+| POST | /teams/{id}/applications | auth | 提交申请（private 团队无 token 返回 2003；成功后同事务通知当前在册团队创建者和管理员） |
 | GET | /teams/{id}/applications | team_creator / team_admin | 申请列表 |
 | POST | /teams/{id}/applications/{aid}/review | team_creator / team_admin | 审批（通过写 team_member 授权，通过或拒绝均通知申请人） |
 | PUT | /teams/{id}/members/{uid}/admin | 仅创建者或 admin | 分配 / 取消团队管理员 |
@@ -491,12 +491,12 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | /teams/{tid}/problems/arrangeable/{pid} | 团队管理者 | 只读选题预览；使用与搜索、写入一致的来源池。 |
-| GET | /teams/{tid}/problems | team 角色 | 团队题库（该团队引用的真实题，已发布；带 `needs_reverification` / 计数） |
+| GET | /teams/{tid}/problems/arrangeable/{pid} | 团队管理者 | 只读选题预览；使用与搜索、写入一致的来源池，可传 contest_id 校验该比赛中已编排的题目。 |
+| GET | /teams/{tid}/problems | team 角色 | 兼容的团队题目引用列表（该团队引用的真实题，已发布；带 `needs_reverification` / 计数） |
 | POST | /teams/{tid}/problems/references | 管理者 | 引用题进团队（不可见题目与不存在统一 3001、可见但不符资格时按原因拒绝、二次引用 3003） |
 | POST | /teams/{tid}/problems/references/batch | 管理者 | 批量引用（1~50 题；部分成功，返回 `referenced` + `failed`） |
-| GET | /teams/{tid}/problems/referenceable | 管理者 | 引用候选搜索（已发布 + 非团队题 +（本组织组织题 ∪ 全站公开）+ 未被本团队引用） |
-| GET | /teams/{tid}/problems/arrangeable | 管理者 | 编排候选（见 §3.3） |
+| GET | /teams/{tid}/problems/referenceable | 管理者 | 兼容引用接口的候选搜索（已发布 +（有权使用的本组织题 ∪ 全站公开）+ 未被本团队引用） |
+| GET | /teams/{tid}/problems/arrangeable | 管理者 | 编排候选（见 §3.3，支持 org_only 筛选） |
 | GET | /teams/{tid}/problems/{pid} | team 角色 | 团队题目详情（须已被该团队引用；内容即真实题） |
 | POST | /teams/{tid}/problems/{pid}/submissions | team 角色 | 团队内交题（`practice`） |
 | POST | /teams/{tid}/problems/{pid}/run-code | team 角色 | 团队内自测 |
@@ -520,7 +520,7 @@ contests ─┬─< contest_problems · contest_registrations · contest_ranking
 
 创建时以下两种来源必须且只能选一种，均不创建团队题单或新增团队题库引用。旧创建参数 `set_id` 不再接受。
 
-- `problem_ids` 按传入顺序保存 1–200 个不重复的题目 ID，候选与团队题单编排一致（已发布的团队引用题或全站公开题）。
+- `problem_ids` 按传入顺序保存 1–200 个不重复的题目 ID，新增候选与团队题单编排一致（见 §3.3）：已发布的全站公开题、合法团队引用或操作者有权使用的所属启用组织题。无需先引用到团队，不创建新的团队引用。
 - `org_set_id` 选择本团队所属组织的启用中非空预设题单。须同时具有该组织管理权限，按题单顺序选择已发布的本组织题或全站公开题，不要求先建立团队引用，也不自动授予团队裸题权限。题单可重复用于不同作业，后续编排不改变既有作业。跨组织、团队题单、已下线题单返回 3001，题目不可用或空题单返回 3002。
 
 - `homeworks` 保存 id、team_id、creator_id、set_id、title、instructions、starts_at、due_at、allow_late、show_editorial、created_at。响应中的 set_id 为来源组织题单 ID，自主组题为 null，历史作业保留原来源 ID。
@@ -1222,7 +1222,7 @@ UNIQUE(`submission_id`,`test_case_id`) WHERE `test_case_id IS NOT NULL`、INDEX(
 ### 11.6 数据所有权
 
 - 题目可见性继承：题解 / 评论的一切读写先过题目访问检查，无权用户一律 `2003`（不泄漏存在性）
-- 团队题库题即真实题（全站 / 组织），题解 / 评论按题目自身权限提供（无独立题目实体，无"只读回源"特殊处理）；团队题库或团队题单中若成员只经团队引用取得题面权限，不显示无法访问的裸题题解入口
+- 团队上下文引用或直接编排的题目即真实题（全站 / 组织），题解 / 评论按题目自身权限提供（无独立题目实体，无"只读回源"特殊处理）；仅因团队引用或容器取得题面权限的成员，不显示无权访问的裸题题解入口
 - 软删评论若有未删回复，列表返回占位行（`content=null`、作者置空）；无未删回复则整行隐藏
 - 对回复的点名回复仍挂在同一一级评论下，通过 `reply_to` 展示被回复者；被回复回复软删后 `reply_to.author=null`、`reply_to.is_deleted=true`
 - 举报人身份不向被举报方暴露；`removed` 内容仅作者与 admin 可读
@@ -1386,8 +1386,7 @@ ORDER BY r.created_at DESC, r.id DESC
 | 组织化改造（组织实体 / 组织题库 / 团队引用来源切换 / tutor 下线） | 已实现 |
 | 判题链路（gRPC 网关 + isolate 节点 + 维护循环 + SPJ + 用户自测） | 已实现 |
 | 信箱 | 已实现互动通知、一对一私信及系统通知，讨论区暂未开放 |
-| 团队加入审批通知 | 已实现通过和拒绝通知 |
-| AI 能力（AI 改码 / 纠错 / 出题） | 暂缓，契约与依赖已摘除 |
+| 团队加入申请与审批通知 | 已实现申请提醒、待审数量以及通过和拒绝通知 |
 
 ### 13.2 明确不做
 

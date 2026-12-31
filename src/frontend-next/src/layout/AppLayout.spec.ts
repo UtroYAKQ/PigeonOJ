@@ -25,7 +25,7 @@ vi.mock('@/components/common/OverflowText.vue', () => ({
 
 vi.mock('@/api/inbox', () => ({ inbox: { counts: vi.fn() } }))
 vi.mock('@/layout/icons', () => ({ resolveIcon: () => null }))
-vi.mock('@/layout/LocaleMenu.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/layout/LocaleMenu.vue', () => ({ default: { template: '<button aria-label="Language" />' } }))
 vi.mock('@/layout/ThemeToggle.vue', () => ({ default: { template: '<div />' } }))
 
 vi.mock('@/layout/CommandPalette.vue', () => ({
@@ -215,6 +215,27 @@ describe('AppLayout', () => {
       expect(crumb?.querySelector('[aria-current="page"]')?.textContent).toBe(label)
     } finally {
       unmount()
+    }
+  })
+
+  it('shows a secure repository link next to the language button only on the front site', () => {
+    const front = mountLayout()
+    try {
+      const link = front.host.querySelector<HTMLAnchorElement>('header a[aria-label="GitHub"]')!
+      expect(link.getAttribute('href')).toBe('https://github.com/UtroYAKQ/PigeonOJ')
+      expect(link.target).toBe('_blank')
+      expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']))
+      expect(link.parentElement?.nextElementSibling?.getAttribute('aria-label')).toBe('Language')
+      expect(link.textContent?.trim()).toBe('')
+    } finally {
+      front.unmount()
+    }
+    currentPath = '/admin/users'
+    const admin = mountLayout()
+    try {
+      expect(admin.host.querySelector('header a[aria-label="GitHub"]')).toBeNull()
+    } finally {
+      admin.unmount()
     }
   })
 

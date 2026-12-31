@@ -1,6 +1,6 @@
 # 架构、规范与安全
 
-> 技术栈、分层架构、编码规范、安全与权限设计、AI 协作工作流。
+> 技术栈、分层架构、编码规范、安全与权限设计、开发协作工作流。
 > 数据模型 / API / 错误码见 `contracts.md`，运行与部署见 `operations.md`，前端设计见 `frontend.md`。
 
 ## 目录
@@ -10,7 +10,7 @@
 3. [模块](#3-模块)
 4. [编码规范](#4-编码规范)
 5. [安全与权限](#5-安全与权限)
-6. [AI 协作工作流](#6-ai-协作工作流)
+6. [开发协作工作流](#6-开发协作工作流)
 
 ---
 
@@ -127,7 +127,7 @@ src/backend/
 | 团队（teams） | 团队、邀请、成员、角色（挂在组织下） | `teams`、`team_members`、`team_member_applications` |
 | 题库（problems） | 题目统一管理 | `problems`、`test_cases`、`problem_tags`、`problem_verifications` |
 | 题单（problem-sets） | 全站 / 团队题单 | `problem_sets`、`problem_set_items` |
-| 团队作业（homeworks） | 成员和题目快照、进度、评语 | `homeworks`、`homework_problems`、`homework_members` |
+| 团队作业（homeworks） | 成员和题目快照、进度、成绩 | `homeworks`、`homework_problems`、`homework_members` |
 | 比赛（contests） | 比赛、报名、榜单 | `contests`、`contest_problems`、`contest_registrations`、`contest_rankings`、`contest_board_snapshots`、`contest_virtual_sessions`、`contest_virtual_participants` |
 | 判题（judge） | 提交 / 调度（gRPC 节点网关） | `submissions`、`submission_test_case_results`，语言策略来自 `system_configs` |
 | 社区（community） | 官方题解展示、题解分享、广场（广场内容）、评论、举报 | `solutions`、`posts`、`comments`、`reports`、`plaza_posts` |
@@ -238,14 +238,14 @@ src/backend/
 
 - 用户**私有数据**查询必须带 `WHERE user_id = ?`（当前登录用户）；公开社交字段与关注 / 粉丝列表按 `contracts.md` §4.2.1 显式公开，不适用本人所有权约束，但不得返回邮箱、账号状态、登录信息或编辑器偏好
 - 团队授权统一由角色仓储关联团队和成员表，单条与批量查询均要求团队启用、本人在册、具有该团队的对应角色。未知角色层级拒绝。团队创建者与站点管理员的治理动作仍单独按 `TeamPolicy.CONTROL` 判定。
-- 题单、作业和比赛先校验容器权限及题目归属，再用 `ProblemPolicy.distributed_gates` 校验发布状态和组织题引用。正式赛和虚拟赛沿用比赛窗口，未报名者赛后只能看公开题。团队题单排行、提交列表及源码详情均须校验提交来源为本团队。
+- 题单、作业和比赛先校验容器权限及题目归属，再用 `ProblemPolicy.distributed_gates` 校验发布状态及题目与团队所属组织的有效关联；直接编排到容器的组织题无需额外团队引用。正式赛和虚拟赛沿用比赛窗口，未报名者赛后只能看公开题。团队题单排行、提交列表及源码详情均须校验提交来源为本团队。
 - 团队资源查询必须带 `WHERE team_id = ?`；全站比赛详情 / 榜单的团队门对全局 admin 放行只读兜底，团队前缀端点仍仅按团队角色判定
 - 提交 `contest_id` 由服务端从请求上下文推导，不信任客户端传入
 - 赛前测试由 ContestPolicy 判定，只有比赛管理者可提交。正式统计只接受 official，测试结果不产生做题统计或榜单副作用。
 - 虚拟比赛的创建、分享链接访问、加入、读题、榜单和提交均复用原赛策略并校验全部题目的访问及提交资格。链接不授予权限。团队赛须有当前团队角色，退出团队后立即失去访问资格。虚拟场次与原赛、参与者、题目和提交的关联由服务端核验。创建者无额外管理权限；赛前/未加入禁止查看提交，赛中仅本人，赛后仅本场参赛者可查看本场全员提交明细及代码。原赛提交列表及详情不展示虚拟记录。
 - 站点管理员通过独立的 `/admin/virtual-sessions` 接口只读查看参赛名单、真实榜单和提交摘要。榜单和提交记录仅取指定场次的数据。此入口不加入场次、不读写参赛者的回放缓存、不改变封榜状态。提交详情仍走原有后台权限校验。
-- 团队作业在团队角色和在册校验后检查作业名单、题目及时间窗。作业提交按 homework_id 隔离，评语仅管理者可写。提交类型与关联 ID 由服务端决定。
-- 团队作业的成员成绩分页仅团队管理者可查，限定作业名单与在册成员的交集。自主组题复用团队编排范围。选用组织预设题单需团队管理与所属组织管理双重权限，不能跨组织，作业快照不扩大团队题库的访问范围。
+- 团队作业在团队角色和在册校验后检查作业名单、题目及时间窗。作业提交按 homework_id 隔离，成员成绩按当前在册名单和本次作业记录计算。提交类型与关联 ID 由服务端决定。
+- 团队作业的成员成绩分页仅团队管理者可查，限定作业名单与在册成员的交集。自主组题复用团队编排范围。选用组织预设题单需团队管理与所属组织管理双重权限，不能跨组织，作业快照不创建额外的团队题目引用或扩大裸题访问范围。
 - 站点管理员通过独立的 `/admin/homeworks` 接口跨团队查看作业和同口径成绩。仅可调整时间与补交、题解入口设置，已解散团队只读。后台权限不授予团队作答或提交资格。
 - `submit_type=verify` 须校验 `verification.verifier_id` 与当前用户一致
 - 团队比赛交题必须过 `ContestPolicy.SUBMIT` 的团队成员门；退队 / 被踢后即使报名记录残留也不再具备交题能力
@@ -260,15 +260,15 @@ src/backend/
 - 角色查询只经 `app/access/ports.py` 的 `GlobalRolePort` / `TeamRolePort` / `OrgRolePort`（`RoleService` 实现），`Actor.load` 只接收端口（不接触 DB）且 `global_roles` 必填；请求内统一经 `ActorScope._actor_for` 装配，端口缺失抛错而非静默降权
 - 团队 / 组织作用域门统一经 `require_team_role` / `require_org_role` / `require_site_admin`；站点 admin 在 `Actor.has_org_roles(include_site_admin=True)` 中视同组织成员
 - 列表可见性由 `ProblemPolicy.visibility_filter` 产出 `ProblemVisibilityFilter`，仓储只执行过滤；业务服务不得直连 `RoleRepository` 或导入 access 内部模块（`check_import_rules.py` 规则 9/11/13 守护）。新增业务权限扩展 `Action` / Policy 即可，不改调用点
-- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。私信不支持举报，管理员也没有独立的私信证据接口；不记录私信正文到日志。私信图片在独立存储前缀下，只有相关会话成员可读取，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。全站公告仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
+- 信箱按登录身份限定收件人、会话成员和已读位置。管理员无权浏览其他人的会话。私信不支持举报，管理员也没有独立的私信证据接口；不记录私信正文到日志。私信图片在独立存储前缀下，只有相关会话成员可读取，禁止从公开图片接口读取。互动通知与评论同事务写入，读取时重新检查原文可见性。团队申请与管理者的审核提醒同事务写入；团队审批和举报处理锁定待处理记录，与个人系统通知同事务提交。管理者权限被撤销时，读取历史申请通知不会返回审核入口。全站系统通知仅限站点 admin 发布，用户只能查询本人收到的事件、修改本人的已读状态。
 - 内容类资源（题解 / 评论 / 广场内容）统一经 `ContentPolicy` 派生的 `SolutionPolicy` / `CommentPolicy` / `PlazaPostPolicy` 判定：`MANAGE` 仅作者本人（编辑），`MODERATE` 作者本人或站点 admin（下架 / 治理），未公开内容 `VIEW` 拒绝按 404 处理、不泄漏存在性；业务服务禁止用 `is_owner + _is_site_admin` 组合手写拒绝
 - 团队控制与加入申请经 `TeamPolicy`：`CONTROL` 仅团队创建者或站点 admin（解散 / 分配管理员），`APPLY` 公开团队放行、私有团队要求邀请链接；团队日常管理门（编辑 / 踢人 / 申请审核）仍经 `require_team_role`，不借 Policy 扩大 admin 兜底范围
-- 团队题库引用来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
+- 兼容的团队题目引用接口的来源池经 `ProblemPolicy.REFERENCE`：全站公开题放行，组织题要求 `GATE_ORG`（调用方确认组织成员资格后置位）；`ProblemRepository.get_referenceable` 只做数据过滤兜底
 - 权限拒绝统一出口：资源授权经 `require(...)` / `PolicySet.decide(...)`，站点级门经 `require_site_admin`，团队 / 组织门经 `require_team_role` / `require_org_role`。`_is_site_admin` / `has_team_roles` / `has_org_roles` 只用于布尔分支（展示 / owner-or-admin 组合），不得再自行 `raise APIError(AUTH_FORBIDDEN)`；`check_import_rules.py` 规则 14 强制「`AUTH_FORBIDDEN` 必须同函数经 require 出口」，业务不变量（不能移除自己 / 创建者、邀请过期、状态冲突）逐条登记在 `ACCESS_RAISE_ALLOWLIST`
 - `Scope` 只表达作用域（在哪），比赛状态 / 时间 / 已通过门控走 `Environment`（当下什么状态）；上下文放行统一用 `Environment.gates`（`GATE_VISIBILITY` / `GATE_ORG`），不再使用布尔 bypass 参数
 - 个人中心以本人有效交互和当前练习权限共同授权。角色仓储统一生成有效团队成员关系，个人练习使用请求级 `PracticeEligibilityFilter`（可见性属性 + 服务端时间快照），由 `repositories/problem_access.py` 的 SQL 谓词统一完成资格筛选与直达权限标记，`ProblemPolicy.practice_routes` 仅将已获授权的候选转换为本次操作所需门控。错题本、检索、个人统计和详情复用该判定；SQL 与单资源策略以差分用例校验一致性。有效团队引用和符合原赛权限的赛后比赛只提供练习资格，个人中心不选择团队或比赛，不改变提交来源。本人代码与结果独立于当前读题权，失权时隐藏实时题名和标签。
 - 业务服务之间传递请求内 ProblemGrant，绑定用户、题目、操作，交题时还核对团队和作业。授权内核负责还原 Environment。个人练习来源仅由个人入口生成。管理题目允许查看授权范围内的提交摘要，查看源码必须另外校验本人或站点管理员。团队题单、比赛和作业使用各自的记录范围。
-- 组织预设题单直接布置作业也要通过团队编排候选校验，缺少引用的组织题不能直接发布。
+- 团队题单、比赛和自主组题作业的新增题目均通过同一编排授权来源池校验：已发布的公开题、合法既有团队引用，以及操作者具有有效组织权限的所属启用组织题。题单、比赛保存时允许保留本容器内已经编排且仍属于有效所属组织的已发布题目，不因保留能力将该题加入其他容器。选用组织预设题单直接布置作业须有该组织管理权，无需预先引用，且不授予团队裸题访问权。
 
 活动的提交范围统一使用 `SubmissionScope`。正式赛由 `SubmissionPolicy` 转换比赛决策，虚拟赛使用 `VirtualContestPolicy`，作业使用 `HomeworkPolicy`。这些函数在所属资源和成员校验后计算范围，提交查询和详情均重新判定。题目管理列表中的源码查看能力与活动范围独立。
 
@@ -314,14 +314,13 @@ src/backend/
 - 新密码 NFC 规范化后至少 6 个 Unicode 码点并按 UTF-8 字节校验 ≤72（bcrypt 上限）；带版本标记的哈希按 NFC 验证，历史无标记 bcrypt 按原文字节验证，不自动重哈希
 - 登录失败超次只冻结当前状态为 `active` 的账号（`frozen` + `frozen_until = now + 15 分钟`，冻结期拒绝登录）。到期只恢复数据库中仍处于过期短时冻结的账号；不覆盖管理员封禁、人工冻结或账号注销。
 
-### 5.9 AI 安全
+### 5.9 用户代码保护
 
-- AI 修改代码必须用户确认后应用，避免自动覆盖用户代码
-- AI 能力暂缓实现，相关契约与依赖已摘除
+- 未经用户确认不得覆盖、替换其代码，避免误改现有内容。
 
 ---
 
-## 6. AI 协作工作流
+## 6. 开发协作工作流
 
 > 文档是「唯一真相来源」，代码必须服从文档。
 
@@ -398,4 +397,4 @@ src/backend/
 - ❌ 业务逻辑写进 Route 层；SQL 写进 Service 层之外
 - ❌ API 响应暴露堆栈跟踪、测试点期望输出或敏感信息
 - ❌ `SELECT *` 查询；用户数据不带 `WHERE user_id = ?`
-- ❌ AI 未经用户确认自动应用代码修改
+- ❌ 未经用户确认擅自覆盖用户代码

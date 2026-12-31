@@ -361,6 +361,18 @@ class SubmissionService(ActorScope):
             for submission, user in rows
         ], total
 
+    async def team_set_problem_counts(
+        self,
+        *,
+        team_id: uuid.UUID,
+        problem_ids: list[uuid.UUID],
+        user_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, tuple[int, int]]:
+        """团队题单题目列表：按题目统计练习提交和 AC 次数。"""
+        return await self.submissions.team_set_problem_counts(
+            team_id=team_id, problem_ids=problem_ids, user_ids=user_ids,
+        )
+
     async def team_member_problem_scores(
         self,
         *,

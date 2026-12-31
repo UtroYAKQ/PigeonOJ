@@ -16,10 +16,11 @@ const props = withDefaults(
     pageSize?: number
     offset?: number
     loading?: boolean
+    showTeamStats?: boolean
     emptyText?: string
     problemHref: (item: ProblemSetItem) => string | undefined
   }>(),
-  { total: 0, page: 1, pageSize: 20, offset: 0, loading: false, emptyText: '' },
+  { total: 0, page: 1, pageSize: 20, offset: 0, loading: false, showTeamStats: false, emptyText: '' },
 )
 
 const emit = defineEmits<{
@@ -76,6 +77,16 @@ const columns = computed<AppTableColumn<ProblemSetItem>[]>(() => [
     cell: (item) => difficulty(item),
     cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
   },
+  ...(props.showTeamStats ? [{
+    key: 'teamStats',
+    width: '144px',
+    title: t('problemSets.detail.teamStats'),
+    align: 'center' as const,
+    cell: (item: ProblemSetItem) => item.can_open === false || item.accepted_count == null || item.submission_count == null
+      ? '--'
+      : `${item.accepted_count}/${item.submission_count}`,
+    cellClass: 'text-[12.5px] tabular-nums text-muted-foreground',
+  }] : []),
 ])
 </script>
 

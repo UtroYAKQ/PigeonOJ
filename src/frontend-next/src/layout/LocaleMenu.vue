@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Languages } from '@lucide/vue'
 
@@ -14,8 +13,6 @@ import { setLocale } from '@/i18n'
 
 const { locale, t } = useI18n()
 
-const label = computed(() => (locale.value === 'zh-CN' ? t('app.localeZh') : 'EN'))
-
 function choose(value: 'zh-CN' | 'en-US'): void {
   void setLocale(value)
 }
@@ -24,9 +21,13 @@ function choose(value: 'zh-CN' | 'en-US'): void {
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
-      <Button variant="ghost" size="sm" class="gap-1.5 px-2" :aria-label="t('app.language')">
-        <Languages class="size-4 text-muted-foreground" />
-        <span class="text-[13px]">{{ label }}</span>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        :aria-label="t('app.language')"
+        :title="t('app.language')"
+      >
+        <Languages class="size-4" aria-hidden="true" />
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-36">

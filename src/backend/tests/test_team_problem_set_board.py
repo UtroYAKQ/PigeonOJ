@@ -104,6 +104,7 @@ async def _seed_submission(
     status: str,
     created_at: datetime | None = None,
     team_id: str | None = None,
+    context_type: str | None = None,
     submit_type: str = "practice",
     contest_id: uuid_mod.UUID | None = None,
     verification_id: uuid_mod.UUID | None = None,
@@ -118,7 +119,7 @@ async def _seed_submission(
             code="int main() {}",
             status=status,
             submit_type=submit_type,
-            context_type="team" if team_id else "global",
+            context_type=context_type or ("team" if team_id else "global"),
             context_team_id=uuid_mod.UUID(team_id) if team_id else None,
             contest_id=contest_id,
             verification_id=verification_id,
@@ -341,5 +342,57 @@ async def test_team_set_board_and_submissions(
     for excluded in (outside, contest_submission):
         resp = await client.get(f"{url}/{excluded}", headers=mentor)
         assert resp.json()["code"] == 3001
+
+    # ---- 当前页题目次数：与排行榜及提交列表相同的练习口径 ----
+    # 同一用户再次 AC 应计作第二次通过，人数不能替代通过次数。
+    await _seed_submission(team_id=team_id, email="boardmember@pigeonoj.dev",
+                           problem_id=p1, status="accepted")
+    # 个人练习与排队提交测试：只有本团队练习计入总提交数。
+    await _seed_submission(email="boardmember@pigeonoj.dev", problem_id=p2,
+                           status="accepted", context_type="personal")
+    await _seed_submission(team_id=team_id, email="boardmember@pigeonoj.dev",
+                           problem_id=p2, status="pending")
+    departed = await _user_headers(client, "boarddeparted@pigeonoj.dev", "退出成员")
+    assert (await client.post(f"/api/v1/teams/{team_id}/applications", json={}, headers=departed)).json()["code"] == 0
+    await _approve_all(client, team_id, mentor)
+    await _seed_submission(team_id=team_id, email="boarddeparted@pigeonoj.dev",
+                           problem_id=p2, status="accepted")
+    assert (await client.post(f"/api/v1/teams/{team_id}/exit", headers=departed)).json()["code"] == 0
+
+    zero = await _seed_problem("零提交题")
+    unavailable = await _seed_problem("历史不可访问题")
+    set_url = f"/api/v1/teams/{team_id}/problem-sets/{set_id}"
+    assigned = await client.put(
+        f"{set_url}/items",
+        json={"items": [{"problem_id": pid, "sort_order": index}
+                        for index, pid in enumerate([p1, p2, zero, unavailable])]},
+        headers=mentor,
+    )
+    assert assigned.json()["code"] == 0, assigned.text
+    await _seed_submission(team_id=team_id, email="boardmember@pigeonoj.dev",
+                           problem_id=unavailable, status="accepted")
+    async with SessionLocal() as db:
+        archived_problem = await db.get(Problem, uuid_mod.UUID(unavailable))
+        archived_problem.status = "archived"
+        await db.commit()
+
+    for headers in (member, mentor):
+        response = await client.get(set_url, headers=headers)
+        assert response.json()["code"] == 0, response.text
+        rows = {item["problem_id"]: item for item in response.json()["data"]["items"]}
+        assert (rows[p1]["submission_count"], rows[p1]["accepted_count"]) == (3, 3)
+        assert (rows[p2]["submission_count"], rows[p2]["accepted_count"]) == (2, 0)
+        assert (rows[zero]["submission_count"], rows[zero]["accepted_count"]) == (0, 0)
+        assert rows[unavailable]["unavailable"] is True
+        assert (rows[unavailable]["submission_count"], rows[unavailable]["accepted_count"]) == (None, None)
+        # 分页时每页仅返回相应题目的准确统计，个人作答状态仍保持原口径。
+        response = await client.get(f"{set_url}?page=2&page_size=1", headers=headers)
+        assert response.json()["code"] == 0, response.text
+        item, = response.json()["data"]["items"]
+        assert item["problem_id"] == p2
+        assert (item["submission_count"], item["accepted_count"]) == (2, 0)
+
+    assert (await client.get(set_url, headers=outsider)).json()["code"] == 2003
+    assert (await client.get(set_url, headers=departed)).json()["code"] == 2003
     resp = await client.get(f"{url}/{uuid_mod.uuid4()}", headers=mentor)
     assert resp.json()["code"] == 3001

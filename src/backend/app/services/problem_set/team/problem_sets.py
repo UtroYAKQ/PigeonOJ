@@ -28,6 +28,7 @@ from app.repositories.problem_set import to_summary as set_to_summary
 from app.schemas.judge import SubmissionCreate, SubmissionCreatedResponse, SubmissionDetailOut
 from app.schemas.problem import ProblemDetail
 from app.schemas.problem_set import (
+    ProblemSetDetail,
     ProblemSetItemsArrange,
     ProblemSetSummary,
 
@@ -282,14 +283,23 @@ class TeamProblemSetCases(TeamScopedCases):
         *,
         page: int = 1,
         page_size: int = 20,
-    ) -> object:
-        """团队题单详情（团队上下文统一入口）：成员门 + 归属校验后
-        复用题单详情装配（条目按 sort_order 分页、作答状态、owner_name）；
-        不再走 /problem-sets/{id} 统一端点。"""
+    ) -> ProblemSetDetail:
+        """团队题单详情：可访问的当前页题目附加本团队练习提交与 AC 次数。"""
         problem_set = await self._visible_team_set(user, team_id, set_id)
-        return await self.problem_sets.get_detail_for_team(
+        detail = await self.problem_sets.get_detail_for_team(
             problem_set, user, page=page, page_size=page_size
         )
+        visible_items = [item for item in detail.items if item.can_open and not item.unavailable]
+        if visible_items:
+            member_ids = await self.teams.list_active_member_ids(team_id)
+            counts = await self.submissions.team_set_problem_counts(
+                team_id=team_id,
+                problem_ids=[item.problem_id for item in visible_items],
+                user_ids=member_ids,
+            )
+            for item in visible_items:
+                item.submission_count, item.accepted_count = counts.get(item.problem_id, (0, 0))
+        return detail
 
     async def _set_problem_grant(
         self, user: User, team_id: uuid.UUID, set_id: uuid.UUID, problem_id: uuid.UUID, action: Action
